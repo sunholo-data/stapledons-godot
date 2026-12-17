@@ -48,9 +48,10 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
   inFlight, adoptLate, forgetPainting, pictureIn, pictureWhy, landedFor, picturesWanted, pictureSubject,
   withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues)
-import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel)
-import stapledons/sim/loop/media (CueRef, oscText, cueJson, pictureJson)
+import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
+import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
 import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge)
+import stapledons/sim/loop/draw (cells, clip)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -346,15 +347,43 @@ pure func artRows() -> int = 13
 pure func artScreen(s: Session) -> bool = s.ui.screen == Hindsight || (s.ui.screen == Bridge && (match pictureSubject(s) { Some(t) => t.hole, None => false }))
 
 -- The words beside the half-block art: where, what, how it came (labelled generated, canon
--- living-worlds.md acceptance 5).
-pure func artLabels(s: Session) -> [string] = match (pictureSubject(s), pictureNow(s)) {
+-- living-worlds.md acceptance 5), wrapped to the columns the art leaves (Mark, 2026-12-17: at 60
+-- columns the hole's caption spilled onto the rows below). The roomiest layout that fits the art's
+-- rows is used; the tighter ones drop the spacing and the repeated "where", and the last is cut.
+pure func artCols() -> int = 24
+pure func artLabels(s: Session, cols: int) -> [string] = match (pictureSubject(s), pictureNow(s)) {
   (Some(t), Some(r)) => {
     let cap = if t.caption == "" then [] else split(t.caption, " · ")
-    if t.hole then ["", "  ${t.name}", "  through the telescope", ""] ++ map(\c. "  ${c}", cap) ++ ["", "  rendered from the physics (True)", "  key ${substring(r.key, 0, 8)}"]
-    else ["", "  ${t.name}", "  from orbit, at arrival", ""] ++ map(\c. "  ${c}", cap) ++
-      ["", if r.via == "nearest" then "  a similar world's picture," else "  a generated picture", if r.via == "nearest" then "  not this world (generated)" else "  key ${substring(r.key, 0, 8)}"]
+    let key = "key ${substring(r.key, 0, 8)}"
+    let made = "rendered from the physics (True)"
+    let layouts = if t.hole then [["", t.name, "through the telescope", ""] ++ cap ++ ["", made, key], ["", t.name] ++ cap ++ [made, key], [t.name] ++ cap ++ [made]]
+      else {
+        let how = if r.via == "nearest" then ["a similar world's picture,", "not this world (generated)"] else ["a generated picture", key]
+        [["", t.name, "from orbit, at arrival", ""] ++ cap ++ [""] ++ how, ["", t.name] ++ cap ++ how, [t.name] ++ cap ++ how]
+      }
+    fitLabels(layouts, cols - artCols() - 3, artRows() - 1)
   },
   _ => []
+}
+-- The first layout whose lines, wrapped at `width` cells and indented two, fit in `n` rows; else
+-- the last, cut to `n`.
+pure func fitLabels(layouts: [[string]], width: int, n: int) -> [string] = match layouts {
+  [] => [],
+  l :: rest => {
+    let ls = flatMap(\t. if t == "" then [""] else map(\w. "  ${w}", wrapCells(t, width)), l)
+    if length(ls) <= n || rest == [] then take(n, ls) else fitLabels(rest, width, n)
+  }
+}
+-- Greedy word wrap at `width` terminal cells; a word wider than the line is clipped.
+pure func wrapCells(text: string, width: int) -> [string] = {
+  let (done, cur) = foldl(\acc wd. {
+    let (ls, line) = acc;
+    let w = clip(wd, width);
+    if line == "" then (ls, w)
+    else if cells(line) + 1 + cells(w) <= width then (ls, "${line} ${w}")
+    else (line :: ls, w)
+  }, ([], ""), split(text, " "));
+  reverse(if cur == "" then done else cur :: done)
 }
 pure func besideArt(art: [string], labels: [string]) -> [string] =
   map(\ix. { let (i, a) = ix; match drop(i, labels) { l :: _ => "${a}\u{1B}[2m${l}\u{1B}[0m", [] => a } }, enumerate(art))
@@ -436,16 +465,32 @@ pure func takeWhile(p: (CueRef) -> bool, xs: [CueRef]) -> [CueRef] = match xs { 
 
 -- The picture shown now, sent to the page (Godot's 512-pixel bake, <sha256>.web.jpg).
 -- Sending publishes the file into mediaDir; it is not sent until the bake has written it.
+-- At the hole the page also gets the ship's model (the corpus's 1024-pixel Processed picture,
+-- when this machine holds it and its bake): a tap on the picture switches between the two. The
+-- model is the page's only; the run records the True picture alone.
 func sendPicture(ctx: Ctx, s: Session) -> () ! {IO, FS} =
   if not mediaSends(ctx) || ctx.args.pictures == "" then () else match (pictureSubject(s), pictureNow(s)) {
     (Some(t), Some(r)) => if r.sha256 == "" then () else {
       let name = "${r.sha256}.web.jpg"
       if publish(ctx.args.mediaDir, "${ctx.args.pictures}/baked/${name}", name) then {
-        emitOsc(ctx, pictureJson(t.name, t.caption, if t.hole then holeLabel() else if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival", r.key, name))
+        if t.hole then emitOsc(ctx, pictureJsonViews(t.name, [{ view: "True", caption: t.caption, label: holeLabel(), key: r.key, src: name }] ++ modelView(ctx, s)))
+        else emitOsc(ctx, pictureJson(t.name, t.caption, if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival", r.key, name))
       } else ()
     },
     _ => ()
   }
+
+-- The hole's model for the page, published into mediaDir, or none (not in the corpus here, or not baked).
+func modelView(ctx: Ctx, s: Session) -> [PictureView] ! {FS} = match holeModelOf(s.v) {
+  None => [],
+  Some(m) => match exactOf(m.key, corpusHere(ctx.args.pictures)) {
+    None => [],
+    Some(e) => {
+      let name = "${e.sha256}.web.jpg"
+      if publish(ctx.args.mediaDir, "${ctx.args.pictures}/baked/${name}", name) then [{ view: "Model", caption: m.caption, label: holeModelLabel(), key: m.key, src: name }] else []
+    }
+  }
+}
 
 -- A picture is pending while it is shown but not yet published to the page: the bake was slower
 -- than waitBaked. The published file is the record that it was sent, so no state is kept.
@@ -582,7 +627,7 @@ func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
       -- keeps the caption line; nothing here reaches the run).
       let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows(), s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J\n"))
-      print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s)))))
+      print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s, cols)))))
       fr.last
     }
   }

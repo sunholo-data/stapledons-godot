@@ -378,6 +378,27 @@ export pure func holePictureOf(v: View) -> Option[PictureRef] = match v.hole {
   }
 }
 
+-- The ship's model of the hole (Mark, 2026-12-17: "the black hole picture I see on the desktop is
+-- very low res"): the same hole, place, sky and frame, rendered without the telescope's blur
+-- (make hole-model: tools/hole_picture_render.gd view model, 1024 pixels, Processed). It is a
+-- second picture with its own key; the True picture stays the one the ship records and shows, and
+-- the companion page offers the model beside it (a tap switches). Same schema, so the key differs
+-- only by its camera and mode.
+export pure func holeModelConds(massSun: float, spin: float) -> [Cond] =
+  map(\c. if c.name == "camera" then { c | value: "model" } else if c.name == "mode" then { c | value: "processed" } else c, holeConds(massSun, spin))
+export pure func holeModelCaption(massSun: float, fromSunLy: float) -> string =
+  "the ship's model of what is there, sharper than any telescope here can see · the black disc is the shadow, flattened on one side by the hole's spin · the thin bright ring at its edge is light that went round the hole · close to the edge the sky behind is drawn out into arcs · ${formatFixed(massSun, 0)} suns, seen from 2.7 AU, 0.36 arcsec across · ${formatFixed(fromSunLy, 1)} ly from the Sun"
+export pure func holeModelLabel() -> string = "the ship's model, rendered from the physics without the telescope's blur (Processed)"
+-- The model of the hole the ship knows, or None in a run without the hole. Never recorded: the
+-- run records the True picture only, so a game with the model and one without replay alike.
+export pure func holeModelOf(v: View) -> Option[PictureRef] = match v.hole {
+  None => None,
+  Some(h) => {
+    let cs = holeModelConds(h.massSun, h.spin)
+    Some({ key: sha256Hex(holeCanonical(cs)), conds: cs, prompt: "", caption: holeModelCaption(h.massSun, h.distanceFromSolLy), world: holeWorld(), name: h.name, tArrive: v.clocks.earthYears })
+  }
+}
+
 -- Where a picture was taken and what made it, for the transcript and the screens.
 export pure func pictureWhere(p: PictureRef) -> string = if isHolePicture(p) then "through the telescope" else "from orbit"
 export pure func pictureMade(p: PictureRef) -> string = if isHolePicture(p) then "rendered from the physics (True)" else "a generated image"

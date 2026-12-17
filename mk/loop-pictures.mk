@@ -33,12 +33,29 @@ HOLE_PICTURE_OUT ?= $(SCRATCH)/hole-picture
 HOLE_PICTURE_SIZE ?= 512
 SKY_RAW := data/raw/background
 .PHONY: hole-picture
-hole-picture: ## loop-lab §1.7: render the rogue black hole as the 10 m telescope sees it from the observing radius (CPU float64 Kerr, True) and add it to PICTURES_DIR's corpus
+hole-picture: ## loop-lab §1.7: render the rogue black hole as the 10 m telescope sees it from the observing radius (CPU float64 Kerr, True; HOLE_PICTURE_THREADS, default 4) and add it to PICTURES_DIR's corpus
 	@sh tools/sky_assets.sh fetch inputs 'noirlab_10k\.tif$$' >/dev/null
 	@if [ ! -f $(SKY_RAW)/noirlab_10k.png ] || [ $(SKY_RAW)/noirlab_10k.tif -nt $(SKY_RAW)/noirlab_10k.png ]; then sips -s format png $(SKY_RAW)/noirlab_10k.tif --out $(SKY_RAW)/noirlab_10k.png >/dev/null; fi
 	@mkdir -p $(HOLE_PICTURE_OUT)
-	@$(GODOT) --headless --path . --script tools/hole_picture_render.gd -- $(abspath $(HOLE_PICTURE_OUT)) $(HOLE_PICTURE_SIZE) > $(HOLE_PICTURE_OUT)/render.log 2>&1; rc=$$?; grep '^hole-picture:' $(HOLE_PICTURE_OUT)/render.log | grep -v ' rows ('; [ $$rc -eq 0 ] || { echo "hole-picture: FAIL the render (see $(HOLE_PICTURE_OUT)/render.log)"; exit 1; }
-	@$(LOOP_RUN) --caps IO,FS --entry main --args-json '{"dir":"$(PICTURES_DIR)","render":"$(HOLE_PICTURE_OUT)"}' sim/tools/hole_picture.ail
+	@nice -n 20 $(GODOT) --headless --path . --script tools/hole_picture_render.gd -- $(abspath $(HOLE_PICTURE_OUT)) $(HOLE_PICTURE_SIZE) > $(HOLE_PICTURE_OUT)/render.log 2>&1; rc=$$?; grep '^hole-picture:' $(HOLE_PICTURE_OUT)/render.log | grep -v ' rows ('; [ $$rc -eq 0 ] || { echo "hole-picture: FAIL the render (see $(HOLE_PICTURE_OUT)/render.log)"; exit 1; }
+	@$(LOOP_RUN) --caps IO,FS --entry main --args-json '{"dir":"$(PICTURES_DIR)","render":"$(HOLE_PICTURE_OUT)","view":"true"}' sim/tools/hole_picture.ail
+	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
+
+# The ship's model of the same hole (Mark, 2026-12-17: "the black hole picture I see on the desktop
+# is very low res"): the same geometry, sky and frame without the telescope's blur, Processed, at
+# 1024 pixels (about two rays a pixel, more on the shadow's edge: 2.1 million rays, 65 minutes on
+# 14 of the Studio's threads; on the default 4 (HOLE_PICTURE_THREADS) some hours, at nice 20 so a
+# game on the Studio stays smooth). Its own key (picture.holeModelConds); the companion page offers it
+# beside the True picture, a tap switching between them. make pictures-publish shares it.
+HOLE_MODEL_OUT ?= $(SCRATCH)/hole-model
+HOLE_MODEL_SIZE ?= 1024
+.PHONY: hole-model
+hole-model: ## loop-lab §1.7: render the ship's model of the rogue hole (no telescope blur, Processed, 1024 px; hours on the default 4 threads) and add it to PICTURES_DIR's corpus
+	@sh tools/sky_assets.sh fetch inputs 'noirlab_10k\.tif$$' >/dev/null
+	@if [ ! -f $(SKY_RAW)/noirlab_10k.png ] || [ $(SKY_RAW)/noirlab_10k.tif -nt $(SKY_RAW)/noirlab_10k.png ]; then sips -s format png $(SKY_RAW)/noirlab_10k.tif --out $(SKY_RAW)/noirlab_10k.png >/dev/null; fi
+	@mkdir -p $(HOLE_MODEL_OUT)
+	@nice -n 20 $(GODOT) --headless --path . --script tools/hole_picture_render.gd -- $(abspath $(HOLE_MODEL_OUT)) $(HOLE_MODEL_SIZE) 24.0 model > $(HOLE_MODEL_OUT)/render.log 2>&1; rc=$$?; grep '^hole-picture:' $(HOLE_MODEL_OUT)/render.log | grep -v ' rows ('; [ $$rc -eq 0 ] || { echo "hole-model: FAIL the render (see $(HOLE_MODEL_OUT)/render.log)"; exit 1; }
+	@$(LOOP_RUN) --caps IO,FS --entry main --args-json '{"dir":"$(PICTURES_DIR)","render":"$(HOLE_MODEL_OUT)","view":"model"}' sim/tools/hole_picture.ail
 	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
 
 # AC15 for pictures: a scripted game (seed 126, the Sol start: one push to Tau Ceti's HZ world, which

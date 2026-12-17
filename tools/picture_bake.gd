@@ -15,7 +15,11 @@ extends SceneTree
 ##                               tmux 3.4+ passes sixel on when the outer terminal has it)
 ##   <dir>/baked/<sha256>.web.jpg the companion page's picture (D-195, loop-lab §4.3): at most 512
 ##                               pixels a side, JPEG quality 85, for the phone; the TUI copies it
-##                               into the media directory the page fetches from
+##                               into the media directory the page fetches from. A picture rendered
+##                               from the physics (its index line's source "godot-render": the
+##                               rogue hole's True view and its 1024-pixel model) keeps up to 1024
+##                               pixels a side at quality 95, so the model's thin ring and arcs
+##                               are not smeared into JPEG blocks on a desktop
 ## Deterministic: the same PNG gives the same bytes (no clock, no random). Prints one line per bake
 ## and "picture-bake: <n> baked, <m> failed" last.
 
@@ -24,6 +28,9 @@ const CELL_ROWS := 12
 const SIXEL_SIZE := 192
 const WEB_SIZE := 512
 const WEB_QUALITY := 0.85
+const RENDERED_WEB_SIZE := 1024
+const RENDERED_WEB_QUALITY := 0.95
+const SHARED_INDEX := "data/pictures/index.ndjson"
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
 
@@ -41,10 +48,11 @@ func _init() -> void:
 			if (f.ends_with(".png") or f.ends_with(".jpg")) and not (FileAccess.file_exists(baked_dir.path_join(f.get_basename() + ".cells")) and FileAccess.file_exists(baked_dir.path_join(f.get_basename() + ".web.jpg"))):
 				shas.append(f.get_basename())
 	DirAccess.make_dir_recursive_absolute(dir.path_join("baked"))
+	var rendered := _rendered([SHARED_INDEX, dir.path_join("local.ndjson")])
 	var baked := 0
 	var failed := 0
 	for sha in shas:
-		if bake(dir, sha):
+		if bake(dir, sha, rendered.has(sha)):
 			baked += 1
 		else:
 			failed += 1
@@ -52,7 +60,20 @@ func _init() -> void:
 	quit(0 if failed == 0 else 1)
 
 
-func bake(dir: String, sha: String) -> bool:
+## The sha256s of the pictures rendered from the physics, from the corpus's index lines.
+func _rendered(paths: Array) -> Dictionary:
+	var out := {}
+	for p in paths:
+		if not FileAccess.file_exists(p):
+			continue
+		for line in FileAccess.get_file_as_string(p).split("\n", false):
+			var j = JSON.parse_string(line)
+			if j is Dictionary and str(j.get("source", "")) == "godot-render":
+				out[str(j.get("sha256", ""))] = true
+	return out
+
+
+func bake(dir: String, sha: String, rendered: bool) -> bool:
 	var src := dir.path_join("blobs").path_join(sha + ".png")
 	if not FileAccess.file_exists(src):
 		src = dir.path_join("blobs").path_join(sha + ".jpg")
@@ -72,9 +93,10 @@ func bake(dir: String, sha: String) -> bool:
 		return false
 	var web := img.duplicate() as Image
 	var side: int = max(web.get_width(), web.get_height())
-	if side > WEB_SIZE:
-		web.resize(maxi(1, web.get_width() * WEB_SIZE / side), maxi(1, web.get_height() * WEB_SIZE / side), Image.INTERPOLATE_CUBIC)
-	if not write_bytes(out + ".web.jpg", web.save_jpg_to_buffer(WEB_QUALITY)):
+	var web_size := RENDERED_WEB_SIZE if rendered else WEB_SIZE
+	if side > web_size:
+		web.resize(maxi(1, web.get_width() * web_size / side), maxi(1, web.get_height() * web_size / side), Image.INTERPOLATE_CUBIC)
+	if not write_bytes(out + ".web.jpg", web.save_jpg_to_buffer(RENDERED_WEB_QUALITY if rendered else WEB_QUALITY)):
 		return false
 	print("  baked  %s -> baked/%s.cells, .six, .web.jpg" % [src.get_file(), sha])
 	return true

@@ -37,8 +37,16 @@ body {
   position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden;
   background: radial-gradient(circle at 50% 45%, #141a22 0%, #07090b 70%);
 }
-#sv-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+#sv-img { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
 #sv-img.sv-shown { opacity: 1; }
+/* A picture with views (the hole: True and the ship's Model): a tap switches; the chip says which. */
+#sv-frame.sv-views { cursor: pointer; }
+#sv-frame.sv-views #sv-img { object-fit: contain; }
+#sv-chip, #sv-switch { position: absolute; z-index: 1; pointer-events: none; font-size: 11px; letter-spacing: .03em; border-radius: 4px; padding: 2px 7px; }
+#sv-chip:empty, #sv-switch:empty { display: none; }
+#sv-chip { top: 8px; left: 8px; background: rgba(11, 13, 16, .78); color: #c9d1db; border: 1px solid #3a4552; font-weight: 600; }
+#sv-frame.sv-model #sv-chip { color: #f2d48a; border-color: #8a6d2a; }
+#sv-switch { bottom: 8px; right: 8px; background: rgba(11, 13, 16, .6); color: #8d98a6; }
 #sv-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #4b5562; font-size: 12px; text-align: center; padding: 20px; }
 #sv-cap { color: #aab4c0; font-size: 12px; }
 #sv-label { color: #6f7a87; font-size: 11px; font-style: italic; }
@@ -103,6 +111,7 @@ body {
   #sv-thumb { width: 2.6em; height: 2.6em; }
   #sv-cap { font-size: .85em; }
   #sv-label { font-size: .8em; }
+  #sv-chip, #sv-switch { font-size: .8em; }
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   #terminal-container { grid-column: 1; grid-row: 2; height: 100%; }
   #sv-panel, #sv-panel.sv-folded {
@@ -149,6 +158,9 @@ body {
  * route: ?media=<url>, ttyd's `-t mediaUrl=<url>`, or ./media/ on the same origin.
  *
  *   {"v":1,"kind":"picture","key":…,"name":…,"caption":…,"label":…,"src":"<sha256>.web.jpg"}
+ *     with "views":[{"view":"True"|"Model",key,caption,label,src},…] when the picture has more than
+ *     one (the rogue hole: the telescope's True view and the ship's model): a tap or click on the
+ *     picture switches, a chip in its corner says which is showing, and the choice is remembered
  *   {"v":1,"kind":"cue","cue":…,"key":…,"label":…,"loop":bool,"srcs":["<sha256>.wav",…],
  *    "score":[[ms, src index, cents, gain %],…]}
  *
@@ -177,7 +189,8 @@ body {
       '<button id="sv-fold" title="Hide or show the picture">‹</button>' +
     '</div>' +
     '<figure id="sv-figure">' +
-      '<div id="sv-frame"><div id="sv-empty">A world’s picture appears here when the ship arrives in orbit.</div><img id="sv-img" alt=""></div>' +
+      '<div id="sv-frame"><div id="sv-empty">A world’s picture appears here when the ship arrives in orbit.</div><img id="sv-img" alt="">' +
+        '<div id="sv-chip"></div><div id="sv-switch"></div></div>' +
       '<figcaption id="sv-cap"></figcaption><div id="sv-label"></div>' +
     '</figure>' +
     '<div id="sv-cue"><span id="sv-hum" title="the spire’s hum"></span><span id="sv-cuelabel"></span><span id="sv-dots"></span></div>';
@@ -216,22 +229,22 @@ body {
   // ------------------------------------------------------------------ pictures
   var newTimer = null;
   var subText = 'pictures and sound appear here';
+  // The views of the picture shown (the hole: True, then the ship's Model), and the one showing.
+  var views = [], viewAt = 0;
+  var CHIP = { True: 'TRUE · the 10 m telescope', Model: 'MODEL · the ship’s model' };
+  var SWITCH = { True: 'tap: the telescope’s view', Model: 'tap: the ship’s sharper model' };
   function showPicture(m, fresh) {
     if (!okName(m.src)) return;
-    var url = mediaBase() + m.src;
-    var img = $('sv-img');
-    img.classList.remove('sv-shown');
+    views = Array.isArray(m.views) ? m.views.filter(function (v) { return v && okName(v.src) && typeof v.view === 'string'; }) : [];
+    if (views.length < 2) views = [{ view: '', caption: m.caption, label: m.label, src: m.src }];
+    var want = load('pictureView', '');
+    viewAt = 0;
+    views.forEach(function (v, i) { if (v.view === want) viewAt = i; });
     if (fresh) focusing(m.name || 'the world');
-    img.onload = function () { img.classList.add('sv-shown'); $('sv-empty').style.display = 'none'; focusing(''); $('sv-sub').textContent = subText; };
-    img.onerror = function () { focusing(''); $('sv-empty').textContent = 'The picture could not be fetched from ' + mediaBase(); $('sv-empty').style.display = 'flex'; };
-    img.src = url;
-    img.alt = m.name || '';
-    $('sv-thumb').src = url;
     $('sv-name').textContent = m.name || 'A world';
-    subText = m.caption || '';
-    $('sv-sub').textContent = subText;
-    $('sv-cap').textContent = m.caption || '';
-    $('sv-label').textContent = m.label || '';
+    showView(fresh);
+    // The other views load now, so a tap switches at once.
+    views.forEach(function (v, i) { if (i !== viewAt) { var pre = new Image(); pre.src = mediaBase() + v.src; } });
     save('picture', m);
     if (fresh) {
       panel.classList.add('sv-new');
@@ -239,6 +252,42 @@ body {
       newTimer = setTimeout(function () { panel.classList.remove('sv-new'); }, 8000);
     }
   }
+  // One view: never drawn larger than its own pixels (max-width is its natural size), smoothly scaled down.
+  function showView(fresh) {
+    var v = views[viewAt];
+    var url = mediaBase() + v.src;
+    var img = $('sv-img');
+    var many = views.length > 1;
+    if (fresh) img.classList.remove('sv-shown');
+    img.onload = function () {
+      img.style.maxWidth = img.naturalWidth + 'px'; img.style.maxHeight = img.naturalHeight + 'px';
+      img.classList.add('sv-shown'); $('sv-empty').style.display = 'none'; focusing(''); $('sv-sub').textContent = subText;
+    };
+    img.onerror = function () { focusing(''); $('sv-empty').textContent = 'The picture could not be fetched from ' + mediaBase(); $('sv-empty').style.display = 'flex'; };
+    img.src = url;
+    img.alt = ($('sv-name').textContent || '') + (many ? ' (' + v.view + ')' : '');
+    $('sv-thumb').src = url;
+    subText = v.caption || '';
+    $('sv-sub').textContent = subText;
+    $('sv-cap').textContent = v.caption || '';
+    $('sv-label').textContent = v.label || '';
+    $('sv-frame').classList.toggle('sv-views', many);
+    $('sv-frame').classList.toggle('sv-model', many && v.view === 'Model');
+    $('sv-chip').textContent = many ? (CHIP[v.view] || v.view) : '';
+    var next = views[(viewAt + 1) % views.length];
+    $('sv-switch').textContent = many ? (SWITCH[next.view] || 'tap: ' + next.view) : '';
+    if (many) note('view ' + v.view);
+  }
+  function switchView(e) {
+    if (views.length < 2) return;
+    e.stopPropagation();
+    viewAt = (viewAt + 1) % views.length;
+    save('pictureView', views[viewAt].view);
+    showView(false);
+    refocus();
+  }
+  $('sv-frame').addEventListener('click', switchView);
+  window.stapledonSwitchView = function () { switchView({ stopPropagation: function () {} }); }; // for tests
 
   // ------------------------------------------------------------------ sound
   var muted = load('muted', false);
@@ -560,6 +609,10 @@ body {
     $('sv-sub').textContent = subText;
     $('sv-cap').textContent = '';
     $('sv-label').textContent = '';
+    views = []; viewAt = 0;
+    $('sv-frame').classList.remove('sv-views', 'sv-model');
+    $('sv-chip').textContent = '';
+    $('sv-switch').textContent = '';
   }
   // While a world's picture is on its way (the game says which world), and while the picture itself
   // downloads, the frame shows the telescope focusing on it.

@@ -197,3 +197,15 @@ export pure func cueJson(c: CueRef, fileOf: (string) -> string) -> string = {
 -- living-worlds.md acceptance 5) and the file (<sha256>.web.jpg).
 export pure func pictureJson(name: string, caption: string, label: string, key: string, src: string) -> string =
   encode(jo([kv("v", jint(1)), kv("kind", js("picture")), kv("key", js(substring(key, 0, 16))), kv("name", js(name)), kv("caption", js(caption)), kv("label", js(label)), kv("src", js(src))]))
+
+-- One view of a picture with more than one (the rogue hole: the telescope's True view and the
+-- ship's model, Processed): its chip ("True", "Model"), caption, label and file.
+export type PictureView = { view: string, caption: string, label: string, key: string, src: string }
+
+-- A picture the page can switch (a tap on it): the first view shows first; "views" lists them all.
+-- The top-level fields are the first view's, so a page that knows no views shows it as before.
+export pure func pictureJsonViews(name: string, vs: [PictureView]) -> string = match vs {
+  [] => "",
+  first :: _ => encode(jo([kv("v", jint(1)), kv("kind", js("picture")), kv("key", js(substring(first.key, 0, 16))), kv("name", js(name)), kv("caption", js(first.caption)), kv("label", js(first.label)), kv("src", js(first.src)),
+    kv("views", ja(map(\w. jo([kv("view", js(w.view)), kv("key", js(substring(w.key, 0, 16))), kv("caption", js(w.caption)), kv("label", js(w.label)), kv("src", js(w.src))]), vs)))]))
+}

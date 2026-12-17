@@ -8,7 +8,7 @@ module stapledons/sim/loop/loop_test
 
 import stapledons/sim/loop/types (Interest, interestBefore, shownHigher, FindView, WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
 import stapledons/sim/loop/look (tidalLockGyr)
-import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture)
+import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture, holeModelConds, holeModelOf)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma,
@@ -48,7 +48,7 @@ import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
   pictureLine, pictureOfLine, picturesWanted, pictureSubject)
-import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
+import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
 import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
@@ -2494,6 +2494,9 @@ pure func checkHolePicture(seed: int) -> bool {
       let replayed = feedLog(withPictures(start(seed, canonSetup("standard"), "default"), true), lines(keysText(shown)));
       arrived.v.ship.at == "hole" && isHolePicture(p) && p.prompt == "" &&
       holeCanonical(cs) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true" &&
+      holeCanonical(holeModelConds(10.0, 0.9)) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=model|mode=processed" &&
+      (match holeModelOf(arrived.v) { Some(m) => m.key == sha256Hex(holeCanonical(holeModelConds(10.0, 0.9))) && m.key != p.key && isHolePicture(m) && contains(m.caption, "sharper than any telescope") && contains(m.caption, "ly from the Sun"), None => false }) &&
+      holeModelOf(off.v) == holeModelOf(arrived.v) &&
       p.key == sha256Hex(holeCanonical(cs)) && strLen(p.key) == 64 && condsOfCanonical(holeCanonical(cs)) == None &&
       contains(p.caption, "shadow") && contains(p.caption, "10 suns") && contains(p.caption, "ly from the Sun") &&
       (match pictureNow(shown) { Some(r) => r.world == "hole" && r.sha256 == "ab" && r.via == "corpus", None => false }) &&
@@ -2505,7 +2508,7 @@ pure func checkHolePicture(seed: int) -> bool {
   }
 }
 
-test "holePicture: an arrival at the rogue hole wants its rendered picture, keyed by its conditions under its own schema; recorded and replayed like a world's; inputs as with pictures off" { checkHolePicture(7) }
+test "holePicture: an arrival at the rogue hole wants its rendered picture, keyed by its conditions under its own schema, and knows its model's key (camera model, mode processed); recorded and replayed like a world's; inputs as with pictures off" { checkHolePicture(7) }
 
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
@@ -2900,7 +2903,10 @@ pure func checkMediaOscBytes() -> bool = {
   oscText("{}", false) == "\u{1B}]7690;{}\u{07}" &&
   oscText("{}", true) == "\u{1B}Ptmux;\u{1B}\u{1B}]7690;{}\u{07}\u{1B}\\" &&
   not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{1B}") &&
-  not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{07}")
+  not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{07}") &&
+  pictureJsonViews("H", [{ view: "True", caption: "t", label: "lt", key: "0123456789abcdef0123", src: "a.web.jpg" }, { view: "Model", caption: "m\u{1B}", label: "lm", key: "fedcba9876543210ff", src: "b.web.jpg" }]) ==
+    "{\"v\":1,\"kind\":\"picture\",\"key\":\"0123456789abcdef\",\"name\":\"H\",\"caption\":\"t\",\"label\":\"lt\",\"src\":\"a.web.jpg\",\"views\":[{\"view\":\"True\",\"key\":\"0123456789abcdef\",\"caption\":\"t\",\"label\":\"lt\",\"src\":\"a.web.jpg\"},{\"view\":\"Model\",\"key\":\"fedcba9876543210\",\"caption\":\"m\\u001b\",\"label\":\"lm\",\"src\":\"b.web.jpg\"}]}" &&
+  pictureJsonViews("H", []) == ""
 }
 
 test "mediaOscBytes: a cue's OSC 7690 sequence byte for byte, plain and in tmux's passthrough; no control byte inside a payload" { checkMediaOscBytes() }

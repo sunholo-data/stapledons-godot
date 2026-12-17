@@ -4,12 +4,23 @@ extends SceneTree
 ## deterministic and on the CPU (float64 Kerr, physics/kerr.gd: the R2-KERR mirror of
 ## sunholo/relativity 0.14.0). No GPU, no window.
 ##
-##   godot --headless --path . --script tools/hole_picture_render.gd -- <out_dir> [size [half_width]]
-##   (make hole-picture renders it and adds it to the picture corpus)
+##   godot --headless --path . --script tools/hole_picture_render.gd -- <out_dir> [size [half_width [view]]]
+##   (make hole-picture renders it and adds it to the picture corpus; make hole-model the model view)
 ##
 ## Writes <out_dir>/hole_telescope_true.png (size x size, default 512) and
 ## <out_dir>/hole_telescope_true.json (the physics, the sky source, the checks, the PNG's sha256).
 ## Prints "hole-picture: 1 frame, <n> checks, 0 failures" last; exits 1 when a check fails.
+##
+## view "model" (Mark, 2026-12-17: "the black hole picture I see on the desktop is very low res"):
+## the ship's model of the same hole, Processed. The same geometry, the same sky, the same frame and
+## the same rays, without the telescope's blur, which no telescope at the ship removes: the shadow's
+## edge sharp, the photon ring thin, the stars near the shadow drawn out into arcs. Each pixel is the
+## mean of the sky over its square: its centre 1/2 and its four corners 1/8 each (quincunx, the
+## corners shared with the neighbours, so about two rays a pixel), and where the shadow's edge
+## crosses it, the trapezoid rule on a twice finer grid (four more rays), so the edge is the area
+## the shadow covers, not a staircase. Writes hole_model_processed.png and .json (mode "Processed",
+## camera "model"; default size 1024; 65 minutes on 14 threads, some hours on the default 4). The
+## True view is unchanged by it. HOLE_PICTURE_THREADS sets the worker threads (default 4).
 ##
 ## What it shows (True, the physics standing order of 2026-10-30: nothing stretched or tinted):
 ##   the hole    10 solar masses, spin a/M 0.9 (sim/loop/hole.ail: holeMassSun, holeSpin, from
@@ -87,6 +98,10 @@ var r_critical := 0
 var r_captured := 0
 var r_done := 0
 var r_t0 := 0
+# The model view: one sample per pixel corner ((size + 1)^2, row-major), then the refined pixels.
+var r_corner := []
+var r_refined := 0
+var r_rays := 0
 
 
 func _init() -> void:
@@ -96,7 +111,12 @@ func _init() -> void:
 		quit(2)
 		return
 	var out_dir: String = args[0]
-	var size := int(args[1]) if args.size() > 1 else 512
+	var view: String = args[3] if args.size() > 3 else "true"
+	if view != "true" and view != "model":
+		print("hole-picture: view %s is not true or model" % view)
+		quit(2)
+		return
+	var size := int(args[1]) if args.size() > 1 else (1024 if view == "model" else 512)
 	if args.size() > 2:
 		half_width = float(args[2])
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -111,6 +131,9 @@ func _init() -> void:
 
 	var t0 := Time.get_ticks_msec()
 	var basis := _basis()
+	if view == "model":
+		_finish_model(out_dir, size, basis, t0)
+		return
 	var lin := _render(basis, size)
 	_check("C4", "rays that failed to integrate", float(r_failed), 0.0, 0.0)
 	var m_per_px := 2.0 * half_width / float(size)
@@ -236,7 +259,7 @@ func _render(basis: Dictionary, size: int) -> PackedFloat32Array:
 	r_rows = []
 	r_rows.resize(size)
 	r_t0 = Time.get_ticks_msec()
-	var threads := maxi(1, OS.get_processor_count() - 2)
+	var threads := _threads()
 	print("hole-picture: tracing %d x %d rays on %d threads ..." % [size, size, threads])
 	var id := WorkerThreadPool.add_group_task(_row, size, threads, true)
 	WorkerThreadPool.wait_for_group_task_completion(id)
@@ -286,6 +309,212 @@ func _row(py: int) -> void:
 	r_done += 1
 	if r_done % 64 == 0:
 		print("hole-picture: %d / %d rows (%.0f s)" % [r_done, size, (Time.get_ticks_msec() - r_t0) / 1000.0])
+	r_mutex.unlock()
+
+
+## ------------------------------------------------------------------ the model view (Processed)
+
+## A corner sample's status, in the Color's alpha: sky, captured (the shadow, black), failed.
+const S_SKY := 1.0
+const S_DARK := 0.0
+const S_FAILED := -1.0
+
+
+func _finish_model(out_dir: String, size: int, basis: Dictionary, t0: int) -> void:
+	var lin := _render_model(basis, size)
+	_check("C4", "rays that failed to integrate", float(r_failed), 0.0, 0.0)
+	var bytes := PackedByteArray()
+	bytes.resize(size * size * 3)
+	for i in size * size * 3:
+		bytes[i] = int(round(clampf(_lin_to_srgb(lin[i]), 0.0, 1.0) * 255.0))
+	var img := Image.create_from_data(size, size, false, Image.FORMAT_RGB8, bytes)
+	var png_path := out_dir.path_join("hole_model_processed.png")
+	img.save_png(png_path)
+	var sha := FileAccess.get_sha256(png_path)
+	var m_per_px := 2.0 * half_width / float(size)
+	var r_obs_m := R_OBS_RS * Kerr.rs_metres(MASS_MSUN)
+	var m_metres := 0.5 * Kerr.rs_metres(MASS_MSUN)
+	var frame_rad := 2.0 * half_width * m_metres / r_obs_m
+	var blur_px := []
+	for c in 3:
+		blur_px.append(PSF_SIGMA_LD * float(WAVELENGTHS_M[c]) / APERTURE_M * r_obs_m / m_metres / m_per_px)
+	var secs := (Time.get_ticks_msec() - t0) / 1000.0
+	var manifest := {
+		"schema": "hole-picture-render/1",
+		"tool": "tools/hole_picture_render.gd",
+		"size": size,
+		"renderer": "CPU float64, Kerr.trace_lens at every pixel corner and centre, and on a twice finer grid where the shadow's edge crosses a pixel (physics/kerr.gd, the sunholo/relativity 0.14.0 kerr_trace mirror)",
+		"mode": "Processed",
+		"view": "model",
+		"png": png_path.get_file(),
+		"sha256": sha,
+		"hole": {"mass_msun": MASS_MSUN, "spin": SPIN, "source": "sim/loop/hole.ail holeMassSun, holeSpin"},
+		"observer": {
+			"r_rs": R_OBS_RS, "r_au": r_obs_m / AU_M, "r_m": r_obs_m,
+			"source": "sim/loop/lens.ail holeRadiusM (observe lens.freeFallStartRs, D-196): the observing radius",
+			"frame": "hovering (static): blueshift 1 + %s, not applied (below one pixel value)" % str(1.0 / sqrt(1.0 - 1.0 / R_OBS_RS) - 1.0),
+			"facing_galactic": HOLE_DIR_GAL,
+			"facing_lb_deg": [rad_to_deg(fposmod(atan2(HOLE_DIR_GAL[1], HOLE_DIR_GAL[0]), TAU)), rad_to_deg(asin(HOLE_DIR_GAL[2]))],
+			"facing_note": "from the Sun's side along the hole's line to the Sun (hole.ail holeDir)",
+			"spin_axis_galactic": [r_z[0], r_z[1], r_z[2]],
+			"spin_axis_note": "across the line of sight, towards galactic north (assumed: canon does not orient it); the observer in the equator; screen up is the spin axis, screen right the hole's direction of rotation"
+		},
+		"trace": {"u": U_TRACE, "step": Kerr.DEFAULT_STEP, "scaling": "pixels by impact parameter b = r sin(psi) / sqrt(1 - 2M/r)",
+			"rays": r_rays, "refined_px": r_refined, "captured_samples": r_captured, "critical_samples": r_critical, "failed_samples": r_failed,
+			"pixel": "the mean over the pixel's square: its 4 corners (shared with its neighbours) 1/8 each and its centre 1/2 (quincunx); where the shadow's edge crosses it (its samples not all sky or all dark), the trapezoid rule on its 3 x 3 grid (corners 1/16, edge midpoints 1/8, centre 1/4)"},
+		"camera": {
+			"kind": "model", "psf": "none: the ship's model of what is there, not what a telescope records",
+			"telescope_blur_not_applied_px": blur_px, "frame_gm_c2": 2.0 * half_width, "frame_arcsec": frame_rad * ARCSEC_PER_RAD,
+			"pixel_gm_c2": m_per_px
+		},
+		"sky": {"png": SKY_PNG, "from": "data/raw/background/noirlab_10k.tif, sha256 %s (sips -s format png)" % SKY_TIF_SHA256,
+			"png_sha256": FileAccess.get_sha256(SKY_PNG),
+			"sampling": "bilinear; sRGB decoded to linear light, averaged in linear light, sRGB encoded; no exposure change"},
+		"render_seconds": secs,
+		"checks": checks,
+		"failures": failures
+	}
+	var jf := FileAccess.open(out_dir.path_join("hole_model_processed.json"), FileAccess.WRITE)
+	jf.store_string(JSON.stringify(manifest, "  ") + "\n")
+	jf.close()
+	print("hole-picture: %s sha256 %s (%.0f s, %d rays, %d of %d pixels on the shadow's edge refined)" % [png_path, sha, secs, r_rays, r_refined, size * size])
+	print("hole-picture: 1 frame, %d checks, %d failures" % [checks.size(), failures])
+	quit(0 if failures == 0 else 1)
+
+
+## One ray at impact-parameter coordinates (x right, y up, GM/c^2): the sky's linear colour, alpha
+## its status. Pure: the same place gives the same colour on any thread.
+func _sample(x: float, y: float) -> Color:
+	var psi := _psi_of_b(sqrt(x * x + y * y))
+	var chi := atan2(-y, x)
+	var ray := Kerr.trace_lens(U_TRACE, SPIN, Kerr.screen_dir(psi, chi))
+	if not ray["ok"]:
+		match str(ray["error"]):
+			"captured": return Color(0, 0, 0, S_DARK)
+			"critical": return Color(0, 0, 0, S_DARK - 0.5)
+			_: return Color(0, 0, 0, S_FAILED)
+	var ang := Kerr.lens_angles(ray, psi)
+	var s := Kerr.sky_from_angles(U_TRACE, SPIN, psi, chi, ang["bend"], ang["twist"])
+	var c := _sky(r_er[0] * s[0] + r_ephi[0] * s[1] + r_z[0] * s[2], r_er[1] * s[0] + r_ephi[1] * s[1] + r_z[1] * s[2], r_er[2] * s[0] + r_ephi[2] * s[1] + r_z[2] * s[2])
+	c.a = S_SKY
+	return c
+
+
+func _tally(samples: Array) -> void:
+	var failed := 0
+	var critical := 0
+	var captured := 0
+	for c: Color in samples:
+		if c.a == S_FAILED:
+			failed += 1
+		elif c.a == S_DARK - 0.5:
+			critical += 1
+		elif c.a == S_DARK:
+			captured += 1
+	r_failed += failed
+	r_critical += critical
+	r_captured += captured
+	r_rays += samples.size()
+
+
+func _render_model(basis: Dictionary, size: int) -> PackedFloat32Array:
+	r_size = size
+	r_er = basis["er"]
+	r_ephi = basis["ephi"]
+	r_z = basis["z"]
+	r_corner = []
+	r_corner.resize(size + 1)
+	r_rows = []
+	r_rows.resize(size)
+	r_done = 0
+	r_t0 = Time.get_ticks_msec()
+	var threads := _threads()
+	print("hole-picture: model view, tracing %d x %d pixel corners on %d threads ..." % [size + 1, size + 1, threads])
+	var id := WorkerThreadPool.add_group_task(_corner_row, size + 1, threads, true)
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	print("hole-picture: corners done (%.0f s); now the pixel centres, and the shadow's edge finer ..." % [(Time.get_ticks_msec() - r_t0) / 1000.0])
+	r_done = 0
+	id = WorkerThreadPool.add_group_task(_model_row, size, threads, true)
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	var lin := PackedFloat32Array()
+	lin.resize(size * size * 3)
+	for py in size:
+		var row: PackedFloat32Array = r_rows[py]
+		for i in size * 3:
+			lin[py * size * 3 + i] = row[i]
+	return lin
+
+
+func _corner_row(j: int) -> void:
+	var size := r_size
+	var step := 2.0 * half_width / float(size)
+	var y := half_width - float(j) * step
+	var row := []
+	row.resize(size + 1)
+	for i in size + 1:
+		row[i] = _sample(float(i) * step - half_width, y)
+	r_mutex.lock()
+	r_corner[j] = row
+	_tally(row)
+	r_done += 1
+	if r_done % 64 == 0:
+		print("hole-picture: corners %d / %d rows (%.0f s)" % [r_done, size + 1, (Time.get_ticks_msec() - r_t0) / 1000.0])
+	r_mutex.unlock()
+
+
+## The shadow's edge crosses the pixel: its samples are not all sky or all dark.
+func _mixed(cs: Array, ctr: Color) -> bool:
+	for c: Color in cs:
+		if c.a != ctr.a:
+			return true
+	return false
+
+
+func _model_row(py: int) -> void:
+	var size := r_size
+	var step := 2.0 * half_width / float(size)
+	var top: Array = r_corner[py]
+	var bot: Array = r_corner[py + 1]
+	var row := PackedFloat32Array()
+	row.resize(size * 3)
+	var extra := []
+	var refined := 0
+	var y0 := half_width - float(py) * step
+	var h := 0.5 * step
+	for px in size:
+		var x0 := float(px) * step - half_width
+		var cs := [top[px], top[px + 1], bot[px], bot[px + 1]]
+		var ctr := _sample(x0 + h, y0 - h)
+		extra.append(ctr)
+		var out := Color(0, 0, 0)
+		if _mixed(cs, ctr):
+			refined += 1
+			var mids := [_sample(x0 + h, y0), _sample(x0 + h, y0 - step), _sample(x0, y0 - h), _sample(x0 + step, y0 - h)]
+			extra.append_array(mids)
+			for ch in 3:
+				var sc := 0.0
+				for c: Color in cs:
+					sc += c[ch]
+				var sm := 0.0
+				for c: Color in mids:
+					sm += c[ch]
+				out[ch] = sc / 16.0 + sm / 8.0 + ctr[ch] / 4.0
+		else:
+			for ch in 3:
+				var sc := 0.0
+				for c: Color in cs:
+					sc += c[ch]
+				out[ch] = sc / 8.0 + ctr[ch] / 2.0
+		row[px * 3] = out.r
+		row[px * 3 + 1] = out.g
+		row[px * 3 + 2] = out.b
+	r_mutex.lock()
+	r_rows[py] = row
+	_tally(extra)
+	r_refined += refined
+	r_done += 1
+	if r_done % 64 == 0:
+		print("hole-picture: pixels %d / %d rows (%.0f s)" % [r_done, size, (Time.get_ticks_msec() - r_t0) / 1000.0])
 	r_mutex.unlock()
 
 
@@ -362,3 +591,12 @@ func _blur(lin: PackedFloat32Array, size: int, sigmas: Array) -> void:
 				for k in range(-r, r + 1):
 					acc += w[k + r] * tmp[clampi(y + k, 0, size - 1) * size + x]
 				lin[(y * size + x) * 3 + c] = acc
+
+
+## Worker threads: HOLE_PICTURE_THREADS, default 4 (2026-12-17: a render on 14 of the Studio's 16
+## cores made the game Mark was playing lag; slower is fine). Each pixel is a pure function of its
+## place, so the count changes only the time, never a byte of the PNG.
+func _threads() -> int:
+	var env := OS.get_environment("HOLE_PICTURE_THREADS")
+	var n := int(env) if env.is_valid_int() else 4
+	return clampi(n, 1, maxi(1, OS.get_processor_count() - 2))
