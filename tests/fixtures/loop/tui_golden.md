@@ -82,18 +82,18 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5          [1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -117,29 +117,30 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5         ▶[1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5         ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly · light 40.9 y old         
-   the light says now: life 100%  minds 1 in 12,000  · seen: planet, o2_ch4                         
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 100%  minds 1 in 17,000  · seen: planet, o2_ch4                         
+   star's age unknown: 0 to 10 Gyr                                                                  
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▰▰   19.6  ▰▰▰▱▱   45.3  ×2.3       ▰▰▱▱▱      7 kg    86.2 y                  
-   [1s]  cruise   ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ×7.1       ▰▰▱▱▱     20 kg    82.2 y                  
-   [1p]  push     ▰▰▱▱▱   0.28  ▰▰▰▱▱   40.9  ×148       ▰▰▰▰▱    312 kg    81.7 y                  
-   at arrival (cruise): alive 100%  minds 1 in 12,000                                               
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
+   at arrival (cruise): alive 100%  minds 1 in 17,000                                               
    offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -160,29 +161,29 @@ reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly �
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5          [1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                             ▶[2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                             ▶[2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 ly · light 19.9 y old     
    the light says now: life 100%  minds 1 in 17,000  · seen: planet, o2_ch4                         
    star's age unknown: 0 to 10 Gyr                                                                  
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [2c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
-   [2s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
-   [2p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
+   [2c]  conserve ▰▰▰▰▱   9.53  ▰▰▰▱▱   22.1  ×2.3       ▰▰▱▱▱      5 kg    42.0 y                  
+   [2s]  cruise   ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ×7.1       ▰▰▱▱▱     12 kg    40.0 y                  
+   [2p]  push     ▰▱▱▱▱   0.13  ▰▰▱▱▱   19.9  ×148       ▰▰▰▰▱    158 kg    39.8 y                  
    at arrival (cruise): alive 100%  minds 1 in 17,000                                               
    offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -204,29 +205,30 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5         ▶[1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5         ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly · light 40.9 y old         
-   the light says now: life 100%  minds 1 in 12,000  · seen: planet, o2_ch4                         
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 100%  minds 1 in 17,000  · seen: planet, o2_ch4                         
+   star's age unknown: 0 to 10 Gyr                                                                  
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▰▰   19.6  ▰▰▰▱▱   45.3  ×2.3       ▰▰▱▱▱      7 kg    86.2 y                  
-   [1s]  cruise   ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ×7.1       ▰▰▱▱▱     20 kg    82.2 y                  
-   [1p]  push     ▰▰▱▱▱   0.28  ▰▰▰▱▱   40.9  ×148       ▰▰▰▰▱    312 kg    81.7 y                  
-   at arrival (cruise): alive 100%  minds 1 in 12,000                                               
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
+   at arrival (cruise): alive 100%  minds 1 in 17,000                                               
    offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -247,29 +249,30 @@ reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly �
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5          [1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────   ▶[12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────   ▶[12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 ly · light 5.96 y old     
-   the light says now: life 0%  minds 0%  · seen: planet                                            
+reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10.5 ly · light 10.5 y old  
+   the light says now: life 99%  minds 0%  · seen: planet                                           
+   young star, 1.1 Gyr: too young for complex life                                                  
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [12c] conserve ▰▰▰▱▱   2.86  ▰▰▱▱▱   6.61  ×2.3       ▰▱▱▱▱      4 kg    12.6 y                  
-   [12s] cruise   ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ×7.1       ▰▰▱▱▱      7 kg    12.0 y                  
-   [12p] push     ▰▱▱▱▱   0.04  ▰▰▱▱▱   5.96  ×148       ▰▰▰▱▱     55 kg    11.9 y                  
-   at arrival (cruise): alive 0%  minds 0%                                                          
+   [12c] conserve ▰▰▰▰▱   5.03  ▰▰▱▱▱   11.6  ×2.3       ▰▱▱▱▱      4 kg    22.1 y                  
+   [12s] cruise   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ×7.1       ▰▰▱▱▱      9 kg    21.1 y                  
+   [12p] push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.5  ×148       ▰▰▰▱▱     89 kg    21.0 y                  
+   at arrival (cruise): alive 99%  minds 0%                                                         
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -280,7 +283,7 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
  ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
 ```
 
-## 7 · key `1`
+## 7 · key `9`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -290,83 +293,40 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5         ▶[1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                             ▶[9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly · light 40.9 y old         
-   the light says now: life 100%  minds 1 in 12,000  · seen: planet, o2_ch4                         
-                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▰▰   19.6  ▰▰▰▱▱   45.3  ×2.3       ▰▰▱▱▱      7 kg    86.2 y                  
-   [1s]  cruise   ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ×7.1       ▰▰▱▱▱     20 kg    82.2 y                  
-   [1p]  push     ▰▰▱▱▱   0.28  ▰▰▰▱▱   40.9  ×148       ▰▰▰▰▱    312 kg    81.7 y                  
-   at arrival (cruise): alive 100%  minds 1 in 12,000                                               
-   offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
-────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
-           [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
-```
-
-## 8 · key `0`
-
-```text
- ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
-────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
-                                                                                                    
-chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5          [1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
-      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
-      ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
-   50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                             ▶[10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
-                                                                                                    
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 9  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
 ```
 
-## 9 · key `1`
+## 8 · key `9`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -376,83 +336,40 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5         ▶[1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+  100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                             ▶[9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+    0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● 55 Cancri · HZ world · biosignature · strong · 40.9 ly · light 40.9 y old         
-   the light says now: life 100%  minds 1 in 12,000  · seen: planet, o2_ch4                         
-                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▰▰   19.6  ▰▰▰▱▱   45.3  ×2.3       ▰▰▱▱▱      7 kg    86.2 y                  
-   [1s]  cruise   ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ×7.1       ▰▰▱▱▱     20 kg    82.2 y                  
-   [1p]  push     ▰▰▱▱▱   0.28  ▰▰▰▱▱   40.9  ×148       ▰▰▰▰▱    312 kg    81.7 y                  
-   at arrival (cruise): alive 100%  minds 1 in 12,000                                               
-   offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
-────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
-           [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
-```
-
-## 10 · key `0`
-
-```text
- ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
-────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
-                                                                                                    
-chance of life now                  destinations                       ly  light      life     minds
-  100%┤     7 2 4 3 6  1  5          [1]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
-      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
-      ┤                              [5]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
-   50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
-      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                             ▶[10] ● Alpha Centauri A · world  4.3   4.32        0%        0%
-    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
-                                                                                                    
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 9  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
 ```
 
-## 11 · key `c` · step `10c`
+## 9 · key `c` · step `9c`
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by conserve: y commits (final), x cancels              seed 7 
@@ -461,15 +378,15 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [10g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's
+   [9g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
      best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
      than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
      focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
@@ -478,17 +395,17 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
+ [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
  [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
  [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
  [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [7]  ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
+ [10] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [11] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [12] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -509,14 +426,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 12 · key `p` · step `10p`
+## 10 · key `p` · step `9p`
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by push: y commits (final), x cancels                  seed 7 
@@ -525,15 +442,15 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [10g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's
+   [9g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
      best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
      than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
      focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
@@ -542,17 +459,17 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
+ [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
  [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
  [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
  [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [7]  ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
+ [10] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [11] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [12] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
@@ -573,14 +490,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 13 · key `s` · step `10s`
+## 11 · key `s` · step `9s`
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
@@ -589,15 +506,15 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [10g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's
+   [9g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
      best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
      than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
      focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
@@ -606,17 +523,17 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
+ [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
  [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
  [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
  [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [7]  ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
+ [10] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [11] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [12] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -637,14 +554,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 16 · note: short hop, the light is fresh
+## 14 · note: short hop, the light is fresh
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
@@ -653,15 +570,15 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old   
+reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [10c] conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
-   [10s] cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
-   [10p] push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
+   [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [9s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [9p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [10g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's
+   [9g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
      best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
      than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
      focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
@@ -670,17 +587,17 @@ reason card [10] ● Alpha Centauri A · world 2 · biosignature · strong · 4.
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
+ [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
+ [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
  [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
  [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
  [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [7]  ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
+ [10] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [11] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
+ [12] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -702,14 +619,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 10  [G] survey               
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 17 · key `y` · step `y` · time passes
+## 15 · key `y` · step `y` · time passes
 
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
@@ -741,7 +658,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 17 · after the crossing
+## 15 · after the crossing
 
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
@@ -784,7 +701,7 @@ decision Stopover Triage
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 18 · key `i`
+## 16 · key `i`
 
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
@@ -827,7 +744,7 @@ decision Stopover Triage
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 19 · key `2` · step `2` · time passes
+## 17 · key `2` · step `2` · time passes
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
@@ -851,7 +768,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ✉ ASK     [v] Archive                   ←→ k Esc n q                                               
 ```
 
-## 19 · after the crossing
+## 17 · after the crossing
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
@@ -889,7 +806,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ✉ ASK     [v] Archive                   ←→ panels  k finds  n note  q quit                         
 ```
 
-## 20 · key `m`
+## 18 · key `m`
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
@@ -899,18 +816,18 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤      7 2 3 4 6  1 5          [1]  ● 55 Cancri · HZ world     44.5   44.5      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 16.5   16.5      100%  1 in 17k
+  100%┤        1 2 4 6  3 5          [1]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 16.5   16.5      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     44.5   44.5      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    14.4   14.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   54.0   54.0       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  26.0   26.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 12.6   12.6       99%        0%
-      ┤                              [8]  ○ Barnard's Star · world 1  6.5   6.46        0%        0%
-      ┤                              [9]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
-      ┤                              [10] ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
-    0%┤      8 1210                  [11] ○ Ross 128 · world 1       10.3   15.5        0%        0%
-      └──────────────────────────    [12] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+      ┤                              [7]  ○ Barnard's Star · world 1  6.5   6.46        0%        0%
+      ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
+      ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
+      ┤                              [10] ○ Ross 128 · world 1       10.3   15.5        0%        0%
+    0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+      └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -923,7 +840,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ✉ ASK     [v] Archive                   ↑↓ ←→ k Esc n q                                            
 ```
 
-## 21 · key `h`
+## 19 · key `h`
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
@@ -933,18 +850,18 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1                            
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
-  100%┤      7 2 3 4 6  1 5          [1]  ● 55 Cancri · HZ world     44.5   44.5      100%  1 in 12k
-      ┤                              [2]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
-      ┤                              [3]  ● Delta Pavonis · HZ world 16.5   16.5      100%  1 in 17k
+  100%┤        1 2 4 6  3 5          [1]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 16.5   16.5      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     44.5   44.5      100%  1 in 12k
       ┤                              [4]  ● 61 Cygni A · HZ world    14.4   14.4      100%  1 in 20k
       ┤                              [5]  ● Gl581 Outer · HZ world   54.0   54.0       98%  1 in 20k
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  26.0   26.0       99%  <1 in 1M
-      ┤                              [7]  ○ Epsilon Eridani · HZ wor 12.6   12.6       99%        0%
-      ┤                              [8]  ○ Barnard's Star · world 1  6.5   6.46        0%        0%
-      ┤                              [9]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
-      ┤                              [10] ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
-    0%┤      8 1210                  [11] ○ Ross 128 · world 1       10.3   15.5        0%        0%
-      └──────────────────────────    [12] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+      ┤                              [7]  ○ Barnard's Star · world 1  6.5   6.46        0%        0%
+      ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
+      ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
+      ┤                              [10] ○ Ross 128 · world 1       10.3   15.5        0%        0%
+    0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+      └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100   ▶[h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -963,7 +880,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 22 · key `s` · step `hs`
+## 20 · key `s` · step `hs`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
@@ -981,18 +898,18 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● 55 Cancri · HZ world        ▰▰▰▰▱   6.34  ▰▰▰▱▱   44.9  ▰▰▱▱▱     21 kg    89.4 y  1 in 12k 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y  1 in 17k 
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y  1 in 17k 
+ [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y  1 in 17k 
+ [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   6.34  ▰▰▰▱▱   44.9  ▰▰▱▱▱     21 kg    89.4 y  1 in 12k 
  [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   2.05  ▰▰▱▱▱   14.5  ▰▰▱▱▱     10 kg    28.9 y  1 in 20k 
  [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.70  ▰▰▰▱▱   54.6  ▰▰▱▱▱     24 kg   108.6 y  1 in 20k 
  [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.70  ▰▰▰▱▱   26.3  ▰▰▱▱▱     14 kg    52.2 y  <1 in 1M 
- [7]  ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.79  ▰▰▱▱▱   12.7  ▰▰▱▱▱     10 kg    25.3 y        0% 
- [8]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y        0% 
- [9]  ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y        0% 
- [10] ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y        0% 
- [11] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y        0% 
- [12] ○ Ross 128 · world 2          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y        0% 
+ [7]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y        0% 
+ [8]  ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y        0% 
+ [9]  ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y        0% 
+ [10] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y        0% 
+ [11] ○ Ross 128 · world 2          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y        0% 
+ [12] ○ Lacaille 9352 · world 1     ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y        0% 
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -1020,7 +937,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
 ```
 
-## 23 · key `r`
+## 21 · key `r`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
@@ -1046,7 +963,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
 ```
 
-## 24 · key `l`
+## 22 · key `l`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
@@ -1085,7 +1002,7 @@ recent   ship y │ Earth y │ what
  ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
 ```
 
-## 25 · key `j`
+## 23 · key `j`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
@@ -1103,7 +1020,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
  ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
 ```
 
-## 26 · key `?`
+## 24 · key `?`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
@@ -1178,7 +1095,7 @@ colours
  ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
 ```
 
-## 27 · key `y` · step `y` · time passes
+## 25 · key `y` · step `y` · time passes
 
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1204,7 +1121,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 27 · after the crossing
+## 25 · after the crossing
 
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1251,7 +1168,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 28 · key `1` · step `1` · time passes
+## 26 · key `1` · step `1` · time passes
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1281,7 +1198,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 28 · after the crossing
+## 26 · after the crossing
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1324,7 +1241,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 29 · key `t`
+## 27 · key `t`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1368,7 +1285,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 30 · key `t`
+## 28 · key `t`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1412,7 +1329,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 31 · key `W` · step `W` · time passes
+## 29 · key `W` · step `W` · time passes
 
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
@@ -1433,7 +1350,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  [any key] the next tick  [Esc] run to the end  [t] change the tick  [n] note  [q] quit             
 ```
 
-## 32 · key <enter>
+## 30 · key <enter>
 
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
@@ -1457,7 +1374,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  [any key] the next tick  [Esc] run to the end  [t] change the tick  [n] note  [q] quit             
 ```
 
-## 33 · key <enter>
+## 31 · key <enter>
 
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
@@ -1512,7 +1429,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 34 · key <esc>
+## 32 · key <esc>
 
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
@@ -1567,7 +1484,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 35 · key `2` · step `2` · time passes
+## 33 · key `2` · step `2` · time passes
 
 ```text
  ▶ UNDER WAY to Sol                                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1589,7 +1506,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  [any key] the next tick  [Esc] run to the end  [t] change the tick  [n] note  [q] quit             
 ```
 
-## 36 · key `b`
+## 34 · key `b`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1632,7 +1549,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 37 · key `t`
+## 35 · key `t`
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -1676,7 +1593,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 38 · key `e` · step `e` · time passes
+## 36 · key `e` · step `e` · time passes
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1697,7 +1614,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 38 · after the crossing
+## 36 · after the crossing
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1733,7 +1650,7 @@ which universe this was
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 39 · key `b`
+## 37 · key `b`
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1769,7 +1686,7 @@ which universe this was
  ←→ panels  k finds  n note  q quit                                                                 
 ```
 
-## 40 · key `l`
+## 38 · key `l`
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
@@ -1808,7 +1725,7 @@ recent   ship y │ Earth y │ what
  ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
 ```
 
-## 41 · key `q`
+## 39 · key `q`
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 

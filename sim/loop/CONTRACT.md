@@ -47,7 +47,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
 | `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
 | `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
-| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest` (every setup): the interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
+| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` (every setup since D-214): the banded interest order; `interest` (games begun before D-214): the first interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
 | `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every setup; the run header records it as `"sweep_cards":true`, and a header without it (every run before D-209) replays with the D-196 sweep and no ageing cards |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
@@ -625,6 +625,21 @@ chances of minds etc top"*; `types.interestBefore`), one order for the chart's d
 Only the ship's beliefs (D-68), the same numbers the rows show (life %, minds as *1 in N*), compared
 exactly: no weight, no sum, nothing that depends on evaluation order, so the strict VM and the
 interpreter give the same list.
+
+**D-214, the banded order** (`destRank` `interest2`, every game begun since; `types.interestBeforeIn`).
+A game whose header says `interest` keeps the order above and replays as played.
+
+1. a heard technosignature or leakage first;
+2. the chance of minds **by band**, highest first: factor-of-two bands of the figure the row shows
+   (*1 in N* banded at 10,000 × 2^k: [5k, 10k), [10k, 20k), [20k, 40k), …; a percentage at 1, 2, 4,
+   … 64 %; under one in a million one band; an exact zero another);
+3. within a band, nearest first in **5-ly steps**; within a step the **named** stars (a common name,
+   `types.namedStar`) before catalogue numbers (`Gaia DR3 …`, `CNS5 …`, `HIP …`), then nearest;
+4. the chance of life as shown; 5. the world id.
+
+All integer arithmetic on the displayed figures and one floor of the distance. Seed 7 at Sol on the
+real sky: Mu Cassiopeiae (1 in 8.9k) still leads; Alpha Centauri B (4.3 ly, 1 in 15k) leads the
+next band instead of sitting at #23 behind far stars a digit likelier.
 
 **`@<world>`** (kind `chart`, when `Setup.chartFinds`) puts a find on the chart while docked or with a
 plan. One legal action stands for every find: its `key` is `@`, and `step` takes `@` followed by a

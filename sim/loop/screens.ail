@@ -10,7 +10,7 @@ module stapledons/sim/loop/screens
 -- i Hindsight, l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
-import ./types (Interest, byInterest, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
+import ./types (Interest, byInterestIn, isInterestRank, namedStar, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
@@ -59,7 +59,7 @@ export type ChartQuery = { lens: string, sort: string, kind: string, host: strin
 export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "interest", kind: "all", host: "all", band: "all", search: "", find: "", typing: false }
 
 -- The query a game opens on: the finds in the order its chart ranks destinations (Setup.destRank).
-export pure func queryFor(destRank: string) -> ChartQuery = if destRank == "interest" then defaultQuery() else { defaultQuery() | sort: "kind" }
+export pure func queryFor(destRank: string) -> ChartQuery = if isInterestRank(destRank) then defaultQuery() else { defaultQuery() | sort: "kind" }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -1250,11 +1250,12 @@ export pure func lensFinds(v: View, l: string) -> [FindView] = filter(\f. inLens
 pure func passes(q: ChartQuery, f: FindView) -> bool =
   inLens(q.lens, f) && (q.kind == "all" || findClass(f) == q.kind) && (q.host == "all" || f.hostClass == q.host) && inBand(q.band, f.distanceLy) && matches(q.search, f)
 
-pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world }
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name) }
 
 export pure func chartRows(v: View, q: ChartQuery) -> [FindView] = {
   let rows = filter(\f. passes(q, f), v.finds)
-  if q.sort == "interest" then byInterest(interestOfFind, rows) else sortBy(\a b. findCmp(q.sort, a, b), rows)
+  -- the game's own interest order (D-214: "interest2" the banded one; a run begun before keeps its own)
+  if q.sort == "interest" then byInterestIn(v.destRank, interestOfFind, rows) else sortBy(\a b. findCmp(q.sort, a, b), rows)
 }
 
 -- How many rows the query leaves (no sort).
@@ -1928,7 +1929,7 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 -- its destinations by it (types.interestBefore), so the reason for the order is on the row (D-21).
 pure func mindsText(c: CandidateView) -> string = if c.kind == "home" || c.kind == "hole" then "—" else chanceShort(c.techNow)
 
-pure func plansMinds(p: Profile, v: View, w: int) -> bool = v.destRank == "interest" && not plansNarrow(w) && (if (plansProfile(p, w)).lightAge then 99 else 89) <= w
+pure func plansMinds(p: Profile, v: View, w: int) -> bool = isInterestRank(v.destRank) && not plansNarrow(w) && (if (plansProfile(p, w)).lightAge then 99 else 89) <= w
 
 pure func plansRow(p: Profile, v: View, c: CandidateView, minds: bool) -> [Span] = {
   let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 27))]
@@ -1960,7 +1961,7 @@ pure func plansRowsOf(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]]
   if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c, plansMinds(p, v, w))] else {
     let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(c.name)]
     let mindsSpan = [sp(Warn, "  minds ${mindsText(c)}")]
-    let mindsOn = v.destRank == "interest" && c.kind != "home" && c.kind != "hole"
+    let mindsOn = isInterestRank(v.destRank) && c.kind != "home" && c.kind != "hole"
     match find(\pr. pr.kind == "standard_cruise", c.profiles) {
       None => [head ++ (if mindsOn && lineCells(head ++ mindsSpan) <= w then mindsSpan else [])],
       Some(pr) => {

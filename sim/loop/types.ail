@@ -14,9 +14,9 @@ module stapledons/sim/loop/types
 -- finder and core returned, copied, never recomputed or summed.
 
 import std/option (Option, Some, None)
-import std/string (compare)
+import std/string (compare, startsWith)
 import std/list (map, sortBy)
-import std/math (round, floatToInt)
+import std/math (round, floatToInt, floor)
 
 export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 
@@ -72,7 +72,9 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  "chart_finds" in its header (false) and is offered no such key, as played
 --   destRank       Mark, 2026-12-17 ("sort the list of destinations be interesting? obviously chances
 --                  of minds etc top"): how the chart ranks the worlds it offers as keys 1..n.
---                  "interest" (new games; the header says "dest_rank":"interest"): interestBefore, a heard
+--                  "interest2" (D-214, new games since; header "dest_rank":"interest2"): interestBeforeIn,
+--                  the minds odds in factor-of-two bands, nearest first within a band, named stars first
+--                  within a 5-ly step. "interest" (games begun before D-214): interestBefore, a heard
 --                  technosignature first, then the ship's chance of minds now, then of life now, then
 --                  nearest. "kind": minds, life, the habitable zone, each nearest first, the order every
 --                  run recorded before it has (no "dest_rank" in its header) and replays with, as played
@@ -134,7 +136,7 @@ export pure func defaultSetup() -> Setup = {
   surveyRules: 2,
   hopSpeeds: true,
   chartFinds: true,
-  destRank: "interest",
+  destRank: "interest2",
   sweepCards: true,
   opening: "sol",
   difficulty: "",
@@ -174,7 +176,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   surveyRules: 2,
   hopSpeeds: true,
   chartFinds: true,
-  destRank: "interest",
+  destRank: "interest2",
   sweepCards: true,
   opening: "hole",
   difficulty: d,
@@ -221,7 +223,7 @@ export pure func shownHigher(a: float, b: float) -> int = shownCmp(shownOf(a), s
 -- fixed integer arithmetic on the belief's own floats (the same on the strict VM and the
 -- interpreter); no weight or sum, so no tie depends on evaluation order. byInterest sorts a list
 -- with each key computed once (a finds list holds hundreds of worlds and is drawn every frame).
-export type Interest = { techno: bool, minds: float, life: float, ly: float, world: string }
+export type Interest = { techno: bool, minds: float, life: float, ly: float, world: string, named: bool }
 
 type InterestKey = { techno: bool, minds: Shown, life: Shown, ly: float, world: string }
 
@@ -243,6 +245,72 @@ export pure func interestBefore(a: Interest, b: Interest) -> int = keyBefore(key
 
 export pure func byInterest(of: (t) -> Interest, xs: [t]) -> [t] =
   map(\p. p.x, sortBy(\p q. keyBefore(p.k, q.k), map(\x. { k: keyOf(of(x)), x: x }, xs)))
+
+-- D-214 (Mark, 2026-12-17: "yes on the interest order"; Alpha Centauri B, 4.3 ly at "1 in 15k", sat at
+-- #23 behind far stars a digit likelier). destRank "interest2", the order of every game begun since;
+-- a run recorded with "interest" keeps interestBefore above and replays as played:
+--   1. a heard technosignature or leakage first;
+--   2. the chance of minds by band, highest first: factor-of-two bands of the figure the row shows,
+--      "1 in N" banded at 10,000 x 2^k ([5k,10k), [10k,20k), [20k,40k), ...), a percentage at
+--      1, 2, 4, ... 64 %; under one in a million one band, an exact zero another (bandOf);
+--   3. within a band, nearest first in 5-ly steps (stepLy), and within a step the named stars (a
+--      common name, not a catalogue number: namedStar) before the rest, then nearest;
+--   4. the chance of life as shown; 5. the world id.
+-- All integer arithmetic on the displayed figures (oneInShown, percentShown) and one floor of the
+-- distance, so the strict VM and the interpreter agree and no tie depends on evaluation order.
+export pure func isInterestRank(rank: string) -> bool = rank == "interest" || rank == "interest2"
+
+-- A world or star name that is a catalogue number rather than a name (catalogue.starNameIn: a star
+-- without a common name is called by its catalogue id).
+export pure func namedStar(name: string) -> bool =
+  not (startsWith(name, "Gaia DR") || startsWith(name, "CNS5") || startsWith(name, "HIP "))
+
+export pure func stepLy() -> float = 5.0
+
+-- k with N in [10,000 x 2^k, 10,000 x 2^(k+1)): below 10,000 k is negative.
+pure func oneInBand(n: int) -> int = if n >= 10000 then upBand(n, 10000, 0) else downBand(n, 2, 1)
+
+pure func upBand(n: int, e: int, k: int) -> int = if n >= 2 * e then upBand(n, 2 * e, k + 1) else k
+
+pure func downBand(n: int, m: int, j: int) -> int = if n * m >= 10000 then 0 - j else downBand(n, 2 * m, j + 1)
+
+-- k with p in [2^k, 2^(k+1)) %, from 1 %.
+pure func pctBand(p: int) -> int = pctUp(p, 2, 0)
+
+pure func pctUp(p: int, e: int, k: int) -> int = if p >= e then pctUp(p, 2 * e, k + 1) else k
+
+-- One integer per band, larger is likelier: tier first, then the band within it.
+pure func bandOf(sh: Shown) -> int =
+  if sh.tier == 3 then 300 + pctBand(sh.v)
+  else if sh.tier == 2 then 200 + 50 - oneInBand(0 - sh.v)
+  else 100 * sh.tier
+
+type BandKey = { techno: bool, minds: int, step: int, named: bool, ly: float, life: Shown, world: string }
+
+pure func bandKeyOf(i: Interest) -> BandKey =
+  { techno: i.techno, minds: bandOf(shownOf(i.minds)), step: floatToInt(floor(i.ly / stepLy())), named: i.named, ly: i.ly, life: shownOf(i.life), world: i.world }
+
+pure func bandBefore(a: BandKey, b: BandKey) -> int = {
+  let l = shownCmp(a.life, b.life);
+  if a.techno && not b.techno then 0 - 1
+  else if b.techno && not a.techno then 1
+  else if a.minds != b.minds then b.minds - a.minds
+  else if a.step != b.step then a.step - b.step
+  else if a.named && not b.named then 0 - 1
+  else if b.named && not a.named then 1
+  else if a.ly < b.ly then 0 - 1
+  else if a.ly > b.ly then 1
+  else if l != 0 then l
+  else compare(a.world, b.world)
+}
+
+-- The order a game's destRank names: "interest2" the banded order, anything else interestBefore.
+export pure func interestBeforeIn(rank: string, a: Interest, b: Interest) -> int =
+  if rank == "interest2" then bandBefore(bandKeyOf(a), bandKeyOf(b)) else interestBefore(a, b)
+
+export pure func byInterestIn(rank: string, of: (t) -> Interest, xs: [t]) -> [t] =
+  if rank == "interest2" then map(\p. p.x, sortBy(\p q. bandBefore(p.k, q.k), map(\x. { k: bandKeyOf(of(x)), x: x }, xs)))
+  else byInterest(of, xs)
 
 -- ------------------------------------------------------------------ actions
 

@@ -6,7 +6,7 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (Interest, byInterest, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
@@ -250,10 +250,10 @@ pure func findBefore(a: FindView, b: FindView) -> int =
   if kindRankOf(a.kind) != kindRankOf(b.kind) then kindRankOf(a.kind) - kindRankOf(b.kind)
   else if a.distanceLy < b.distanceLy then 0 - 1 else if a.distanceLy > b.distanceLy then 1 else compare(a.world, b.world)
 
-pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world }
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name) }
 
 pure func findOrder(rank: string, fs: [FindView]) -> [FindView] =
-  if rank == "interest" then byInterest(interestOfFind, fs) else sortBy(findBefore, fs)
+  if isInterestRank(rank) then byInterestIn(rank, interestOfFind, fs) else sortBy(findBefore, fs)
 
 pure func chartShown(s: GameState) -> bool = match s.phase { Docked => true, Planned(_) => true, Survey(_) => true, _ => false }
 
