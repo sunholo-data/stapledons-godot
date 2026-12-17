@@ -39,7 +39,7 @@ import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolve
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
-import stapledons/sim/loop/screens (render, renderPaged, lastPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
+import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, measuredCatalogue)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
@@ -688,9 +688,16 @@ func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, col
   ev => {
     let next = feed(sent, ev)
     saveIfChanged(ctx, sent, next)
-    nativeLoop(ctx, session, samePage(sent, next), cols, rows)
+    nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
   }
 }
+
+-- A key that changes the chart's query or picks another find (loop-real-chart M5) turns to the page
+-- that shows the find picked (screens.focusPage; the first page when none is), so ↑↓ and a find's
+-- number never pick a row off the screen. Presentation only, as PgDn and PgUp are.
+func pagedTo(ctx: Ctx, before: Session, after: Session, cols: int, rows: int) -> Session ! {FS} =
+  if after.ui.chart == before.ui.chart then samePage(before, after)
+  else { after | ui: { after.ui | page: focusPage(after.profile, { uiView(after.ui) | build: buildLine(ctx) }, view(after), cols, panelRows(ctx, after, rows)) } }
 
 -- A key that changes what is on screen (another panel, a step, a card, another star) starts it
 -- at its first page again.
@@ -1000,7 +1007,8 @@ pure func starOffers(s: Session) -> [Offer] = {
 pure func lensCardOffers(s: Session) -> [Offer] =
   if s.ui.lens == "" then [] else [{ key: "y", kind: "lens", label: "take the lens look (final)" }, { key: "x", kind: "look", label: "back out of the lens look" }]
 
-pure func offers(s: Session) -> [Offer] = lensCardOffers(s) ++ lookOffers() ++ starOffers(s) ++ filter(\o. s.ui.lens == "" || (o.key != "y" && o.key != "x"), map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions))
+-- The chart's `@` (loop-real-chart M5) names a find by its id, so it is not offered as a bare key.
+pure func offers(s: Session) -> [Offer] = lensCardOffers(s) ++ lookOffers() ++ starOffers(s) ++ filter(\o. o.kind != "chart" && (s.ui.lens == "" || (o.key != "y" && o.key != "x")), map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions))
 
 pure func offerJson(o: Offer) -> Json = jo([kv("key", js(o.key)), kv("kind", js(o.kind)), kv("label", js(o.label))])
 
