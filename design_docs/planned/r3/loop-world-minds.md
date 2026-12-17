@@ -1,6 +1,6 @@
 # R3-LOOP-WORLD-MINDS: a society that reacts
 
-**Status:** Approved 2026-12-17 (design only; nothing built): direction by **D-206**, the open questions by **D-208** (Mark, attended: *"I accept all 17"*; OQ-M1..OQ-M17 resolved as recommended). Publishing `sunholo/social_dynamics` 0.5.0 awaits a separate yes. Earlier: Direction approved by Mark (attended, 2026-12-17; ledger **D-206**): *"I guess we also need to start modelling the planet reactions to us - do we have that covered anywhere yet? we were htinking for minds it would follow a similar process as internal social dynamics, to stress the internal vs external aspects"*, then *"and does this take account of social grousp influence on each other? both internal and external"*, then, shown the gaps and the proposal, *"yes great - please continue"*. Widened the same day: *"so we will also have inter-galactic relationships and attidudes, once we have connected groups"*, corrected to interstellar (*"interstella not inter galactic"*): relationships between the civilisations of our galaxy, the interworld web of D-191. That is §7.
+**Status:** Approved 2026-12-17 (design only; nothing built): direction by **D-206**, the open questions by **D-208** (Mark, attended: *"I accept all 17"*; OQ-M1..OQ-M17 resolved as recommended). [Q183] Publishing `sunholo/social_dynamics` 0.5.0 is approved by **D-210** (Mark, attended 2026-12-17: *"yes you cna publish"*), after its tests, CHANGELOG, `[release] kind` and `ailang pkg quality` with no gates (V14). Revised 2026-12-17 after the pick-time quorum (mission iteration 183; see "Changes for Mark" and the Change log); the direction and every D-208 ruling are unchanged. Earlier: Direction approved by Mark (attended, 2026-12-17; ledger **D-206**): *"I guess we also need to start modelling the planet reactions to us - do we have that covered anywhere yet? we were htinking for minds it would follow a similar process as internal social dynamics, to stress the internal vs external aspects"*, then *"and does this take account of social grousp influence on each other? both internal and external"*, then, shown the gaps and the proposal, *"yes great - please continue"*. Widened the same day: *"so we will also have inter-galactic relationships and attidudes, once we have connected groups"*, corrected to interstellar (*"interstella not inter galactic"*): relationships between the civilisations of our galaxy, the interworld web of D-191. That is §7.
 **Release:** R3, a slice of [R3-LOOP-LAB](loop-lab.md) (D-185: new rules go into the `sim/loop/` kernel and the TUI first). It fills the node of the L3 web (loop-lab §3.1, D-191). No new roadmap row.
 **Priority:** P1. The strike, landing and bubble-sharing acts of [loop-landing-contact.md](loop-landing-contact.md) and the support measure of `loop-tech.md` §3.6 (D-198) have no consequences without it.
 
@@ -75,7 +75,7 @@ Scored with the `game-vision-designer` skill (feature-validation mode, against `
 | Others' opinion | A neighbour's account, Earth's beam, a bloc's word: a **stubborn virtual agent** in W whose value is the last delivered message | §2.3, §7 |
 | Forgetting | Anchors and attitudes halve every H years (one H per world, D-198); upheavals multiply by (1 − h). Both are uniform scalings, so they need no re-settling | §4 |
 | Support | **σ = Σ p_i τ_i** (power-weighted trust). Beam while σ ≥ 0.2, answer while σ ≥ 0.5 (D-198) | §5 |
-| Tempo | State is committed only at events (deliveries, upheavals); between them a view is computed, never stored. Rounds are a month; any start settles within 64 rounds | §4 |
+| Tempo | State is committed only at events (deliveries, upheavals); between them a view is computed, never stored. Rounds are a month; a settle stops at a fixed point or at 64 rounds, and either way ends within 10 ppm of the exact x* [Q183] | §2.5, §4 |
 | Web | Worlds keep attitudes only toward worlds they have heard; alliances by offer and acceptance across light-years; a bloc acts as one only after a council round of 2 × its diameter | §7 |
 
 ### 1. A world's minds
@@ -152,6 +152,7 @@ For faction i with temperament v_i and the world's other factions j:
 - **Self-weight** w_ii = 1 − λ_i (§1.1), unless no other faction passes the cut below, in which case w_ii = 1.
 - **Off-diagonal** w_ij ∝ p_j · (K_ij − κ_cut) for K_ij > κ_cut = 0.6, else 0, scaled to fill 1 − w_ii, apportioned in integers so the row sums exactly 10⁶.
 - **Virtual agents** (§2.3) take a share of the off-diagonal budget, at most 0.3 of it in total (Design).
+- [Q183] **The cap is a contract, and the package owns it.** For faction i the off-diagonal budget is B_i = S − w_ii. `influence.withSources` (§15) takes the cap as an argument and refuses (`Err`) any request whose source weights for one faction sum to more than ⌊cap · B_i / S⌋. The kernel always passes cap = 300,000. The self-weight w_ii, and so λ_i, never changes. The faction's in-world weights shrink to fill B_i minus the sources' share, and are apportioned so the row still sums to exactly S. A faction with w_ii = S has B_i = 0, so no virtual agent reaches it: a lone faction is moved only through its anchor (§5.2). SD-11 works the cap.
 
 The cut is Flache et al.'s second class, similarity-biased influence: factions too unlike each other stop listening. That keeps factions apart; it never pushes them apart (§2.4).
 
@@ -180,9 +181,14 @@ Repulsion (moving away from a disliked source) is **off**: an experiment designe
 #### 2.5 Integer arithmetic
 
 - All opinions, weights, anchors and powers are integers in ppm (S = 10⁶). One step: `x_i ← (λ_i · ⌊Σ_j w_ij x_j / S⌋ + (S − λ_i) · u_i) / S`, integer division, all values non-negative, so floor is the only rounding. VM and interpreter agree bit for bit.
-- **Settling:** iterate until x is unchanged or 64 rounds (Design cap). From any start the error after k rounds is at most 0.8^k · S; 0.8^64 · S = 0.63 ppm (SD-7).
-- **Rounding bound:** the integer map is a contraction with factor λ_max ≤ 0.8 and adds at most 1 ppm per step, so its fixed point lies within ⌈1/(1 − λ_max)⌉ = 5 ppm of the exact x* (SD-6). SD-1 lands within 1 ppm.
+- [Q183] **The integer map need not converge.** An earlier draft said the integer map is a contraction that always settles within 64 rounds. That is false. Flooring can leave it in a cycle. SD-17 is a two-cycle inside this doc's own domain (coupled, λ ≤ 0.8). The integer map can also have more than one fixed point: SD-3 from u and from 0 stop 1 ppm apart. So `settle` promises a bounded, deterministic iteration and an error bound, not convergence.
+- [Q183] **Settling (the contract).** `settle(net, u, x, cap)` applies `step` at most `cap` times (the kernel passes 64, Design). For k = 1 … cap it computes y = step(x). If y = x it returns `{ x, rounds: k − 1, status: Converged }`. Otherwise it sets x ← y and goes on. After `cap` steps without a repeat it returns `{ x: x_cap, rounds: cap, status: CapReached }`. **`rounds` counts the steps that changed x.** The confirming step is evaluated but not counted, so a converged settle evaluates rounds + 1 steps. **On `CapReached` the iterate after exactly `cap` steps (x_cap) is returned and governs policy.** It is a pure function of (net, u, x, cap), so it is identical on both backends and in every replay. The error bound below holds for it as for a fixed point, so the kernel treats both statuses alike and records the status only as a diagnostic (the persona sweep counts `CapReached` settles).
+- [Q183] **Rounding bound, with both floors.** Write F for the exact map, F(x)_i = λ_i (Wx)_i / S² + (S − λ_i) u_i / S, and G for the integer step. The inner floor drops a fraction f_i ∈ [0, 1) of ⌊(Wx)_i / S⌋, which costs λ_i f_i / S < 0.8 ppm after the outer multiply. The outer floor drops up to another 1 ppm. So 0 ≤ F(x)_i − G(x)_i < e = 1 + λ_max/S ≤ 1.8 ppm, and G never rounds up. ΛW/S is non-negative with row sums λ_i, so its ∞-norm is λ_max ≤ 0.8 (§1.1). With x* = F(x*):
+  - above x*: x_k − x* ≤ ΛW(x_{k−1} − x*)/S, so max_i (x_k − x*)_i ≤ 0.8^k · max(0, max_i (x_0 − x*)_i);
+  - below x*: x* − x_k < ΛW(x* − x_{k−1})/S + e, so max_i (x* − x_k)_i < 0.8^k · S + e/(1 − 0.8) = 0.8^k · S + 9.
+  - After 64 rounds 0.8^64 · S = 0.63 ppm, so every component of x_64 lies in (x*_i − 9.7, x*_i + 0.7) from any start in [0, S]. Every integer fixed point and every point of a cycle repeats forever, so it lies in **(x*_i − 9, x*_i]** (SD-6). Converged or not, a settle of 64 rounds ends within 10 ppm of x*. SD-1 lands 0.68 and 0.75 ppm under x*; SD-17's cycle lies 0.86 and 1.86 ppm under x*; 4,000 random coupled networks (1–5 factions, 0–3 virtual agents, random starts) stayed within (x* − 5.0, x*] (V24).
 - **Half-lives:** `decay(v, Δd, Hd)` = ⌊v · L[q mod 256] / S⌋ >> ⌊q / 256⌋ with q = ⌊256 Δd / Hd⌋ (days), L[k] = round(S · 2^(−k/256)): a 256-entry table, finite over its whole range (gate 5), lagging the continuous curve by at most H/256 (SD-8).
+- [Q183] **The shift is clamped.** `decay` returns 0 when ⌊q/256⌋ ≥ 20, with no shift evaluated. Inputs are in [0, S], so ⌊v · L[k] / S⌋ ≤ 10⁶ < 2²⁰ = 1,048,576, and a shift of 20 or more already gives 0 (2⁻²⁰ · 10⁶ = 0.95 < 1). The clamp therefore changes no value. It makes the result independent of how an engine treats a shift of 64 or more. That case is reachable: at H = 10 y (3,652 d) a gap of 640 y (233,760 d) gives q = 16,386, a shift of 64. The controller measured `>> 64`, `>> 70` and `>> 10000` as 0 on AILANG v1.0.0's three backends (V25), so this is not a live bug. SD-8 now carries the boundary and the long gap. `decay` also requires 0 ≤ v ≤ S, Δd ≥ 0 and Hd ≥ 1 (a `requires` contract on the caller).
 
 ### 3. Evidence in
 
@@ -269,6 +275,8 @@ A **view** at time t (what the world is like when the light that reaches the shi
 
 Step 1 is exact because decay is a uniform scaling and FJ is linear: scaling u and x by the same factor scales x* by it. One H per world (not per faction) is what makes that so (OQ-M2). Upheaval hits (×(1 − h)) are uniform too.
 
+[Q183] **Settling commits and scaling commits.** A commit that changes anchors or W (a delivery, a revolution, a coup, a schism) is a **settling commit**: it computes the view at its time, stores that as the new pre-settle x and starts a new *settle base* at tCommit. A commit that only scales (decay, a disaster's ×(1 − h), a revolution folded past the cap of §4.3) is a **scaling commit**: it scales the stored anchors and pre-settle x in place and keeps the settle base, so step 2 still counts months from the base. A scaling commit runs no FJ rounds and takes no decision (no unrest update, schism check, ladder draw or account). Both kinds are pure functions of the committed state and the event, so AC-W4 is unaffected.
+
 **Path independence** is a gate (AC-W4): the committed states of every world after a run are byte-identical whether the ship looked at the world every day, once, or never.
 
 **Light-delayed reads.** The ship reads world X as it was at the emission time t_e = t − |p − X|. For a ship slower than light t_e never decreases (dt_e/dt = 1 − v·r̂ ≥ 1 − β > 0), so a view never needs a commit later than the last one already processed. Commits older than the earliest open read (the ship's current t_e for that world, and the send time of any message in flight from it) are dropped.
@@ -287,10 +295,33 @@ Only worlds the ship has touched (evidence about the ship has arrived) or that t
 | Agents in one FJ network | ≤ 15 | 5 + 10 |
 | Rounds per settle | ≤ 64 | SD-7 |
 | Attitudes a delivery touches | ≤ 5 (τ, φ, ω, and τ_k, φ_k for the subject world) | §3.3 |
-| Multiply-adds per commit | ≤ 64 × 15² × 5 = 72,000 | |
+| Multiply-adds per commit | ≤ 64 × 15² × 5 = 72,000 | (superseded by the [Q183] table below: it left out the view each commit needs and the 19 attitudes a re-weighting commit re-settles) |
 | Commits per run | deliveries (galactic-web's cascade bound: "a few hundred") + revolutions and coups; plain upheavals and decay are scalings, not settles | §6 |
 
-So a run's society work is tens of millions of integer operations at most, not per tick and not per world in the catalogue. WM2 measures it on the VM with `make loop-society-probe` and the persona sweep (WM8) holds it under a budget (Design: 2 s of VM time per run).
+[Q183] **The quorum showed the old sentence here ("tens of millions of integer operations at most") was not proved.** A branching factor of two bounds the width of a cascade, not its length or the run's total. Upheavals at up to 1/50 y in 48 societies over a 100,000-year run come to 96,000 events, and any of them could start accounts. The caps below make the bound true. Each is a hard limit, enforced in the kernel and counted in the probe.
+
+| Cap [Q183] | Value (Design) | What happens at the cap |
+|---|---|---|
+| **C1 Hop limit** | 3 | Every world-originated message carries a hop count. A message sent because of a ship act, an upheaval or a decision is hop 0. A message scheduled by a delivery of hop h is hop h + 1. A delivery of hop 3 schedules nothing. With two messages per delivery (galactic-web §2.4), one root yields at most 1 + 2 + 4 + 8 = 15 deliveries |
+| **C2 Account cooldown** | max(d_ik, 50 y) per directed edge i → k | i sends k no second account sooner than this after its last one. A larger move waits and is folded into the next account |
+| **C3 World-originated deliveries a run** | 512 | galactic-web §2.4's "a few hundred deliveries", made hard. Once 512 deliveries of world-originated messages (accounts, relays, broadcasts, world-to-world answers, introductions a world makes; Earth's included) have been scheduled, worlds schedule no more. What is already in flight still arrives. Worlds still react to everything that reaches them. The ship's own messages and acts, and the answers worlds send to the ship, are never refused and do not count. Answers to the ship commit no society; their number is bounded by the ship's requests |
+| **C4 Re-weighting commits a society** | 16 a run | A revolution, coup or schism changes W and re-settles. After a society's 16th, a revolution still moves power and hits anchors as a scaling commit (§4.1); its new W is built at that society's next settling commit. A schism or coup past the cap is not drawn |
+
+| Cost item (multiply-adds, MAC) | Bound | Arithmetic |
+|---|---:|---|
+| One round, one attitude | ≤ 75 | 5 faction rows × 15 columns; the virtual agents' rows are fixed (w = 1 on themselves) and cost nothing |
+| Attitudes per society | 19 | τ, φ, ω, and τ_k, φ_k for 8 worlds |
+| A full view (all attitudes) | ≤ 91,200 | 64 × 75 × 19 |
+| A settling commit | ≤ 182,400 | a view at its time + a settle of all attitudes |
+| A scaling commit | ≤ 190 | 5 × 19 anchors and 5 × 19 pre-settle opinions scaled; no rounds |
+| World-originated deliveries (C3) | ≤ 512 × 182,400 = 93,388,800 | |
+| Re-weighting commits (C4) | ≤ 48 × 16 × 182,400 = 140,083,200 | |
+| Upheavals as scalings | ≤ 96,000 × 190 = 18,240,000 | 48 × 100,000 y / 50 y; §6.1's 4 × base at Earth's 1/200 y |
+| **Per run, worst case, not counting ship acts** | **≤ 2.52 × 10⁸** | the three lines above |
+| Per ship act | ≤ 48 × 182,400 = 8,755,200 | a settling commit in each society that catches it; acts are the player's and never refused |
+| Per kernel step that reads every society's σ | ≤ 48 × 64 × 75 = 230,400 | a τ-only view each |
+
+So a run's society work is **at most about 2.5 × 10⁸ integer multiply-adds, plus at most 8.8 × 10⁶ per ship act and 2.3 × 10⁵ per kernel step that reads every world**. It is never per tick of the galaxy clock, never per world in the catalogue, and it does not grow with run length beyond the 18 M of scalings. That is the arithmetic worst case: every settle at the 64-round cap. SD-1 and SD-3 converge in 11 to 15 step evaluations. WM2 measures typical work on the VM with `make loop-society-probe`, and the persona sweep (WM8) holds it under a budget (Design: 2 s of VM time per run). The probe also runs a cap-saturating fixture, which checks that C1–C4 hold (a gate) and reports its time (a finding for Mark, not a gate).
 
 ### 5. Support as an output (D-198)
 
@@ -303,11 +334,13 @@ D-198's rules are unchanged and read σ: X keeps its beam on the ship while σ �
 #### 5.2 A world with one faction is the D-198 scalar, bit for bit
 
 With one faction: W = [1], so by the coupling condition λ = 0 and every FJ step returns x = u. Power p = S, so σ = S · u / S = u. Each D-198 event maps to the same integer operation on u:
-- a contact of kind g with appraisal r = 1 (a one-faction world appraises the three D-198 kinds at r = 1 and ignores every other kind): u + g(S − u)/S, D-198's σ + g(1 − σ);
+- a contact of kind g with appraisal r = 1 (a one-faction world appraises the three D-198 kinds at r = 1 on τ): u + g(S − u)/S, D-198's σ + g(1 − σ);
 - an upheaval: u(S − h)/S, D-198's σ(1 − h);
 - the half-life: `decay(u, Δd, Hd)`, the same function D-198's scalar uses (§5.3).
 
-So the σ trace of a one-faction world equals the scalar's trace for any stream of events (AC-W2, SD-5). A multi-faction world whose factions share one temperament, power and anchor also settles to u (every row averages equal values), which is a second control.
+[Q183] **Every other kind.** An earlier draft said a one-faction world "ignores every other kind". That left a world downgraded past the cap of §4.2 with no reaction to being struck or to witnessing a strike, and no fear φ for §7.2's hostility edges. The rule is now: under `society_rules` 1, a one-faction world appraises **every** kind by the §3.3 table, with its single faction's temperament (the world's own axes). The one exception is τ for D-198's three kinds (plan, relayed finding, arrival), which is fixed at r = 1 as above. So a struck one-faction world takes −1 on trust and +1 on fear; an attributed strike it catches moves its τ and φ as the table says; and it builds φ and φ_k, so it can hold hostility edges. It hears neighbours' accounts only through the facts they carry, appraised on its anchor: its w_11 = S leaves no budget for virtual agents (§2.2). Under `society_rules` 0 the scalar alone runs, and it has no other kinds.
+
+So **the identity AC-W2 checks is exactly this:** for any keyed event stream made only of D-198's events (contacts of the three kinds, upheaval hits, ends, and the half-life), a one-faction world's σ trace equals the scalar's, byte for byte (SD-5). A stream containing any other kind may differ, and should. AC-W2's control is a strike in the stream: σ falls under rules 1 and does not under rules 0. A multi-faction world whose factions share one temperament, power and anchor also settles to u (every row averages equal values), which is a second control.
 
 #### 5.3 Versions and replay
 
@@ -322,7 +355,7 @@ So the σ trace of a one-faction world equals the scalar's trace for any stream 
 - **Policy.** On each matter a world decides (beam to the ship, answer a request, join a bloc, guard or spread a design), its stance is the power-weighted mean of its factions' attitudes. Beaming and answering use σ and D-198's thresholds; the others need the world's quorum (§1.1).
 - **Unrest.** At each commit where a decision is taken, ν_i ← ν_i + 0.3 · |stance_i − policy| · (S − ν_i)/S (Design), decaying with a 25-year half-life. Bands as `crew_core` cohorts use them: content < 0.25 ≤ uneasy < 0.5 ≤ strained < 0.75 ≤ breaking.
 - **Upheavals** come from `worlds.history.upheavalsIn(h, key, t0, t1)`, the keyed constant-hazard stream `loop-tech.md` OQ-S4 proposes for the package (Earth's base rate one severe upheaval per 200 years, Design there). A world with a society draws the **same** stream (so U = 0 reproduces it exactly) plus an **unrest stream** with its own key: candidates at 3 × the base rate, each kept with probability U(t)/S (thinning; U = power-weighted unrest at the candidate time, from the view). The total rate is base × (1 + 3U/S), at most 4 × base (SD-14).
-- **What an upheaval does.** Every anchor × (1 − h): D-198's h, 0.3 for a disaster, 0.5 for a revolution. A revolution also moves 0.3 of the ruling faction's power to the faction with the most unrest, and halves the winners' unrest. That changes W, so a revolution is a settling commit; a disaster is a scaling.
+- **What an upheaval does.** Every anchor × (1 − h): D-198's h, 0.3 for a disaster, 0.5 for a revolution. A revolution also moves 0.3 of the ruling faction's power to the faction with the most unrest, and halves the winners' unrest. That changes W, so a revolution is a settling commit; a disaster is a scaling. [Q183] A society makes at most 16 re-weighting commits (revolutions, coups, schisms) a run; past that a revolution is folded into a scaling commit and its new W waits for the next settling commit (C4, §4.3).
 - **The strike's own world.** `loop-landing-contact.md` §4.4 sends a strike of 10⁵–10⁶ Mt into the struck world's stream as its worst upheaval and ends a single world's span at ≥ 10⁶ Mt (OQ-L4). Survivors appraise at −1 trust, +1 fear (§3.3).
 
 All these events feed `sunholo/worlds`' upheaval stream as records `{ world, t, kind: disaster|revolution|schism|coup|strike, h }`, which the ship sees only as news when their light arrives (§10).
@@ -352,7 +385,7 @@ Mark, 2026-12-17: *"so we will also have [interstellar] relationships and attitu
 
 - **An edge exists only after delivery.** World i holds attitudes toward world k only once a message from or about k has been delivered to i. Two worlds can hold different, out-of-date pictures of each other, and usually do: each knows the other as it was d years ago, through whatever the other chose to say.
 - **What i holds about k**, per faction (FJ opinions with anchors moved by appraisal, §3.3): **trust τ_k** and **fear φ_k**. Per world, computed: **kinship K_ik** = 10⁶ − mean |v̄_i − v̂_k| over the axes, where v̂_k is k's temperament **as k's messages have revealed it** (each decoded message reveals its sender's axes with an error that narrows with translation confidence, IO2 step A; Design), and **i's view of the ship as k reported it** (k's account).
-- **Accounts.** When a world's attitude to the ship, or to a third world it shares an edge with, has moved by ≥ 0.1 since its last account to a neighbour, it sends an account (within galactic-web's cascade bound of two messages per delivery). An account carries its σ-like trust of the ship, its fear of the ship, the facts it witnessed (a strike it caught, a gift it received) and its stance toward third worlds. At the receiver it is a virtual agent (§2.3): **neighbours' accounts of the ship move a world even if the ship never went there.**
+- **Accounts.** When a world's attitude to the ship, or to a third world it shares an edge with, has moved by ≥ 0.1 since its last account to a neighbour, it sends an account (within galactic-web's cascade bound of two messages per delivery). [Q183] The move is checked only at settling commits (§4.1). Accounts also obey the hop limit, the per-edge cooldown max(d_ik, 50 y) and the run's 512 world-originated deliveries (C1–C3, §4.3). An account carries its σ-like trust of the ship, its fear of the ship, the facts it witnessed (a strike it caught, a gift it received) and its stance toward third worlds. At the receiver it is a virtual agent (§2.3): **neighbours' accounts of the ship move a world even if the ship never went there.**
 - **Edge cap:** each society keeps attitudes toward at most 8 worlds (Design): those with the largest |τ| + |φ|, ties by id. Earth and the ship are always kept. So the web has at most 48 × 10 = 480 directed edges.
 
 #### 7.2 Blocs: nested on the same rule
@@ -400,7 +433,7 @@ Rivals arm: each raises an armament level by one step per committed hostility ev
 
 #### 7.6 How the web is advanced
 
-With the world societies, on the same event queue (galactic-web §2.2): when the kernel moves time (a leg, a wait, a study), it delivers every message, act and account that arrives in the span, in order, committing each receiver. Each commit may schedule new messages (cascade bound two). Bloc membership changes only at commits. Nothing is computed for a world between its events.
+With the world societies, on the same event queue (galactic-web §2.2): when the kernel moves time (a leg, a wait, a study), it delivers every message, act and account that arrives in the span, in order, committing each receiver. Each commit may schedule new messages (cascade bound two). [Q183] Only settling commits schedule messages, and every message is subject to C1–C3 (§4.3): a chain ends at hop 3, an edge carries at most one account per max(d_ik, 50 y), and the run stops scheduling world-originated deliveries at 512. Bloc membership changes only at commits. Nothing is computed for a world between its events.
 
 ### 8. The ship's own society (scales a and c)
 
@@ -429,7 +462,7 @@ With W = I the targets are today's, so 0.7.0 behaviour is the control. SD-13b: t
 | **Schisms and upheavals** | §6.1–§6.2 → the `worlds` upheaval stream | news, if the ship decodes the world's broadcasts; else a change of pattern |
 | **Leagues, alliances, rival camps** | §7.2 | what members say ("we speak for…"), coordinated beams |
 | **Arms races** | §7.4 | probes launched (galactic-web §6.4), warnings |
-| **Guarding or spreading bubble technology** | A world given the design (D-203: every recipient that can forge gains the strike) **guards** it (keeps it from every world outside its bloc) when its power-weighted fear of others or of the ship ≥ 0.5, or it is arming; else it **spreads** it to allies when its expansion and openness are high; a strained faction may **leak** it (§6.3). Whether a recipient can use it is the forge and drive data rows of galactic-web OQ-W16 and OQ-W17, evaluated in the truth; the guard/spread rule works under any ruling | a bubble ship's signatures, strikes elsewhere, its own messages (`loop-landing-contact.md` §5.3) |
+| **Guarding or spreading bubble technology** | A world given the design (D-203: every recipient that can forge gains the strike) **guards** it (keeps it from every world outside its bloc) when its power-weighted fear of others or of the ship ≥ 0.5, or it is arming; else it **spreads** it to allies when its expansion and openness are high; a strained faction may **leak** it (§6.3). Whether a recipient can use it is decided by galactic-web OQ-W16's forge rule ("one data row", no default yet) and OQ-W17's drive answer (recommended there: the 100 % generator is the spire's, so other bubbles fly on fusion photon drives) [Q183: wording matched to PR #68, V21], evaluated in the truth; the guard/spread rule works under any ruling | a bubble ship's signatures, strikes elsewhere, its own messages (`loop-landing-contact.md` §5.3) |
 | **Unauthorised acts** | §6.3 | a second voice, a beam cut without news, a design from an unexpected sender, hostile light at a landing |
 | **Words** | AI-written in the faction's voice from the decision already made (§12) | messages |
 
@@ -529,31 +562,32 @@ The loop's four persona bots, mapped to galactic-web §7.1's styles, should land
 
 **Prefix.** `SD-n`, for social dynamics. Checked 2026-12-17 that it is unused: no `SD-<digits>` id in this repo's design docs or code (only `BSD-3-Clause` licence strings matched), the design repo at `b5efb7a`, or the cached `social_dynamics`, `crew_core` and `worlds` packages. The repo's other prefixes (OB, HB, RS, RES, SUP, LW, …) are untouched; SUP rows stay `loop-tech.md`'s and are quoted here as SD-9.
 
-All rows below were computed in exact rational arithmetic and, for the integer rows, by the integer map of §2.5 (a scratch oracle, not committed). ppm values are integers.
+All rows below were computed in exact rational arithmetic and, for the integer rows, by the integer map of §2.5 (a scratch oracle, not committed). ppm values are integers. [Q183] WM0 commits that oracle as `tools/world_minds_ref.py` (role `oracle`): it recomputes every SD row, exact and integer, and the package's tests must agree with it (Deliverables, V24). For integer settles, "rounds" counts the steps that changed x (§2.5); the start is stated in each row, because the integer map can have more than one fixed point.
 
 | ID | Case | Inputs | Expected |
 |---|---|---|---|
-| SD-1 | FJ, two factions | W = [[0.6, 0.4], [0.2, 0.8]], λ = 1 − diag(W) = (0.4, 0.2), u = (0.9, 0.1) | x* = (583/790, 103/790) = (0.737975, 0.130380); integer settle (737974, 130379) in 10 rounds from u, 12 from 0 |
+| SD-1 | FJ, two factions | W = [[0.6, 0.4], [0.2, 0.8]], λ = 1 − diag(W) = (0.4, 0.2), u = (0.9, 0.1) | x* = (583/790, 103/790) = (0.737975, 0.130380); integer settle (737974, 130379), `Converged`, in 10 rounds from u and 12 from (0, 0) (11 and 13 step evaluations) [Q183: rounds defined] |
 | SD-2 | Support from SD-1 | p = (0.7, 0.3) | σ = 439/790 = 0.555696; the anchors alone would give 0.66 |
-| SD-3 | FJ, three factions; influence crosses a threshold | W = [[0.5, 0.3, 0.2], [0.25, 0.5, 0.25], [0, 0.1, 0.9]], u = (0.8, 0.5, 0.1), p = (0.5, 0.3, 0.2) | x* = (1009/1580, 3611/7900, 821/7900) = (0.638608, 0.457089, 0.103924); σ = 0.477215 (integer 477214): **below** the 0.5 answer threshold though the anchors' weighted mean is 0.57 |
+| SD-3 | FJ, three factions; influence crosses a threshold | W = [[0.5, 0.3, 0.2], [0.25, 0.5, 0.25], [0, 0.1, 0.9]], u = (0.8, 0.5, 0.1), p = (0.5, 0.3, 0.2) | x* = (1009/1580, 3611/7900, 821/7900) = (0.638608, 0.457089, 0.103924); σ = 0.477215 (integer 477214): **below** the 0.5 answer threshold though the anchors' weighted mean is 0.57. [Q183] Integer settle from u: (638607, 457088, 103924), `Converged`, 13 rounds. From (0, 0, 0) it stops at a different fixed point, (638606, 457087, 103923), `Converged`, 14 rounds: both within (x* − 9, x*] |
 | SD-4 | DeGroot limit | Λ = I, W of SD-1, x(0) = (0.9, 0.1) | consensus 11/30 = 0.366667 (left eigenvector (1/3, 2/3)) |
 | SD-5 | One faction = D-198 | W = [1] ⇒ λ = 0 | x ≡ u every round; σ trace identical to the scalar for any event stream |
-| SD-6 | Rounding bound | λ_max = 0.8 | integer fixed point within 5 ppm of x* |
-| SD-7 | Settle cap | ρ(ΛW) ≤ 0.8 | 0.8⁶⁴ · 10⁶ = 0.63 ppm: 64 rounds settle from any start |
-| SD-8 | Half-life table | H = 100 y (36,525 d), from 10⁶ | 500,000 after 100 y exactly; 709,024 after 50 y (continuous 707,107); first below 200,000 on day 84,893 = 232.42 y (continuous 232.19) |
+| SD-6 | Rounding bound [Q183: re-derived with both floors, §2.5] | λ_max = 0.8; per-step loss e < 1 + λ_max = 1.8 ppm | every integer fixed point and every point of a cycle lies in (x*_i − 9, x*_i]; checked on SD-1, SD-3 (both starts), SD-11, SD-17 and 4,000 random coupled networks (worst seen x* − 5.0) |
+| SD-7 | Settle cap [Q183: claims only what holds] | ‖ΛW/S‖∞ = λ_max ≤ 0.8, cap 64 | `settle` evaluates at most 64 steps. The returned x, `Converged` or `CapReached`, lies in (x*_i − 9.7, x*_i + 0.7) from any start in [0, S] (0.8⁶⁴ · 10⁶ = 0.63 ppm). Convergence is **not** promised (SD-17) |
+| SD-8 | Half-life table | H = 100 y (36,525 d), from 10⁶ | 500,000 after 100 y exactly; 709,024 after 50 y (continuous 707,107); first below 200,000 on day 84,893 = 232.42 y (continuous 232.19). [Q183] Clamp boundary: decay(10⁶, 19·Hd, Hd) = 1 (shift 19); decay(10⁶, 20·Hd, Hd) = 0 (clamped). Long gap: H = 10 y (Hd = 3,652), Δd = 233,760 (640 y): q = 16,386, ⌊q/256⌋ = 64 → 0 by the clamp, with no shift evaluated |
 | SD-9 | D-198's SUP-1..4 in fixed point (steady state; after / before a contact) | g 0.25 and 0.5 every 10, 50, 200, 1,000 y | 10 y: 0.836 / 0.781 and 0.939 / 0.877; 50 y: 0.534 / 0.379 and 0.775 / 0.549; 200 y: 0.308 / 0.077 and 0.571 / 0.143; 1,000 y: 0.250 / 0.000 and 0.500 / 0.000; each within 0.01 of SUP-1..4 |
 | SD-10 | Polarisation by appraisal | three factions at 0.5; a landing (g 0.8) appraised r = (+0.8, +0.2, −0.6); p = (0.4, 0.4, 0.2) | anchors (0.82, 0.58, 0.26), spread 0 → 0.56; all-to-all W = [[0.6, 0.2, 0.2], …] settles (0.7438, 0.5724, 0.3438), spread 0.40, σ 0.5952; with the open and reticent factions cut, W = [[0.6, 0.4, 0], [0.2, 0.6, 0.2], [0, 0.4, 0.6]]: (0.7680, 0.5730, 0.3259), spread 0.4421, σ 0.6016; DeGroot (no anchors) would give consensus 0.5533 |
-| SD-11 | A neighbour's account as a stubborn virtual agent | world B, factions with anchors (0.2, 0.6), W_B = [[0.6, 0.4], [0.3, 0.7]]; then A's account (0.9) takes 0.2 of faction 1's row: [[0.6, 0.2, 0.2], [0.3, 0.7, 0], [0, 0, 1]] | without: (0.276451, 0.563140); with: (0.312340, 0.567229) |
+| SD-11 | A neighbour's account as a stubborn virtual agent [Q183: brought inside the 0.3 cap of §2.2] | world B, factions with anchors (0.2, 0.6), W_B = [[0.6, 0.4], [0.3, 0.7]]; faction 1's budget B_1 = 0.4, so A's account (0.9) may take at most 0.3 × 0.4 = 0.12: `withSources` gives [[0.6, 0.28, 0.12], [0.3, 0.7, 0], [0, 0, 1]], u = x₀ = (0.2, 0.6, 0.9) | without: (0.276451, 0.563140); with the account at the cap: (0.298089, 0.565605), integer settle from u (298088, 565604, 900000), `Converged`, 10 rounds. Asking for 0.2 (the earlier draft's weight; exact result (0.312340, 0.567229)) is refused with `Err` |
 | SD-12 | Two worlds at the world level | anchors 0.9 and 0.2 toward the ship; W = [[0.7, 0.3], [0.5, 0.5]] | (321/380, 473/1140) = (0.844737, 0.414912) |
 | SD-13 | A bloc's council | members pairwise 12, 20, 25 ly; ρ = 0.5 | one council 2D = 50 y; 7 rounds to 1 % (0.5⁷ = 0.0078); about 350 y to a settled common stance |
 | SD-13b | Cohorts sway each other | anchors (0.875, 0.375, 0.625); W = [[0.6, 0.2, 0.2], [0.3, 0.4, 0.3], [0.1, 0.1, 0.8]] | (0.813535, 0.538650, 0.627433): the second cohort's target rises from low to fair |
 | SD-14 | Upheavals with unrest | Earth's base rate 1/200 y | U = 0: the base stream exactly; U = 10⁶: 4/200 = 1/50 y |
 | SD-15 | A strike, witnessed | target T; witness W at 10 ly; ship at 30 ly from W | W reached at t₀ + 10 y; caught with 0.9 / 0.5 / 0.02 (§3.2); if caught and W feared T (F = 0.8, T_target = 0): r_τ = −0.6 + 0.72 = +0.12, so W's trust rises a little and its fear (+0.8) more; W's reaction reaches the ship no sooner than t₀ + 40 y |
-| SD-16 | Cost bound | §4.3 | ≤ 480 web edges; ≤ 15 agents a network; ≤ 72,000 multiply-adds a commit |
+| SD-16 | Cost bound [Q183: redone in §4.3] | §4.3 | ≤ 480 web edges; ≤ 15 agents a network; ≤ 182,400 multiply-adds a settling commit, ≤ 190 a scaling commit; ≤ 2.52 × 10⁸ a run before ship acts, ≤ 8,755,200 per ship act; C1–C4 never exceeded on the cap-saturating fixture |
+| SD-17 | [Q183] The integer two-cycle (codex:gpt-6.3-astra) | W = [[0.2, 0.7, 0.1], [0.7, 0.2, 0.1], [0, 0, 1]]; λ = (800000, 800000, 0); u = (500000, 500000, 500003); x₀ = (499999, 500000, 500003) | `step` alternates (500000, 499999, 500003) ↔ (499999, 500000, 500003) forever. `settle(cap 64)` returns x = (499999, 500000, 500003) (x₆₄, an even number of steps), rounds 64, `CapReached`. x* = (500000.857, 500000.857, 500003): the cycle lies 0.86 and 1.86 ppm under it, inside SD-6. Control: from x₀ = u, `Converged` in 0 rounds at (500000, 500000, 500003) |
 
 ### 15. The package change: `sunholo/social_dynamics` 0.5.0, module `influence`
 
-Package first (CLAUDE.md gate 3's pattern for physics, applied to the social rule; Mark's standing approval to publish sunholo packages, never `crew_lab`; the package AGENT.md's "never publish without separate explicit authorisation" is met by that standing approval, recorded in the publish commit).
+Package first (CLAUDE.md gate 3's pattern for physics, applied to the social rule). [Q183] The package AGENT.md's requirement of separate explicit authorisation to publish is met by **D-210** (Mark, attended 2026-12-17: *"yes you cna publish"*; V14), which the publish commit cites.
 
 ```ailang
 module sunholo/social_dynamics/influence    -- pure, integer ppm, strict-bytecode clean
@@ -562,10 +596,14 @@ export type Net = { n: int, w: [[int]], lambda: [int] }      -- rows sum to 1,00
 export pure func scale() -> int                                -- 1,000,000
 export pure func rowStochastic(weights: [[int]]) -> Result[[[int]], string]   -- apportion each row to exactly S
 export pure func coupled(w: [[int]]) -> Net                    -- lambda from the coupling condition
-export pure func withSources(net: Net, values: [int], weights: [[int]]) -> Net  -- stubborn virtual agents
+export type Sourced = { net: Net, u: [int], x: [int] }         -- [Q183] the values travel with the net
+export pure func withSources(net: Net, u: [int], x: [int], values: [int], weights: [[int]], cap: int) -> Result[Sourced, string]
+                                                               -- stubborn virtual agents; Err past the cap (§2.2)
 export pure func similarityWeights(kin: [[int]], power: [int], self: [int], cut: int) -> [[int]]
 export pure func step(net: Net, u: [int], x: [int]) -> [int]
-export pure func settle(net: Net, u: [int], x: [int], cap: int) -> { x: [int], rounds: int }
+export type SettleStatus = Converged | CapReached              -- [Q183]
+export type Settled = { x: [int], rounds: int, status: SettleStatus }
+export pure func settle(net: Net, u: [int], x: [int], cap: int) -> Settled   -- §2.5: rounds = steps that changed x; x_cap on CapReached
 export pure func weighted(p: [int], x: [int]) -> int           -- sigma = sum p_i x_i / S
 export pure func gain(v: int, g: int, r: int) -> int           -- welcome / unwelcome appraisal (D-198 at r = S)
 export pure func hit(v: int, h: int) -> int
@@ -573,7 +611,12 @@ export pure func decay(v: int, days: int, halfLifeDays: int) -> int   -- the 256
 export pure func halfLifeTable() -> [int]
 ```
 
-Contracts (`ensures`): rows sum to S; outputs in [0, S]; `settle` never exceeds `cap`; `decay` is non-increasing in days. Tests: SD-1 to SD-8, SD-10 to SD-13b, the table's finiteness and monotonicity, and the one-faction identity over a random event stream (keyed). CHANGELOG entry, `[release] kind = "minor"`, `ailang pkg quality` with no gates, publish. It needs no session, so the "century-long campaigns" limit of the engine does not apply.
+Contracts (`ensures`): rows sum to S; outputs in [0, S]; `settle` never exceeds `cap`; `decay` is non-increasing in days. [Q183] Added:
+- `settle`: 0 ≤ rounds ≤ cap; `status = Converged` iff step(x) = x for the returned x; on `CapReached`, rounds = cap and x is the iterate after exactly `cap` steps. No convergence is promised (SD-17).
+- `withSources`: n grows by len(values); the returned u and x are the inputs with `values` appended to both, so a virtual agent's value cannot be lost; each source row is stubborn (w = S on itself, λ = 0); for each faction i, w_ii and λ_i are unchanged, its source weights sum to at most ⌊cap · (S − w_ii) / S⌋ or the call returns `Err`, and its in-world weights are rescaled (largest remainder) so the row sums to S; values in [0, S]. **Owner of the cap: the package enforces it; the caller chooses it** (the kernel passes 300,000, §2.2).
+- `decay`: returns 0 when ⌊q/256⌋ ≥ 20 (§2.5), requires 0 ≤ v ≤ S, days ≥ 0, halfLifeDays ≥ 1.
+
+Tests: SD-1 to SD-8, SD-10 to SD-13b and SD-17, the table's finiteness and monotonicity, and the one-faction identity over a random event stream (keyed); each run under `ailang test` and `ailang test --strict-bytecode`, and each value equal to `tools/world_minds_ref.py`'s. CHANGELOG entry, `[release] kind = "minor"`, `ailang pkg quality` with no gates, publish. It needs no session, so the "century-long campaigns" limit of the engine does not apply.
 
 Then: **`crew_core` 0.8.0** adds `driftWith(p, day, signals, short, net)` (drift with a cohort network; `drift` unchanged); **`worlds` 0.7.0** adds `history.upheavalsIn` (loop-tech OQ-S4) and a keyed second stream for unrest thinning; the loop pins all three.
 
@@ -583,7 +626,7 @@ Then: **`crew_core` 0.8.0** adds `driftWith(p, day, signals, short, net)` (drift
 |---|---|---|---|
 | The node | statistical node first; civ-mirror later "behind the same interface" (§2.1, OQ-W15) | a one-faction society **is** the statistical node (§1.5); factions are a setting | builds on |
 | Temperament, trust | "a few value axes … openness, appetite for risk, how it keeps commitments, how fast trust moves" (§2.1) | the five engine axes with a declared mapping (§1.1) | names aligned |
-| Messages and the queue | event queue, delivered when time moves (§2.2); cascade bound two (§2.4) | the same queue; accounts count against the bound | builds on |
+| Messages and the queue | event queue, delivered when time moves (§2.2); cascade bound: "at most a small fixed number of new messages (Design, e.g. two), so a run's web is at most a few hundred deliveries" (§2.4) | the same queue; accounts count against the bound. [Q183] Two per delivery kept; "a few hundred" made a hard cap of 512 world-originated deliveries, with a hop limit of 3 and a per-edge account cooldown (C1–C3, §4.3), because a branching factor alone does not bound a run's total | builds on; bound made hard |
 | Gift multipliers | on the receiver's ending rates (§2.3, OQ-W14) | applied through the faction in power; arms races use the same shape (§7.3, §7.4) | extends (OQ-M14) |
 | Answer, relay, contact | seeded authored rules keyed on temperament and trust (§2.4) | rules read FJ-settled attitudes and D-198's σ | builds on |
 | Earth as a node | sends by a seeded rule; builds plans it has heard (§2.5, OQ-W11, OQ-W25) | Earth is a four-faction society; its ruling faction picks the path | extends (OQ-M11) |
@@ -595,12 +638,25 @@ Then: **`crew_core` 0.8.0** adds `driftWith(p, day, signals, short, net)` (drift
 | D-203 (4) "every civilisation in range sees the flash" | landing doc: reached, not necessarily seen | a keyed chance by watch list (§3.2) | follows the landing doc |
 | IO2 network | leagues and wars in one message | §7.5 | replaces |
 
+### 17. Conflict surface: what the kernel reuses from `social_dynamics` 0.4.1, and what it does not [Q183]
+
+The kernel does **not** call `relationships.deliver` or `appraisalContext`. It reuses their rules, not their code.
+
+| 0.4.1 piece | Reused? | Why |
+|---|---|---|
+| `relationships.deliver(c, p, s, principal, d)`: refuses a delivery before its `notBefore` | The rule, yes (§2.3, §3.1: nothing acts before it arrives). The function, no | It runs inside the engine's session: a `Config`, `Policies` and a principal, with `notBefore` compared to the session's integer `tick`. The kernel's events are galaxy-clock days spread over up to 100,000 years. Its deliveries are already ordered by (tArrive, id) and checked by AC-W3 and AC-W4 |
+| `appraisalContext(s, observer, evidence)`: an observer sees only what it knows | The rule, yes (§3.2 attribution, §10's firewall). The function, no | It reads the session `State`. The kernel's knowledge is the truth's delivery log, and the ship's is `knowledge.ail` (D-187, R7) |
+| The engine's session and retention caps | No | AGENT.md: "Exhausted immutable retention requires a new session; save/reload migration and century-long unbounded campaigns are outside this experimental release." It caps evidence at 512 and knowledge at 2,048 per session. A run's societies outlive both |
+| The new `influence` module (§15) | Yes, the code | Pure and integer, with no session, tick or retention. It is the only new package surface WM1+ calls (plus `crew_core` 0.8.0 and `worlds` 0.7.0) |
+
+**Files WM1+ touch** (V22: every existing one is tracked): `sim/loop/types.ail`, `state.ail`, `step.ail`, `truth.ail`, `knowledge.ail`, `view.ail`, `screens.ail`, `sim/loop/CONTRACT.md` and `tools/loop_firewall.sh` (all exist); `sim/loop/society.ail`, `sim/loop/society_test.ail` and `mk/loop-society.mk` (new). WM0 adds `tools/world_minds_ref.py` and its line in `tools/python-allowlist.txt` (new). Nothing else in `sim/`, `ui/` or `tools/` changes.
+
 ## Acceptance criteria
 
 | # | Criterion | Command |
 |---|---|---|
-| AC-W1 | `influence` reproduces SD-1 to SD-8 and SD-10 to SD-13b; rows sum to S; the half-life table is finite and monotone; strict VM = interpreter | `cd ailang-packages/packages/social-dynamics && ailang test` · `ailang pkg quality` |
-| AC-W2 | A one-faction society's σ trace equals the D-198 scalar's, byte for byte, over keyed event streams (contacts, upheavals, ends, decay); SUP-1..5 hold to 0.01 (SD-9) | `make loop-society-test` (`scalarReduction`, `supRows`) |
+| AC-W1 | [Q183] `influence` reproduces SD-1 to SD-8, SD-10 to SD-13b and SD-17, as values, `rounds` and `status`; `settle` never exceeds `cap` and returns x_cap on `CapReached`; every returned x lies within SD-6's and SD-7's bounds (no claim of convergence); `withSources` keeps the values in u and x and refuses past the cap (SD-11); `decay` is clamped (SD-8); rows sum to S; the half-life table is finite and monotone; the same results on the interpreter and the strict VM; every value equals the committed oracle's | `cd ailang-packages/packages/social-dynamics && ailang test && ailang test --strict-bytecode` · `ailang pkg quality` · `python3 tools/world_minds_ref.py --check` (this repo) |
+| AC-W2 | [Q183] A one-faction society's σ trace equals the D-198 scalar's, byte for byte, over keyed event streams made only of D-198's events (contacts of its three kinds, upheavals, ends, decay); a control stream with an attributed strike makes them differ (σ falls under rules 1 only); a one-faction world appraises every other kind by §3.3 (§5.2); SUP-1..5 hold to 0.01 (SD-9) | `make loop-society-test` (`scalarReduction`, `oneFactionKinds`, `supRows`) |
 | AC-W3 | Every `ActEvidence` kind of `loop-landing-contact.md` §6 is consumed; the witness chance, watch list and attribution follow §3.2 (a flash at 10 ly is caught at t₀ + 10 by watchers only) | `make loop-society-test` (`evidenceConsumed`, `witnessChance`) |
 | AC-W4 | Path independence: the committed states after a run are byte-identical whether the ship looked every day, once or never | `make loop-society-test` (`pathIndependent`) |
 | AC-W5 | Outputs: beam and answer follow σ's thresholds; schisms, coups and upheavals enter the stream with their kinds; the escalation ladder fires by band; guard/spread follows §9 under each OQ-W16/W17 data row | `make loop-society-test` (`outputs`, `ladder`, `bubbleGuard`) |
@@ -611,13 +667,13 @@ Then: **`crew_core` 0.8.0** adds `driftWith(p, day, signals, short, net)` (drift
 | AC-W10 | Cohorts: with W = I `driftWith` equals `drift`; SD-13b holds | `cd ailang-packages/packages/crew-core && ailang test` · `make loop-society-test` (`cohorts`) |
 | AC-W11 | Words are recorded inputs with offline fallbacks; no figure or truth term in a voiced line | `make loop-voices-test`, `make loop-archive-leak` |
 | AC-W12 | Pathology guardrails pass (§11.2); the persona sweep's report exists (a finding, not a gate) | `make loop-society-guard` · `make loop-society-personas` |
-| AC-W13 | Cost: a run's society work under 2 s of VM time (Design) | `make loop-society-probe` |
+| AC-W13 | Cost: a run's society work under 2 s of VM time (Design) on the persona runs; [Q183] the caps C1–C4 (§4.3) are never exceeded on a cap-saturating fixture, whose time is reported as a finding | `make loop-society-probe` (`capsHold`) |
 
 ## Sub-milestones and estimates (60–90 minutes each; D-185 kernel first, package first)
 
 | M | What | LOC | Depends |
 |---|---|---:|---|
-| **WM0** | Package: `social_dynamics` 0.5.0 `influence`, tests SD-1..SD-13b, CHANGELOG, quality, publish | 350 + 250 tests | — |
+| **WM0** | Package: `social_dynamics` 0.5.0 `influence`, tests SD-1..SD-13b and SD-17 on both backends, CHANGELOG, quality, publish (D-210). [Q183] In this repo: the oracle `tools/world_minds_ref.py` (role `oracle` in `tools/python-allowlist.txt`) recomputing every SD row | 350 + 250 tests; oracle about 150 | — |
 | **WM1** | Kernel: `sim/loop/society.ail` with the scalar σ in the package's fixed point (or T2s's, ported), `Setup.societyRules`, the one-faction reduction, firewall rules; `mk/loop-society.mk` | 300–400 | WM0; coordinate with loop-tech T2s |
 | **WM2** | Factions: seeding, appraisal table, commits and views, the `ActEvidence` consumer (replaces the landing doc's M4 stub), witness chances, path independence, the cost probe | 450–600 | WM1; landing M4 |
 | **WM3** | Unrest, upheavals with thinning (`worlds` 0.7.0 `upheavalsIn` first), schisms, the escalation ladder | 300–400 | WM2 |
@@ -636,7 +692,7 @@ Each slice ends with Mark playing it (D-186) before the next is planned.
 |---|---|
 | The Design numbers (appraisals, thresholds, rates) produce a dominant act | Set once from the stated arguments; the guardrail (AC-W12) flags dominance as a finding for Mark, never a tune |
 | Support becomes a hidden score the player learns to farm | Never shown (D-68); only voices, beams and news; the persona report counts σ-years, it does not reward them |
-| Cost grows with long runs (upheavals over 100,000 years) | Decay and plain upheavals are scalings, not settles (§4.1); only deliveries and revolutions settle; the probe gate (AC-W13) |
+| Cost grows with long runs (upheavals over 100,000 years) | Decay and plain upheavals are scalings, not settles (§4.1); only deliveries and revolutions settle; [Q183] hard caps C1–C4 (hop limit, per-edge cooldown, 512 world-originated deliveries, 16 re-weighting commits a society) bound the run (§4.3); the probe gate (AC-W13) |
 | Lazy views leak into state and make the world depend on when the ship looked | Commits only at events; AC-W4 |
 | The package and the D-198 scalar diverge | One `decay` in the package used by both; AC-W2 |
 | `ActEvidence` changes on the landing doc's side | This doc consumes its §6 record as written; a change there is a joint edit, and `evidenceConsumed` enumerates its kinds |
@@ -664,10 +720,42 @@ Each slice ends with Mark playing it (D-186) before the next is planned.
 | OQ-M16 | **Where the rule lives:** `social_dynamics` 0.5.0 `influence`, rather than civ-mirror's proposed new `sunholo/society` package (C1, unbuilt). | `social_dynamics`: D-206 names it, and its delivery and appraisal rules are already this model's rules for evidence |
 | OQ-M17 | **Personas:** the four loop bots mapped to galactic-web's styles, with descriptors breadth × blocs for/against the ship. | Accept; add the Facilitator as a fifth bot when L3e runs |
 
+### Changes for Mark (quorum revision, iteration 183)
+
+The direction (D-206) and all seventeen rulings (D-208) stand. These are the new numbers and the changed contracts, each marked [Q183] where it lives.
+
+**New Design numbers**
+
+| Number | Value | Where |
+|---|---|---|
+| C1 hop limit for world-originated messages | 3 (a root yields at most 15 deliveries) | §4.3, §7.1, §7.6 |
+| C2 account cooldown per directed edge | max(d_ik, 50 y) | §4.3, §7.1 |
+| C3 world-originated deliveries a run | 512 (galactic-web's "a few hundred", made hard) | §4.3, §16 |
+| C4 re-weighting commits (revolution, coup, schism) a society | 16 a run; past it a revolution is a scaling | §4.3, §6.1 |
+| `decay` clamp | 0 when ⌊q/256⌋ ≥ 20 (changes no value for inputs in [0, S]) | §2.5, SD-8 |
+
+The 64-round settle cap, the 0.3 virtual-agent share and the 2 s probe budget are not new; they are now contracts.
+
+**Changed contracts and claims**
+
+| Was | Now | Where |
+|---|---|---|
+| The integer map is a contraction; any start settles within 64 rounds | No convergence promise. `settle` returns `{ x, rounds, status: Converged \| CapReached }`; on `CapReached` the iterate after exactly 64 steps governs policy; rounds counts the steps that changed x | §2.5, §15, SD-7, SD-17 (codex:gpt-6.3-astra's two-cycle) |
+| Fixed point within 5 ppm of x* (one floor) | Within (x* − 9, x*] for any fixed point or cycle, and (x* − 9.7, x* + 0.7) after 64 rounds from any start (both floors) | §2.5, SD-6 |
+| `withSources(net, values, weights) -> Net` (lost the values) | `withSources(net, u, x, values, weights, cap) -> Result[Sourced, string]`; values appended to u and x; the package enforces the cap the caller passes (300,000) | §2.2, §15 |
+| SD-11's account took 0.2 of a 0.4 budget, above the 0.3 cap | 0.12, at the cap: (0.298089, 0.565605); 0.2 is refused | §14 |
+| A one-faction world ignores all but D-198's three kinds | It appraises every kind by §3.3 with its one faction; the D-198 identity is claimed only on D-198's events | §5.2, AC-W2 |
+| A run's society work is "tens of millions" of operations | At most about 2.5 × 10⁸ multiply-adds a run, plus 8.8 × 10⁶ per ship act (arithmetic worst case; typical settles take a fifth of the cap). The 2 s budget is measured on persona runs; a cap-saturating fixture gates C1–C4 and reports its time | §4.3, SD-16, AC-W13 |
+| Scaling commits were implied | Defined: they scale stored state, keep the settle base, run no rounds and take no decision | §4.1 |
+| "Publishing awaits a separate yes" | Approved, D-210 | Status, §15 |
+| §9 "forge and drive data rows" of OQ-W16/W17 | OQ-W16's forge rule (one data row) and OQ-W17's drive answer, as PR #68 words them | §9 |
+| — | WM0 commits an oracle, `tools/world_minds_ref.py` (role `oracle`) | Deliverables, WM0 |
+
 ## Deliverables
 
 - This document.
 - WM0: `packages/social-dynamics/influence.ail`, `influence_test.ail`, CHANGELOG, version 0.5.0 (ailang-packages).
+- [Q183] WM0, in this repo: `tools/world_minds_ref.py`, an allow-listed Python **oracle** (one line in `tools/python-allowlist.txt`: the path, a tab, role `oracle`, as its other 14 oracle lines; so `make python-guard` passes). It recomputes every SD row in exact rationals and in the §2.5 integer map (step, settle with rounds and status, withSources with the cap, decay with the clamp) and, with `--check`, compares them with the values in §14. It is an independent reference in a second language, never a pipeline step (CLAUDE.md, "Python").
 - WM1–WM9: `sim/loop/society.ail`, `sim/loop/society_test.ail`, `mk/loop-society.mk` (`loop-society-test`, `loop-society-parity`, `loop-society-probe`, `loop-society-guard`, `loop-society-personas`; `loop-minds` is taken), changes in `sim/loop/{types,state,step,truth,knowledge,view,screens}.ail`, `tools/loop_firewall.sh`, `sim/loop/CONTRACT.md`; `crew_core` 0.8.0 and `worlds` 0.7.0 package changes; Archive entries under `data/lore/archive/`.
 
 ## Verification log
@@ -686,9 +774,25 @@ Each slice ends with Mark playing it (D-186) before the next is planned.
 | V10 | The evidence interface | `loop-landing-contact.md` §6 at `73a88312` on `play/loop-lab`; §3.1, §4.7, §5 read |
 | V11 | PR #68 | `git fetch origin design/contact-and-landing` (`487efd5`), `features/next/galactic-web.md` §2, §6, §7, §8, §11, §12 read |
 | V12 | `SD-` unused | `git grep` over this repo, grep over the design repo and the three cached packages |
+| V13 | [Q183] D-208 resolved | `git show origin/main:design_docs/stapledon-mission.md \| grep -E '^\| D-(208\|210) '` (origin/main `e0954cbd`): `\| D-208 \| RESOLVED \| World minds: … **ANSWERED — APPROVED (Mark, attended 2026-12-17):** "I accept all 17", after OQ-M1..OQ-M17 were listed with recommendations.` |
+| V14 | [Q183] D-210 resolved | same command, row D-210: "RESOLVED \| Publishing sunholo/social_dynamics 0.5.0 (the influence module of D-206/D-208, LL-3). ANSWERED — APPROVED (Mark, attended 2026-12-17): "yes you cna publish", asked explicitly because the package's AGENT.md requires separate authorisation to publish. Publish after tests (SD-1..SD-16), CHANGELOG, [release] kind, ailang pkg quality with no gates." Re-check before publishing: `git show origin/main:design_docs/stapledon-mission.md \| grep '^\| D-210 '`. WM0's tests now also include SD-17; D-210's "SD-1..SD-16" predates it |
+| V15 | [Q183] loop-tech §3.6 (contact gain and upheaval hit) | `git show 60f83a0e:design_docs/planned/r3/loop-tech.md \| grep -n -E '^#### 3\.6\|upheaval\|SUP-[1-5]\|OQ-S[1248]'` → `173:#### 3.6 Support: how much a sender remembers the ship (D-198)`; `sed -n 189,192p` → line 191 "σ ← σ + g · (1 − σ), with g by kind (Design): plan 0.25, relayed …"; line 192 "**Upheaval** … σ ← σ · (1 − h), h by severity (Design: 0.3 disaster, 0.5 revolution) \| a keyed stream on X's clock (OQ-S4)". Matches §3.3 and §6.1 |
+| V16 | [Q183] SUP-1..SUP-5 | same file, lines 210–214: SUP-1 10 y 0.83 / 0.78, 0.94 / 0.87; SUP-2 50 y 0.53 / 0.38, 0.77 / 0.55; SUP-3 200 y 0.31 / 0.08, 0.57 / 0.14; SUP-4 1,000 y 0.25 / 0.00, 0.50 / 0.00; SUP-5 "0.5 after 100 years; below the beam threshold (0.2) after 232 years". SD-9's values are within 0.01 of each |
+| V17 | [Q183] OQ-S1, S2, S4, S8 | same file, `sed -n '492p;493p;495p;499p'`: 492 OQ-S1 "Earth's half-life H. 100 years (40 CFR 191's century …)"; 493 OQ-S2 "Contact gains g: plan 0.25, relayed finding 0.5, the ship's arrival 0.8 (Design)"; 495 OQ-S4 "Add a keyed upheaval stream (`history.upheavalsIn(h, key, t0, t1)` … say one severe upheaval per 200 years"; 499 OQ-S8 "Per-civilisation H keyed between 10 and 1,000 years". All match this doc's citations |
+| V18 | [Q183] galactic-web §2.1 and §2.4 (cascade bound) | `git -C …/stapledons-design-observe fetch origin design/contact-and-landing` → `487efd5`; `git show 487efd5:features/next/galactic-web.md \| grep -n cascade` → line 121: "A **cascade bound** keeps it cheap and readable: each delivery schedules at most a small fixed number of new messages (**Design**, e.g. two), so a run's web is at most a few hundred deliveries." Line 79 contains "civ-mirror can replace the rules without changing the web" (grep -o, 1 match). §4.3's C1–C3 keep two per delivery and make "a few hundred" a hard 512: no contradiction (§16) |
+| V19 | [Q183] galactic-web §9.2 | same file, `sed -n 486,509p`: "A salvation path is a **goal made of pieces**. A piece is either knowledge that some node holds (a technique, a design, a measurement of the hole) or work that someone builds"; six rules, rule 1 "Earth aims only at plans it has heard". §3.4's "a salvation piece (galactic-web §9.2)" matches |
+| V20 | [Q183] OQ-W14, OQ-W15, OQ-W25 | same file, lines 700, 701, 711: OQ-W14 "The gift multipliers (§2.3) \| Accept the shapes as Design values, each with its pure option"; OQ-W15 "The node model for L3 \| The statistical node (§2.1); civ-mirror and `social_dynamics` later, behind the same interface"; OQ-W25 "… Earth builds only plans it has heard, by its seeded temperament." Citations in §1.4, §1.5, §7.3, §16 and OQ-M11 match |
+| V21 | [Q183] OQ-W16, OQ-W17 | same file, lines 702–703: OQ-W16 "Who else can forge at a stellar-mass hole … No default: L3f takes the forge rule as one data row"; OQ-W17 "Is the 100 % mass-to-light generator part of the bubble (teachable) or the spire? \| The spire's: other bubbles fly on fusion photon drives". §9 called both "data rows"; corrected to these words |
+| V22 | [Q183] Files WM1+ touch (§17) | `for f in sim/loop/types.ail … tools/world_minds_ref.py tools/python-allowlist.txt; do printf '%s ' $f; git ls-files --error-unmatch $f >/dev/null 2>&1 && echo tracked \|\| echo ABSENT; done`: the nine existing files `tracked`; `society.ail`, `loop-society.mk`, `world_minds_ref.py` `ABSENT` (new, as stated). Control in the same run: `tools/python-allowlist.txt` `tracked`; `git ls-files \| grep -c -E '^sim/loop/.*\.ail$'` = 30 |
+| V23 | [Q183] social_dynamics 0.4.1 surface (§17) | `grep -n` in `~/.ailang/cache/registry/sunholo/social_dynamics/0.4.1/`: `relationships.ail:13 export pure func appraisalContext(s: State, observer: string, evidence: string)`; `relationships.ail:53 export pure func deliver(c: Config, p: Policies, s: State, principal: Principal, d: Delivery)`; line 60 refuses `d.notBefore > s.tick`; `AGENT.md:49–50` "Exhausted immutable retention requires a new session; save/reload migration and century-long unbounded campaigns are outside this experimental release"; line 44 lists the caps evidence512, knowledge2048 |
+| V24 | [Q183] Integer rows and the bound (scratch oracle in /tmp, not committed; WM0 commits its successor) | `python3 -I /tmp/wm183/o.py`: SD-1 `([737974, 130379], 10, True)` from u, `([737974, 130379], 12, True)` from 0; SD-3 `([638607, 457088, 103924], 13, True)` from u, `([638606, 457087, 103923], 14, True)` from 0, σ_int 477214; SD-17 λ `[800000, 800000, 0]`, six steps alternate `[500000, 499999, 500003]` ↔ `[499999, 500000, 500003]`, settle(64) `([499999, 500000, 500003], 64, False)`, from u `([500000, 500000, 500003], 0, True)`, x* 500000.857; SD-11 at 0.12 exact (0.298089, 0.565605), integer `[298088, 565604, 900000]` 10 rounds; at 0.2 (0.312340, 0.567229); fuzz 4,000 networks: error in [−5.004, 0], `CapReached` 0, max rounds 57; SD-8 500000, 709024, day 84893; H10: q 16386, shift 64, decay 0; decay(10⁶, 19·Hd) = 1, decay(10⁶, 20·Hd) = 0; 2⁻²⁰ · 10⁶ = 0.954 |
+| V25 | [Q183] Shifts of 64 or more (attributed to the mission controller, not re-run here) | The controller measured on AILANG v1.0.0: `1000000 >> 64`, `>> 70` and `>> 10000` print 0, and `>> 3` prints 125000, on the interpreter, `--bytecode` and `--strict-bytecode`. Not re-run in this pass: the clone has no `runtime/bin/ailang`, and the `ailang` on PATH is v1.0.2-37, not the pin |
+| V26 | [Q183] `ailang test --strict-bytecode` (AC-W1) | `ailang test --help \| grep -n -i bytecode` (PATH ailang v1.0.2-37): `--bytecode` (line 14), `--strict-bytecode` "As --bytecode, but a body the VM cannot run fails its test" (line 17). Not checked on the v1.0.0 pin |
+| V27 | [Q183] `SD-17` was free; the oracle role exists | `git grep -l 'SD-17'` outside this doc: 0 files; this doc at HEAD: `SD-17` 0, control `SD-16` 2. `grep -c -P '\toracle$' tools/python-allowlist.txt` = 14; `world_minds_ref` = 0 (WM0 adds it) |
 
 ## Change log
 
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-17 | Proposed: societies with factions; Friedkin–Johnsen at four scales in integer ppm, influence between bodies as delivered evidence; lazy commits; D-198's σ as an output with an exact one-faction reduction; unrest, upheavals, schisms and a faction escalation ladder; the web of attitudes and blocs (§7); the firewall and the screens; gate 7 and personas; AI; Archive drafts; SD-1..SD-16; the `influence` package module; open questions OQ-M1..OQ-M17 | Mark, attended: D-206, and the same day's widening to interstellar relationships and blocs |
+| 2026-12-17 | [Q183] **Quorum revision (mission iteration 183).** The pick-time quorum (gemini-4-neon, oc-glm-5-4, and codex:gpt-6.3-astra as reserve for Kimi; Claude benched as author) blocked the doc. Applied: (1) codex:gpt-6.3-astra's two-cycle: no integer convergence promise; `settle` returns rounds and `Converged`/`CapReached`, x_cap governs on the cap; the rounding bound re-derived with both floors ((x* − 9, x*]); SD-6, SD-7, SD-3 and AC-W1 revised; SD-17 added; the oracle `tools/world_minds_ref.py` made a WM0 deliverable. (2) gemini-4-neon: `withSources` returns the net with u and x extended, and the 0.3 cap is a package-enforced contract; SD-11 brought inside it. (3) gemini-4-neon: `decay`'s shift clamped at 20, the long gap added to SD-8, the controller's shift measurement recorded (V25). (4) gemini-4-neon: the Status line and §15 cite D-210. (5) oc-glm-5-4: V13–V21 verify D-208, D-210, loop-tech §3.6, SUP-1..5, OQ-S1/S2/S4/S8 and galactic-web §2.4, §9.2, OQ-W14–W17, OQ-W25; §9's OQ-W17 wording corrected. (6) gemini-4-neon: cascades and revolutions bounded by C1–C4; §4.3 redone so its claim is true; scaling commits defined (§4.1). (7) oc-glm-5-4: one-faction worlds appraise every kind; AC-W2's identity stated exactly. (8) gemini-4-neon: §17, the conflict surface with 0.4.1. "Changes for Mark" lists every new number | The quorum's eight objections, measured by the controller |
