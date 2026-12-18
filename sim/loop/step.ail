@@ -160,14 +160,15 @@ pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
 -- and every belief is then rebuilt from its records under them (a world's own records left out
 -- of the prior they update).
 -- A sweep's record after this part (D-200): the stars checked and the worlds kept so far.
-pure func sweptNow(ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone = sweptWith(ws, at, r, to, checked, 0.0, found, [])
+-- s0: the state the part began in (a new sweep records where and when it began; a continued one keeps it).
+pure func sweptNow(s0: GameState, ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone = sweptWith(s0, ws, at, r, to, checked, 0.0, found, [])
 
 -- D-209: with the living worlds' signs counted too (added to what earlier parts counted).
-pure func sweptWith(ws: [SweepDone], at: string, r: float, to: float, checked: float, lifeChecked: float, found: [string], signs: [(string, int)]) -> SweepDone =
+pure func sweptWith(s0: GameState, ws: [SweepDone], at: string, r: float, to: float, checked: float, lifeChecked: float, found: [string], signs: [(string, int)]) -> SweepDone =
   match find(\w. w.lensAt == at && w.radiusLy == r, ws) {
-    Some(w) => { lensAt: at, radiusLy: r, done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found), signs: addSigns(w.signs, signs),
+    Some(w) => { w | done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found), signs: addSigns(w.signs, signs),
       lifeChecked: w.lifeChecked + lifeChecked },
-    None => { lensAt: at, radiusLy: r, done: to, checked: checked, found: found, signs: addSigns([], signs), lifeChecked: lifeChecked }
+    None => { lensAt: at, radiusLy: r, done: to, checked: checked, found: found, signs: addSigns([], signs), lifeChecked: lifeChecked, from: s0.pos, shipYears: s0.tau, earthYears: s0.t }
   }
 
 pure func addSigns(acc: [(string, float)], xs: [(string, int)]) -> [(string, float)] =
@@ -863,7 +864,7 @@ pure func logLensLook(s: GameState, at: string, p: LensPlan, fresh: [WorldBelief
   let w = p.option.world;
   let mine = match find(\b. b.world == w, fresh) { Some(b) => b.records, None => [] };
   let best = foldl(\m r. if startsWith(r.instrument, "lens:") && r.snr > m then r.snr else m, 0.0, mine);
-  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: lensName(p), earthYears: s.t, snr: best, gainRelSun: p.geom.gainRelSun, radio: lensRadioGain(p) > 0.0 }] }
+  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: lensName(p), earthYears: s.t, shipYears: s.tau, snr: best, gainRelSun: p.geom.gainRelSun, radio: lensRadioGain(p) > 0.0 }] }
 }
 
 pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
@@ -934,7 +935,7 @@ pure func logSurveyLook(s: GameState, at: string, p: SurveyPlan, st: SurveyStop,
   let w = st.option.world;
   let mine = match find(\b. b.world == w, fresh) { Some(b) => b.records, None => [] };
   let best = foldl(\m r. if startsWith(r.instrument, "lens:") && r.snr > m then r.snr else m, 0.0, mine);
-  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: surveyLensName(p), earthYears: s.t, snr: best, gainRelSun: st.geom.gainRelSun, radio: surveyRadioGain(p) > 0.0 }] }
+  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: surveyLensName(p), earthYears: s.t, shipYears: s.tau, snr: best, gainRelSun: st.geom.gainRelSun, radio: surveyRadioGain(p) > 0.0 }] }
 }
 
 pure func surveyLeg(s: GameState, lensAt: string, p: SurveyPlan, st: SurveyStop) -> (GameState, [Event], bool, bool) {
@@ -1038,7 +1039,7 @@ pure func sweepStepD196(s: GameState, pr: SweepPreset, a: Action) -> (GameState,
         s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] });
       let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
         radioLedger: s1t.radioLedger ++ sw.techno,
-        sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [sweptNow(s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), map(\pp. pp.world, sw.positions))] });
+        sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [sweptNow(s, s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), map(\pp. pp.world, sw.positions))] });
       let found = length(sw.positions);
       let what = "${formatFixed(100.0 * (to - from), 0)} % of the sky swept. ";
       let text = if found == 0 then "${what}No star's light showed industrial gases." else "${what}${show(found)} ${if found == 1 then "world shows" else "worlds show"} industrial gases: candidates on the chart.";
@@ -1138,7 +1139,7 @@ pure func sweepPart(s: GameState, s1: GameState, pr: SweepPreset, p: SweepPlan) 
     s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] }, true);
   let found = map(\pp. pp.world, sw.positions);
   let lifeStars = if p.stars.measured > 0.0 then p.stars.measured else p.stars.fgk;
-  let rec = sweptWith(s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), lifeStars * (to - from), found, sw.signs);
+  let rec = sweptWith(s, s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), lifeStars * (to - from), found, sw.signs);
   let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
     radioLedger: s1t.radioLedger ++ sw.techno,
     sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [rec] });
