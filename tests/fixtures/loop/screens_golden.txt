@@ -637,8 +637,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
- l Log  j Notes  ? Help                                     
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
+ i Hindsight  l Log  j Notes  ? Help                        
 ────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens &    
    sweep 321  arrived 3 ▸voyage 4                           
@@ -694,7 +694,7 @@ top-down; the route at true scale, the reach with Sol at the
 === voyage lens 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3 ▸voyage 4             
                                                                                                     
@@ -736,8 +736,8 @@ route · 20 ly across           reach · √ ly from Sol
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
- l Log  j Notes  ? Help                                     
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
+ i Hindsight  l Log  j Notes  ? Help                        
 ────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
    sweep 321  arrived 3  voyage 4                           
@@ -766,7 +766,7 @@ route · 20 ly across           reach · √ ly from Sol
 === destinations with visited worlds on the plot (◎), 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3  voyage 4             
                                                                                                     
@@ -797,8 +797,8 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
- l Log  j Notes  ? Help                                     
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
+ i Hindsight  l Log  j Notes  ? Help                        
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
  1990 ○ Gaia DR3 51604454 · HZ world   88.2        0%  ·    
@@ -827,7 +827,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 === finds with visited worlds 100×40, on the page of the docked world (page 69)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                                                
  1993 ○ Gaia DR3 59752741 · HZ world              204.6    245.6       11%        0%  ◉             
