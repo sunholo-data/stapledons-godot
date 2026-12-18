@@ -1,0 +1,69 @@
+module stapledons/sim/loop/heed
+
+-- R3-LOOP-SEARCH H9, OQ-H10 (D-217): taking or passing over counsel moves the speaker's department.
+-- On a search card (counsel.searchCardFor: a lens look, a deep survey or the hole's sweep, a card that
+-- paused a sweep), where counsel shows unasked, the key the captain presses is weighed against each
+-- advisor's: an advisor whose key was taken lifts their department, one passed over sours it, through
+-- life.applyBind at a third of a card's rates (cards move 60 to 200 per mille, typically 120: here
+-- 40), and their own trust in the captain moves 2 points (cards: 5 to 10). Design, rules-versioned
+-- (Setup.counselRules 1; a run recorded before it replays with none).
+--
+-- On other cards counsel is the captain's own question (C): nobody pressed it on the captain, so
+-- nothing moves. AI words never move trust (archive-crew-trust): only this pure rule does.
+--
+-- The counsel weighed is the one the captain saw: counsel.counselOn over the View before the step,
+-- the ship's records only (D-68).
+
+import ./state (GameState)
+import ./life (Life, applyBind)
+import ./view (observe)
+import ./counsel (Counsel, Advice, searchCardFor, counselOn)
+import std/list (map, filter, any, length, reverse)
+import std/string (join)
+import std/option (Option, Some, None)
+
+-- The rates (Design, OQ-H10): a third of a card's.
+export pure func heedLiftBy() -> int = 40
+export pure func heedTrustBy() -> int = 2
+
+-- The counsel a key answers, if the key is on a search card and the game plays counsel.
+export pure func counselBefore(s: GameState, key: string) -> Option[Counsel] =
+  if s.setup.counselRules < 1 || not s.life.on then None
+  else {
+    let v = observe(s)
+    match searchCardFor(v, key) {
+      None => None,
+      Some(card) => { let c = counselOn(v, card); if c.advice == [] then None else Some(c) }
+    }
+  }
+
+export type Heeded = { life: Life, title: string, text: string }
+
+pure func deptOf(a: Advice) -> string = if a.role == "apprentice" then "shipborn" else a.department
+
+pure func clamp100(x: int) -> int = if x < 0 then 0 else if x > 100 then 100 else x
+
+pure func listWords(xs: [string]) -> string = match reverse(xs) {
+  [] => "",
+  [x] => x,
+  last :: rest => "${join(", ", reverse(rest))} and ${last}"
+}
+
+pure func whoOf(xs: [Advice]) -> string = listWords(map(\a. "${a.name} (${a.role})", xs))
+
+-- The people after the step, moved by the counsel taken and passed over.
+export pure func heedLife(l: Life, c: Counsel, key: string) -> Heeded = {
+  let taken = filter(\a. a.key == key, c.advice)
+  let passed = filter(\a. a.key != key, c.advice)
+  let b = { lift: map(deptOf, taken), liftBy: if taken == [] then 0 else heedLiftBy(), sour: map(deptOf, passed), sourBy: if passed == [] then 0 else heedLiftBy(),
+    speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "", massKg: 0.0, successor: "" }
+  let p = applyBind(l.pop, b, "counsel:${c.card.id}:${key}:${show(l.pop.year)}")
+  let moved = \f. if any(\a. a.role == f.role, taken) then { f | trust: clamp100(f.trust + heedTrustBy()) }
+    else if any(\a. a.role == f.role, passed) then { f | trust: clamp100(f.trust - heedTrustBy()) } else f
+  {
+    life: { l | pop: p, featured: map(moved, l.featured) },
+    title: if taken == [] then "Against the crew's counsel" else "Counsel taken: ${listWords(map(\a. a.name, taken))}",
+    text: join(" ", filter(\t. t != "", [if taken == [] then "" else "Taken: ${whoOf(taken)}, whose people warm to it a little.",
+      if passed == [] then "" else "Passed over: ${whoOf(passed)}, whose people cool a little."]))
+  }
+}

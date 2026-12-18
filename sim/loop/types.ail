@@ -94,6 +94,19 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  unvisited world (Interest.visit), and the chart has a voyage lens (View.voyage: the
 --                  route, the sweeps and the lens looks). A run recorded before it has no
 --                  "voyage_view" in its header (false) and replays with none of it, as played
+--   holeHunt       R3-LOOP-SEARCH (D-217, Mark, 2026-12-18): true, the ship may watch the sky for lone black
+--                  holes at rest (keys H1, H5, H10; hunt.ail), the hidden truth holds the literature's
+--                  population of them (truth.loneHolesWithin), a found hole is a destination and, once
+--                  reached, a sweep site (G1-G3 with its own mass, its own sweeps), and the voyage lens
+--                  shows the coverage (VoyageView.coverage). A run recorded before it has no "hole_hunt"
+--                  in its header (false) and replays with none of it, as played
+--   counselRules   D-217 (Mark, 2026-12-18; loop-search-and-advisors §B2-§B3): 1, the featured crew
+--                  give counsel on decision cards (sim/loop/counsel.ail: each picks a legal key by
+--                  their agenda, from the ship's records only), and on a search card (a lens look, a
+--                  deep survey or sweep, a card that paused a sweep), where it shows unasked, taking
+--                  or passing over an advisor's pick lifts or sours their department at a third of a
+--                  card's rates (OQ-H10; sim/loop/heed.ail). A run recorded before it has no "counsel"
+--                  in its header (0) and replays with no counsel, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -127,6 +140,8 @@ export type Setup = {
   destRank: string,
   sweepCards: bool,
   voyageView: bool,
+  holeHunt: bool,
+  counselRules: int,
   opening: string,
   difficulty: string,
   stars: string
@@ -149,6 +164,8 @@ export pure func defaultSetup() -> Setup = {
   destRank: "interest2",
   sweepCards: true,
   voyageView: true,
+  holeHunt: true,
+  counselRules: 1,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -190,6 +207,8 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   destRank: "interest2",
   sweepCards: true,
   voyageView: true,
+  holeHunt: true,
+  counselRules: 1,
   opening: "hole",
   difficulty: d,
   stars: "embedded"
@@ -567,7 +586,43 @@ export type FoundView = { life: string, minds: string, label: string, title: str
 export type StopView = { kind: string, world: string, name: string, x: float, y: float, z: float, shipYears: float, earthYears: float, found: Option[FoundView] }
 export type SweepView = { lensAt: string, x: float, y: float, z: float, radiusLy: float, done: float, stars: float, kept: int, living: float, shipYears: float, earthYears: float }
 export type LookView = { world: string, name: string, lens: string, lensAt: string, snr: float, radio: bool, shipYears: float, earthYears: float, placed: bool, x: float, y: float, z: float }
-export type VoyageView = { stops: [StopView], sweeps: [SweepView], looks: [LookView], studyYears: float, finds: int }
+-- coverage (R3-LOOP-SEARCH H6, §A4): where the ship has swept and how deep it has watched, from its
+-- records only (D-68); None in a game without Setup.holeHunt.
+export type VoyageView = { stops: [StopView], sweeps: [SweepView], looks: [LookView], studyYears: float, finds: int, coverage: Option[CoverageView] }
+
+-- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH, Setup.holeHunt)
+
+-- A found lone hole as the ship knows it (hunt.FoundHole): where the light places it, or where the ship
+-- saw it (located) or weighed it (reached); the mass with its error at two standard deviations (0 once
+-- weighed) and its band; how many passages it rests on. nearLy, farLy: how near and how far from the
+-- ship it may be, from the fit's own error (hunt.distanceRangeLy, two standard deviations); both its
+-- distance once the ship has seen it where it is.
+export type FoundHoleView = { id: string, name: string, x: float, y: float, z: float, distanceLy: float, massSun: float, massErr: float, band: string,
+  records: int, located: bool, reached: bool, nearLy: float, farLy: float }
+
+-- A watch the ship kept, for the coverage map: where from, how long it ran, the depth it reached for a
+-- hole like the forecast's (the distance at one expected passage), both clocks at its start, its records.
+export type WatchView = { x: float, y: float, z: float, years: float, depthLy: float, shipYears: float, earthYears: float, records: int }
+
+-- The coverage map (§A4): the sweeps (VoyageView.sweeps, with each lens's kind here: "hole" for the rogue
+-- hole, "darklens" for a found one), the watches, the found holes, and of the disc model's stars within
+-- radiusLy of Sol the share of the volume no sweep has checked (unswept; 1 with no sweep; a sweep
+-- part-done counts its done share).
+export type CoverageView = { lensKinds: [(string, string)], watches: [WatchView], holes: [FoundHoleView], radiusLy: float, unswept: float }
+
+-- One watch preset as the card shows it before the key (D-21): its key and years (left: what a paused
+-- watch has to go), both clocks and the mass, and the ship's forecast (hunt.Forecast): the expected finds
+-- within each of radiiLy at the low and high ends of its prior, the chance of at least one within 100 ly
+-- at each end, and the depth the watch reaches.
+export type WatchOptView = { key: string, years: float, left: float, shipYears: float, earthYears: float, massKg: float,
+  lo: [float], hi: [float], chanceLo: float, chanceHi: float, depthLy: float }
+
+-- The watch card's data and the hunt so far: where the ship rests (atName), the years already watched
+-- from there, the forecast's radii and prior (densities per pc^3), every open preset, the records,
+-- the candidates not yet confirmed, and the holes found.
+export type HuntView = { atName: string, baseYears: float, radiiLy: [float], densityLo: float, densityHi: float, options: [WatchOptView],
+  records: int, open: int, found: [FoundHoleView] }
+
 
 -- A lens look the ship took at a world (loop-lab §1.6), from the ship's own log of its looks:
 -- when it was done (Earth year), through which lens (lens: "the Sun", a star's name or "the hole";
@@ -601,6 +656,9 @@ export type CohortView = { id: string, department: string, shipborn: bool, headc
 -- birthRate: the policy's births a year per 1,000 adults aged 20 to 44; moodBirthRate: what the
 -- people's mood lets through now (the policy's rate times the calm share times the trusting share,
 -- crew_core 0.7.0 birthOdds; Mark 2026-12-14: births follow the mood of the people).
+-- heir: who the captain named to follow them (D-209), as a role: a featured role id, "apprentice"
+-- (a ship-born apprentice), "vote", or "" (no one yet). counsel: the counsel rules this game plays
+-- (Setup.counselRules, D-217): 0, no counsel; 1, the crew counsel on decision cards (counsel.ail).
 export type CrewView = {
   on: bool,
   total: int,
@@ -617,7 +675,9 @@ export type CrewView = {
   shipborn: int,
   oldest: int,
   cohorts: [CohortView],
-  faces: [FaceView]
+  faces: [FaceView],
+  heir: string,
+  counsel: int
 }
 
 -- Who speaks on a crew card, and what they say: the ship's own offline line, or (A2) a
@@ -881,6 +941,7 @@ export type HoleView = {
 -- destRank: how this game's chart ranks its destinations (Setup.destRank): "interest" (new games)
 -- or "kind" (a run recorded before the interest order). Clients show the chances the order reads.
 -- voyage: the voyage so far (VoyageView) when Setup.voyageView; None in a run recorded before it.
+-- hunt: the watch card's numbers and the found holes (HuntView) when Setup.holeHunt; None before it.
 export type View = {
   kernel: string,
   setupId: string,
@@ -907,5 +968,6 @@ export type View = {
   biology: BiologyView,
   hole: Option[HoleView],
   finds: [FindView],
-  voyage: Option[VoyageView]
+  voyage: Option[VoyageView],
+  hunt: Option[HuntView]
 }
