@@ -222,6 +222,29 @@ pure func checkCounselWords(seed: int) -> bool = {
     })
 }
 
+-- H13 (D-68): every line the crew would speak over a played voyage, at every trust band, on every
+-- card it meets (sweeps, a paused sweep's crew cards, plans, destinations, lens looks), passes the
+-- voice filter against that run's own truth and carries no digit. The control: a counsel line in
+-- the truth's own words is refused by the same filter.
+pure func heardAt(v: View) -> [string] =
+  flatMap(\t. { let vt = withTrust(v, [("pilot", t), ("medic", t), ("engineer", t), ("analyst", t), ("counselor", t)]);
+    flatMap(\c. map(\a. a.words, (counselOn(vt, c)).advice), cardsNow(vt) ++ (match destinationCard(vt, 1) { Some(d) => [d], None => [] })) }, [90, 60, 30, 10])
+
+pure func walkHeard(s: GameState, keys: [string], acc: [string]) -> [string] = match keys {
+  [] => acc ++ heardAt(observe(s)),
+  k :: rest => walkHeard(press(s, k), rest, acc ++ heardAt(observe(s)))
+}
+
+pure func checkCounselLeak(seed: int) -> bool = {
+  let s0 = newGame(seed, canonSetup("standard"))
+  let secrets = secretPhrases(s0.truth)
+  let ask = { purpose: "counsel", speaker: "pilot", name: "", emotion: "", question: "", context: [], offline: "", maxChars: 200 }
+  let heard = walkHeard(s0, ["1s", "y", "G2", "1", "2", "3", "1", "1", "1"], [])
+  let planted = match secrets { x :: _ => "Trust me, Captain: ${x}.", [] => "" }
+  length(heard) > 50 && all(\l. not hasDigit(l) && (match accept(ask, l, secrets) { Ok(_) => true, Err(_) => false }), heard)
+    && planted != "" && (match accept(ask, planted, secrets) { Ok(_) => false, Err(_) => true })
+}
+
 -- ------------------------------------------------------------------ entries
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -239,7 +262,8 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselVersioned", checkCounselVersioned(7)),
   ("counselMix", checkCounselMix()),
   ("counselWords", checkCounselWords(7)),
-  ("counselStrip", checkCounselStrip(7))
+  ("counselStrip", checkCounselStrip(7)),
+  ("counselLeak", checkCounselLeak(7) && checkCounselLeak(11))
 ], "counsel-ok", "counsel-BAD")
 
 test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
@@ -250,6 +274,7 @@ test "counselTwinTruth (AC-H11): twin truths give the same counsel and the same 
 test "counselHeed (OQ-H10): taking and passing over counsel on a search card moves trust a third of a card's rate" { checkCounselHeed(7) }
 test "counselVersioned: new games play counsel; old headers replay without it" { checkCounselVersioned(7) }
 test "counselMix: the departments' personalities are the founders'" { checkCounselMix() }
+test "counselLeak (H13, D-68): no line the crew speaks over a voyage carries the truth or a digit; a planted one is refused" { checkCounselLeak(7) && checkCounselLeak(11) }
 test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }
 test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
 
