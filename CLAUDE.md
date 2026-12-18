@@ -39,7 +39,14 @@ builds the macOS zip straight away; tag it only after a green local `make test`
 is a release: `release.yml` runs the full CI suite first and builds only if it passes.
 
 **Merges (Mark, 2026-11-03; replaces the per-PR rig rule of 2026-10-19).** A PR merges on:
-1. the GitHub fast tier, `make ci-fast` (lock, policy lints, strict VM, parity, replay golden, crew parity, about 10 min);
+1. the GitHub fast tier, `make ci-fast` (lock, policy lints, strict VM, parity, replay golden, crew parity, about 10 min).
+   **Loop lab (D-218, Mark, 2026-12-18: "this needs to be fixed, fast iteration is needed"):** the loop's per-PR checks
+   run on the strict bytecode VM only (`make ci-loop`: `loop-test` as `ailang test --strict-bytecode`, replay,
+   firewall, chart, TUI goldens and scripted game), as parallel GitHub jobs beside the core job (`make ci-fast
+   CI_NO_LOOP=1`), so a loop PR's answer is the longest job, not the sum. The engine comparisons (strict VM vs
+   interpreter: `loop-parity`, `loop-tui-parity`, `loop-chart-parity`) and the loop's named tests on the interpreter
+   (`loop-interp-test`) run nightly on `play/loop-lab` (`.github/workflows/loop-nightly.yml`), which opens or comments
+   on a `loop-nightly` issue when red and closes it when green again; they stay in `make test`;
 2. the targeted gates for what it touches, run locally by the executor: headless and quick. **A merge never waits on the GPU or
    a quiet host** (Mark, 2026-11-06: "we shouldn't be using the gpu so much for quick merges"): no `make golden`, no
    rig runs, no reruns under load. A visual change adds its golden case, runs that one case only if the GPU is free
@@ -70,9 +77,10 @@ terminal (`make play`) before any mechanic gets VFX, a Godot screen or a dev bui
   (about 25 s: the loop type-checks, every named kernel check passes on the strict VM). Green: **fast-forward the play clone**
   and tell Mark what is new and which seed shows it. Nothing slower stands between a change and his
   next game.
-- In the background, before `main`: the full play gates (`AILANG=runtime/bin/ailang make loop-test
-  loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test
-  ai-live-guard-static`, about 5 minutes), push, the GitHub fast tier, the cross-family evaluation.
+- In the background, before `main`: the play gates (`AILANG=runtime/bin/ailang make loop-test
+  loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test
+  ai-live-guard-static`, all on the strict VM), push, the GitHub fast tier (its loop jobs are strict-VM only,
+  D-218), the cross-family evaluation. `loop-parity` (VM = interpreter) runs nightly on GitHub, not per change.
 - His games (`playtests/runs/*.{keys,md,ndjson}` in the play clone) are the feedback: read what he
   pressed and saw as well as his notes.
 - New mechanics go into the kernel, never into the frozen campaign drivers (design §9).
