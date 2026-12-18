@@ -3,7 +3,7 @@
   "design_doc": "design_docs/planned/r3/loop-real-chart-radio.md",
   "sprint_plan": "design_docs/planned/r3/loop-real-chart-radio-sprint.md",
   "iteration": 188,
-  "status": "not_started",
+  "status": "executed_awaiting_evaluation",
   "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
   "branch": "mission/stapledon-iter188-ll7",
   "base": "cb1ce6c0",
@@ -197,8 +197,9 @@
       "estimate_min": 17,
       "estimated_loc": 175,
       "snapshot": ".snap/M2a.1/",
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "f43d829b"
     },
     {
       "id": "M2a.2",
@@ -238,8 +239,9 @@
       "estimate_min": 10,
       "estimated_loc": 55,
       "snapshot": ".snap/M2a.2/",
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "cadf28e3"
     },
     {
       "id": "M2b.1",
@@ -272,8 +274,9 @@
       "estimate_min": 25,
       "estimated_loc": 100,
       "snapshot": ".snap/M2b.1/",
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "755d3038"
     },
     {
       "id": "M2b.2",
@@ -319,8 +322,9 @@
       "estimate_min": 18,
       "estimated_loc": 50,
       "snapshot": ".snap/M2b.2/",
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "00973442"
     }
   ],
   "partial_run_policy": {
@@ -349,5 +353,22 @@
     "Package bumps, new formulas, edits to sim/reach.ail or sim/lab_source.ail",
     "Embedded catalogue or golden changes",
     "Executor real-data commands, long suites, Git writes, publication or evaluation"
-  ]
+  ],
+  "controller_gates": {
+    "date": "2026-12-18",
+    "host_load": "load avg 5-8, out of sandbox, pinned ailang v1.0.0",
+    "AC-R1 loop-chart-test": "16 passed, 0 failed (6m14s)",
+    "AC-R2 loop-chart-parity": "chart-ok, strict VM = interpreter, RG-1..RG-9 incl RG-5/5b/6 (412s)",
+    "AC-R5 loop-firewall": "PASS, 22 controls",
+    "RG-9 golden diff vs origin/play/loop-lab tests/fixtures/loop": "empty, rc 0",
+    "RG-11 grep RadioGate|GateStar|radioGateOf": "chart_test.ail 6, truth.ail 7, nowhere else",
+    "AC-R3 loop-real-chart": "rc 0 (542s): pairs-ok 29; reach-100pc game replays; reach-100pc-2 game replays; radiocheck in330=3360 in168=521 in59=29 far=29 farIn326=0",
+    "AC-R4 loop-chart-probe (real/user s)": "load 6.74/6.59 stars=302808 within59=2241; truth1 6.65 far=29; truth 12.01 far=29 gate=3361; targets 14.17 n=4519 radio=646.36; radio 17.75 heard=0 known=0; records 13.95 records=1004 detected=476; scan 20.70 beliefs=402; game 28.24 candidates=13",
+    "game RSS": "4,814,684,160 bytes max resident, 28.50 s real",
+    "gateExact": "gate=3361 exact=3361 equal=true (48.74 s real)",
+    "AC-R6 play-quick": "ok, 98 named checks on the strict VM",
+    "AC-R7 play-replay RUN=m2/chart-7.ndjson": "6 keys, 6 screens identical; kernel replay ends at the same View",
+    "AC-R8 loop-replay-test, loop-tui-test": "left to GitHub CI (loop-tui-test includes loop-tui-golden, barred locally)",
+    "finding": "At the Sol opening with stopLookS the radio-only list is empty (radio heard=0) and records/detected/beliefs equal the M1 baseline; the scripted reach-100pc-2 transcript differs from reach-100pc only in its header line. Radio hearing shows only at a heard-now gate star in band with a long stare (RG-5 uses 5.0e11 s)."
+  }
 }
