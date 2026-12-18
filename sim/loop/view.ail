@@ -8,10 +8,12 @@ module stapledons/sim/loop/view
 
 import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, StopView, SweepView, LookView, VoyageView, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
-  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
+  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, CoverageView, WatchView, FoundHoleView, HuntView, WatchOptView)
+import stapledons/sim/loop/hunt (Hunt, FoundHole, Watch, distanceRangeLy, forecastFor, forecastRadiiLy, watchPresets, watchDepthLy, massBand, baselineAt, densityLowPc3, densityHighPc3, candidatesOf)
+import stapledons/sim/loop/actions (watchActions, watchLeft)
 import stapledons/sim/loop/hole (holeName, holeId, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
-import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
+import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate, successorName)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, LensLook, SweepDone, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
@@ -19,7 +21,7 @@ import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiat
 import stapledons/sim/evidence (WorldBelief)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/map as M
-import std/list (sortBy, any)
+import std/list (sortBy, any, find)
 import std/string (compare)
 import stapledons/sim/loop/study (learnedOf)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
@@ -28,7 +30,8 @@ import stapledons/sim/finder (shipNeeds, offerAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (map, enumerate, filter, flatMap, length, foldl)
+import std/list (map, enumerate, filter, flatMap, length, foldl, range)
+import std/math (sqrt, cos, sin, PI, pow, intToFloat)
 import std/string (endsWith)
 import std/option (Option, Some, None)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
@@ -160,9 +163,19 @@ pure func crewOf(s: GameState) -> CrewView = {
     shipborn: shipbornCount(l.pop, s.tau),
     oldest: oldestAboard(l.pop),
     cohorts: if l.on then map(cohortOf, l.pop.cohorts) else [],
-    faces: map(\f. { role: f.role, name: f.name, department: f.department, age: ageOf(f, s.tau), emotion: emotionOf(l.pop, f.department, f.trust), trust: f.trust, generation: f.generation }, l.featured)
+    faces: map(\f. { role: f.role, name: f.name, department: f.department, age: ageOf(f, s.tau), emotion: emotionOf(l.pop, f.department, f.trust), trust: f.trust, generation: f.generation }, l.featured),
+    heir: heirRole(l),
+    counsel: if l.on then s.setup.counselRules else 0
   }
 }
+
+-- Who Life.successor names, as a role (life.successorName's words, read back): the captain's own
+-- record of the choice, never anything hidden.
+pure func heirRole(l: Life) -> string =
+  if l.successor == "" then ""
+  else if l.successor == successorName(l, "apprentice") then "apprentice"
+  else if l.successor == successorName(l, "vote") then "vote"
+  else match find(\f. l.successor == "${f.name}, the ${f.role}", l.featured) { Some(f) => f.role, None => "named" }
 
 pure func planOf(sel: PlanSel) -> PlanView =
   { world: sel.option.world, name: sel.option.name, profile: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile) }
@@ -241,7 +254,8 @@ pure func observeWith(s: GameState, fs: [FindView]) -> View = {
   biology: biologyOf(s),
   hole: holeOf(s),
   finds: fs,
-  voyage: if s.setup.voyageView then Some(voyageOf(s, length(fs))) else None
+  voyage: if s.setup.voyageView then Some(voyageOf(s, length(fs))) else None,
+  hunt: huntOf(s)
 }
 
 -- ------------------------------------------------------------------ every find (loop-real-chart M5)
@@ -337,8 +351,9 @@ pure func legStop(s: GameState, pos: M.Map[string, Vec3], reports: M.Map[string,
   let t = match h { Some(r) => r.tArrive, None => tPlan };
   let hold = if l.arrived && t > tPlan then t - tPlan else 0.0;
   let tau = l.departShipYears + l.shipYears + hold;
-  let kind = if not l.arrived then "bound" else if l.to == holeId() then "hole" else if l.to == "Sol" then "home" else "world";
-  let p = if l.to == holeId() then holeAt(n, t) else if l.to == "Sol" then origin() else match M.lookup(pos, l.to) { Some(q) => q, None => s.pos };
+  let lone = find(\f. f.id == l.to, s.knowledge.hunt.found);
+  let kind = if not l.arrived then "bound" else if l.to == holeId() then "hole" else if l.to == "Sol" then "home" else match lone { Some(_) => "darklens", None => "world" };
+  let p = if l.to == holeId() then holeAt(n, t) else if l.to == "Sol" then origin() else match lone { Some(f) => f.pos, None => match M.lookup(pos, l.to) { Some(q) => q, None => s.pos } };
   stopAt(kind, l.to, l.toName, p, tau, t, if l.arrived then (match h { Some(r) => Some(foundOf(r)), None => None }) else None)
 }
 
@@ -360,9 +375,79 @@ export pure func voyageOf(s: GameState, finds: int) -> VoyageView = {
     sweeps: map(sweepOf, s.sweeps),
     looks: map(\l. lookOf(s, pos, l), s.lensLooks),
     studyYears: s.lessons.microbial + s.lessons.complex + s.lessons.remnant,
-    finds: finds
+    finds: finds,
+    coverage: if s.setup.holeHunt then Some(coverageOf(s)) else None
   }
 }
+
+-- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH, Setup.holeHunt)
+
+pure func foundHoleView(s: GameState, f: FoundHole) -> FoundHoleView = {
+  let (nearLy, farLy) = distanceRangeLy(f, s.pos);
+  { id: f.id, name: f.name, x: f.pos.x, y: f.pos.y, z: f.pos.z, distanceLy: norm(sub(f.pos, s.pos)), massSun: f.massSun, massErr: f.massErr,
+    band: massBand(f.massSun), records: f.records, located: f.located, reached: f.reached, nearLy: nearLy, farLy: farLy }
+}
+
+pure func watchView(s: GameState, w: Watch) -> WatchView =
+  { x: w.from.x, y: w.from.y, z: w.from.z, years: w.done, depthLy: watchDepthLy(baselineAt(s.knowledge.hunt, w.from)), shipYears: w.tau0, earthYears: w.t0,
+    records: length(filter(\r. r.watch == w.index, s.knowledge.hunt.records)) }
+
+-- The coverage's radius about Sol (§A4: "unswept within 1,000 ly").
+export pure func coverageRadiusLy() -> float = 1000.0
+
+-- The share of the ball of radius R about Sol that no sweep has checked, over a fixed set of points
+-- spread evenly through its volume (Halton bases 2, 3, 5; n of them); a sweep covers the ball of
+-- its radius about its lens, a part-done sweep its done share of every point inside.
+pure func halton(i: int, b: int) -> float = haltonGo(i, b, 1.0 / intToFloat(b), 0.0)
+
+pure func haltonGo(i: int, b: int, f: float, acc: float) -> float =
+  if i <= 0 then acc else haltonGo(i / b, b, f / intToFloat(b), acc + f * intToFloat(i % b))
+
+pure func samplePoint(rLy: float, i: int) -> Vec3 = {
+  let r = rLy * pow(halton(i, 2), 1.0 / 3.0);
+  let c = 2.0 * halton(i, 3) - 1.0;
+  let sn = sqrt(1.0 - c * c);
+  let ph = 2.0 * PI() * halton(i, 5);
+  { x: r * sn * cos(ph), y: r * sn * sin(ph), z: r * c }
+}
+
+export pure func coverageSamples() -> int = 1024
+
+export pure func unsweptShare(sweeps: [SweepDone], rLy: float) -> float =
+  if length(sweeps) == 0 then 1.0 else {
+    let n = coverageSamples();
+    let left = foldl(\acc i. {
+      let p = samplePoint(rLy, i);
+      acc + foldl(\q w. if norm(sub(p, w.from)) <= w.radiusLy then q * (1.0 - clamp01(w.done)) else q, 1.0, sweeps)
+    }, 0.0, range(1, n + 1));
+    left / intToFloat(n)
+  }
+
+pure func clamp01(x: float) -> float = if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func coverageOf(s: GameState) -> CoverageView = {
+  let h = s.knowledge.hunt;
+  { lensKinds: map(\w. (w.lensAt, if w.lensAt == holeId() then "hole" else "darklens"), s.sweeps),
+    watches: map(\w. watchView(s, w), filter(\w. w.done > 0.0, h.watches)),
+    holes: map(\f. foundHoleView(s, f), h.found),
+    radiusLy: coverageRadiusLy(),
+    unswept: unsweptShare(s.sweeps, coverageRadiusLy()) }
+}
+
+-- The watch card's numbers (D-21), from the legal watch actions (so a card offers exactly what the
+-- key does) and the ship's own forecast for each (hunt.forecastFor): never the truth (D-68).
+pure func huntOf(s: GameState) -> Option[HuntView] =
+  if not s.setup.holeHunt then None else {
+    let h = s.knowledge.hunt;
+    let opts = flatMap(\a. flatMap(\pr. if pr.key == a.key then {
+        let left = watchLeft(s, pr);
+        let f = forecastFor(h, s.pos, left);
+        [{ key: pr.key, years: pr.years, left: left, shipYears: a.cost.shipYears, earthYears: a.cost.earthYears, massKg: a.cost.massKg,
+           lo: f.lo, hi: f.hi, chanceLo: f.chanceLo, chanceHi: f.chanceHi, depthLy: f.depthLy }]
+      } else [], watchPresets()), filter(\a. a.kind == "holewatch", legal(s)));
+    Some({ atName: s.atName, baseYears: baselineAt(h, s.pos), radiiLy: forecastRadiiLy(), densityLo: densityLowPc3(), densityHi: densityHighPc3(),
+      options: opts, records: length(h.records), open: length(filter(\c. not c.confirmed, candidatesOf(h))), found: map(\f. foundHoleView(s, f), h.found) })
+  }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7)
 
@@ -471,7 +556,7 @@ pure func crewJ(c: CrewView) -> Json =
     kv("cohorts", ja(map(\k. jo([kv("id", js(k.id)), kv("department", js(k.department)), kv("shipborn", jb(k.shipborn)), kv("headcount", jint(k.headcount)),
       kv("mood", ints(k.mood)), kv("trust", ints(k.trust)), kv("pressure", jint(k.pressure))]), c.cohorts))),
     kv("faces", ja(map(\f. jo([kv("role", js(f.role)), kv("name", js(f.name)), kv("department", js(f.department)), kv("age", jnum(f.age)),
-      kv("emotion", js(f.emotion)), kv("trust", jint(f.trust)), kv("generation", jint(f.generation))]), c.faces)))])
+      kv("emotion", js(f.emotion)), kv("trust", jint(f.trust)), kv("generation", jint(f.generation))]), c.faces))), kv("heir", js(c.heir)), kv("counsel", jint(c.counsel))])
 
 pure func chronicleJ(c: ChronicleView) -> Json =
   jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),
@@ -542,7 +627,8 @@ export pure func viewJson(v: View) -> Json =
       kv("remnant", jnum(v.biology.remnant)), kv("study_years", jnum(v.biology.studyYears))]))] ++
     (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }) ++
     (if length(v.finds) == 0 then [] else [kv("finds", ja(map(findJ, v.finds)))]) ++
-    (match v.voyage { Some(vg) => [kv("voyage", voyageJ(vg))], None => [] }))
+    (match v.voyage { Some(vg) => [kv("voyage", voyageJ(vg))], None => [] }) ++
+    (match v.hunt { Some(h) => [kv("hunt", huntJ(h))], None => [] }))
 
 pure func findJ(f: FindView) -> Json =
   jo([kv("world", js(f.world)), kv("host", js(f.host)), kv("name", js(f.name)), kv("kind", js(f.kind)), kv("sure", js(f.sure)), kv("host_class", js(f.hostClass)),
@@ -562,6 +648,26 @@ pure func voyageJ(vg: VoyageView) -> Json =
       kv("stars", jnum(w.stars)), kv("kept", jint(w.kept)), kv("living", jnum(w.living)), kv("ship_years", jnum(w.shipYears)), kv("earth_years", jnum(w.earthYears))]), vg.sweeps))),
     kv("looks", ja(map(\l. jo([kv("world", js(l.world)), kv("name", js(l.name)), kv("lens", js(l.lens)), kv("lens_at", js(l.lensAt)), kv("snr", jnum(l.snr)), kv("radio", jb(l.radio)),
       kv("ship_years", jnum(l.shipYears)), kv("earth_years", jnum(l.earthYears)), kv("placed", jb(l.placed)), kv("x", jnum(l.x)), kv("y", jnum(l.y)), kv("z", jnum(l.z))]), vg.looks))),
-    kv("study_years", jnum(vg.studyYears)), kv("finds", jint(vg.finds))])
+    kv("study_years", jnum(vg.studyYears)), kv("finds", jint(vg.finds))] ++
+    (match vg.coverage { Some(c) => [kv("coverage", coverageJ(c))], None => [] }))
+
+-- Setup.holeHunt (R3-LOOP-SEARCH): the coverage, the watch card's numbers and the found holes, written
+-- only in a game that has them, so a View of a run recorded before it encodes as it did.
+pure func foundHoleJ(f: FoundHoleView) -> Json =
+  jo([kv("id", js(f.id)), kv("name", js(f.name)), kv("x", jnum(f.x)), kv("y", jnum(f.y)), kv("z", jnum(f.z)), kv("distance_ly", jnum(f.distanceLy)),
+    kv("mass_sun", jnum(f.massSun)), kv("mass_err", jnum(f.massErr)), kv("band", js(f.band)), kv("records", jint(f.records)), kv("located", jb(f.located)), kv("reached", jb(f.reached)),
+    kv("near_ly", jnum(f.nearLy)), kv("far_ly", jnum(f.farLy))])
+
+pure func coverageJ(c: CoverageView) -> Json =
+  jo([kv("lens_kinds", ja(map(\lk. match lk { (a, k) => jo([kv("lens_at", js(a)), kv("kind", js(k))]) }, c.lensKinds))),
+    kv("watches", ja(map(\w. jo([kv("x", jnum(w.x)), kv("y", jnum(w.y)), kv("z", jnum(w.z)), kv("years", jnum(w.years)), kv("depth_ly", jnum(w.depthLy)),
+      kv("ship_years", jnum(w.shipYears)), kv("earth_years", jnum(w.earthYears)), kv("records", jint(w.records))]), c.watches))),
+    kv("holes", ja(map(foundHoleJ, c.holes))), kv("radius_ly", jnum(c.radiusLy)), kv("unswept", jnum(c.unswept))])
+
+pure func huntJ(h: HuntView) -> Json =
+  jo([kv("at_name", js(h.atName)), kv("base_years", jnum(h.baseYears)), kv("radii_ly", nums(h.radiiLy)), kv("density_lo", jnum(h.densityLo)), kv("density_hi", jnum(h.densityHi)),
+    kv("options", ja(map(\o. jo([kv("key", js(o.key)), kv("years", jnum(o.years)), kv("left", jnum(o.left)), kv("ship_years", jnum(o.shipYears)), kv("earth_years", jnum(o.earthYears)),
+      kv("mass_kg", jnum(o.massKg)), kv("lo", nums(o.lo)), kv("hi", nums(o.hi)), kv("chance_lo", jnum(o.chanceLo)), kv("chance_hi", jnum(o.chanceHi)), kv("depth_ly", jnum(o.depthLy))]), h.options))),
+    kv("records", jint(h.records)), kv("open", jint(h.open)), kv("holes", ja(map(foundHoleJ, h.found)))])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

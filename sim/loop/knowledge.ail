@@ -43,6 +43,7 @@ module stapledons/sim/loop/knowledge
 import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evidenceOf, evidenceFadedOf, hasGasRecord)
 import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, BadLightAge, BadTravelTime, Refused)
 import stapledons/sim/loop/types (GalaxyView)
+import stapledons/sim/loop/hunt (Hunt, emptyHunt)
 import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy, hzWorldsPerStar)
 import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, O2, O2CH4, RedEdge, ShortLivedGas, HostFGK, GasFade, GasEpoch, gasFadeOf, noGasFade, cappedLogUniformMeanYr)
 import pkg/sunholo/worlds/ensemble (Node, defaultGrid, priorNodes, mixVectors, reweigh)
@@ -80,6 +81,9 @@ export type AgeClass = { hosts: [string], ageNodes: [(float, float)], params: [W
 -- universe's complex-life emergence rate (the package's, read once). trail: the technological
 -- share of the predictive law after each reweighing that changed it, oldest first (the prior's
 -- first): the ship's own estimate over the game, for the Bridge's sparkline (never truth, D-68).
+-- hunt: the ship's records of its watches for lone holes, what they recorded and the holes they found
+-- (R3-LOOP-SEARCH, hunt.ail; empty unless Setup.holeHunt). Held here, the ship's knowledge, so the
+-- GameState keeps its 42 fields (one more puts lensStep past the VM's 256 registers).
 export type Knowledge = {
   nodes: [Node],
   shares: [[float]],
@@ -96,7 +100,8 @@ export type Knowledge = {
   lives: [float],
   classes: [AgeClass],
   placed: [string],
-  trail: [float]
+  trail: [float],
+  hunt: Hunt
 }
 
 pure func sumF(xs: [float]) -> float = foldl(\a x. a + x, 0.0, xs)
@@ -315,7 +320,7 @@ export pure func literature() -> Knowledge {
   let disc = classOf(raw, parts, lives, [], discNodes());
   let ns = zipWith(\n p. { n | params: p }, raw, disc.params);
   withWeights({ nodes: ns, shares: disc.shares, runs: zipWith(\t xs. (t, length(xs)), times, byRun), rates: disc.rates,
-    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [], trail: [] }, map(\n. n.weight, ns))
+    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [], trail: [], hunt: emptyHunt() }, map(\n. n.weight, ns))
 }
 
 -- ------------------------------------------------------------------ which worlds

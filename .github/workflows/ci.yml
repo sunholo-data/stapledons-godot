@@ -58,10 +58,48 @@ jobs:
 
       # The navigation/input/ISM, offline-presentation and transit-replay pre-steps were removed
       # (Mark, 2026-10-16): every target in them is a prerequisite of make test, which ran them twice.
-      - name: make ci-fast
+      # D-218 (2026-12-18): the loop lab's per-PR checks run in the loop jobs below, in parallel.
+      - name: make ci-fast (core; the loop tier is the loop jobs)
         if: ${{ !inputs.full }}
-        run: make ci-fast
+        run: make ci-fast CI_NO_LOOP=1
 
       - name: make test
         if: ${{ inputs.full }}
         run: make test
+
+  # D-218 (Mark, 2026-12-18: "this needs to be fixed, fast iteration is needed"): the loop lab's
+  # per-PR tier (make ci-loop) on the strict bytecode VM only, beside the core job, so the wall
+  # clock is the longest job. loop-test is its own job; the other shard runs the rest of ci-loop,
+  # so a check added to ci-loop runs here without editing this file. The engine comparisons
+  # (strict VM vs interpreter) run nightly on play/loop-lab (loop-nightly.yml on main).
+  loop:
+    name: loop tier (strict VM) ${{ matrix.shard }}
+    if: ${{ !inputs.full }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: loop-test
+            targets: loop-test
+          - shard: rest of ci-loop
+            targets: ci-loop CI_SKIP_LOOP_TEST=1
+    env:
+      AILANG_VERSION: v1.0.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install AILANG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$AILANG_VERSION" --repo sunholo-data/ailang -p 'linux.x64.ailang.tar.gz' -D /tmp/ailang
+          tar xzf /tmp/ailang/linux.x64.ailang.tar.gz -C /tmp/ailang
+          sudo install /tmp/ailang/ailang /usr/local/bin/ailang
+          ailang --version
+
+      - name: make deps
+        run: make deps
+
+      - name: make ${{ matrix.targets }}
+        run: make ${{ matrix.targets }}
