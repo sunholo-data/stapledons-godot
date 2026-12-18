@@ -259,7 +259,8 @@
       (typeof m.snr === 'number' ? ' · S/N ' + num(m.snr, 1) + ' (its strongest record)' : '') + (looks.length ? ' · lens looks: ' + looks.join(', ') : '');
     function pc(x) { x = x || 0; return x < 0.01 ? '&lt;1' : x > 0.99 ? '&gt;99' : num(100 * x, 0); }
     var odds = '<span class="sv-odds sv-life">life ' + pc(m.life) + ' %</span><span class="sv-odds sv-minds">minds ' + pc(m.minds) + ' %</span>';
-    return '<div class="sv-spechead">THE SPECTRUM ' + odds + '</div><div class="sv-bars">' + bars + '</div><div class="sv-rec">' + rec + '</div>';
+    var src = '<div class="sv-src">life and minds: the ship’s estimate from these records and the light’s age, not what is there</div>';
+    return '<div class="sv-spechead">THE SPECTRUM ' + odds + '</div><div class="sv-bars">' + bars + '</div><div class="sv-rec">' + rec + '</div>' + src;
   }
 
   function physicsLine(m) {

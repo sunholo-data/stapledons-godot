@@ -166,6 +166,7 @@ body {
 .sv-feat.sv-seen .sv-flabel { color: #e7ecf2; font-weight: 600; }
 .sv-fband { font-size: 10px; color: #5b6572; white-space: nowrap; }
 .sv-rec { font-size: 11px; color: #8d98a6; }
+.sv-src { font-size: 10px; color: #6f7a88; font-style: italic; margin-top: 2px; }
 #sv-frame.sv-scoping ~ #sv-label { font-style: normal; }
 @media (orientation: portrait) {
   .sv-spechead, .sv-rec { font-size: .8em; }
