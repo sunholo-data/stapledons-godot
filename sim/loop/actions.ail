@@ -34,6 +34,7 @@ import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRa
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
 import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS, groupedYears)
 import pkg/sunholo/observe/belief (HostFGK)
+import stapledons/sim/loop/hunt (Hunt, FoundHole, Forecast, WatchPreset, watchPresets, forecastFor, foundById, massBand, openWatch, baselineAt, passageSigmas)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
 
@@ -204,9 +205,10 @@ export pure func refreshOptions(s: GameState) -> GameState {
   let extra = flatMap(\w. if any(\x. x.wb.world == w, ranked) then [] else match find(\x. x.wb.world == w, seen) { Some(x) => [x], None => [] }, s.charted);
   let chosen = ranked ++ extra;
   let hole = holeOption(s);
-  let first = match hole { Some(_) => 2, None => 1 };
+  let lenses = foundHoleOptions(s, match hole { Some(_) => 2, None => 1 });
+  let first = (match hole { Some(_) => 2, None => 1 }) + length(lenses);
   let opts = map(\ix. match ix { (i, x) => optionOf(s, i + first, x) }, enumerate(chosen));
-  { s | options: (match hole { Some(h) => [h], None => [] }) ++ opts, home: homeOf(s), fgkRows: fgkRowsFor(s) }
+  { s | options: (match hole { Some(h) => [h], None => [] }) ++ lenses ++ opts, home: homeOf(s), fgkRows: fgkRowsFor(s) }
 }
 
 -- The catalogue's FGK dwarfs in a measured game (GameState.fgkRows): every star the hole's sweep may
@@ -234,7 +236,52 @@ pure func fgkRowsFor(s: GameState) -> Option[[StarRow]] = match s.fgkRows {
 -- no world there, so no chance of life is shown (the view's noWorld).
 export pure func isHole(o: DestOption) -> bool = o.kind == "hole"
 
-export pure func noWorld(o: DestOption) -> bool = o.isHome || isHole(o)
+-- A lone hole the ship's watches found (R3-LOOP-SEARCH H4; hunt.FoundHole): kind "darklens".
+export pure func isDarkLens(o: DestOption) -> bool = o.kind == "darklens"
+
+export pure func noWorld(o: DestOption) -> bool = o.isHome || isHole(o) || isDarkLens(o)
+
+-- ------------------------------------------------------------------ found holes (R3-LOOP-SEARCH H4)
+
+-- Every hole the watches found (Setup.holeHunt), after the rogue hole on the chart, numbered from
+-- `first`: a destination priced like any leg (burnProfilesForTarget) to where the light places it
+-- (hunt.FoundHole.pos: the fitted direction at the fitted parallax's distance; a lone hole moves
+-- about a light-year in 6,700 years at 45 km/s, so the place is the place). Not where the ship is.
+-- Only the nearest foundOffered() of them (Design: a ten-year watch at Sol finds tens of holes out
+-- to a thousand light-years, nearly all single passages; every one stays in the hunt's records, the
+-- voyage lens and the View's hunt, and comes onto the chart as the ship nears it).
+export pure func foundOffered() -> int = 3
+
+pure func foundHoleOptions(s: GameState, first: int) -> [DestOption] =
+  if not s.setup.holeHunt then []
+  else {
+    let byDistance = sortBy(\a b. { let da = norm(sub(a.pos, s.pos)); let db = norm(sub(b.pos, s.pos)); if da < db then 0 - 1 else if da > db then 1 else compare(a.id, b.id) },
+      filter(\f. f.id != s.at, s.knowledge.hunt.found));
+    map(\ix. match ix { (i, f) => darkLensOption(s, first + i, f) }, enumerate(take(foundOffered(), byDistance)))
+  }
+
+pure func darkLensOption(s: GameState, i: int, f: FoundHole) -> DestOption = {
+  index: i,
+  world: f.id,
+  host: f.id,
+  name: "${f.name} · ${massBand(f.massSun)}",
+  pos: f.pos,
+  isHome: false,
+  belief: None,
+  kind: "darklens",
+  sure: if f.reached then "strong" else "fitted",
+  snr: 0.0,
+  signals: ["◉ ${massBand(f.massSun)}", "${show(f.records)} passages"],
+  distanceLy: norm(sub(f.pos, s.pos)),
+  lightAgeYears: 0.0,
+  profiles: burnProfilesForTarget(loopParams(), s.pos, f.id, f.pos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg)
+}
+
+-- The mass of the dark lens the ship rests at: the rogue hole's, or a found hole's once the ship has
+-- reached it and weighed it by its pull (hunt.reachedAt). None at a star.
+export pure func darkMassHere(s: GameState) -> Option[float] =
+  if s.at == holeId() then Some(holeMassSun())
+  else match foundById(s.knowledge.hunt, s.at) { Some(f) => if f.reached then Some(f.massSun) else None, None => None }
 
 pure func holeTarget(s: GameState, n: float) -> Vec3 {
   let now = holeAt(n, s.t);
@@ -286,6 +333,8 @@ pure func planReasons(o: DestOption, bp: BurnProfile) -> [string] =
   (if o.isHome then ["home to Sol"]
    else if isHole(o) then ["dark: ${formatFixed(holeMassSun(), 0)} suns, no light, no corona: the strongest lens in reach",
      "it closes on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: priced to where it will be"]
+   else if isDarkLens(o) then ["a lone black hole the watches found: ${join(", ", o.signals)}",
+     "priced to where the light places it (${o.sure}); on arrival the ship finds it and weighs it by its pull"]
    else ["seen: ${o.kind}", "sure: ${o.sure}"] ++ (if length(o.signals) > 0 then ["signals: ${join(", ", o.signals)}"] else []))
   ++ [if bp.affordable then "affordable" else "unaffordable"]
 
@@ -553,9 +602,11 @@ export pure func studyActions(s: GameState) -> [Action] =
 -- speed: the hop speed the trip flies at (D-201; the Design speed unless the captain picked another).
 export type LensPlan = { option: DestOption, here: Here, geom: LensGeom, trip: BurnProfile, dark: Option[DarkLens], speed: HopSpeed }
 
-pure func atHole(s: GameState) -> bool = s.at == holeId()
+pure func atHole(s: GameState) -> bool = match darkMassHere(s) { Some(_) => true, None => false }
 
-pure func holeHere() -> Here = { host: holeId(), name: "the rogue black hole", lSun: 0.0 }
+pure func darkMassOr(s: GameState) -> float = match darkMassHere(s) { Some(m) => m, None => holeMassSun() }
+
+pure func holeHere(s: GameState) -> Here = if s.at == holeId() then { host: holeId(), name: "the rogue black hole", lSun: 0.0 } else { host: s.at, name: s.atName, lSun: 0.0 }
 
 -- The look at the Design speed (D-200), as every game before D-201 flies it.
 export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] = lensPlanAt(s, o, designSpeed())
@@ -572,10 +623,10 @@ pure func lensAt(s: GameState, sp: HopSpeed, p: LensPlan) -> LensPlan = { p | tr
 -- fallback past 0.9 c), before any hop speed.
 pure func lensRaw(s: GameState, o: DestOption) -> Option[LensPlan] =
   if atHole(s) then {
-    let dl = darkLens(holeMassSun());
+    let dl = darkLens(darkMassOr(s));
     let g = darkLensGeometry(dl, s.pos, o.pos);
     match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
-      bp :: _ => Some({ option: o, here: holeHere(), geom: g, trip: bp, dark: Some(dl), speed: designSpeed() }),
+      bp :: _ => Some({ option: o, here: holeHere(s), geom: g, trip: bp, dark: Some(dl), speed: designSpeed() }),
       [] => None
     }
   } else
@@ -700,7 +751,7 @@ pure func lensActions(s: GameState) -> [Action] =
     None => [],
     Some(h) => {
       let radioAu = if h.host == "Sol" then sunRadioFocusAu() else 0.0;
-      flatMap(\o. if isHole(o) then [] else match lensRaw(s, o) {
+      flatMap(\o. if isHole(o) || isDarkLens(o) then [] else match lensRaw(s, o) {
         Some(raw) => flatMap(\sp. { let p = lensAt(s, sp, raw); if p.trip.affordable && 2.0 * p.trip.cost.massKg <= s.ledger.freeMassKg then [lensAction(s, p, radioAu)] else [] }, hopSpeedsOf(s)),
         None => []
       }, s.options)
@@ -984,7 +1035,7 @@ export pure func sweepDone(s: GameState, radiusLy: float) -> float =
   foldl(\m w. if w.lensAt == s.at && w.radiusLy >= radiusLy && w.done > m then w.done else m, 0.0, s.sweeps)
 
 export pure func sweepPlanOf(s: GameState, pr: SweepPreset) -> SweepPlan {
-  let dl = darkLens(holeMassSun());
+  let dl = darkLens(darkMassOr(s));
   let cat = sweepStars(s, pr.radiusLy);
   let done = sweepDone(s, pr.radiusLy);
   let left = 1.0 - done;
@@ -1034,8 +1085,8 @@ pure func sweepAction(s: GameState, p: SweepPlan) -> Action = {
   key: p.preset.key,
   kind: "deepsurvey",
   label: if s.setup.sweepCards && p.done > 0.0 && any(\w. w.lensAt == s.at && w.radiusLy == p.preset.radiusLy && w.done > 0.0, s.sweeps) then "Continue the sweep (${leftPct(1.0 - p.done)} left, ${formatFixed(p.cost.shipYears, 1)} y)"
-    else "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
-  target: holeId(),
+    else "Deep survey through ${if s.at == holeId() then "the hole" else s.atName}: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
+  target: s.at,
   choice: "",
   cost: p.cost,
   reasons: sweepReasons(s, p)
@@ -1090,8 +1141,8 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ buildActions(s) ++ [askAction()] ++ chartActions(s),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ [askAction()] ++ chartActions(s),
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ buildActions(s) ++ [askAction()] ++ chartActions(s),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ chartActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],
@@ -1108,4 +1159,52 @@ export pure func findPlan(s: GameState, key: string) -> Option[PlanSel] {
       None => match ib { (i, bp) => if planKey(o, i) == key then Some({ option: o, profileIdx: i, profile: bp }) else None }
     }, None, enumerate(o.profiles))
   }, None, dests)
+}
+
+-- ------------------------------------------------------------------ the watch (R3-LOOP-SEARCH H3, H4)
+
+-- At rest anywhere (Setup.holeHunt), H1, H5 or H10 watch the sky for 1, 5 or 10 years for the shift a
+-- lone hole gives the stars behind it (hunt.ail). A watch is a rest: both clocks run, no drive mass is
+-- spent, the ship basks and listens as at any rest; a crew card pauses it and offers to stop it there.
+-- The card (D-21) shows, before the key, both clocks and the ship's own forecast from its prior: the
+-- holes it expects to find within 50, 100 and 300 ly (the range is the prior's two densities), the
+-- chance of at least one within 100 ly, and how deep the watch reaches; never "recommended".
+-- A watch a card stopped part-way that was not ended is offered as itself, going on.
+export pure func watchActions(s: GameState) -> [Action] =
+  if not s.setup.holeHunt then [] else map(\pr. watchAction(s, pr), watchPresets())
+
+-- The years a watch under preset pr has left from where the ship rests: all of it, or what a card left.
+export pure func watchLeft(s: GameState, pr: WatchPreset) -> float =
+  match openWatch(s.knowledge.hunt, s.pos, pr.key) { Some(w) => w.years - w.done, None => pr.years }
+
+pure func pctWords(x: float) -> string = "${formatFixed(100.0 * x, 0)} %"
+
+pure func rangeText(lo: float, hi: float) -> string =
+  if hi < 0.095 then "${formatFixed(lo, 3)}-${formatFixed(hi, 3)}" else if hi < 10.0 then "${formatFixed(lo, 2)}-${formatFixed(hi, 2)}" else "${formatFixed(lo, 1)}-${formatFixed(hi, 1)}"
+
+-- The forecast as the card's lines: one per radius (lo and hi bound from Forecast), the chance, the depth.
+export pure func forecastLines(f: Forecast) -> [string] =
+  map(\ix. match ix { (i, r) => "forecast within ${formatFixed(r, 0)} ly: ${rangeText(nthF(f.lo, i), nthF(f.hi, i))} holes" }, enumerate(f.radiiLy))
+  ++ ["chance of at least one within 100 ly: ${pctWords(f.chanceLo)}-${pctWords(f.chanceHi)}",
+      "a hole like the first one weighed (7 suns, 50 km/s) within about ${formatFixed(f.depthLy, 0)} ly would likely show"]
+
+pure func nthF(xs: [float], i: int) -> float = match nth(xs, i) { Some(x) => x, None => 0.0 }
+
+pure func watchAction(s: GameState, pr: WatchPreset) -> Action = {
+  let left = watchLeft(s, pr);
+  let going = left < pr.years;
+  let f = forecastFor(s.knowledge.hunt, s.pos, left);
+  {
+    key: pr.key,
+    kind: "holewatch",
+    label: if going then "Continue the watch (${formatFixed(left, 1)} y left)" else "Watch the sky for dark lenses: ${pr.name}",
+    target: s.at,
+    choice: "",
+    cost: restCost(s, left),
+    reasons: ["hold still and measure where the stars are: a hole passing in front of a distant star nudges it, and the nudge shows",
+      "a star counts when its shift passes ${formatFixed(passageSigmas(), 0)} times its position precision (Gaia's, as flown)",
+      "already watched from here: ${formatFixed(f.base, 1)} y"] ++ forecastLines(f) ++
+      ["the range is how many holes there might be; finds will narrow it",
+       "a crew card pauses the watch: answering it goes on; the card also offers to stop the watch there"] ++ baskReasons(s, left)
+  }
 }

@@ -895,7 +895,7 @@ Mark, 2026-12-14, after his first full game: "very easy to iterate and change th
 2. Agents change rules or screens in their own side clones (`../stapledons-godot-loop-<topic>`), test-first, on a branch off the play branch.
 3. **The quick check:** `make play-quick` (about 25 s): the loop's modules type-check and every named kernel check passes on the strict VM. That is all that stands between a change and Mark's next game. If he is waiting, nothing slower runs first.
 4. **Fast-forward the play clone** to the change and tell Mark in a line or two what is new and which seed shows it. The title bar shows the build, so he knows what he is playing.
-5. **Afterwards, in the background:** the full play gates (`make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test ai-live-guard-static`, about 5 minutes; they regenerate nothing, so a screen change updates its goldens on purpose), push, the GitHub fast tier, the cross-family evaluation, and merging to `main`. These keep `main` healthy and feed the Godot dev build; they never hold up the next game.
+5. **Afterwards, in the background:** the play gates (`make loop-test loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test ai-live-guard-static`, all on the strict VM; they regenerate nothing, so a screen change updates its goldens on purpose), push, the GitHub fast tier, the cross-family evaluation, and merging to `main`. Since D-218 (2026-12-18) a loop PR's GitHub checks are strict-VM only (`make ci-loop`, parallel jobs beside the core tier); the engine comparisons (`loop-parity`, `loop-tui-parity`, `loop-chart-parity`) and the named tests on the interpreter (`loop-interp-test`) run nightly on `play/loop-lab` and open a `loop-nightly` issue when red. These keep `main` healthy and feed the Godot dev build; they never hold up the next game.
 6. Rulings he states go into the decision ledger as usual, and into this doc's change log.
 
 The play clone never holds uncommitted work and only ever moves by fast-forward. A bad change is undone by moving it back one commit.
@@ -954,7 +954,7 @@ The rules modules (`strategy_decisions`, `voyage_events`, `orchestrator`, `bluep
 
 | # | Criterion | Command |
 |---|---|---|
-| AC1 | The kernel and `screens.ail` pass the strict VM, and VM equals interpreter on the loop tests | `make strict` · `make loop-parity` |
+| AC1 | The kernel and `screens.ail` pass the strict VM, and VM equals interpreter on the loop tests | `make loop-test` (strict VM, per PR) · `make loop-parity` (nightly, D-218) |
 | AC2 | A run replays byte-identically from seed and inputs (including recorded AI replies), and notes don't change it | `make loop-replay-test` |
 | AC3 | Firewall: no player, screen, bot, TUI or agent module imports truth, and the failing control is caught | `make loop-firewall` |
 | AC4 | Every legal action carries bound costs: ship years, Earth years, mass, light age; screens print only sim fields | `make loop-test` (named check `costsBound`) |
@@ -964,7 +964,7 @@ The rules modules (`strategy_decisions`, `voyage_events`, `orchestrator`, `bluep
 | AC8 | The sweep runs 7 × 64 runs in under 60 s on the Studio, CPU only | `make loop-sweep` (timed in the report) |
 | AC9 | Each slice's sweep report lists dead and dominant options, whether choices flip with state, pacing facts and corpus coverage; the slice is reviewed with those findings, not tuned to hide them | `make loop-sweep-check` (report fields present) |
 | AC10 | Each retired driver's eval checks pass on the kernel or have a written reason; the driver, test and target are gone in the same PR | `make loop-retire-check` |
-| AC11 | `make loop-test`, `loop-firewall`, `loop-parity` and `loop-tui-test` are in `ci-fast` and `make test` | `make ci-fast` |
+| AC11 | `make loop-test`, `loop-firewall` and `loop-tui-test` (strict VM) are in `ci-fast` (as `ci-loop`) and `make test`; `loop-parity` is in `make test` and the nightly loop run (D-218) | `make ci-fast` · `make -n test` |
 | AC12 | An agent captain's prompt is built only from a rendered Screen and the legal keys; its reply is recorded, and a cached run replays with no network | `make loop-agent-test` (stub provider, then offline replay) |
 | AC13 | A screen experiment on fixed seeds reports decision changes, explanation checks (second model), used fields and wishes per profile | `make loop-screens A=… B=… SEEDS=… PROVIDER=stub` (report fields present) |
 | AC14 | The Archive's in-run replies never contain truth the ship can't know, checked offline against `truth.ail` over an agent batch | `make loop-archive-leak` |
@@ -1079,6 +1079,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-15 | §1.6 the deep survey and the hole as the observatory (D-196): technosignatures through the lens (CF4, CFC-11, night lights; `sunholo/observe` 0.5.0), holds sized by the reading (10 minutes to 90 days), the hole's hover replacing the 180-day fall (0.6.0), `G` at a star and the blind catalogue sweep `G1`–`G3` at the hole; measured over 200 seeds (select: a find in 130 universes; pure: 18); 18 departures with their pure options | D-196, Mark, 2026-12-15: "too hard to find minds and this is a realistic way to make it easier"; "a black hole is the galaxy's observatory" |
 | 2026-12-17 | §4 arrival results on the chart: a visited world's life and minds show what its arrival found (life ✓ / none seen; minds found / gone / none seen; `◎ visited`) in the finds list, the strip, the destinations' plot and a picked find's lines ("what arriving found" beside "the light says now"); the interest order puts a world where minds were found first and one where none were seen after every unvisited world; versioned `"voyage_view":true` (CONTRACT "What arriving found") | Mark, 2026-12-17: "does the star chart etc update so we know e.g minds % go to 0 when we know there isn't - and we get an icon saying we visited?" |
 | 2026-12-17 | §4 the voyage lens (`k`, `V`): what has been searched, the route and each sweep's reach on two top-down maps, every stop, sweep and lens look with both clocks; sweeps record where and when they began, lens looks the ship's clock; from the ship's records only (CONTRACT "The voyage") | Mark, 2026-12-17: "I guess we need a way to track the ships route over time to get an idea on what we have surveyed or not" |
+| 2026-12-18 | §7 gates: a loop PR's GitHub checks run on the strict VM only (`loop-test` through `ailang test --strict-bytecode`, 1h38m on the interpreter to minutes), as parallel jobs (`make ci-loop` beside the core tier); the engine comparisons (`loop-parity`, `loop-tui-parity`, `loop-chart-parity`) and the interpreter run of the named tests (`loop-interp-test`) move to a nightly run on `play/loop-lab` that opens a `loop-nightly` issue; nothing dropped | D-218, Mark, 2026-12-18: "this needs to be fixed, fast iteration is needed" |
 
 ## Verification log
 
