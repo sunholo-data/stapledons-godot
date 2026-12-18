@@ -1,0 +1,233 @@
+{
+ "sprint_id": "R3-LOOP-VIEW-BANK-M2",
+ "evaluator_model": "claude-sonnet-5-5",
+ "round": 1,
+ "score": 90,
+ "verdict": "PASS",
+ "rubric": {
+  "tests_pass": 19,
+  "lint_clean": 10,
+  "acceptance_criteria": 28,
+  "code_quality": 11,
+  "documentation": 13,
+  "design_fidelity": 9,
+  "regression_surface": "n/a",
+  "notes": "tests 19/20: 4 new never-ran properties; code quality 11/15: sprint JSON progress fields unset, one surviving mutant; docs 13/15: README/AGENT/CHANGELOG/toml good, design doc status still planned (controller-owned)"
+ },
+ "findings": [
+  {
+   "severity": "important",
+   "file": ".ailang/state/sprints/sprint_R3-LOOP-VIEW-BANK-M2.json",
+   "evidence": "No top-level status; milestones M2.1-M2.4 have no passes, completed or notes fields (all None).",
+   "recommendation": "Controller records milestone completion, timestamps and notes before landing."
+  },
+  {
+   "severity": "nit",
+   "file": "obs/packages/observe/imaging.ail:66",
+   "evidence": "lightCurve whole-turn rule at an exact integer turn count is untested: replacing ceil(turns) with floor(turns)+1.0 left all 54 tests green (only differs at integer turns).",
+   "recommendation": "Add a row with turns exactly integral (e.g. synthetic Budget giving 5.0 turns) asserting wholeTurns == 5.0."
+  },
+  {
+   "severity": "nit",
+   "file": "obs/packages/observe/imaging.ail:60",
+   "evidence": "Full `ailang test` discovery reports 11 properties never ran (7 at base): 4 new lightCurve_property_1..4 have no generator for Budget. Same class as the existing Vec3 gaps. Skipped 481->545, passed 411->465 (+54 named). Package-scoped tests 361/0/0, quality 'no gates'.",
+   "recommendation": "Acceptable; optionally take scalars in a wrapper or add a Budget generator upstream. Do not raise the rc=1 baseline silently."
+  },
+  {
+   "severity": "nit",
+   "file": "obs/packages/observe/imaging_test.ail",
+   "evidence": "Several asserts are tautologies (row(b.forceN / 1.0 ...), repeated). Row OB-230 from400 does not assert airJPerKg; OB-228 only tested with C_d/force via reuse comparison plus values.",
+   "recommendation": "Remove tautologies; assert airJPerKg at 400 km."
+  },
+  {
+   "severity": "nit",
+   "file": "obs/packages/observe/survey.ail",
+   "evidence": "deorbitToFloat/climbFromFloat air-speed input has no airMs=0 or sign/alternative-day test; only the sidereal 472.75 m/s case.",
+   "recommendation": "Add one airMs=0 case so the supplied-input contract is pinned."
+  },
+  {
+   "severity": "nit",
+   "file": "design_docs/planned/r3/loop-view-bank-imaging.md",
+   "evidence": "Doc matches tests (0.5423, 220 days, SI drag, 104.87 km chain, 58.02/383.7); status still Planned; sprint plan says use exactly 104870 m while D6 and tests chain the unrounded 104867.4 m (the doc's AC27 only states 104.87 km).",
+   "recommendation": "Strike the 104870 m line in the plan's discrepancy 6 on landing."
+  }
+ ],
+ "rederived_rows": [
+  "OB-223: z=13617733*2*10GM/c^2=2.688312 AU; D at 100 ly 5.422527 m, D/10=0.5423 (0.5422 was rounded 2.711; ruling D1 right); 4 ly 13.556, 20 ly 2.7113",
+  "OB-221 (nobody re-derived): corona fit with z=603.9027 AU; 4 ly n=1054.47, 20 ly 360.62, 100 ly uncapped 123.33 capped 121.81 (all 4 s.f. match tests)",
+  "OB-220: fig4 0.78083 yr, fig5 1.69233 yr (D=1339.95 m, S=1.2385 corona fit... tests assert 1.239)",
+  "OB-224 at 50 ly: (50/3.378)^2=219.09 turns, ceil 220; S/N at 219 d 49.99 (ruling D3 right: partial turn needs another full day)",
+  "OB-228: v=7668.58 and 7350.16 m/s; F=5.178 N and 6.044 mN; 1.492e-3 and 1.742e-6 kg/day, 0.5451 kg/yr at 400 km (ruling D5 right: SI, doc table cells were 1000x low)",
+  "OB-229: rho=2.38732e-7; log interpolation h=104867.378 m",
+  "OB-230: 241.293 m/s, 8.0487e-7 kg, 7.2338e10 J from 1000 km; 85.814 m/s, 2.8625e-7 kg from 400 km at the unrounded float altitude",
+  "OB-230/232: air 472.746 m/s at 86164 s; airJ 2.9014e7 J/kg; climb 7368.44 m/s, 2.4578e-5 kg, 2.2090e12 J (ruling D6 right)",
+  "OB-231: 18.75 N, 5.404e-3 kg/day, 5.621 GW at 50 m/s",
+  "OB-232: diffraction 7.0366 mm, true 4.6535 cm, 58.02 and 383.71 elements",
+  "OB-226/227: 2.684 and 6.710 cm, true 5.326 and 8.135 cm; pixel scales 12.457 km, 976.56 m, 1.0742 cm"
+ ],
+ "rulings": "D1 (0.5423 raw) correct: exact model value. D2 unrounded inputs correct. D3 (ceil whole turns, 220) physically right; both 219.1 and 220 asserted. D4 literal 11 m consistent. D5 SI correct and doc corrected. D6 unrounded altitude chain and explicit air speed input correct. D7 Exposure record fine. Doc updated to match tests.",
+ "reuse": "survey.ail imports pkg/sunholo/relativity/bubble (floatDensity, windForce); floatDensityKgM3 and orbitDrag/holdAgainstWind call them directly (driveLoad adds only F/c and F*c). Tests compare bit for bit (OB-228 reuse, OB-229 reuse, OB-231 reuse). No second copy of the maths. Lock resolves relativity 0.15.0.",
+ "parity": "imaging_test 34/34 and imaging_surface_test 20/20 on interpreter and --strict-bytecode; imagingProbe 64 output byte-identical across both engines (5505 bytes, rc 0 both).",
+ "oracle": "tools/view_bank_imaging_ref.py --check: 54 rows, 0 failed, rc 0; make python-guard ok. The oracle computes with its own closed forms (own corona fit, Simpson quadrature, own vis-viva), stdlib only, no use of package output; allowlisted as oracle. Atmosphere densities claimed opened from USSA1976 Table I; match values I know.",
+ "mutations": [
+  {
+   "id": "M1",
+   "change": "imagingClass < 1.0 -> <= 1.0",
+   "red": [
+    "OB-221 equal",
+    "OB-221 faint"
+   ]
+  },
+  {
+   "id": "M2",
+   "change": "remove t.seconds == 0 test",
+   "red": [
+    "OB-221 zero"
+   ]
+  },
+  {
+   "id": "M3",
+   "change": "min turns 3.0 -> 2.0",
+   "red": [
+    "OB-224 at4"
+   ]
+  },
+  {
+   "id": "M5",
+   "change": "ceil(turns) -> turns",
+   "red": [
+    "OB-224 at10",
+    "at20",
+    "at50"
+   ]
+  },
+  {
+   "id": "M4",
+   "change": "ceil(turns) -> floor(turns)+1",
+   "red": [],
+   "note": "SURVIVED: integer-turn boundary untested"
+  },
+  {
+   "id": "M6",
+   "change": "deorbit airMs dropped",
+   "red": [
+    "OB-230 from1000"
+   ]
+  },
+  {
+   "id": "M7",
+   "change": "climb - airMs -> + airMs",
+   "red": [
+    "OB-232 climb"
+   ]
+  },
+  {
+   "id": "M8",
+   "change": "fwhm /2 -> /3",
+   "red": [
+    "OB-225 width57",
+    "width77",
+    "width90"
+   ]
+  },
+  {
+   "id": "M9",
+   "change": "cap comparison flipped",
+   "red": [
+    "OB-221 sun4..zero/below (8+)"
+   ]
+  },
+  {
+   "id": "M10",
+   "change": "kgPerS F/c -> F*c",
+   "red": [
+    "OB-228 low/high/reuse",
+    "OB-231 wind50/wind20/reuse"
+   ]
+  },
+  {
+   "id": "M11",
+   "change": "transfer speed *1.001",
+   "red": [
+    "OB-230 from1000",
+    "from400"
+   ]
+  },
+  {
+   "id": "M12",
+   "change": "quadrature -> sum",
+   "red": [
+    "OB-226 low/high",
+    "OB-227 ground/individual",
+    "OB-232 float"
+   ]
+  },
+  {
+   "id": "M13",
+   "change": "lightJ drops c",
+   "red": [
+    "OB-230 from1000",
+    "from400",
+    "OB-232 climb"
+   ]
+  }
+ ],
+ "commands_run": [
+  {
+   "cmd": "ailang test imaging_test.ail (interp and --strict-bytecode)",
+   "rc": 0,
+   "result": "34/0/0 both"
+  },
+  {
+   "cmd": "ailang test imaging_surface_test.ail (both)",
+   "rc": 0,
+   "result": "20/0/0 both"
+  },
+  {
+   "cmd": "imagingProbe interp vs bytecode strict, cmp",
+   "rc": 0,
+   "result": "identical 5505 bytes"
+  },
+  {
+   "cmd": "ailang test --package .",
+   "rc": 0,
+   "result": "361/0/0"
+  },
+  {
+   "cmd": "ailang check --package .",
+   "rc": 0,
+   "result": "32 files; one non-fatal note that seti_test is compiled but not in exports (preexisting class)"
+  },
+  {
+   "cmd": "ailang lock --check",
+   "rc": 0,
+   "result": "current"
+  },
+  {
+   "cmd": "ailang pkg quality",
+   "rc": 0,
+   "result": "no gates; PUB016 45 skipped contracts, PUB011 118 without contract"
+  },
+  {
+   "cmd": "ailang test (full discovery)",
+   "rc": 1,
+   "result": "465 passed/0 failed/545 skipped; 11 properties never ran (base 411/481/7, rc 1)"
+  },
+  {
+   "cmd": "python3 -B tools/view_bank_imaging_ref.py --check",
+   "rc": 0,
+   "result": "54 rows 0 failed"
+  },
+  {
+   "cmd": "make python-guard",
+   "rc": 0,
+   "result": "ok"
+  },
+  {
+   "cmd": "13 mutation runs, git checkout restore",
+   "rc": "n/a",
+   "result": "obs git status clean afterwards"
+  }
+ ],
+ "hygiene": "CHANGELOG 0.10.0, version 0.10.0, [release] kind=feature, exports include imaging, ai_summary updated, README/AGENT entries present, diff touches only observe files plus lock/pin; no unrelated change."
+}
