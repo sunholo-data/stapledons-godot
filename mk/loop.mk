@@ -9,24 +9,32 @@ LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
 LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok loop/hunt_test:huntVm:hunt-ok loop/counsel_test:counselVm:counsel-ok
 
 # D-186 (Mark, 2026-12-16): "the whole idea was quick iteration ... then when we push to git we can
-# run the checks". loop-test and loop-parity take 40+ minutes and several at once froze his live game,
-# so they refuse to run by hand: before play, run make play-quick. They run on GitHub on every push
-# (CI is set there), inside make test / ci-fast / strict / parity (the nightly rig), or with LONG=1.
-LOOP_LONG_OK = $(or $(CI),$(LONG),$(filter test ci-fast strict parity,$(MAKECMDGOALS)))
+# run the checks". loop-test and loop-parity take minutes to hours and several at once froze his live
+# game, so they refuse to run by hand: before play, run make play-quick. They run on GitHub (CI is set
+# there), inside make test / ci-fast / ci-loop (the nightly rig), or with LONG=1.
+LOOP_LONG_OK = $(or $(CI),$(LONG),$(filter test ci-fast ci-loop strict parity,$(MAKECMDGOALS)))
+
+# D-218 (Mark, 2026-12-18: "this needs to be fixed, fast iteration is needed"): the loop's named
+# tests run on the strict bytecode VM (ailang test --strict-bytecode: a body the VM cannot run fails
+# its test). On GitHub's runner the interpreter took 1h38m for loop_test alone; the VM a few minutes.
+# LOOP_TEST_FLAGS= (empty) runs them on the interpreter: loop-interp-test, nightly.
+LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
+LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-firewall
+.PHONY: loop-test loop-parity loop-replay-test loop-firewall loop-interp-test ci-loop
 
-loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks (ailang test sim/loop/loop_test.ail)
+loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
 	@mkdir -p $(SCRATCH)
 	@$(AILANG) check --package sim > $(SCRATCH)/loop-check.log 2>&1 || { tail -20 $(SCRATCH)/loop-check.log; echo "loop-test: FAIL ailang check --package sim"; exit 1; }
-	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test loop/loop_test.ail loop/counsel_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/loop_test.ail loop/counsel_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
 	@pin=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry selectionPinVm --args-json 0 sim/loop/loop_test.ail); test "$$pin" = "selection-pin-ok" || { echo "$$pin"; echo "loop-test: FAIL the pinned selection probability"; exit 1; }
-	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) (ailang check --package sim clean; the pinned 1-in-N is the package's)"
+	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) on the $(LOOP_TEST_ENGINE) (ailang check --package sim clean; the pinned 1-in-N is the package's)"
 
 # Each entry on the strict VM and on the interpreter, byte for byte; its last line must be the
-# verdict. In make strict and make parity (so ci-fast).
+# verdict. D-218: an engine comparison, so not per PR: nightly on play/loop-lab
+# (.github/workflows/loop-nightly.yml on main) and in make test.
 loop-parity: ## R3-LOOP-LAB L0a (AC1): the loop checks run wholly on the strict VM and agree with the interpreter byte for byte
 	@$(LOOP_LONG_GUARD)
 	@mkdir -p $(SCRATCH)
@@ -38,7 +46,6 @@ loop-parity: ## R3-LOOP-LAB L0a (AC1): the loop checks run wholly on the strict 
 	  test "$$(tail -1 $(SCRATCH)/loop-$$e-vm.txt)" = "$$want" || { cat $(SCRATCH)/loop-$$e-vm.txt; echo "loop-parity: FAIL $$e"; exit 1; }; \
 	  echo "loop-parity: $$e: $$(paste -sd' ' $(SCRATCH)/loop-$$e-vm.txt) (strict VM = interpreter)"; \
 	done
-strict parity: loop-parity
 
 # AC2: a two-leg run replays byte for byte from seed and inputs (whole state, View, events),
 # notes change nothing, and the NDJSON run file round-trips (sim/loop/record.ail).
@@ -105,8 +112,21 @@ BIO_SEEDS ?= [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,200]
 loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, distinct keys, worlds per bucket, examples); a finding, not a gate
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(BIO_SEEDS)}' sim/tools/loop_biospheres.ail
 
-ci-fast: loop-test loop-parity loop-firewall loop-replay-test
-test: loop-test loop-parity loop-firewall loop-replay-test
+# D-218: the per-PR loop tier (strict VM only) is ci-loop, a parallel job on GitHub; ci-fast is the
+# core tier plus ci-loop (CI_NO_LOOP=1 leaves ci-loop out: the core job; CI_SKIP_LOOP_TEST=1 leaves
+# loop-test out of ci-loop: the second loop shard). The engine comparisons
+# (loop-parity, loop-tui-parity, loop-chart-parity) and the named tests on the interpreter
+# (loop-interp-test) run nightly on play/loop-lab and in make test; nothing is dropped.
+ci-loop: $(if $(CI_SKIP_LOOP_TEST),,loop-test) loop-firewall loop-replay-test
+ci-fast: $(if $(CI_NO_LOOP),,ci-loop)
+test: loop-test loop-parity loop-firewall loop-replay-test loop-interp-test
+
+LOOP_INTERP_TESTS := loop/loop_test.ail loop/draw_test.ail loop/screens_test.ail loop/session_test.ail loop/chart_test.ail
+loop-interp-test: ## D-218 nightly: the loop's named tests (loop, draw, screens, session, chart) on the interpreter (about 2 h on GitHub)
+	@$(LOOP_LONG_GUARD)
+	@mkdir -p $(SCRATCH)
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test $(LOOP_INTERP_TESTS) > $(abspath $(SCRATCH))/loop-interp-test.log 2>&1 || { grep -B1 -A3 'expected\|✗' $(abspath $(SCRATCH))/loop-interp-test.log | head -60; tail -20 $(abspath $(SCRATCH))/loop-interp-test.log; echo "loop-interp-test: FAIL"; exit 1; }
+	@echo "loop-interp-test: $$(grep -E 'tests:' $(SCRATCH)/loop-interp-test.log) on the interpreter"
 
 # D-186 quick tier: what must pass before a change goes into Mark's play clone (under a minute): the
 # loop's modules and the shell type-check (their import graph only, not all of sim), and every named
@@ -157,3 +177,7 @@ LOOP_CORPUS_SEEDS ?= 8
 loop-corpus: ## R3-LOOP-LAB A2 (§6.4): which crew cards and offline voice lines LOOP_CORPUS_SEEDS seeded voyages reach; evidence for writing or cutting, never a target or a gate
 	@mkdir -p $(SCRATCH); runs=$$(for f in $(LOOP_VOICE_RUNS); do printf '"%s",' "$$f"; done); \
 	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json "{\"seeds\":$(LOOP_CORPUS_SEEDS),\"runs\":[$${runs%,}]}" $(LOOP_VOICES) 2> $(SCRATCH)/loop-corpus.err || { tail -5 $(SCRATCH)/loop-corpus.err; exit 1; }
+
+# D-217/D-218: the hunt's and the counsel's named checks, strict VM only, per PR (their
+# strict-VM-vs-interpreter comparison stays in LOOP_PARITY, nightly).
+ci-loop: loop-hunt-test loop-counsel-test
