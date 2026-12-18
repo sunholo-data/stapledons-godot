@@ -1,0 +1,231 @@
+module stapledons/sim/loop/scope
+
+-- View bank rung 2, "the ship's telescope" (design_docs/planned/r3/loop-view-bank.md §1, §2.2; Mark,
+-- 2026-12-17: "when we are examing stars/planets, can we swap from the image of where we are docked?
+-- e.g. if we are looking through telescope at barnards, we see what we would see").
+--
+-- A client module, pure (D-68; make loop-firewall): it reads the View, the TUI's own state and the
+-- ship's public star catalogue, never the hidden state. It decides which world the player is
+-- examining and what the 10 m telescope makes of it, as numbers the companion page draws (an Airy
+-- pattern, the coronagraph's edge, the planet as a point, the recorded spectrum). Presentation only:
+-- nothing here reaches the run, the key log, the transcript or the kernel.
+--
+-- In focus (scopeTarget): the world whose lens card is open (g); on the Chart's finds, the find
+-- picked; on the Chart or Plans, the star picked by its number (the candidate's card). Anywhere else
+-- (the Bridge, Esc, the timeline, Hindsight, in flight) nothing is, and the page shows where the ship
+-- is docked. The world the ship is at (closer than 0.05 ly) is never "looked at through the telescope".
+--
+-- Every number is the packages' or the records':
+--   lambda/D       photon.diffractionRad at 0.55 um for the 10 m mirror (photon.referenceInstrument)
+--   the IWA        photon.innerWorkingAngleRad with the sim's own coronagraph (sim/data/detect
+--                  referenceTelescope: 3.5 lambda/D in the O2 A band, 0.76 um; chart_test checks the
+--                  two agree), so the page's edge is the one the records were made through
+--   the disc       photon.separationRad(2 R_earth, d): every planet is the registry's Earth twin
+--   separation     an HZ world's Earth-sunlight distance, celestial.hzDistanceAu(L, 1), from the
+--                  catalogue's luminosity: "expected, if it gets Earth's sunlight". The records win:
+--                  a spectrum the telescope read (a find first imaged or heard, never lensed) proves
+--                  the coronagraph separated it. Any other world: "separation not in the records"
+--   contrast       photon.planetContrast of the Earth twin (albedo 0.2, detect's) at quadrature, at the
+--                  expected separation only: the page says the dot is drawn brighter than it is
+--   colour         relativity.blackbody.rgbUnitLuminance of the catalogue's Teff (linear sRGB, scaled to its brightest channel)
+--   the spectrum   the detected signals, each at the world's one recorded certainty; one S/N per
+--                  world (the View holds no per-feature S/N)
+--
+-- Departures, each with its pure option (view-bank change log, 2026-12-17):
+--   * The Airy ring at 1.22 lambda/D (13.84 mas) and "1/200 of a resolution element" are OB-218
+--     (discResolutionElements), coming in sunholo/observe 0.9.0 (LL-4). Until it is pinned only
+--     lambda/D is sent; the page draws the Airy shape on an axis in lambda/D, so its first dark ring
+--     falls at 1.22 of it, and the caption compares the disc with lambda/D. Switch both to OB-218 then.
+--   * The IWA is the sim's 0.76 um (54.9 mas), not the doc's 0.55 um (39.7 mas).
+--   * One certainty and one S/N per world, not per feature.
+import ./types (View, CandidateView, FindView, LensedView)
+import ./tui (Ui)
+import ./screens (Chart, Plans, pickedFind, candidateBy, findsLens)
+import ./catalogue (Catalogue, luminosityIn, teffIn, hostNameIn)
+import pkg/sunholo/observe/photon (diffractionRad, innerWorkingAngleRad, separationRad, planetContrast, referenceInstrument)
+import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, masRad)
+import pkg/sunholo/celestial/habitability (hzDistanceAu)
+import pkg/sunholo/relativity/blackbody (rgbUnitLuminance)
+import std/json (Json, encode, jo, ja, kv, js, jnum, jint, jb, jn)
+import std/list (map, find, any, flatMap, length)
+import std/math (round, floatToInt)
+import std/string (endsWith, formatFixed)
+import std/option (Option, Some, None)
+
+-- ------------------------------------------------------------------ the telescope
+
+-- The wavelength the picture is drawn at (the design's 0.55 um, §2.2) and the coronagraph's band
+-- (sim/data/detect referenceTelescope.lambda0M, the O2 A element; chart_test checks it).
+export pure func pictureLambdaM() -> float = 0.00000055
+export pure func iwaLambdaM() -> float = 0.00000076
+export pure func apertureM() -> float = (referenceInstrument()).apertureM
+export pure func iwaScales() -> float = (referenceInstrument()).iwaScales
+
+-- Every planet's geometric albedo (sim/data/detect assumedGeomAlbedo, registry scope 7; chart_test
+-- checks the two agree): the planet's brightness against its star at quadrature, for the page's note
+-- that the dot is drawn far brighter than it is.
+export pure func geomAlbedo() -> float = 0.2
+
+pure func toMas(rad: float) -> float = rad / masRad()
+
+export pure func lambdaOverDMas() -> float = toMas(diffractionRad(pictureLambdaM(), apertureM()))
+export pure func iwaMas() -> float = toMas(innerWorkingAngleRad(iwaScales(), iwaLambdaM(), apertureM()))
+
+-- ------------------------------------------------------------------ what is in focus
+
+-- The world examined: what the records say of it, from its chart card or its find.
+export type Target = {
+  world: string, host: string, name: string, sure: string, snr: Option[float], distanceLy: float, lightAgeYears: float,
+  signals: [string], livingNow: float, techNow: float, lensed: [LensedView], via: string, hostClass: string
+}
+
+pure func findIn(v: View, world: string) -> Option[FindView] = find(\f. f.world == world, v.finds)
+
+pure func ofCandidate(v: View, c: CandidateView) -> Target = {
+  let f = findIn(v, c.world);
+  { world: c.world, host: c.host, name: c.name, sure: c.sure, snr: Some(c.snr), distanceLy: c.distanceLy, lightAgeYears: c.lightAgeYears,
+    signals: c.signals, livingNow: c.livingNow, techNow: c.techNow, lensed: c.lensed,
+    via: match f { Some(x) => x.via, None => if length(c.lensed) > 0 then "lensed" else "" },
+    hostClass: match f { Some(x) => x.hostClass, None => "" } }
+}
+
+pure func ofFind(v: View, f: FindView) -> Target = match find(\c. c.world == f.world, v.candidates) {
+  Some(c) => ofCandidate(v, c),
+  None => { world: f.world, host: f.host, name: f.name, sure: f.sure, snr: None, distanceLy: f.distanceLy, lightAgeYears: f.lightAgeYears,
+    signals: f.signals, livingNow: f.livingNow, techNow: f.techNow, lensed: [], via: f.via, hostClass: f.hostClass }
+}
+
+pure func candidateWorld(v: View, world: string) -> Option[Target] = match find(\c. c.world == world, v.candidates) {
+  Some(c) => Some(ofCandidate(v, c)),
+  None => match findIn(v, world) { Some(f) => Some(ofFind(v, f)), None => None }
+}
+
+pure func picked(v: View, sel: int) -> Option[Target] = match candidateBy(v, sel) {
+  Some(c) => if c.kind == "home" then None else Some(ofCandidate(v, c)),
+  None => None
+}
+
+-- The world in focus, or None (the page then shows where the ship is docked).
+export pure func scopeTarget(u: Ui, v: View) -> Option[Target] = {
+  let t = if u.lens != "" && u.lensWorld != "" then candidateWorld(v, u.lensWorld)
+    else if u.screen == Chart && findsLens(u.chart) then (match pickedFind(v, u.chart) { Some((_, f)) => Some(ofFind(v, f)), None => picked(v, u.selected) })
+    else if u.screen == Chart || u.screen == Plans || u.lens != "" then picked(v, u.selected)
+    else None;
+  match t { Some(x) => if x.distanceLy < 0.05 then None else Some(x), None => None }
+}
+
+-- ------------------------------------------------------------------ what the telescope shows
+
+pure func spectral(sig: string) -> bool = sig == "o2" || sig == "o2_ch4" || sig == "red_edge"
+pure func has(t: Target, sig: string) -> bool = any(\g. g == sig, t.signals)
+
+-- A spectrum the telescope itself read: spectral signals in the records of a world the ship first
+-- knew by imaging or by radio, never through a lens (a lens reads spectra too). The sim reads a
+-- spectrum only from a directly imaged planet (evidence.ail), so it cleared the coronagraph.
+export pure func telescopeSpectrum(t: Target) -> bool = any(spectral, t.signals) && (t.via == "imaged" || t.via == "heard")
+
+export type Separation = { mas: Option[float], au: Option[float], basis: string, clears: Option[bool] }
+
+export pure func separationOf(c: Catalogue, t: Target) -> Separation = {
+  let proved = telescopeSpectrum(t);
+  if endsWith(t.world, ":hz") && t.distanceLy > 0.0 then {
+    let lum = luminosityIn(c, t.host, t.hostClass != "M");
+    let a = hzDistanceAu(if lum > 0.000000000001 then lum else 0.000000000001, 1.0);
+    let mas = toMas(separationRad(a * auM(), t.distanceLy * lightYearM()));
+    let clears = mas >= iwaMas();
+    if clears || not proved then { mas: Some(mas), au: Some(a), basis: "hz", clears: Some(clears) }
+    else { mas: None, au: Some(a), basis: "records", clears: Some(true) }
+  } else if proved then { mas: None, au: None, basis: "records", clears: Some(true) }
+  else { mas: None, au: None, basis: "none", clears: None }
+}
+
+-- The planet's brightness against its star where the separation is the expected one (an Earth twin
+-- at quadrature, photon.planetContrast), else None.
+export pure func contrastOf(sep: Separation) -> Option[float] = match (sep.basis, sep.au) {
+  ("hz", Some(a)) => Some(planetContrast(geomAlbedo(), earthRadiusM(), a * auM(), pi() / 2.0)),
+  _ => None
+}
+
+export pure func discMas(t: Target) -> float = if t.distanceLy <= 0.0 then 0.0 else toMas(separationRad(2.0 * earthRadiusM(), t.distanceLy * lightYearM()))
+
+-- The spectrum's rows: the three the telescope reads (always listed: a dim row is "not recorded",
+-- never "absent"), then the technosignatures and radio, listed only when the records hold them.
+export type Feature = { id: string, label: string, band: string, seen: bool }
+
+export pure func featuresOf(t: Target) -> [Feature] = {
+  let o2 = has(t, "o2") || has(t, "o2_ch4");
+  [{ id: "o2", label: "O₂", band: "0.76 µm", seen: o2 },
+   { id: "ch4", label: "CH₄", band: "beside O₂", seen: has(t, "o2_ch4") },
+   { id: "red_edge", label: "red edge", band: "0.7 µm", seen: has(t, "red_edge") }] ++
+  flatMap(\p. match p { (sig, label, band) => if has(t, sig) then [{ id: sig, label: label, band: band, seen: true }] else [] },
+    [("cf4", "CF₄", "makers' gas"), ("cfc11", "CFC-11", "makers' gas"), ("night_lights", "night lights", "night side"),
+     ("leakage", "radio", "leakage"), ("beacon", "beacon", "narrowband")])
+}
+
+-- ------------------------------------------------------------------ words
+
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func signed1(x: float) -> string = if x < 0.0 then "−${formatFixed(0.0 - x, 1)}" else formatFixed(x, 1)
+pure func masWords(x: float) -> string = if x >= 100.0 then "${show(floatToInt(round(x)))} mas" else if x >= 1.0 then "${f1(x)} mas" else if x >= 0.1 then "${f2(x)} mas" else "${formatFixed(x, 3)} mas"
+pure func pct(x: float) -> string = if x < 0.01 then "<1 %" else "${show(floatToInt(round(x * 100.0)))} %"
+
+pure func ratioWords(disc: float) -> string =
+  if disc <= 0.0 then "" else "1/${show(floatToInt(round(lambdaOverDMas() / disc)))}"
+
+export pure func captionOf(t: Target, sep: Separation) -> string = {
+  let d = discMas(t);
+  let first = "No telescope can show this planet's face from here: at ${f1(t.distanceLy)} ly its disc is ${masWords(d)} across, ${ratioWords(d)} of the finest detail the 10 m mirror draws (λ/D, ${masWords(lambdaOverDMas())}). It is a point.";
+  let where = match (sep.basis, sep.mas, sep.clears) {
+    ("hz", Some(m), Some(true)) => " Where it would get Earth's sunlight it sits ${masWords(m)} from its star, clear of the coronagraph's ${masWords(iwaMas())} edge, so its own light can be caught apart.",
+    ("hz", Some(m), _) => " Where it would get Earth's sunlight it sits ${masWords(m)} from its star, inside the coronagraph's ${masWords(iwaMas())} edge: too close to its star to separate.",
+    ("records", _, _) => " The telescope read its spectrum, so the coronagraph separated it from its star; how far out it orbits is not in the records.",
+    _ => " Where it orbits is not in the records."
+  };
+  let last = match (sep.basis, sep.clears) {
+    ("hz", Some(false)) => " Its light cannot be read apart from its star's here; a lens look could read it whole.",
+    _ => " What its light tells is its spectrum, below."
+  };
+  "${first}${where}${last}"
+}
+
+export pure func labelOf(t: Target, now: float) -> string = "TRUE · the 10 m telescope · light left Earth year ${signed1(now - t.lightAgeYears)}"
+
+-- ------------------------------------------------------------------ the message
+
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+
+pure func optNum(o: Option[float]) -> Json = match o { Some(x) => jnum(x), None => jn() }
+
+-- The companion page's rung-2 view (D-195's OSC, kind "view"): {"v":1,"kind":"view","rung":2, ...}.
+export pure func scopeJson(c: Catalogue, v: View, t: Target) -> string = {
+  let fgk = t.hostClass != "M";
+  let teff = teffIn(c, t.host, fgk);
+  let rgb0 = rgbUnitLuminance(if teff > 0.0 then teff else 5772.0);
+  let top = maxF(rgb0.r, maxF(rgb0.g, rgb0.b));
+  let rgb = if top > 0.0 then { r: rgb0.r / top, g: rgb0.g / top, b: rgb0.b / top } else rgb0;
+  let sep = separationOf(c, t);
+  let now = v.clocks.earthYears;
+  encode(jo([kv("v", jint(1)), kv("kind", js("view")), kv("rung", jint(2)), kv("world", js(t.world)), kv("name", js(t.name)),
+    kv("caption", js(captionOf(t, sep))), kv("label", js(labelOf(t, now))),
+    kv("star", jo([kv("name", js(hostNameIn(c, t.host))), kv("teff_k", jnum(teff)), kv("class", js(if t.hostClass == "" then (if fgk then "FGK" else "M") else t.hostClass)),
+      kv("rgb_linear", ja([jnum(rgb.r), jnum(rgb.g), jnum(rgb.b)])), kv("distance_ly", jnum(t.distanceLy))])),
+    kv("scope", jo([kv("aperture_m", jnum(apertureM())), kv("lambda_um", jnum(pictureLambdaM() * 1000000.0)), kv("lambda_over_d_mas", jnum(lambdaOverDMas())),
+      kv("iwa_mas", jnum(iwaMas())), kv("iwa_lambda_um", jnum(iwaLambdaM() * 1000000.0)), kv("iwa_scales", jnum(iwaScales()))])),
+    kv("planet", jo([kv("disc_mas", jnum(discMas(t))), kv("separation_mas", optNum(sep.mas)), kv("separation_au", optNum(sep.au)), kv("basis", js(sep.basis)), kv("contrast", optNum(contrastOf(sep))),
+      kv("clears", match sep.clears { Some(b) => jb(b), None => jn() })])),
+    kv("features", ja(map(\f. jo([kv("id", js(f.id)), kv("label", js(f.label)), kv("band", js(f.band)), kv("seen", jb(f.seen))]), featuresOf(t)))),
+    kv("certainty", js(t.sure)), kv("snr", optNum(t.snr)),
+    kv("lens_looks", ja(map(\l. jo([kv("lens", js(l.lens)), kv("snr", jnum(l.snr)), kv("earth_year", jnum(l.earthYears)), kv("radio", jb(l.radio))]), t.lensed))),
+    kv("life", jnum(t.livingNow)), kv("minds", jnum(t.techNow)),
+    kv("light", jo([kv("left_year", jnum(now - t.lightAgeYears)), kv("age_years", jnum(t.lightAgeYears)), kv("now_year", jnum(now))]))]))
+}
+
+-- Nothing in focus: the page goes back to where the ship is docked.
+export pure func noScopeJson() -> string = encode(jo([kv("v", jint(1)), kv("kind", js("view")), kv("rung", jint(0))]))
+
+-- What the shell sends with each frame.
+export pure func viewMessage(c: Catalogue, u: Ui, v: View) -> string = match scopeTarget(u, v) {
+  Some(t) => scopeJson(c, v, t),
+  None => noScopeJson()
+}

@@ -53,6 +53,7 @@ import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf,
 import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
 import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge)
 import stapledons/sim/loop/draw (cells, clip)
+import stapledons/sim/loop/scope (viewMessage)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -633,6 +634,7 @@ func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
     }
   }
   sendBar(ctx, s, last)
+  sendScope(ctx, s)
   flush()
 }
 
@@ -647,6 +649,14 @@ func panelRows(ctx: Ctx, s: Session, rows: int) -> int ! {FS} = match artNow(ctx
 -- terminals, transcripts and goldens never see it.
 func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO, FS} =
   if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last, gameName(ctx.base), pictureWait(ctx, s)))
+
+-- View bank rung 2 (Mark, 2026-12-17: "if we are looking through telescope at barnards, we see what
+-- we would see"): with each frame the page gets the world in focus (a star picked on the Chart or
+-- Plans, a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
+-- goes back to where the ship is docked (sim/loop/scope.ail). The page draws only when it changes.
+-- Like the bar, only with media sent: no run, transcript or golden sees it.
+func sendScope(ctx: Ctx, s: Session) -> () ! {IO} =
+  if not mediaSends(ctx) then () else emitOsc(ctx, viewMessage(s.stars, s.ui, view(s)))
 
 -- The world (or the rogue hole) whose picture is on its way (painted or baked, not yet on the
 -- page), or "": the page shows the telescope focusing on it meanwhile (Mark, 2026-12-17: "when

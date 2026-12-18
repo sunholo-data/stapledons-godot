@@ -19,7 +19,7 @@ import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
 import pkg/sunholo/worlds/occurrence (FGK)
 import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
-import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
+import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, starTeffK, hostName, loopIdOrSelf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/json (decode, getArray, getString)
 import std/list (map, filter, flatMap, length, range)
@@ -152,6 +152,15 @@ export pure func luminosityIn(c: Catalogue, host: string, isFgk: bool) -> float 
   else match rowIn(c, host) {
     Some(r) => r.lSun,
     None => (templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk)).lSun
+  }
+
+-- A star's effective temperature (K), the same way: the colour its light has in the ship's telescope.
+export pure func teffIn(c: Catalogue, host: string, isFgk: bool) -> float =
+  if not isMeasured(c) then starTeffK(host, isFgk)
+  else if host == "Sol" then 5772.0
+  else match rowIn(c, host) {
+    Some(r) => r.teff,
+    None => (templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk)).teff
   }
 
 -- A star's radius and mass (suns), for its lens, the same way.
