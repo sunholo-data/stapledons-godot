@@ -63,7 +63,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens tui session picture media catalogue"
+  allowed="types record draw screens tui session picture media catalogue counsel advice"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -97,6 +97,14 @@ catalogue="sim/loop/catalogue.ail"
 [ -f "$catalogue" ] || { echo "loop-firewall: FAIL $catalogue is missing"; fail=1; }
 client "$catalogue" || fail=1
 for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
+# R8 (D-217, loop-search-and-advisors §B8): the crew's counsel reads only the View: counsel.ail is held
+# to R1-R3 and imports nothing from the game but the contract's types, so a rendering client may
+# import it (R5) and twin truths give the same counsel (counsel_test counselTwinTruth).
+counsel="sim/loop/counsel.ail"
+r8() { bad=$(game_imports "$1" | grep -vx 'types'); [ -z "$bad" ] || { echo "$1: counsel imports game modules beyond the contract's types (R8): $bad"; return 1; }; return 0; }
+[ -f "$counsel" ] || { echo "loop-firewall: FAIL $counsel is missing"; fail=1; }
+client "$counsel" || fail=1
+r8 "$counsel" || fail=1
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 for f in sim/loop/*.ail; do
   [ "$f" = sim/loop/truth.ail ] && continue
@@ -143,8 +151,16 @@ control "knowledge.ail reading the universe's prior" r7 "$scratch/firewall-knowl
 control "knowledge.ail importing the truth" r1 "$scratch/firewall-knowledge-truth.ail"
 { cat "$catalogue"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-catalogue-truth.ail"
 control "catalogue.ail (a client may import it) importing the truth" r1 "$scratch/firewall-catalogue-truth.ail"
+{ cat "$counsel"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-counsel-truth.ail"
+control "counsel.ail importing the truth" r1 "$scratch/firewall-counsel-truth.ail"
+{ cat "$counsel"; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-counsel-state.ail"
+control "counsel.ail importing the kernel's state" r8 "$scratch/firewall-counsel-state.ail"
+{ cat "$counsel"; printf '%s\n' 'import stapledons/sim/loop/knowledge (galaxyOf)'; } > "$scratch/firewall-counsel-knowledge.ail"
+control "counsel.ail importing the ship's knowledge instead of the View" r8 "$scratch/firewall-counsel-knowledge.ail"
+{ cat "$counsel"; printf '%s\n' '  let w = s.truth'; } > "$scratch/firewall-counsel-named.ail"
+control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the crew's counsel reads only the View (R8); $n controls caught)"

@@ -712,7 +712,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, kindChart(), map(input, keys));
   let notedRun = replay(seed, kindChart(), withNotes(keys));
   let again = replay(seed, kindChart(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "kind", sweepCards: true, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "kind", sweepCards: true, counselRules: 1, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -2545,7 +2545,7 @@ pure func checkChartFinds(seed: int) -> bool {
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
         let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, destRank: s0.setup.destRank, sweepCards: s0.setup.sweepCards, inputs: map(input, ks) };
+          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, destRank: s0.setup.destRank, sweepCards: s0.setup.sweepCards, counselRules: s0.setup.counselRules, inputs: map(input, ks) };
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
           && s1.t == s0.t && s1.tau == s0.tau && show(s1.ledger) == show(s0.ledger)
           && (match opt { Some(c) => c.index > length(v0.candidates) && any(\a. a.key == "${show(c.index)}s", v1.actions), None => false })
@@ -2601,7 +2601,7 @@ pure func checkDestRank(seed: int) -> bool {
   let leftOff = filter(\f. f.distanceLy >= 0.5 && f.via != "arrived" && not any(\w. w == f.world, offIds), v0.finds);
   let lastOk = match last(offered) { Some(z) => all(\f. banded(z, interestOfFindV(f)) < 0, leftOff), None => false };
   let oldRun = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-    hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: s0.setup.chartFinds, destRank: "kind", sweepCards: s0.setup.sweepCards, inputs: [] };
+    hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: s0.setup.chartFinds, destRank: "kind", sweepCards: s0.setup.sweepCards, counselRules: s0.setup.counselRules, inputs: [] };
   -- chances compare as the rows show them: "1 in 12k" and 1/12,300 (shown "1 in 12k") tie, so the nearer leads
   let shown = shownHigher(1.0 / 12000.0, 1.0 / 12300.0) == 0 && shownHigher(1.0 / 12000.0, 1.0 / 13000.0) < 0 && shownHigher(0.004, 0.5) > 0
     && shownHigher(0.995, 0.996) == 0 && shownHigher(0.0, 0.0000001) > 0 && shownHigher(0.0000001, 0.0000005) == 0
@@ -2762,7 +2762,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, destRank: "interest", sweepCards: false, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, destRank: "interest", sweepCards: false, counselRules: 0, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,

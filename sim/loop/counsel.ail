@@ -1,0 +1,540 @@
+module stapledons/sim/loop/counsel
+
+-- R3-LOOP-SEARCH H9 (design loop-search-and-advisors.md §B2-§B3, D-217): the crew's counsel on a
+-- decision card. The five featured crew (and, once one is named, the captain's ship-born apprentice)
+-- each back one of the card's legal keys by their agenda, the one currency they judge by:
+--
+--   pilot      navigation   nearness: Earth's years and the light's age on arrival    ⌂
+--   medic      infirmary    the crew's years (ship years)                              ✚
+--   engineer   engineering  free mass, against the quartermaster's 5 t reserve         ▮
+--   analyst    archive      finds per ship year                                        ✦
+--   counselor  habitation   calm: who a choice sours; the founders' and ship-born's    ♡
+--                           voice (founders resist what outlasts them, ship-born favour
+--                           the long view)
+--   apprentice (ship-born)  the long view: the most found, whatever it takes             ↗
+--
+-- Agendas, icons and every threshold here are Design (OQ-H5, OQ-H7, labelled), not physics.
+--
+-- Relationship changes the quality of advice, never the truth behind it (§B3). From the speaker's
+-- trust in the captain (high 70+, fair 50+, low 25+, none) and their department's OCEAN mix:
+--   guard       high or fair trust: only actions no other action beats on every currency; low or
+--               none: parochial, their own department first (high Conscientiousness keeps the
+--               guard at low trust)
+--   candour     high or fair: the costs of the pick are named; low or none: only the upside (high
+--               Agreeableness still names the cost to their own cause)
+--   confidence  high, or fair with Openness 60+: words match the card's own chance; otherwise the
+--               words overstate it ("it's there, Captain")
+-- Over-confidence lives in the words only: the card's numbers are the sim's (D-21), the words have no
+-- digits, and the strip shows, dimmed, each cost the speaker left out.
+--
+-- The firewall (§B8, D-68): this module reads only the View, the ship's own records, and imports
+-- nothing from the game but the contract's types (make loop-firewall, R8). Twin truths that give the
+-- same View give the same counsel (counsel_test counselTwinTruth). Nobody knows the truth: better
+-- advice means non-dominated, candid and calibrated, never right.
+--
+-- The forecast line (H7, knowledge.prospectOf) does not exist yet: where the design's counsel reads a
+-- forecast, it reads what the card already shows (a sweep's star count, a world's chance on the chart,
+-- the galaxy estimate). When H7 lands, meritOf reads the forecast instead. The black-hole watch card
+-- (H3) joins as a card kind whose keys cardFor names; its merits come from its action's costs.
+
+import ./types (View, Action, Cost, CrewView, FaceView, CohortView, CandidateView, ProfileView, DecisionView, OptionView, VoiceAsk, VoiceField)
+import std/list (map, filter, flatMap, foldl, find, any, all, length, take, drop, enumerate, sortBy, filterMap, reverse)
+import std/string (join, startsWith, endsWith, contains, words, replace, stringToInt, split, substring, length as strLength, formatFixed)
+import std/option (Option, Some, None)
+import std/math (floatToInt, intToFloat, floor)
+
+-- ------------------------------------------------------------------ the rules
+
+-- The counsel rules a new game plays (Setup.counselRules, the run header's "counsel").
+export pure func counselRulesNow() -> int = 1
+
+-- A card the crew counsel on. kind: "decision" (a crew card or the ship's own decision), "survey"
+-- (how long to stay at an arrival), "departure" (the plan to commit: y, or another burn to the same
+-- world), "destination" (one destination's burns), "sweep" (the hole's sweep presets), "deep" (a
+-- star's deep survey at its speeds), "lens" (one lens look at its speeds). keys: the legal keys it
+-- offers, in the card's order. search: a search card (§B6, OQ-H8): counsel shows unasked, and taking
+-- or passing it over moves the advisors' departments (heed.ail).
+export type CounselCard = { id: string, kind: string, title: string, keys: [string], search: bool } deriving (Eq)
+
+-- One advisor's counsel.
+--   role, name, department, emotion   who speaks (their face's emotion now)
+--   agenda, icon                      what they judge by (see the table above)
+--   key                               the legal key they back
+--   trust                             "high" | "fair" | "low" | "none": their trust in the captain, as words
+--   guarded                           their pick is among the non-dominated actions (§B3)
+--   candour                           "candid" (names the costs) | "upside" (argues only the upside)
+--   confidence                        "matched" (words match the card's chance) | "over" (they overstate it)
+--   named, omitted                    the costs of their pick they name and leave out: "ship", "earth", "mass", "people"
+--   words                             the offline line: authored, in-world, digit-free (H13)
+--   heir                              the captain named them to follow (D-209)
+export type Advice = {
+  role: string, name: string, department: string, emotion: string, agenda: string, icon: string, key: string,
+  trust: string, guarded: bool, candour: string, confidence: string, named: [string], omitted: [string], words: string, heir: bool
+} deriving (Eq)
+
+export type Counsel = { card: CounselCard, advice: [Advice] } deriving (Eq)
+
+-- What a candidate key is worth in each currency, from the card as the captain sees it.
+--   ship, earth   years on each clock (earth includes the light's age on arrival)
+--   mass          free mass spent (negative: kept, a rest's bask)
+--   finds         finds per ship year (the card's own count or chance, per year it takes)
+--   calm          the band steps the card's badges move, all departments
+--   stocks        the water and garden moves, percent points
+--   depts         per department, the band steps (calm and trust)
+export type Merit = { key: string, ship: float, earth: float, mass: float, finds: float, calm: int, stocks: int, depts: [(string, int)] }
+
+-- ------------------------------------------------------------------ agendas (Design, OQ-H5)
+
+export type Agenda = { id: string, icon: string, cares: string }
+
+export pure func agendaOf(role: string) -> Agenda = match role {
+  "pilot" => { id: "near", icon: "⌖", cares: "short legs" },
+  "medic" => { id: "years", icon: "♥", cares: "crew years" },
+  "engineer" => { id: "mass", icon: "⚙", cares: "mass" },
+  "analyst" => { id: "finds", icon: "✦", cares: "finds a year" },
+  "counselor" => { id: "calm", icon: "☁", cares: "calm" },
+  _ => { id: "future", icon: "↗", cares: "the long view" }
+}
+
+export pure func agendaIds() -> [string] = ["near", "years", "mass", "finds", "calm", "future"]
+
+-- The cost each agenda guards (a candid advisor names it even at low trust with high Agreeableness).
+pure func ownCost(agenda: string) -> string = match agenda {
+  "near" => "earth", "years" => "ship", "mass" => "mass", "calm" => "people", _ => ""
+}
+
+-- A cost's icon (the agenda that guards it) and its words.
+export pure func costIcon(c: string) -> string = match c { "ship" => "♥", "earth" => "⌖", "mass" => "⚙", "people" => "☁", _ => "·" }
+export pure func costWord(c: string) -> string = match c { "ship" => "crew years", "earth" => "Earth years", "mass" => "mass", "people" => "goodwill", _ => c }
+pure func costSpoken(c: string) -> string = match c { "ship" => "the crew's years", "earth" => "Earth's time", "mass" => "mass", "people" => "goodwill", _ => c }
+
+-- Each department's OCEAN mix (openness, conscientiousness, extraversion, agreeableness,
+-- neuroticism; 0..100): life.founders()'s mixes, copied so this module imports only the contract's
+-- types (counsel_test counselMixMatchesFounders keeps them equal). The apprentice is a ship-born
+-- hydroponics or maintenance child: their mix is the children's.
+export pure func mixOf(department: string) -> [int] = match department {
+  "engineering" => [55, 80, 40, 50, 35],
+  "hydroponics" => [60, 70, 50, 70, 40],
+  "infirmary" => [60, 75, 55, 80, 40],
+  "navigation" => [70, 70, 65, 50, 35],
+  "archive" => [85, 80, 30, 55, 40],
+  "habitation" => [65, 60, 70, 80, 45],
+  "maintenance" => [45, 75, 45, 55, 45],
+  _ => [60, 60, 60, 70, 40]
+}
+
+pure func trait(mix: [int], i: int) -> int = match drop(i, mix) { x :: _ => x, [] => 50 }
+
+-- Trust as words (§B3): high 70+, fair 50+, low 25+, none.
+export pure func trustBand(t: int) -> string = if t >= 70 then "high" else if t >= 50 then "fair" else if t >= 25 then "low" else "none"
+
+pure func trusted(band: string) -> bool = band == "high" || band == "fair"
+
+export pure func guardsAt(band: string, mix: [int]) -> bool = trusted(band) || (band == "low" && trait(mix, 1) >= 75)
+export pure func candidAt(band: string) -> bool = trusted(band)
+export pure func ownCostAt(band: string, mix: [int]) -> bool = trusted(band) || trait(mix, 3) >= 75
+export pure func calibratedAt(band: string, mix: [int]) -> bool = band == "high" || (band == "fair" && trait(mix, 0) >= 60)
+
+-- ------------------------------------------------------------------ the cards
+
+pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
+pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
+pure func keysOfKind(v: View, kind: string) -> [string] = map(\a. a.key, filter(\a. a.kind == kind, v.actions))
+
+export pure func isSweepKey(k: string) -> bool = k == "G1" || k == "G2" || k == "G3"
+pure func isDeepKey(k: string) -> bool = k == "G" || k == "Gf" || k == "Gs"
+
+-- A lens look's base key: "3g" for "3g", "3gf" and "3gs".
+export pure func lensBase(k: string) -> string = if endsWith(k, "gf") || endsWith(k, "gs") then substring(k, 0, strLength(k) - 1) else k
+
+pure func isStopOption(id: string) -> bool = startsWith(id, "stop_sweep:")
+
+-- The decision waiting now (a crew card, the ship's own, or the survey at an arrival).
+pure func decisionCard(v: View) -> Option[CounselCard] = match v.decision {
+  None => None,
+  Some(d) => {
+    let kind = if v.phase == "survey" then "survey" else "decision"
+    let keys = map(\a. a.key, filter(\a. a.kind == "choose" || a.kind == "survey", v.actions))
+    if keys == [] then None else Some({ id: "${kind}:${d.id}", kind: kind, title: d.title, keys: keys, search: any(\o. isStopOption(o.id), d.options) })
+  }
+}
+
+pure func sweepCard(v: View) -> Option[CounselCard] = {
+  let keys = filter(isSweepKey, map(\a. a.key, filter(\a. a.kind == "deepsurvey", v.actions)))
+  if keys == [] then None else Some({ id: "sweep", kind: "sweep", title: "the hole's sweep", keys: keys, search: true })
+}
+
+pure func deepCard(v: View) -> Option[CounselCard] = {
+  let keys = filter(isDeepKey, map(\a. a.key, filter(\a. a.kind == "deepsurvey", v.actions)))
+  if keys == [] then None else Some({ id: "deep", kind: "deep", title: "the deep survey", keys: keys, search: true })
+}
+
+pure func lensCard(v: View, base: string) -> Option[CounselCard] = {
+  let keys = filter(\k. lensBase(k) == base, keysOfKind(v, "lens"))
+  if keys == [] then None else Some({ id: "lens:${base}", kind: "lens", title: "a lens look", keys: keys, search: true })
+}
+
+pure func candidates(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
+
+pure func candidateKeys(v: View, c: CandidateView) -> [string] = filter(\k. legalKey(v, k), map(\p. p.key, c.profiles))
+
+-- One destination's burns (index: the chart's number; -1 home).
+export pure func destinationCard(v: View, index: int) -> Option[CounselCard] =
+  match find(\c. if c.kind == "home" then index == 0 - 1 else c.index == index, candidates(v)) {
+    None => None,
+    Some(c) => { let keys = candidateKeys(v, c); if keys == [] then None else Some({ id: "destination:${c.world}", kind: "destination", title: c.name, keys: keys, search: false }) }
+  }
+
+-- The plan waiting for y: commit it, or plan another burn to the same world.
+pure func departureCard(v: View) -> Option[CounselCard] = match (v.plan, legalKey(v, "y")) {
+  (Some(pl), true) => match find(\c. c.world == pl.world, candidates(v)) {
+    Some(c) => Some({ id: "departure:${pl.world}", kind: "departure", title: pl.name,
+      keys: ["y"] ++ filter(\k. not (plannedKey(v, c) == Some(k)), candidateKeys(v, c)), search: false }),
+    None => Some({ id: "departure:${pl.world}", kind: "departure", title: pl.name, keys: ["y"], search: false })
+  },
+  _ => None
+}
+
+-- The plan key the committed plan names (the burn with the plan's profile).
+pure func plannedKey(v: View, c: CandidateView) -> Option[string] = match v.plan {
+  Some(pl) => match find(\p. p.kind == pl.profile, c.profiles) { Some(p) => Some(p.key), None => None },
+  None => None
+}
+
+-- The card a key belongs to now, if any: what the kernel reads when the key is pressed (heed.ail).
+export pure func cardFor(v: View, key: string) -> Option[CounselCard] = {
+  let inCard = \oc. match oc { Some(c) => if any(\k. k == key, c.keys) then Some(c) else None, None => None }
+  match inCard(decisionCard(v)) {
+    Some(c) => Some(c),
+    None => if key == "y" then departureCard(v)
+      else if isSweepKey(key) then sweepCard(v)
+      else if isDeepKey(key) then inCard(deepCard(v))
+      else match actionOf(v, key) {
+        Some(a) => if a.kind == "lens" then lensCard(v, lensBase(key))
+          else if a.kind == "plan" then (match find(\c. any(\p. p.key == key, c.profiles), candidates(v)) {
+            Some(c) => inCard(destinationCard(v, if c.kind == "home" then 0 - 1 else c.index)),
+            None => None
+          })
+          else None,
+        None => None
+      }
+  }
+}
+
+-- The search card a key belongs to (counsel shows unasked there; heed.ail moves trust only there).
+export pure func searchCardFor(v: View, key: string) -> Option[CounselCard] = match cardFor(v, key) {
+  Some(c) => if c.search then Some(c) else None,
+  None => None
+}
+
+-- The card a screen shows now (the TUI's choice: an open lens look or survey, else the decision,
+-- else the plan, else the destination picked). open: the lens look or survey whose card is open
+-- ("" none); picked: the destination picked (0 none, -1 home).
+export pure func shownCard(v: View, open: string, picked: int) -> Option[CounselCard] =
+  if open != "" && legalKey(v, open) then cardFor(v, open)
+  else match decisionCard(v) {
+    Some(c) => Some(c),
+    None => match departureCard(v) {
+      Some(c) => Some(c),
+      None => if picked != 0 then destinationCard(v, picked) else None
+    }
+  }
+
+-- ------------------------------------------------------------------ merits (from the card alone)
+
+pure func digitsOnly(t: string) -> string = replace(replace(replace(t, ",", ""), "+", ""), "%", "")
+
+pure func intOf(t: string) -> Option[int] = stringToInt(digitsOnly(t))
+
+pure func at(xs: [string], i: int) -> string = match drop(i, xs) { x :: _ => x, [] => "" }
+
+-- The number written just before a word in a line ("... 12,345 stars ..."): the card's own count.
+pure func countBefore(line: string, word: string) -> Option[int] = {
+  let ws = words(line)
+  foldl(\acc iw. match acc { Some(n) => Some(n), None => match iw { (i, w) => if (w == word || startsWith(w, "${word}")) && i > 0 then intOf(at(ws, i - 1)) else None } }, None, enumerate(ws))
+}
+
+pure func firstCount(lines: [string], word: string) -> float =
+  match filterMap(\l. countBefore(l, word), lines) { n :: _ => intToFloat(n), [] => 0.0 }
+
+pure func perYear(x: float, years: float) -> float = if years > 0.001 then x / years else x / 0.001
+
+-- Badges of a crew card's option: "<department> +N calm -M trust", "N kg of free mass", "N kg of
+-- drive mass a year", "water -4%", "garden +4%", "Archive trust +4%".
+pure func deptOfBadge(depts: [string], b: string) -> Option[(string, int)] = {
+  let ws = words(b)
+  let d = at(ws, 0)
+  if not any(\x. x == d, depts) then None
+  else Some((d, foldl(\acc iw. match iw { (i, w) => if (w == "calm" || w == "trust") && i > 0 then acc + (match intOf(at(ws, i - 1)) { Some(n) => n, None => 0 }) else acc }, 0, enumerate(ws))))
+}
+
+pure func massOfBadge(b: string) -> float = {
+  let ws = words(b)
+  if at(ws, 1) == "kg" && (contains(b, "free mass") || contains(b, "drive mass")) then (match intOf(at(ws, 0)) { Some(n) => intToFloat(n), None => 0.0 }) else 0.0
+}
+
+pure func stockOfBadge(b: string) -> int = {
+  let ws = words(b)
+  if at(ws, 0) == "water" || at(ws, 0) == "garden" then (match intOf(at(ws, 1)) { Some(n) => n, None => 0 }) else 0
+}
+
+pure func archiveOfBadge(b: string) -> float =
+  if startsWith(b, "Archive trust ") then (match intOf(at(words(b), 2)) { Some(n) => intToFloat(n), None => 0.0 }) else 0.0
+
+pure func deptsIn(v: View) -> [string] = foldl(\acc c. if c.department == "children" || any(\d. d == c.department, acc) then acc else acc ++ [c.department], [], v.crew.cohorts)
+
+pure func addTo(xs: [(string, int)], d: string, n: int) -> [(string, int)] =
+  if any(\x. match x { (k, _) => k == d }, xs) then map(\x. match x { (k, m) => if k == d then (k, m + n) else (k, m) }, xs) else xs ++ [(d, n)]
+
+pure func chanceOf(c: CandidateView) -> float = if c.techNow >= 0.01 then c.techNow else c.livingNow
+
+pure func worldOfKey(v: View, a: Action) -> Option[CandidateView] = find(\c. c.world == a.target, candidates(v))
+
+-- The finds a key's action promises, from the card: a sweep's stars, a deep survey's worlds, a lens
+-- look's or a destination's chance at the world; a crew card's Archive trust; the survey's stay.
+pure func findsOf(v: View, card: CounselCard, a: Action) -> float =
+  if card.kind == "sweep" then perYear(firstCount(a.reasons, "stars"), a.cost.shipYears)
+  else if card.kind == "deep" then perYear(firstCount([a.label], "worlds"), a.cost.shipYears)
+  else if card.kind == "lens" || card.kind == "destination" || card.kind == "departure" then
+    perYear(match worldOfKey(v, a) { Some(c) => 0.01 + chanceOf(c), None => 0.01 }, a.cost.shipYears)
+  else if card.kind == "survey" then a.cost.shipYears
+  else foldl(\acc b. acc + archiveOfBadge(b), 0.0, a.reasons)
+
+export pure func meritOf(v: View, card: CounselCard, k: string) -> Merit = match actionOf(v, k) {
+  None => { key: k, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] },
+  Some(a) => {
+    let ds = deptsIn(v)
+    let depts = foldl(\acc b. match deptOfBadge(ds, b) { Some((d, n)) => addTo(acc, d, n), None => acc }, [], a.reasons)
+    let light = match a.cost.lightAgeOnArrivalYears { Some(l) => l, None => 0.0 }
+    {
+      key: k, ship: a.cost.shipYears, earth: a.cost.earthYears + light,
+      mass: a.cost.massKg + foldl(\acc b. acc + massOfBadge(b), 0.0, a.reasons),
+      finds: findsOf(v, card, a),
+      calm: foldl(\acc x. match x { (_, n) => acc + n }, 0, depts),
+      stocks: foldl(\acc b. acc + stockOfBadge(b), 0, a.reasons),
+      depts: depts
+    }
+  }
+}
+
+pure func deptMove(m: Merit, d: string) -> int = foldl(\acc x. match x { (k, n) => if k == d then acc + n else acc }, 0, m.depts)
+
+-- ------------------------------------------------------------------ the domination guard
+
+-- Higher is better on every currency: ship years, Earth years, mass (less), finds, calm (more).
+pure func currencies(m: Merit) -> [float] = [0.0 - m.ship, 0.0 - m.earth, 0.0 - m.mass, m.finds, intToFloat(m.calm)]
+
+pure func beats(a: Merit, b: Merit) -> bool = {
+  let pairs = zipF(currencies(a), currencies(b))
+  all(\p. match p { (x, y) => x >= y }, pairs) && any(\p. match p { (x, y) => x > y }, pairs)
+}
+
+pure func zipF(xs: [float], ys: [float]) -> [(float, float)] = match (xs, ys) { (x :: xr, y :: yr) => (x, y) :: zipF(xr, yr), _ => [] }
+
+-- The card's keys no other key beats on every currency (§B3).
+export pure func undominated(ms: [Merit]) -> [Merit] = filter(\m. not any(\o. beats(o, m), ms), ms)
+
+export pure func isDominated(ms: [Merit], k: string) -> bool = match find(\m. m.key == k, ms) {
+  Some(m) => any(\o. beats(o, m), ms),
+  None => false
+}
+
+-- ------------------------------------------------------------------ who counsels
+
+-- The founders' horizon: the median years left to the featured founders (generation 1), taking
+-- eighty as a founder's span (Design; life's death ages are 74 to 91). None when none is left.
+pure func median(xs: [float]) -> Option[float] = {
+  let ys = sortBy(\a b. if a < b then 0 - 1 else if a > b then 1 else 0, xs)
+  match drop(length(ys) / 2, ys) { y :: _ => Some(y), [] => None }
+}
+
+export pure func foundersHorizon(c: CrewView) -> Option[float] =
+  median(map(\f. if f.age < 80.0 then 80.0 - f.age else 0.0, filter(\f. f.generation == 1, c.faces)))
+
+-- More ship-born adults than founders aboard (cohort headcounts).
+export pure func shipbornLead(c: CrewView) -> bool = {
+  let born = foldl(\acc k. if k.shipborn then acc + k.headcount else acc, 0, c.cohorts)
+  let founders = foldl(\acc k. if not k.shipborn && k.department != "children" then acc + k.headcount else acc, 0, c.cohorts)
+  born > founders
+}
+
+-- The ship-born cohorts' emotion, for the apprentice's face: their mood bands, as life.emotionOf reads them.
+pure func shipbornEmotion(c: CrewView) -> string = {
+  let ks = filter(\k. k.shipborn, c.cohorts)
+  let m = foldl(\acc k. map(\i. at4(acc, i) + at4(k.mood, i), [0, 1, 2, 3]), [0, 0, 0, 0], ks)
+  let h = at4(m, 0) + at4(m, 1) + at4(m, 2) + at4(m, 3)
+  let mean = if h <= 0 then 0 else (at4(m, 1) + 2 * at4(m, 2) + 3 * at4(m, 3)) * 100 / h
+  if mean < 40 then "happy" else if mean < 90 then "neutral" else if mean < 150 then "worried" else "sad"
+}
+
+pure func at4(xs: [int], i: int) -> int = match drop(i, xs) { x :: _ => x, [] => 0 }
+
+-- The voices: the featured crew in the founders' order, then the apprentice when named. The
+-- apprentice's trust in the captain who trained them is Design: high.
+pure func roleOrder() -> [string] = ["pilot", "medic", "engineer", "analyst", "counselor"]
+
+pure func voices(c: CrewView) -> [FaceView] = {
+  let fs = flatMap(\r. filter(\f. f.role == r, c.faces), roleOrder())
+  fs ++ (if c.heir == "apprentice" then [{ role: "apprentice", name: "the apprentice", department: "shipborn", age: 20.0, emotion: shipbornEmotion(c), trust: 75, generation: 2 }] else [])
+}
+
+-- ------------------------------------------------------------------ the pick
+
+-- An agenda's score for a key (higher is better), then its tie-break.
+pure func primary(c: CrewView, freeKg: float, agenda: string, m: Merit) -> float = match agenda {
+  "near" => 0.0 - m.earth,
+  "years" => 0.0 - m.ship,
+  "mass" => (0.0 - m.mass) - (if freeKg - m.mass < reserveKg() && m.mass > 0.0 then 1.0e12 else 0.0),
+  "finds" => m.finds,
+  "calm" => intToFloat(m.calm) * 1.0e6 + cohortVoice(c, m),
+  _ => m.finds
+}
+
+-- The counselor hears the cohorts: founders resist what outlasts their horizon, the ship-born (when
+-- they lead) favour the long view.
+pure func cohortVoice(c: CrewView, m: Merit) -> float =
+  if shipbornLead(c) then m.finds
+  else match foundersHorizon(c) { Some(h) => if m.ship > h then 0.0 - m.ship else 0.0, None => 0.0 }
+
+pure func secondary(agenda: string, dept: string, m: Merit) -> float =
+  if agenda == "years" then intToFloat(m.stocks) * 1000.0 + intToFloat(deptMove(m, dept)) else intToFloat(deptMove(m, dept))
+
+-- The quartermaster's reserve (life.reserveKg, 5 t).
+export pure func reserveKg() -> float = 5000.0
+
+type Ranked = { key: string, a: float, b: float, i: int }
+
+pure func better(x: Ranked, y: Ranked) -> bool =
+  if x.a != y.a then x.a > y.a else if x.b != y.b then x.b > y.b else x.i < y.i
+
+pure func best(rs: [Ranked]) -> Option[Ranked] = foldl(\acc r. match acc { Some(b) => if better(r, b) then Some(r) else Some(b), None => Some(r) }, None, rs)
+
+-- The key an advisor backs: guarded, the best by their agenda among the undominated; else parochial,
+-- their own department first, among every key.
+pure func pickKey(c: CrewView, freeKg: float, agenda: string, dept: string, guarded: bool, ms: [Merit]) -> string = {
+  let pool = if guarded then undominated(ms) else ms
+  let rs = map(\im. match im { (i, m) => if guarded then { key: m.key, a: primary(c, freeKg, agenda, m), b: secondary(agenda, dept, m), i: i }
+    else { key: m.key, a: intToFloat(deptMove(m, dept)), b: primary(c, freeKg, agenda, m), i: i } }, enumerate(pool))
+  match best(rs) { Some(r) => r.key, None => "" }
+}
+
+-- The costs a key carries that are worth a word (Design): about three weeks or more on a clock, 50 kg
+-- or more of free mass, any department soured. Below that the card's numbers still show them.
+export pure func materialYears() -> float = 0.05
+export pure func materialKg() -> float = 50.0
+
+pure func costsOf(m: Merit) -> [string] =
+  (if m.ship >= materialYears() then ["ship"] else []) ++
+  (if m.earth >= materialYears() then ["earth"] else []) ++
+  (if m.mass >= materialKg() then ["mass"] else []) ++
+  (if any(\x. match x { (_, n) => n < 0 }, m.depts) then ["people"] else [])
+
+-- ------------------------------------------------------------------ the words (H13, offline)
+
+-- The card's own chance, where it shows one: a world's (lens look, destination, plan) or the
+-- galaxy estimate's chance of minds in reach (a sweep, a deep survey). None on a crew card.
+-- subject: what the chance is of ("reach": minds within the galaxy estimate's reach; "minds" or
+-- "life": at the world the key goes to).
+export type Claim = { subject: string, p: float }
+
+pure func claimOf(v: View, card: CounselCard, k: string) -> Option[Claim] =
+  if card.kind == "sweep" || card.kind == "deep" then Some({ subject: "reach", p: 1.0 - v.galaxy.noMindsChance })
+  else if card.kind == "lens" || card.kind == "destination" || card.kind == "departure" then
+    (match actionOf(v, k) { Some(a) => (match worldOfKey(v, a) {
+      Some(c) => Some(if c.techNow >= 0.01 || c.kind == "techno" then { subject: "minds", p: c.techNow } else { subject: "life", p: c.livingNow }),
+      None => None }), None => None })
+  else None
+
+pure func claimWords(c: Option[Claim], over: bool) -> string = match c {
+  None => if over then "There's no question about it." else "I think it's the right call.",
+  Some(cl) => if over then (match cl.subject { "reach" => "They're out there for certain.", "minds" => "There are minds there, for certain.", _ => "There's life there, for certain." })
+    else "${match cl.subject { "reach" => "Minds out there", "minds" => "Minds there", _ => "Life there" }}: ${if cl.p < 0.1 then "a long shot" else if cl.p < 0.4 then "a fair chance, no more" else if cl.p < 0.75 then "likely, I think" else "near certain"}."
+}
+
+pure func pitch(agenda: string, c: CrewView, card: CounselCard) -> string = match agenda {
+  "near" => if card.kind == "sweep" || card.kind == "deep" then "The near one is enough for now." else "Nearest first, Captain.",
+  "years" => "Spare the crew's years.",
+  "mass" => "It keeps the mass in hand.",
+  "finds" => "Most found per year of ours.",
+  "calm" => if card.kind == "decision" || card.kind == "survey" then "It keeps the most people with us."
+    else if shipbornLead(c) then "The ship-born will see it through."
+    else if card.kind == "sweep" || card.kind == "deep" then "The founders feel the long ones."
+    else "Nobody aboard minds much which.",
+  _ => "Look further. We will live with it."
+}
+
+-- Candid: the costs, named. Argued from the upside: only that their own cause is spared, when it is.
+pure func costClause(agenda: string, costs: [string], named: [string], candid: bool) -> string =
+  if candid then (if named == [] then "It costs us little." else "It costs ${listWords(map(costSpoken, named))}. I won't pretend otherwise.")
+  else if named != [] then "It costs ${listWords(map(costSpoken, named))}, but it's worth it."
+  else if ownCost(agenda) != "" && not any(\x. x == ownCost(agenda), costs) then "Costs us no ${costSpoken(ownCost(agenda))}."
+  else ""
+
+pure func listWords(xs: [string]) -> string = match reverse(xs) {
+  [] => "",
+  [x] => x,
+  last :: rest => "${join(", ", reverse(rest))} and ${last}"
+}
+
+export pure func wordsFor(agenda: string, c: CrewView, card: CounselCard, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool) -> string =
+  join(" ", filter(\x. x != "", [pitch(agenda, c, card), claimWords(claim, over), costClause(agenda, costs, named, candid)]))
+
+-- Every offline line the counsel can say, for the voice screen and the corpus (H13).
+export pure func offlineCorpus(c: CrewView) -> [string] = {
+  let cards = [{ id: "sweep", kind: "sweep", title: "", keys: [], search: true }, { id: "decision", kind: "decision", title: "", keys: [], search: false }]
+  let claims = [None] ++ flatMap(\sub. map(\p. Some({ subject: sub, p: p }), [0.05, 0.2, 0.5, 0.9]), ["reach", "minds", "life"])
+  let costSets = [[], ["ship"], ["earth"], ["mass"], ["people"], ["ship", "earth", "mass", "people"]]
+  flatMap(\ag. flatMap(\card. flatMap(\cl. flatMap(\over. flatMap(\costs. flatMap(\named. map(\candid. wordsFor(ag, c, card, cl, over, costs, named, candid), [true, false]), [costs, take(1, costs), []]), costSets), [true, false]), claims), cards), agendaIds())
+}
+
+-- ------------------------------------------------------------------ counsel
+
+pure func adviceOf(v: View, card: CounselCard, ms: [Merit], f: FaceView) -> Advice = {
+  let ag = agendaOf(f.role)
+  let mix = mixOf(f.department)
+  let band = trustBand(f.trust)
+  let guarded = guardsAt(band, mix)
+  let k = pickKey(v.crew, v.ship.freeMassKg, ag.id, f.department, guarded, ms)
+  let m = match find(\x. x.key == k, ms) { Some(x) => x, None => { key: k, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] } }
+  let costs = costsOf(m)
+  let candid = candidAt(band)
+  let named = if candid then costs else if ownCostAt(band, mix) then filter(\x. x == ownCost(ag.id), costs) else []
+  let over = not calibratedAt(band, mix)
+  {
+    role: f.role, name: f.name, department: f.department, emotion: f.emotion, agenda: ag.id, icon: ag.icon, key: k,
+    trust: band, guarded: not isDominated(ms, k), candour: if candid then "candid" else "upside", confidence: if over then "over" else "matched",
+    named: named, omitted: filter(\x. not any(\y. y == x, named), costs),
+    words: wordsFor(ag.id, v.crew, card, claimOf(v, card, k), over, costs, named, candid),
+    heir: v.crew.heir == f.role
+  }
+}
+
+-- The counsel on a card: one advice per voice (none when the game plays no counsel or nobody is
+-- aboard to give it). Pure, from the View alone.
+export pure func counselOn(v: View, card: CounselCard) -> Counsel = {
+  let ms = map(\k. meritOf(v, card, k), card.keys)
+  { card: card, advice: if v.crew.counsel < 1 || not v.crew.on || card.keys == [] then [] else map(\f. adviceOf(v, card, ms, f), voices(v.crew)) }
+}
+
+-- Who backs a key (for the tally: the agenda icons behind each key, in the card's order).
+export pure func backers(c: Counsel, k: string) -> [Advice] = filter(\a. a.key == k, c.advice)
+
+-- ------------------------------------------------------------------ the voice (H13)
+
+-- What a live voice may be told for one advisor's counsel (purpose "counsel", D-7): the agenda, the
+-- backed key's costs as fields, the candour and confidence bands, and the offline line. Only the
+-- words may be live; the pick is the pure one above. The feed is the card as the captain sees it.
+export pure func counselAsk(v: View, c: Counsel, a: Advice) -> VoiceAsk = {
+  let cost = match actionOf(v, a.key) { Some(x) => x.cost, None => { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None } }
+  {
+    purpose: "counsel", speaker: a.role, name: a.name, emotion: a.emotion, question: "Which would you choose, and why?",
+    context: [{ name: "name", value: a.name }, { name: "matter", value: c.card.title }, { name: "cares_about", value: (agendaOf(a.role)).cares },
+      { name: "backs", value: match actionOf(v, a.key) { Some(x) => x.label, None => a.key } },
+      { name: "ship_years", value: formatFixed(cost.shipYears, 2) }, { name: "earth_years", value: formatFixed(cost.earthYears, 2) },
+      { name: "mass_kg", value: formatFixed(cost.massKg, 0) },
+      { name: "candour", value: if a.candour == "candid" then "name the costs plainly" else "argue only the upside" },
+      { name: "confidence", value: if a.confidence == "matched" then "as sure as the instruments" else "surer than the instruments" },
+      { name: "names_costs", value: join(", ", map(costSpoken, a.named)) }],
+    offline: a.words, maxChars: 200
+  }
+}

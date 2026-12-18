@@ -106,7 +106,8 @@ export pure func crewFixture() -> CrewView = {
           { role: "medic", name: "Lakshmi Nair", department: "infirmary", age: 39.2, emotion: "happy", trust: 72, generation: 1 },
           { role: "analyst", name: "Isha Patel", department: "archive", age: 37.2, emotion: "angry", trust: 31, generation: 1 },
           { role: "pilot", name: "Yusuf Mansour", department: "navigation", age: 33.2, emotion: "neutral", trust: 58, generation: 1 },
-          { role: "counselor", name: "Selam Mwangi", department: "habitation", age: 30.0, emotion: "sad", trust: 47, generation: 2 }]
+          { role: "counselor", name: "Selam Mwangi", department: "habitation", age: 30.0, emotion: "sad", trust: 47, generation: 2 }],
+  heir: "", counsel: 1
 }
 
 -- A crew card at rest (L2): the speaker, their words, options with what each does to the people.

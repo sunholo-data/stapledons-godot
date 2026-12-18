@@ -85,6 +85,13 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  is shown, and the captain's ageing raises crew cards (life.captainCard). A run
 --                  recorded before D-209 has no "sweep_cards" in its header (false) and replays with
 --                  the D-196 sweep (gases only, stopped by a card) and no ageing cards, as played
+--   counselRules   D-217 (Mark, 2026-12-18; loop-search-and-advisors §B2-§B3): 1, the featured crew
+--                  give counsel on decision cards (sim/loop/counsel.ail: each picks a legal key by
+--                  their agenda, from the ship's records only), and on a search card (a lens look, a
+--                  deep survey or sweep, a card that paused a sweep), where it shows unasked, taking
+--                  or passing over an advisor's pick lifts or sours their department at a third of a
+--                  card's rates (OQ-H10; sim/loop/heed.ail). A run recorded before it has no "counsel"
+--                  in its header (0) and replays with no counsel, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -117,6 +124,7 @@ export type Setup = {
   chartFinds: bool,
   destRank: string,
   sweepCards: bool,
+  counselRules: int,
   opening: string,
   difficulty: string,
   stars: string
@@ -138,6 +146,7 @@ export pure func defaultSetup() -> Setup = {
   chartFinds: true,
   destRank: "interest2",
   sweepCards: true,
+  counselRules: 1,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -178,6 +187,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   chartFinds: true,
   destRank: "interest2",
   sweepCards: true,
+  counselRules: 1,
   opening: "hole",
   difficulty: d,
   stars: "embedded"
@@ -545,6 +555,9 @@ export type CohortView = { id: string, department: string, shipborn: bool, headc
 -- birthRate: the policy's births a year per 1,000 adults aged 20 to 44; moodBirthRate: what the
 -- people's mood lets through now (the policy's rate times the calm share times the trusting share,
 -- crew_core 0.7.0 birthOdds; Mark 2026-12-14: births follow the mood of the people).
+-- heir: who the captain named to follow them (D-209), as a role: a featured role id, "apprentice"
+-- (a ship-born apprentice), "vote", or "" (no one yet). counsel: the counsel rules this game plays
+-- (Setup.counselRules, D-217): 0, no counsel; 1, the crew counsel on decision cards (counsel.ail).
 export type CrewView = {
   on: bool,
   total: int,
@@ -561,7 +574,9 @@ export type CrewView = {
   shipborn: int,
   oldest: int,
   cohorts: [CohortView],
-  faces: [FaceView]
+  faces: [FaceView],
+  heir: string,
+  counsel: int
 }
 
 -- Who speaks on a crew card, and what they say: the ship's own offline line, or (A2) a
