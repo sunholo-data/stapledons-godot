@@ -118,10 +118,11 @@ pure func seenBefore(a: Seen, b: Seen) -> int {
 -- then nearest), the chances being the ship's belief now, as the list shows them
 -- (CandidateView.livingNow, techNow). Each key is computed once per world (types.byInterestIn).
 -- D-214 ("interest2"): the odds in bands, then nearest, named stars first (types.interestBeforeIn).
+-- visit 0: a destination is never a world the ship arrived at (eligible), so arrival never reorders it.
 pure func interestOf(s: GameState, rank: string, x: Seen) -> Interest = {
   let b = toWorldsBelief(x.wb.p);
   { techno: x.wb.kind == "techno", minds: techProbOf(b), life: livingProbOf(b), ly: x.dist, world: x.wb.world,
-    named: rank == "interest2" && namedStar(worldNameIn(s.stars, x.wb.world)) }
+    named: rank == "interest2" && namedStar(worldNameIn(s.stars, x.wb.world)), visit: 0 }
 }
 
 pure func rankSeen(s: GameState, rank: string, seen: [Seen]) -> [Seen] =

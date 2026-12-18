@@ -6,14 +6,14 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, StopView, SweepView, LookView, VoyageView, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
-import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
+import stapledons/sim/loop/hole (holeName, holeId, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
 import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
-import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
+import stapledons/sim/loop/state (GameState, LensLook, SweepDone, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
 import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere, worldNameIn, signalsOf)
 import stapledons/sim/evidence (WorldBelief)
@@ -28,7 +28,7 @@ import stapledons/sim/finder (shipNeeds, offerAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (map, enumerate, filter, flatMap, length)
+import std/list (map, enumerate, filter, flatMap, length, foldl)
 import std/string (endsWith)
 import std/option (Option, Some, None)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
@@ -201,6 +201,11 @@ pure func biologyOf(s: GameState) -> BiologyView = {
 }
 
 export pure func observe(s: GameState) -> View = {
+  let fs = findsOf(s);
+  observeWith(s, fs)
+}
+
+pure func observeWith(s: GameState, fs: [FindView]) -> View = {
   kernel: kernelVersion(),
   setupId: s.setup.setupId,
   destRank: s.setup.destRank,
@@ -235,7 +240,8 @@ export pure func observe(s: GameState) -> View = {
   spoken: s.spoken,
   biology: biologyOf(s),
   hole: holeOf(s),
-  finds: findsOf(s)
+  finds: fs,
+  voyage: if s.setup.voyageView then Some(voyageOf(s, length(fs))) else None
 }
 
 -- ------------------------------------------------------------------ every find (loop-real-chart M5)
@@ -250,7 +256,7 @@ pure func findBefore(a: FindView, b: FindView) -> int =
   if kindRankOf(a.kind) != kindRankOf(b.kind) then kindRankOf(a.kind) - kindRankOf(b.kind)
   else if a.distanceLy < b.distanceLy then 0 - 1 else if a.distanceLy > b.distanceLy then 1 else compare(a.world, b.world)
 
-pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name) }
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name), visit: visitOf(f.found) }
 
 pure func findOrder(rank: string, fs: [FindView]) -> [FindView] =
   if isInterestRank(rank) then byInterestIn(rank, interestOfFind, fs) else sortBy(findBefore, fs)
@@ -262,7 +268,7 @@ pure func viaOf(arrived: bool, swept: bool, lensed: bool, signals: [string]) -> 
   else if any(\g. g == "leakage" || g == "beacon", signals) then "heard" else "imaged"
 
 pure func findOf(s: GameState, pos: M.Map[string, Vec3], swept: M.Map[string, bool], lensed: M.Map[string, bool], visited: M.Map[string, bool],
-    keys: M.Map[string, int], wb: WorldBelief) -> [FindView] =
+    keys: M.Map[string, int], arrivals: M.Map[string, FoundView], wb: WorldBelief) -> [FindView] =
   match M.lookup(pos, wb.world) {
     None => [],
     Some(wpos) => {
@@ -273,7 +279,7 @@ pure func findOf(s: GameState, pos: M.Map[string, Vec3], swept: M.Map[string, bo
          via: viaOf(M.member(visited, wb.world), M.member(swept, wb.world), M.member(lensed, wb.world), sig), signals: sig,
          distanceLy: norm(sub(wpos, s.pos)), fromSolLy: norm(wpos), lightAgeYears: if s.t > wb.lastLightYear then s.t - wb.lastLightYear else 0.0,
          livingNow: livingProbOf(b), techNow: techProbOf(b),
-         chart: match M.lookup(keys, wb.world) { Some(i) => i, None => 0 } }]
+         chart: match M.lookup(keys, wb.world) { Some(i) => i, None => 0 }, found: M.lookup(arrivals, wb.world) }]
     }
   }
 
@@ -285,7 +291,77 @@ export pure func findsOf(s: GameState) -> [FindView] = {
   let lensed = flagged(map(\l. l.world, s.lensLooks));
   let visited = flagged(s.visited ++ map(\h. h.world, s.hindsights));
   let keys = M.fromList(if chartShown(s) then map(\o. (o.world, o.index), filter(\o. not noWorld(o), s.options)) else []);
-  findOrder(s.setup.destRank, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, wb), s.beliefs))
+  let arrivals = M.fromList(if s.setup.voyageView then map(\h. (h.world, foundOf(h)), s.hindsights) else []);
+  findOrder(s.setup.destRank, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, arrivals, wb), s.beliefs))
+}
+
+-- ------------------------------------------------------------------ what arriving found (Setup.voyageView)
+
+-- From the arrival's own record (HindsightView.actualState: what close-range imaging and spectra
+-- showed in orbit), never more (D-68). Life: a living biosphere was seen (microbes, complex life,
+-- minds with or without technology, the life that persists among remnants, or the living world the
+-- departed left); none on a sterile world or one ended in ecocide. Minds: seen (pre-technological or
+-- technological); gone (only their end was seen: ruins, an ecocide, a departure); else none seen.
+pure func lifeSeen(state: string) -> bool =
+  state == "microbial" || state == "complex" || state == "pretech" || state == "technological" || state == "remnant" || state == "transcended"
+
+pure func mindsSeen(state: string) -> string =
+  if state == "pretech" || state == "technological" then "found"
+  else if state == "remnant" || state == "ecocide" || state == "transcended" then "gone"
+  else "none"
+
+pure func foundOf(h: HindsightView) -> FoundView =
+  { life: if lifeSeen(h.actualState) then "found" else "none", minds: mindsSeen(h.actualState), label: h.actualLabel, title: h.outcomeTitle, earthYears: h.tArrive }
+
+-- ------------------------------------------------------------------ the voyage so far (Setup.voyageView)
+
+-- The route, the sweeps and the lens looks, from the ship's records only (D-68): its legs (LegView),
+-- its arrival reports (hindsights), the hole's record (where it is at a given Earth year), its sweeps
+-- and its lens looks, and the places of the worlds it knows (positions).
+pure func stopAt(kind: string, world: string, name: string, p: Vec3, tau: float, t: float, found: Option[FoundView]) -> StopView =
+  { kind: kind, world: world, name: name, x: p.x, y: p.y, z: p.z, shipYears: tau, earthYears: t, found: found }
+
+pure func openingStops(s: GameState) -> [StopView] =
+  if s.setup.opening == "hole" then {
+    let n = s.setup.earthClockYears;
+    let trip = throwPlan(n);
+    [stopAt("emergence", holeId(), holeName(), holeAt(n, 0.0), 0.0, 0.0, None), stopAt("thrown", "Sol", "Sol", origin(), trip.tauTotal, trip.trip.galaxyTime, None)]
+  } else [stopAt("start", "Sol", "Sol", origin(), 0.0, 0.0, None)]
+
+-- A leg's stop: where it arrived, with the clocks on arrival. The leg's planned clocks, plus any hold
+-- answered in flight, which moves both clocks alike: an arrival report's Earth year shows it.
+pure func legStop(s: GameState, pos: M.Map[string, Vec3], reports: M.Map[string, HindsightView], l: LegView) -> StopView = {
+  let n = s.setup.earthClockYears;
+  let tPlan = l.departEarthYears + l.earthYears;
+  let h = M.lookup(reports, l.to);
+  let t = match h { Some(r) => r.tArrive, None => tPlan };
+  let hold = if l.arrived && t > tPlan then t - tPlan else 0.0;
+  let tau = l.departShipYears + l.shipYears + hold;
+  let kind = if not l.arrived then "bound" else if l.to == holeId() then "hole" else if l.to == "Sol" then "home" else "world";
+  let p = if l.to == holeId() then holeAt(n, t) else if l.to == "Sol" then origin() else match M.lookup(pos, l.to) { Some(q) => q, None => s.pos };
+  stopAt(kind, l.to, l.toName, p, tau, t, if l.arrived then (match h { Some(r) => Some(foundOf(r)), None => None }) else None)
+}
+
+pure func sweepOf(w: SweepDone) -> SweepView =
+  { lensAt: w.lensAt, x: w.from.x, y: w.from.y, z: w.from.z, radiusLy: w.radiusLy, done: w.done, stars: w.checked, kept: length(w.found),
+    living: foldl(\a x. match x { (_, k) => a + k }, 0.0, w.signs), shipYears: w.shipYears, earthYears: w.earthYears }
+
+pure func lookOf(s: GameState, pos: M.Map[string, Vec3], l: LensLook) -> LookView = {
+  let p = M.lookup(pos, l.world);
+  { world: l.world, name: worldNameIn(s.stars, l.world), lens: l.lens, lensAt: l.lensAt, snr: l.snr, radio: l.radio, shipYears: l.shipYears, earthYears: l.earthYears,
+    placed: (match p { Some(_) => true, None => false }), x: match p { Some(q) => q.x, None => 0.0 }, y: match p { Some(q) => q.y, None => 0.0 }, z: match p { Some(q) => q.z, None => 0.0 } }
+}
+
+export pure func voyageOf(s: GameState, finds: int) -> VoyageView = {
+  let pos = M.fromList(map(\p. (p.world, p.pos), s.positions));
+  let reports = M.fromList(map(\h. (h.world, h), s.hindsights));
+  {
+    stops: openingStops(s) ++ map(\l. legStop(s, pos, reports, l), s.legs),
+    sweeps: map(sweepOf, s.sweeps),
+    looks: map(\l. lookOf(s, pos, l), s.lensLooks),
+    studyYears: s.lessons.microbial + s.lessons.complex + s.lessons.remnant,
+    finds: finds
+  }
 }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7)
@@ -465,11 +541,27 @@ export pure func viewJson(v: View) -> Json =
     kv("biology", jo([kv("here", js(v.biology.here)), kv("microbial", jnum(v.biology.microbial)), kv("complex", jnum(v.biology.complex)),
       kv("remnant", jnum(v.biology.remnant)), kv("study_years", jnum(v.biology.studyYears))]))] ++
     (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }) ++
-    (if length(v.finds) == 0 then [] else [kv("finds", ja(map(findJ, v.finds)))]))
+    (if length(v.finds) == 0 then [] else [kv("finds", ja(map(findJ, v.finds)))]) ++
+    (match v.voyage { Some(vg) => [kv("voyage", voyageJ(vg))], None => [] }))
 
 pure func findJ(f: FindView) -> Json =
   jo([kv("world", js(f.world)), kv("host", js(f.host)), kv("name", js(f.name)), kv("kind", js(f.kind)), kv("sure", js(f.sure)), kv("host_class", js(f.hostClass)),
     kv("via", js(f.via)), kv("signals", strs(f.signals)), kv("distance_ly", jnum(f.distanceLy)), kv("from_sol_ly", jnum(f.fromSolLy)),
-    kv("light_age_years", jnum(f.lightAgeYears)), kv("living_now", jnum(f.livingNow)), kv("tech_now", jnum(f.techNow)), kv("chart", jint(f.chart))])
+    kv("light_age_years", jnum(f.lightAgeYears)), kv("living_now", jnum(f.livingNow)), kv("tech_now", jnum(f.techNow)), kv("chart", jint(f.chart))] ++
+    (match f.found { Some(x) => [kv("found", foundJ(x))], None => [] }))
+
+-- Setup.voyageView: what arriving found, and the voyage so far (written only when there is one, so a
+-- View of a run recorded before it encodes as it did).
+pure func foundJ(x: FoundView) -> Json =
+  jo([kv("life", js(x.life)), kv("minds", js(x.minds)), kv("label", js(x.label)), kv("title", js(x.title)), kv("earth_years", jnum(x.earthYears))])
+
+pure func voyageJ(vg: VoyageView) -> Json =
+  jo([kv("stops", ja(map(\st. jo([kv("kind", js(st.kind)), kv("world", js(st.world)), kv("name", js(st.name)), kv("x", jnum(st.x)), kv("y", jnum(st.y)), kv("z", jnum(st.z)),
+      kv("ship_years", jnum(st.shipYears)), kv("earth_years", jnum(st.earthYears))] ++ (match st.found { Some(x) => [kv("found", foundJ(x))], None => [] })), vg.stops))),
+    kv("sweeps", ja(map(\w. jo([kv("lens_at", js(w.lensAt)), kv("x", jnum(w.x)), kv("y", jnum(w.y)), kv("z", jnum(w.z)), kv("radius_ly", jnum(w.radiusLy)), kv("done", jnum(w.done)),
+      kv("stars", jnum(w.stars)), kv("kept", jint(w.kept)), kv("living", jnum(w.living)), kv("ship_years", jnum(w.shipYears)), kv("earth_years", jnum(w.earthYears))]), vg.sweeps))),
+    kv("looks", ja(map(\l. jo([kv("world", js(l.world)), kv("name", js(l.name)), kv("lens", js(l.lens)), kv("lens_at", js(l.lensAt)), kv("snr", jnum(l.snr)), kv("radio", jb(l.radio)),
+      kv("ship_years", jnum(l.shipYears)), kv("earth_years", jnum(l.earthYears)), kv("placed", jb(l.placed)), kv("x", jnum(l.x)), kv("y", jnum(l.y)), kv("z", jnum(l.z))]), vg.looks))),
+    kv("study_years", jnum(vg.studyYears)), kv("finds", jint(vg.finds))])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

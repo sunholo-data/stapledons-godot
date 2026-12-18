@@ -11,7 +11,7 @@ module stapledons/sim/loop/tui
 import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
-  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLens, nextSort, nextKind, nextHost, nextBand)
+  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -224,14 +224,15 @@ pure func onFindsUi(u: Ui) -> bool = u.screen == Chart && findsLens(u.chart)
 
 pure func withQuery(u: Ui, q: ChartQuery) -> Outcome = stay({ u | chart: q, screen: Chart, digits: "", message: "" })
 
+-- V (Setup.voyageView): the Chart's voyage lens from any panel; on it, back to the destinations.
 -- The chart's own keys open the Chart on a finds lens (the first, every find, if the destinations
 -- were open), so each works from any panel: k the next lens (from another panel: the finds), K the
 -- order, F the kind, H the host star, D how far, / a search (with a search set, / clears it).
 pure func findsQuery(u: Ui) -> ChartQuery = if findsLens(u.chart) then u.chart else { u.chart | lens: "finds" }
 
-pure func onQueryKey(u: Ui, k: string) -> Outcome = {
+pure func onQueryKey(u: Ui, v: View, k: string) -> Outcome = {
   let q = findsQuery(u)
-  if k == "k" then withQuery(u, if u.screen == Chart then { u.chart | lens: nextLens(u.chart.lens) } else q)
+  if k == "k" then withQuery(u, if u.screen == Chart then { u.chart | lens: nextLensIn(v, u.chart.lens) } else q)
   else if k == "K" then withQuery(u, { q | sort: nextSort(q.sort) })
   else if k == "F" then withQuery(u, { q | kind: nextKind(q.kind) })
   else if k == "H" then withQuery(u, { q | host: nextHost(q.host) })
@@ -286,7 +287,8 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
-  else if isQueryKey(k) then onQueryKey(u, k)
+  else if isQueryKey(k) then onQueryKey(u, v, k)
+  else if k == "V" && voyageOn(v) then withQuery(u, { u.chart | lens: if u.screen == Chart && u.chart.lens == "voyage" then "chart" else "voyage" })
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
