@@ -1,0 +1,37 @@
+{
+ "sprint_id": "LL0-PLAY-SCRIPT-GATE-LINT",
+ "round": 1,
+ "evaluator": "claude sonnet via Agent tool",
+ "commit": "83b702c9",
+ "score": 94,
+ "passed": true,
+ "breakdown": {
+  "tests_verification": "18/20: no new test in the diff, but the wrapper's zero probe and the lint cover it; real size-16 renders in both views passed",
+  "lint_ci_gate": "10/10: make script-gate-lint rc 0 (216 gated, 118 baseline); rc 2 on parent",
+  "acceptance_criteria": "30/30",
+  "code_quality": "14/15: minimal; the post-gate grep ... || true line only prints progress",
+  "docs_comments": "13/15: timeout comments given; the 1h/8h ceilings are only partly measured (about 10 min at 512, 'hours' at 1024)",
+  "fidelity_to_intent": "9/10"
+ },
+ "acceptance": {
+  "AC1": {"verdict": "PASS", "command": "make script-gate-lint (commit), then parent mk/loop-pictures.mk swapped in", "output": "commit: 'script-gate-lint: ok (334 --script invocations: 216 through $(SCRIPT_GATE), 118 on the baseline...' rc 0. Parent: 'unguarded --script gate not on the baseline: hole-model / hole-picture tools/hole_picture_render.gd', make Error 1. File restored."},
+  "AC2": {"verdict": "PASS", "command": "git diff cb1ce6c0 HEAD --stat -- tools/ mk/script-gates.mk; git diff --stat", "output": "empty for tools/ and mk/script-gates.mk; only mk/loop-pictures.mk changed (8+/2-). Pin still 118 and lint reports 118 on the baseline."},
+  "AC3": {"verdict": "PASS", "command": "sh tools/script_gate.sh T LOG 30 ERE -- sh -c '...' with stubs; plus real renders", "output": "Source: both views print 'hole-picture: 1 frame, %d checks, %d failures' once at the end (gd lines 196 and 381) then quit(0 if failures==0 else 1); progress lines ('N / M rows', 'sha256') never match the anchored ERE. Stubs: ok line rc0 -> ok; 2 failures rc1 -> FAIL; ok line but rc1 -> FAIL; '0 checks' -> FAIL; empty rc0 -> FAIL; SCRIPT ERROR + ok line -> FAIL; rows-only -> FAIL; missing-sky rc1 -> FAIL. Zero probe accepts the ERE (count 1 and 2 zeroed variants refused). Real runs: true view size 16 'ok: hole-picture: 1 frame, 5 checks, 0 failures (rc 0, no SCRIPT ERROR, 1 s of 400 s)'; model view size 16 (24.0 model) ok with 5 checks, 2 s."},
+  "AC4": {"verdict": "PASS", "command": "make -n hole-picture; make -n hole-model", "output": "Both expand to 'sh tools/script_gate.sh NAME $(OUT)/render.log TIMEOUT ERE -- nice -n 20 godot --headless --path . --script tools/hole_picture_render.gd -- <abs out> <size> [24.0 model]'. render.log path is the same; the model args (24.0 model) are preserved; the following $(LOOP_RUN) and bake-missing lines are untouched. Timeouts 3600 s for about 10 min and 28800 s for 'hours'. The old inline rc handling is replaced by the wrapper. The progress grep now runs after the gate (|| true), so on a failure the wrapper prints the log tail instead."},
+  "AC5": {"verdict": "PASS (measured)", "command": "godot --headless --import; HOLE_PICTURE_THREADS=2 sh tools/script_gate.sh ... -- nice -n 20 godot --headless --script tools/hole_picture_render.gd -- /tmp/jl_out 16 (and the model view)", "output": "No Godot process was running (pgrep matches were ttyd, http.server and ailang paths only). Both passed. data/raw symlink is gitignored; git status clean."}
+ },
+ "mutations": [
+  {"what": "drop the gate from hole-model (plain nice)", "caught_by": "make script-gate-lint", "result": "caught: 'unguarded --script gate' reported (1 line), recipe restored"},
+  {"what": "drop the gate from hole-picture", "caught_by": "make script-gate-lint", "result": "caught: 'unguarded --script gate not on the baseline: hole-picture'"},
+  {"what": "loosen ERE to '[0-9]* checks'", "caught_by": "script_gate.sh zero probe", "result": "caught: 'SUMMARY_ERE also matches ... 0 checks (count 2 zeroed)'"},
+  {"what": "loosen ERE to '^hole-picture:'", "caught_by": "script_gate.sh zero probe", "result": "caught: matches '0 frame' variant"},
+  {"what": "unanchored ERE", "caught_by": "script_gate.sh", "result": "caught: must start with ^ (exit 2)"},
+  {"what": "bump SCRIPT_GATE_BASELINE_ROWS to 119", "caught_by": "make script-gate-lint", "result": "caught: 'baseline has 118 rows but pin is 119'"}
+ ],
+ "findings": [
+  {"severity": "non-blocking", "text": "No dedicated regression test pins the two ERE strings; they are guarded only by the generic lint and the zero probe. The generic lint cannot catch a later ERE edited to a weaker but still probe-passing form, such as '^hole-picture: 1 frame, [1-9][0-9]* checks, [0-9]+ failures$' (the probe skips counts already 0)."},
+  {"severity": "non-blocking", "text": "The HOLE_MODEL 8 h ceiling is an estimate ('hours' in the help text) and is not measured. A slow shared host could hit it, and the wrapper would report that as a timeout failure."},
+  {"severity": "non-blocking", "text": "The commit message cites '40 SCRIPT ERROR lines' measured without import; I did not reproduce that (I ran after import)."}
+ ],
+ "notes": "Only mk/loop-pictures.mk changed. The wrapper runs the command through env, so 'nice -n 20 godot' still applies to the render. All mutations were reverted; git status --porcelain is empty. make test, golden, hole-picture and hole-model were not run, as instructed."
+}

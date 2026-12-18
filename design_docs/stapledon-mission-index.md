@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 187 | 2026-12-18 | play/loop-lab's inherited `script-gate-lint` red fixed on PR #555 (not yet merged): the rogue-hole renders `hole-picture` and `hole-model` now run ... |
 | 186 | 2026-12-18 | LL-6 (cohort influence kernel) BUILT, not published: sunholo/crew_core 0.8.0 `driftWith` drifts cohort trust toward targets settled through social_... |
 | 185 | 2026-12-18 | LL-5 (worlds upheaval stream) BUILT AND PUBLISHED: sunholo/worlds 0.7.0 `history` adds keyed, window-consistent upheaval streams, unrest thinning, ... |
 | 184 | 2026-12-18 | LL-4 (view bank M2) BUILT AND PUBLISHED: sunholo/observe 0.10.0 `imaging` (OB-218..OB-232: disc resolution, the lens image's pixel count and time, ... |

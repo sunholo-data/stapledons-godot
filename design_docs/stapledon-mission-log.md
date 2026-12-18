@@ -7,67 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 166 — 2026-12-12 — W16-1 M2 BUILT (draft PR #543, `0e29c854` + `7f27cc08`): the `plate` image kind has a validated key (stage index as variant, `orb_`/`cls_` id), its own route, prompt and 16:9 2K opaque config, bridge priority 2 with the image deadline, and a bridge drop now cancels once with `provider_error` (feed keeps its old drop); judge Sonnet 88 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M2 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
-- **Pick:** iteration 165's Next, W16-1 M2 on #543 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5 first). Clause map: no routable row moves clause 4.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797043506-5828`, attempt 1.
-  - #523 (20 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives. #523 was created after Monday 07:00 local and has under 80 comments, so no thread rotation.
-  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
-  - Inbox `mission-stapledon`: one `harness-resolved` reply for `skill:idle-record-barred-on-degraded-no-pick-fire` (`4c791a908`, D-FLEET-45=B, 15 slots lost). Row 7bd is updated to resolved and the reply acknowledged.
-  - Skill: the resolved skill directory and the pin's copy (different inodes) both match `origin/dev` on all 14 files (28 compared).
-  - Main and CI: origin/main `4a2a3afe`, fast tier green (`checks=1`). Nightly on `4a2a3afe` (#392, 2026-12-11 23:35Z): 15 red, the 16 of the night before minus `sim` (row 7bu's fix); no new target, all filed (7bn, 7bq–7bw).
-  - The record lives on PR #532's branch (iteration 165, `df99ba6e`), which already contains main.
-  - **The canonical checkout is not clean:** attended R3-DISPATCH work (`design_docs/planned/r3/dispatch-consequences*.md`, 14 modified files, last written 2026-12-11 23:03 local) sits uncommitted in it. The loop did not touch it; none of its files is in M2's file list.
-  - Died-mid-flight traces: none. Side clones were clean (iteration 164's untracked judge JSON in `-iter160-judge`, iteration 165's in `-iter165`, both already banked on #532).
-- **Reality check (at `29f04520`):** no `plate` anywhere in `ai/key.ail`, `sim/ai.ail`, `bridge/ai_bridge.gd` or `data/ai/routing.json`; the plan's file:line anchors held (`ai/key.ail:24-25,50-51`, `sim/ai.ail:73-74,117,133,151`, `ai/provider.ail:171,254`, `bridge/ai_bridge.gd:43-44`, `bridge/ai_relay.gd:139`). The design doc's quorum artifacts exist (two rounds, 2026-12-11); no re-quorum.
-- **Base gates (controller, outside any sandbox, base clone at `29f04520`, pinned rc.5 and Godot 4.7.2):** `strict-ai` rc 0; `ai-pkg-test` 65/65; `ai-settings` 125/0; `earth-feed-test` 73/0; `ai-bridge-mutants` rc 0; `ai-stub`, `ai-adapter`, `ai-godot` 91/2 and `ai-relay` 59/4 red, their failing names equal to V60.
-- **Build M2:** executor codex `gpt-6.2-sol` (recipe, probe rc 0, run rc 0 in about 21 min, 215,996 tok, own clone `../stapledons-godot-iter165-exec`, no git writes). 24 files, +347/−44:
-  - `plate` kind and purpose in `ai/key.ail` and `sim/ai.ail` (decimal variant; kind/purpose paired; `context.stage` must map to `context.variant` in `VALID_STAGES` order; id `^(orb|cls)_[a-z0-9_]{1,18}_[0-9a-f]{8}$`, 14–31 chars; no emotion);
-  - `platePrompt` (stage, regime, star, scene), the provider purpose, admission pairing and neutral stub image, and `imageConfigForKind("plate")` = 16:9, 2K, OPAQUE;
-  - `AiBridge.PRIORITY`/`TIMEOUT_MS` plate 2 / 120000 (no `feed`);
-  - `ai_relay._on_request`: a request the bridge rejects is cancelled once with `provider_error`, except `feed`;
-  - `data/ai/routing.json`: one `plate` entry reusing the image hop (`gemini-nano-banana-3`), outside the Wave-16 file grant, for Mark;
-  - the five hello goldens get the plate route appended to line 1 by hand.
-  Tests M2.1–M2.10 written first; each named mutation killed by its test, restores checked with `cmp`. Committed by the controller as `0e29c854` (closing-keyword scan 0, control fired; secret scan clean, control ok).
-- **Controller gates on `0e29c854` (outside any sandbox):** `strict-ai` rc 0 (`aiWireVm` 40 lines, strict VM = interpreter); `ai-pkg-test` 70/70; `ai-settings` 126/0; `earth-feed-test` 74/0; `ai-bridge-mutants` 64 mutants, 0 not killed; `ai-live-guard`, `ai-key-check`, `ai-loopback`, `replay-noai`, `uid-guard` (566), `script-gate-lint` rc 0; **`ci-fast` rc 0**. `ai-stub` and `ai-adapter` fail with the base check names; `ai-godot` 92/2 and `ai-relay` 61/4, failing-name sets equal to base (`comm` both ways empty).
-- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter160-c1` at `0e29c854`; a different model from the codex executor and the Opus controller). The directive gave the plan, the design, the diff and the gate list, and no controller counts to confirm.
-  - **Round 1: 88/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-1-M2_round_1_sonnet.json`). It measured the base and head failing-name sets itself; `lane.out` byte-identical base to head.
-  - All 10 planned mutations killed; most of about 30 of its own killed.
-  - AC2b: the literal grep prints 6 lines, all hello lines; `strip_plate_hello` recovers every base golden byte for byte. Its reading: the plate entry does not decide D-187 (the stale portrait, avatar, feed and voice pins are untouched); if Mark rolls the production image model back, the plate golden needs a one-line follow-up.
-  - **Survivors:** the id's hex tail (never exercised: a lowercase non-hex hash), `n >= 13` (empty stem), the separator check, and the relay guard narrowed to `kind == "plate"` (no test dropped a non-plate request). Also a pre-existing `isSha256Hex` 64→63 gap and two tests sharing one name.
-  - The controller reproduced the first four, then added three ids to M2.3 and one text-drop assertion to the relay test. Each mutant now fails exactly its one named check (sim 18/1 ×3, relay 1/1), clean runs pass, every restore checked with `cmp`; `strict-ai` rc 0 and `ai-relay` 62/4 with the base names. Committed `7f27cc08`. The `isSha256Hex` gap and the shared test name are left as notes.
-- **Routing evidence**
-
-  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-12T03:53:47Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-12T02:46:18Z). The work is on `mission/stapledon-iter165` → draft PR #543. The record goes on PR #532's branch, as in iterations 158–165, written from `../stapledons-godot-iter158` (main already contained).
-
-  Driver routing note: empty (lanes as configured; over-ration bucket `google`).
-
-  Resolver output (`resolve-role-spawn.sh`, this fire): executor `recipe codex:gpt-6.2-sol declared:provider-pin`; evaluator `agent-tool sonnet declared:alias-pin`. Designer and planner not spawned: the design doc (r3) and the four-milestone plan already exist and passed review in iteration 165.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the executor through the codex recipe and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Executor `codex:gpt-6.2-sol` (215,996 tok; quota bucket codex).
-  - Evaluator `sonnet` via the Agent tool (116,362 tok; quota bucket sonnet).
-  - Metered total: **$0 of $5**.
-- **CI:** PR #543 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: the settings panel changes visibly), after W16-1 M3–M4 and with W16-5's combined `--dev` build. The fast tier on `0e29c854` succeeded (run 48923771005); on `7f27cc08` (survivors) success (run 48926862039) and on `d1407d33` (sprint JSON) success (run 48927657685).
-- **Ruled out:**
-  - Re-running the design quorum: the doc is unchanged since iteration 165's two rounds and carve-out revision.
-  - Passing an absolute `SCRATCH=` to `make ci-fast`: one recipe prefixes `../` to it (`star-surfaces/sim-test.log: No such file`), so the first local run's rc 2 was the controller's instrument. Rerun with the default scratch: rc 0.
-  - Reading the plate golden's `gemini-nano-banana-3` as a D-187 decision (judge's reasoning above; the existing pins are unchanged).
-- **Retro:**
-  1. Instrument, mine: `SCRATCH=<absolute>` breaks `ci-fast`'s `stellar-protocol-test`. Caught by reading the failing line before attributing it to the diff. One instance; no edit.
-  2. The judge's survivors were all on validation that an earlier layer (`validEntityId`) or an untested branch shadowed. The plan's mutation column covered what M2 fixes, not everything it ships (verification rule 3n), and the judge's diff-anchored enumeration found the rest.
-  3. Harness share over the last 20 log headlines (147 to 166): 0/20 HARNESS, 20 of 20 tagged. Bar-moving check: the last three builds (164, 165, 166) moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
-- **Record:**
-  - Charter: STATUS 166 added; STATUS 163 rotated to the end of the status archive; the W16-1 row tagged `[IN-SPRINT: M2 BUILT iteration 166 …; NEXT: M3]`; row 7bd resolved; CURRENT GOAL names iteration 166.
-  - On #543: M2 (`0e29c854`), the survivor tests (`7f27cc08`) and the sprint JSON M2 progress (`d1407d33`).
-  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** W16-1 M3 on #543: plate-only JPEG/PNG reply decoding and the Gemini Net transport (plan §M3). Then M4 (orbital and close-up paint lifecycle).
-  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
-  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
-
 ## 167 — 2026-12-12 — W16-1 M3 BUILT (draft PR #543, `de4079e1` + `99492c31`): a `plate` reply is decoded as JPEG or PNG from its bytes (thought parts skipped), stored as a matching `.jpg`/`.png` blob and index entry, and sent over Gemini Net through one shared live image dispatcher; portraits and avatars unchanged; judge MiniMax M3 91 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M3 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
@@ -1149,3 +1088,57 @@ Append-only. One entry per iteration, newest at the bottom.
   - On #554: the [Q186]/[C186]/[E186] docs, the plan, the sprint JSON, the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
 - **Next:** LL-7 (Real chart M2: radio over the registry, `loop-real-chart.md` M2). The world-minds kernel (WM1/WM2) still waits on the parent's round-2 objections; WM6 (swap `drift` for `driftWith` in the sim) waits on D-215 and the sim pins.
   - Mark: OQ-C1 (self weight 0.6 makes influence rare: no target moved in 256 cases; 0.4 would move one at a 1.06-band gap) is a Design default in `loop-world-minds-cohorts.md`, open to overrule; codex sign-in expired; Ollama Cloud weekly limit; D-216, D-215, D-189, D-199, D-188 and the older asks unchanged; the inherited `script-gate-lint` red.
+
+## 187 — 2026-12-18 — play/loop-lab's inherited `script-gate-lint` red fixed on PR #555 (not yet merged): the rogue-hole renders `hole-picture` and `hole-model` now run Godot `--script` through `$(SCRIPT_GATE)` with the render's own summary line and a timeout per target, so a render that fails to parse no longer reports success; one file, baseline unchanged; executor Neon, judge Sonnet 94 PASS [ADMIN]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar. This clears the red that stopped every loop PR in Mark's 2026-12-17 tranche from merging under D-211, once #555 itself merges.
+- **Pick:** the inherited red, ahead of LL-7. Gate 1's rule that a red outranks the queue applies: `play/loop-lab` is the branch the tranche's PRs merge into (D-211), and its tip `cb1ce6c0` is red on CI's fast tier. CI runs 50173887406, 50153322079 and 50133969119 all fail at `script-gate-lint` on the two unguarded `--script` rows. #549 and #551–#553 fail the same way, and #554 shares the base. Iterations 184–186 listed it as Mark's. The fix is two recipe lines in `mk/loop-pictures.mk`, outside the attended agents' named files, and reaches the branch only as a PR. No attended branch had touched that file since `cb1ce6c0` (checked over `origin/loop/*`, `play/*` and `design/*`). No directive or ruling outranks it. No died-mid-flight traces.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797595211-63540` attempt 1. #547 (25 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451`, already reported).
+  - Inbox: no stapledon item outranks the queue (our own lane-degraded notice, mission-world, our 186 digest).
+  - Skill: the resolved copy matches ailang `origin/dev` on `SKILL.md` and all 13 resources (pin `898853dc9`, drift 28).
+  - Main `e0954cbd` (unchanged since 182), main CI success.
+  - Baseline (rule 3e): `make script-gate-lint` on a pristine `cb1ce6c0` clone returned rc 2 with exactly CI's two rows.
+- **Design / plan:** none. Few-line gate fix (the iteration-163 precedent). The controller wrote the executor directive (`/tmp/agy_directive_iter187.txt`) with the baselined red, the wrapper's contract (summary regex with its zero probe, timeout, `nice` inside the gate, the same `render.log`), a no-baseline-change rule and the checks to report.
+- **Build:** executor `agy:gemini-4-neon-high` (recipe, `mission_scoped_run.sh agy-role`). One run: `success=true`, 120 s, 8 turns, 50,452 in / 10,643 out tok, $0.41 list-price-equivalent (subscription, provenance null). Diff: `mk/loop-pictures.mk` only, +8/−2. A first launch was stopped within seconds, before any edit, because its background ceiling (10 min) was shorter than the run's own 25-minute cap. Relaunched with a 30-minute ceiling.
+- **Controller checks outside any sandbox** (clone `../stapledons-godot-iter187`):
+  - `make script-gate-lint` rc 0 (334 invocations: 216 gated, 118 on the baseline).
+  - Real size-16 renders through the exact gated command: true view `5 checks, 0 failures` in 2 s; model view the same.
+  - Negative control: in a fresh clone without `make import`, the `Kerr` class is unregistered and the script fails to parse. The old recipe's form returned **rc 0 with 40 `SCRIPT ERROR` lines**, which it read as success; the gate refused the same run (rc 1, "40 SCRIPT ERROR line(s)").
+  - `make play-quick` ok (98 named checks, 332 s). The `ailang` on PATH was v1.0.2-dev, not the pinned v1.0.0; the change touches no AILANG, so this is scope only.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`. Agent tool, `model=sonnet`, foreground, own clone `../stapledons-godot-iter187-judge` at `83b702c9`; 84 s, 52,315 tok. **94/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_LL0-PLAY-SCRIPT-GATE-LINT_round_1_sonnet.json`).
+  - AC1–AC5 each PASS, including its own real renders of both views after `--import`.
+  - 6 mutation drills, all caught: drop the gate from either target, loosen the regex twice, an unanchored regex, bump the pin.
+  - Non-blocking: nothing pins the regex strings themselves; the 8-hour model ceiling is an estimate; it did not reproduce the 40-line figure because it ran after the import (the controller measured that one).
+- **Publish:** branch `mission/stapledon-iter187-gate-lint` pushed. PR **#555** (ready, base `play/loop-lab`), head `83b702c9`. Secret scan on the PR body: `verdict=clean`, hits 0, control ok. Closing-keyword scan: commit message 0, PR body 0, with the control firing.
+- **Routing evidence**
+
+  base=e0954cbda37e85959c2ee4e432802751c2684f24 (`mission-base.sh record gate1` at 2026-12-18T12:01:22Z). The fix ran on `mission/stapledon-iter187-gate-lint`, cut from `origin/play/loop-lab` `cb1ce6c0`, in full clone `../stapledons-godot-iter187` → #555. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Driver routing note: planner codex `gpt-6.3-astra` unusable (probe rc 75) → `pi:ollama/kimi-k3.1-pro:cloud` unusable (rc 2) → `pi:openrouter/moonshotai/kimi-k3.1-pro`. Not spawned this iteration.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The executor ran through its provider recipe (agy), and the evaluator through the Agent tool. The designer and planner were not spawned: no design doc and no plan for a two-line gate fix, the iteration-163 precedent. No role fell back.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer: resolver `recipe claude:claude-opus-5-5`, not spawned (no doc needed).
+  - Planner: not spawned (no plan needed; the directive carries the baselined gate list).
+  - Executor `agy:gemini-4-neon-high` (50,452 in / 10,643 out tok; $0.41 list-price-equivalent; google bucket 21.0 % of the week, under the 47.9 % pace line).
+  - Evaluator Agent `sonnet` (52,315 tok; bucket anthropic).
+  - Quorum: none (no doc).
+  - Metered total: **$0 of $5**.
+- **CI:** #555's run 50293357634 (CI, `pull_request`, head `83b702c9`) was in progress at record time. CI on this branch takes about 3–4 h, past the 60-minute Gate 3b ceiling, so a later iteration reads it and merges on green (D-211: rebased, `gh pr checks` success, play-quick, judge pass; a merge commit, never `--auto`).
+- **Ruled out:**
+  - Adding baseline rows instead of wrapping: the ratchet only goes down (`mk/script-gates.mk`).
+  - Running `make hole-picture` or `make hole-model` in full: too long on a shared host. A size-16 render through the identical gated command covers the wrapper.
+  - Leaving the red for Mark a fourth iteration: it blocks every loop merge the tranche depends on, and the fix needs no judgement about pictures.
+  - A missing `import` prerequisite on the hole targets as part of this change: `make import` is the documented once-after-clone step, and a prerequisite would change the recipe's behaviour beyond the lint. The gate now makes that failure loud rather than silent. Recorded as a candidate row only.
+- **Retro:**
+  1. Process: three iterations each recorded the same inherited red as Mark's while it blocked their own merges. The red outranks the queue for the mission that owns the branch it merges into. The cheap check is whether the fix touches an attended agent's named files; here it did not.
+  2. Instruments: the wrapped gate surfaced a real silent pass. The old hole recipes read a render that never parsed as success, which is the failure row 7x's wrapper exists to stop.
+  3. Lanes: Neon handled a small, well-specified fix in 2 minutes. No quorum ran this iteration, so the reviewer-pool degradation (codex sign-in, Ollama weekly limit) did not bite.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is ADMIN. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 187; STATUS 184 moved to the end of the status archive; CURRENT GOAL names iteration 187. No new ask.
+  - On #532: this entry, the evaluation JSON, the dashboard and the index.
+- **Next:** read #555's CI. If green and still mergeable on a rebased head, merge it under D-211, then rebase the tranche's PRs onto the new `play/loop-lab` and read their fast tier. Then LL-7 (Real chart M2: radio over the registry, `loop-real-chart.md` M2).
+  - Mark: codex sign-in expired; Ollama Cloud weekly limit; D-216, D-215, D-189, D-199, D-188 and the older asks unchanged. OQ-C1 (#554) is a Design default open to overrule. A candidate row: the hole targets assume `make import` has run (see Ruled out).
