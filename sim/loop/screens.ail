@@ -155,20 +155,26 @@ pure func shortName(s: ScreenId) -> string = match s {
   Timeline => "Time", Hindsight => "Hind", Chronicle => "Chron", _ => screenName(s)
 }
 
-pure func tabSpans(current: ScreenId, ended: bool, short: bool, pad: string) -> [Span] = {
+pure func tabSpans(current: ScreenId, ended: bool, voyage: int, short: bool, pad: string) -> [Span] = {
   let tabs = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
   flatMap(\s. {
     let full = if s == Bridge && ended then Chronicle else s
     let name = if short then shortName(full) else screenName(full)
-    let on = s == current || (s == Bridge && current == Chronicle)
-    [if on then sp(Key, "${pad}${screenKey(s)} ${name}${pad}") else sp(Dim, "${pad}${screenKey(s)} ${name}${pad}")]
+    let on = (s == current && not (s == Chart && voyage == 2)) || (s == Bridge && current == Chronicle)
+    let tab = if on then sp(Key, "${pad}${screenKey(s)} ${name}${pad}") else sp(Dim, "${pad}${screenKey(s)} ${name}${pad}")
+    -- The voyage lens (V) has its own tab after the Chart, lit while it is open (Mark, 2026-12-18:
+    -- "the V voyage shortcut is not in top bar?").
+    let vname = if short then "Voy" else "Voyage"
+    let vtab = if voyage == 2 then sp(Key, "${pad}V ${vname}${pad}") else sp(Dim, "${pad}V ${vname}${pad}")
+    if s == Chart && voyage > 0 then [tab, vtab] else [tab]
   }, tabs)
 }
 
-pure func tabRows(current: ScreenId, ended: bool, w: int) -> [[Span]] = {
-  let wide = tabSpans(current, ended, false, " ")
-  let close = tabSpans(current, ended, false, "")
-  let short = tabSpans(current, ended, true, "")
+-- voyage: 0 when the run has no voyage lens, 1 when it has one, 2 while it is open.
+pure func tabRows(current: ScreenId, ended: bool, voyage: int, w: int) -> [[Span]] = {
+  let wide = tabSpans(current, ended, voyage, false, " ")
+  let close = tabSpans(current, ended, voyage, false, "")
+  let short = tabSpans(current, ended, voyage, true, "")
   let spaced = \ts. flatMap(\t. [tx(" "), t], ts)
   if lineCells(wide) <= w then [wide]
   else if lineCells(spaced(close)) <= w then [spaced(close)]
@@ -515,7 +521,7 @@ pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> La
     Some(t) => [[sp(Note, if u.chart.typing then " search ▸ ${t}▏" else " note ▸ ${t}▏")]],
     None => if u.message == "" then [] else [[sp(Warn, " ${u.message}")]]
   }
-  let top = titleRows(u, v, w) ++ stripRows(u, v, w) ++ tabRows(screen, ended, w) ++ [rule(w)]
+  let top = titleRows(u, v, w) ++ stripRows(u, v, w) ++ tabRows(screen, ended, if not voyageOn(v) then 0 else if screen == Chart && u.chart.lens == "voyage" then 2 else 1, w) ++ [rule(w)]
   let bottom = [rule(w)] ++ wrapAll(msg, w) ++ wrapAll(barRows(u, v, screen, w), w)
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
   let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => wrapAll(cb, w), None => body }
