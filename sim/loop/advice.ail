@@ -1,0 +1,73 @@
+module stapledons/sim/loop/advice
+
+-- R3-LOOP-SEARCH H14 (design loop-search-and-advisors.md §B6, D-217; Mark's mock-up of 2026-12-18,
+-- "mock up looks good"): the counsel strip under a card's costs. A picture first, words last:
+--
+--   COUNSEL · who backs what
+--    (^_^) Pilot      → [G1]  ⌖ short legs     crew years  Earth years  mass
+--          “The near one is enough for now. Minds out there: likely, I think. …”
+--    (>_<) Engineer   → [G1]  ⚙ mass           mass  ~crew years~  ~Earth years~
+--          “It keeps the mass in hand. They're out there for certain. Costs us no mass.”
+--
+-- One row per advisor: the face in their department's mood, the role (no invented names), an amber
+-- arrow to the key they back, their agenda's icon and word, then the costs of their pick: those they
+-- named in green, those they left out dimmed and struck through (~like this~), so a careful captain
+-- can catch an omission (OQ-H7). The words follow in quotes. On a narrow screen (under 72 columns)
+-- the costs are their icons (named ⌖♥ in green, left out ~⚙~ dimmed), and a search card shows
+-- faces, arrows and icons only; C opens the words.
+--
+-- It shows by itself on a search card (counsel.CounselCard.search: a lens look, a deep survey or the
+-- hole's sweep, a card that paused a sweep; OQ-H8); on any other decision card on C. Presentation
+-- only: a rendering client, it reads the View and the counsel computed from it, nothing else (D-68).
+
+import ./types (View)
+import ./counsel (Counsel, Advice, CounselCard, counselOn, shownCard, costWord, costIcon)
+import ./draw (Tone, Plain, Dim, Strong, Title, Good, Warn, Note, Key, Span, sp, tx, keycap, padText, cells)
+import std/list (map, flatMap, filter, any, length, foldl)
+import std/string (join, toUpper, substring, length as strLength)
+import std/option (Option, Some, None)
+
+-- Under this width a search card's strip leaves the words to C.
+export pure func wordsWidth() -> int = 72
+
+pure func roleName(r: string) -> string = if r == "" then r else "${toUpper(substring(r, 0, 1))}${substring(r, 1, strLength(r))}"
+
+pure func agendaWord(a: Advice) -> string = match a.agenda {
+  "near" => "short legs", "years" => "crew years", "mass" => "mass", "finds" => "finds a year", "calm" => "calm", _ => "the long view"
+}
+
+-- One advisor's row: face, role, the arrow to the key, the agenda, the costs named and left out.
+-- kw: the longest key on the card, so the agendas line up under keys of every length ([H1], [H10]).
+pure func headRow(face: string -> Span, a: Advice, kw: int, w: int) -> [Span] = {
+  let narrow = w < wordsWidth()
+  [tx(" "), face(a.emotion), tx(" "), sp(Strong, padText("${roleName(a.role)}${if a.heir then " ★" else ""}", if narrow then 11 else 12)),
+   sp(Warn, "→ "), keycap(a.key), tx(padText("", 2 + kw - strLength(a.key))), sp(Note, a.icon), tx(" "), sp(Dim, padText(agendaWord(a), if narrow then 13 else 15))]
+  ++ (if narrow then chipIcons(a) else map(\c. sp(Good, " ${costWord(c)}"), a.named) ++ map(\c. sp(Dim, " ~${costWord(c)}~"), a.omitted))
+}
+
+-- On a narrow screen the costs are their icons: named in green, left out dimmed and struck (~♥⚙~).
+pure func chipIcons(a: Advice) -> [Span] =
+  (if a.named == [] then [] else [sp(Good, " ${join("", map(costIcon, a.named))}")]) ++
+  (if a.omitted == [] then [] else [sp(Dim, " ~${join("", map(costIcon, a.omitted))}~")])
+
+pure func wordsRow(a: Advice) -> [Span] = [tx("       "), sp(Note, "“${a.words}”")]
+
+pure func keyWidth(c: Counsel) -> int = foldl(\m k. if strLength(k) > m then strLength(k) else m, 0, c.card.keys)
+
+-- The strip for a counsel: its heading, then each advisor (with their words when `words`).
+export pure func counselRows(c: Counsel, face: string -> Span, w: int, words: bool) -> [[Span]] =
+  if c.advice == [] then []
+  else [[sp(Title, "COUNSEL"), sp(Dim, " · who backs what"), sp(Dim, if words then "" else "   C the words")]]
+    ++ flatMap(\a. [headRow(face, a, keyWidth(c), w)] ++ (if words then [wordsRow(a)] else []), c.advice)
+
+-- The strip a screen shows now, if any. open: the lens look or survey whose card is open ("" none);
+-- picked: the destination picked (0 none, -1 home); asked: C pressed on this card.
+export pure func stripFor(v: View, open: string, picked: int, asked: bool, face: string -> Span, w: int) -> [[Span]] =
+  match shownCard(v, open, picked) {
+    None => [],
+    Some(card) => if card.search || asked then [[]] ++ counselRows(counselOn(v, card), face, w, asked || w >= wordsWidth()) else []
+  }
+
+-- Whether C has a card to open now (the bar offers it only then).
+export pure func counselHere(v: View, open: string, picked: int) -> bool =
+  v.crew.counsel > 0 && v.crew.on && (match shownCard(v, open, picked) { Some(_) => true, None => false })

@@ -91,7 +91,8 @@ export pure func baseView() -> View = {
   biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
   hole: None,
   finds: [],
-  voyage: None
+  voyage: None,
+  hunt: None
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -107,7 +108,8 @@ export pure func crewFixture() -> CrewView = {
           { role: "medic", name: "Lakshmi Nair", department: "infirmary", age: 39.2, emotion: "happy", trust: 72, generation: 1 },
           { role: "analyst", name: "Isha Patel", department: "archive", age: 37.2, emotion: "angry", trust: 31, generation: 1 },
           { role: "pilot", name: "Yusuf Mansour", department: "navigation", age: 33.2, emotion: "neutral", trust: 58, generation: 1 },
-          { role: "counselor", name: "Selam Mwangi", department: "habitation", age: 30.0, emotion: "sad", trust: 47, generation: 2 }]
+          { role: "counselor", name: "Selam Mwangi", department: "habitation", age: 30.0, emotion: "sad", trust: 47, generation: 2 }],
+  heir: "", counsel: 1
 }
 
 -- A crew card at rest (L2): the speaker, their words, options with what each does to the people.
@@ -712,7 +714,8 @@ pure func voyageFixture() -> VoyageView = {
   looks: [{ world: "w7", name: "Barnard's Star · HZ world", lens: "the hole", lensAt: "hole", snr: 12.4, radio: true, shipYears: 3.1, earthYears: 22.0, placed: true, x: 0.0 - 0.1, y: 5.9, z: 0.5 },
           { world: "w9", name: "Alpha Centauri B · HZ world", lens: "the hole", lensAt: "hole", snr: 0.0, radio: false, shipYears: 3.3, earthYears: 22.4, placed: true, x: 3.0, y: 0.0 - 2.9, z: 0.0 - 0.1 }],
   studyYears: 2.0,
-  finds: 2000
+  finds: 2000,
+  coverage: None
 }
 
 pure func visitedFind(f: FindView) -> FindView =

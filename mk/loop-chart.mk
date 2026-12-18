@@ -2,8 +2,8 @@
 # the game's measured one (stars.json and the 100 pc registry) in a new game; the 32 embedded
 # stars stay for every run recorded before it and for the goldens.
 #
-#   make loop-chart-test     the catalogue's named checks (fixture catalogue, no data files)
-#   make loop-chart-parity   chartVm on the strict VM and the interpreter, byte for byte
+#   make loop-chart-test     the catalogue's named checks on the strict VM (fixture catalogue, no data files)
+#   make loop-chart-parity   chartVm on the strict VM and the interpreter, byte for byte (nightly, D-218)
 #   make loop-real-chart     on the real data: the 29 embedded-to-catalogue pairs against
 #                            stars.json, a scripted game on reach-100pc (bridge, chart, card, log) through the real shell in
 #                            plain mode (60 columns), its header and its play-replay
@@ -15,10 +15,10 @@ LOOP_CHART_OUT := $(SCRATCH)/loop-real-chart
 
 .PHONY: loop-chart-test loop-chart-parity loop-real-chart loop-chart-probe
 
-loop-chart-test: ## loop-real-chart M1: the catalogue's named checks (ailang test sim/loop/chart_test.ail)
+loop-chart-test: ## loop-real-chart M1: the catalogue's named checks on the strict VM (ailang test --strict-bytecode sim/loop/chart_test.ail; D-218)
 	@mkdir -p $(SCRATCH)
-	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test loop/chart_test.ail > $(abspath $(SCRATCH))/loop-chart-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-chart-test.log; echo "loop-chart-test: FAIL"; exit 1; }
-	@echo "loop-chart-test: $$(grep -E 'tests:' $(SCRATCH)/loop-chart-test.log)"
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/chart_test.ail > $(abspath $(SCRATCH))/loop-chart-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-chart-test.log; echo "loop-chart-test: FAIL"; exit 1; }
+	@echo "loop-chart-test: $$(grep -E 'tests:' $(SCRATCH)/loop-chart-test.log) on the $(LOOP_TEST_ENGINE)"
 
 loop-chart-parity: ## loop-real-chart M1: chartVm runs wholly on the strict VM and agrees with the interpreter byte for byte
 	@mkdir -p $(SCRATCH)
@@ -30,9 +30,9 @@ loop-chart-parity: ## loop-real-chart M1: chartVm runs wholly on the strict VM a
 	  test "$$(tail -1 $(SCRATCH)/loop-$$e-vm.txt)" = "$$want" || { cat $(SCRATCH)/loop-$$e-vm.txt; echo "loop-chart-parity: FAIL $$e"; exit 1; }; \
 	  echo "loop-chart-parity: $$e: $$(paste -sd' ' $(SCRATCH)/loop-$$e-vm.txt) (strict VM = interpreter)"; \
 	done
-strict parity: loop-chart-parity
-test: loop-chart-test
-ci-fast: loop-chart-test
+# D-218: an engine comparison, so nightly on play/loop-lab and in make test, not per PR.
+test: loop-chart-test loop-chart-parity
+ci-loop: loop-chart-test
 
 # On the real data (fetched by sha256 if missing). Not in make test: the measured opening runs on
 # the shell's evaluator (terminal_ui's IO budgets), about a minute, twice (play, then replay).
