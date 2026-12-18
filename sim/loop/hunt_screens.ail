@@ -8,7 +8,7 @@ module stapledons/sim/loop/hunt_screens
 
 import ./types (View, Action, HuntView, WatchOptView, CoverageView, FoundHoleView, WatchView, VoyageView, SweepView)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Span, sp, tx, padText, padTextLeft, thousands, fixed, roundInt, keycap)
-import std/list (map, filter, flatMap, foldl, range, length, find, any, take, nth)
+import std/list (map, filter, flatMap, foldl, range, length, find, any, take, nth, sortBy)
 import std/string (join, repeat, startsWith, chars)
 import std/math (sqrt, floor, floatToInt, intToFloat, maxInt, minInt)
 import std/option (Option, Some, None)
@@ -151,6 +151,12 @@ pure func sweepLegend(c: CoverageView, s: SweepView) -> [Span] =
   if s.done >= 0.999 then [sp(Ship, "█"), sp(Dim, " swept to ${thousands(roundInt(s.radiusLy))} ly (${lensName(c, c.holes, s.lensAt)}, ${presetOf(s)})")]
   else [sp(Ship, "▒"), sp(Dim, " ${pct(s.done)} % swept to ${thousands(roundInt(s.radiusLy))} ly (${lensName(c, c.holes, s.lensAt)}, ${presetOf(s)})")]
 
+pure func fromSol(f: FoundHoleView) -> float = sqrt(f.x * f.x + f.y * f.y + f.z * f.z)
+
+-- The legend names the four nearest Sol; the map marks every one.
+pure func nearestFirst(hs: [FoundHoleView]) -> [FoundHoleView] =
+  sortBy(\a b. if fromSol(a) < fromSol(b) then 0 - 1 else if fromSol(a) > fromSol(b) then 1 else 0, hs)
+
 pure func holeLegend(f: FoundHoleView) -> [Span] =
   [sp(Warn, "◉"), sp(Dim, " ${f.name}, ${fixed(sqrt(f.x * f.x + f.y * f.y + f.z * f.z), 0)} ly from Sol: ${f.band}${if f.reached then ", weighed" else ""}")]
 
@@ -176,7 +182,7 @@ export pure func coverageLines(vg: VoyageView, c: CoverageView, w: int) -> [[Spa
   [[]] ++
   map(\s. sweepLegend(c, s), vg.sweeps) ++
   [[sp(Dim, "·"), sp(Dim, " not swept")]] ++
-  map(holeLegend, take(4, c.holes)) ++ (if length(c.holes) > 4 then [[sp(Dim, "  and ${show(length(c.holes) - 4)} more found holes (each ◉)")]] else []) ++
+  map(holeLegend, take(4, nearestFirst(c.holes))) ++ (if length(c.holes) > 4 then [[sp(Dim, "  and ${show(length(c.holes) - 4)} more found holes (each ◉)")]] else []) ++
   [[tx("unswept within ${thousands(roundInt(c.radiusLy))} ly: "), sp(Warn, "${pct(c.unswept)} %")]] ++
   watchLine(c)
 }

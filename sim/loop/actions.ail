@@ -264,7 +264,7 @@ pure func darkLensOption(s: GameState, i: int, f: FoundHole) -> DestOption = {
   index: i,
   world: f.id,
   host: f.id,
-  name: f.name,
+  name: "${f.name} · ${massBand(f.massSun)}",
   pos: f.pos,
   isHome: false,
   belief: None,
