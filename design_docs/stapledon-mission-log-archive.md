@@ -7046,3 +7046,71 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
   - The evaluation JSON, this log entry, the dashboard and the index.
 - **Next:** C3b on #532. The bridge resubmits a `correction_headroom` retry once at `dtau = 0`, holds the tick's record line and writes only the effective input. Then the `course_correction` replay at 2.22, with the judge-161 survivors G, I, J and N as tests. #532 should merge main (`ef8be1b2`) first; `sim/protocol_test.ail` may conflict in one line.
   - Mark: D-187 (new), a dev-build look at #532, D-185 and D-186; D-180 to D-184 unchanged.
+
+## 164 — 2026-12-11 — R2-2c C3b BUILT (PR #532, `4f7321a8` + `ed996a1b`, after merging main through Wave-14 as `9c703a2f`): the bridge resubmits a `correction_headroom` retry once at `dtau = 0` and records only the effective line; a controller review fix keeps a pipelined tick's reply window at drain time; judge Sonnet 86 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; #511 still open with the loop's head, no comments); clause 5 ongoing. R2 crew-work: R2-2c is down to C3c (the replay and four survivor tests). Goal (R1 bar) unmoved.
+- **Pick:** iterations 162–163's Next (C3b on #532). Clause map: no routable row moves clause 4. Every nightly red row (7bn, 7bo, 7bq–7bt, 7bv, 7bw) waits on D-181 to D-184, D-186 or D-187, and no nightly has run since iteration 163 triaged `ea98e78c`. Scoped at Gate 3 to the bridge half of C3, because C3 as planned (bridge, plus a tuned multi-year replay, plus four sim tests) does not fit one 30-minute executor run. The replay and survivors are C3c.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1796989306-83839`, attempt 1.
+  - #523 (16 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - Inbox: the same old `stapledons_godot` reply (2026-11-02, informational).
+  - #523 was created 2026-12-07T22:39Z, after Monday 07:00 local, so there was no rotation and no weekly sweep.
+  - Skill: the resolved skill directory matches `origin/dev` on all 14 files. My first loop printed DIFF for every resource, but it built paths without `resources/` (zsh `ls` output). That was an instrument failure, not drift, and the corrected loop read SAME for all 14.
+  - Main and CI: origin/main `67a47583` (Wave-14 #541, merged 09:59 local), fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 163, `a7170ba5`).
+  - Died-mid-flight traces: none. Three side clones, all clean, with no local-only commits or stashes. `git worktree list` shows only the main checkout, so no attended swarm was in flight.
+  - Ledger: 180 rows valid; D-180 to D-187 OPEN and unchanged.
+- **Reality check:** `git merge-tree` of origin/main into #532 was clean. Wave-14's diff (26 files) touches no `sim/protocol.ail`, `bridge/sim_bridge.gd` or `sim/core.ail`; only `sim/protocol_test.ail` overlaps (#540's 3.995 line), and it auto-merged. The controller merged (`9c703a2f`, message scanned: no closing keywords, control fired) and pushed; the fast tier on `9c703a2f` succeeded. Baseline at `9c703a2f`, outside the sandbox: `make import` rc 0, `make sim-bridge` 110 passed, 0 failures (142 s at load ~6), `script-gate-lint` rc 0, `uid-guard` 562.
+- **Design / plan:** none. The R2-2c plan's C3 row covers the slice, read at 2.22 as iteration 162 recorded. The controller wrote the executor directive (`/tmp/codex_directive_iter164.txt`). It fixed the names `_pending_record`, `retry_line` and `initial_line` so the plan's C3 drill applies verbatim, gave the sim's exact retry envelope from `sim/protocol_test.ail:230`, and carried the baselined gate list.
+- **Build:** executor codex `gpt-6.2-sol` (recipe, probe rc 0; run rc 0, not capped, about 25 min, 129,575 tok, no git writes).
+  - `bridge/sim_bridge.gd` (+76/−23): `_take_input_reply` is shared by `_send` and `drain`, and `_can_retry_correction` checks minor ≥ `WORK_MINOR`, the code, the prior tick, empty changes/events/refused, `full: false`, a nonzero first `dtau` and no second retry. The retry goes out once at `dtau = 0`; invalid retries fail closed with `bad_response`. The record holds each tick line (`_pending_record`) until its first reply and flushes on `_cleanup` before quit. `new_game` returns false when its pre-drain closed the child.
+  - `tests/test_sim_bridge.gd` (+139): `test_correction_retry` uses an inline Python fake at minor 22 and a counting relay, with 17 named assertions: sync and pipeline, normalized record, and controls for a second retry, wrong tick, zero `dtau`, minor 21 and an unrelated refusal.
+  - CHANGELOG entry.
+  - The executor ran Godot inside its sandbox and reported 127/0 plus both mutations killed. Not banked; re-run below.
+- **Controller review fix (measured):** the executor computed the pipelined tick's deadline at send (`_inflight_deadline`), while base gives `drain()` 2 s from drain time. `_read_state` loops `while now < deadline`, so a drain more than 2 s after a heartbeat (a slow frame or a scene load) times out even with the reply waiting, and kills the sim. I added `test_pipelined_late_drain` (pipelined send, 2.1 s pause, drain): on the executor's version, `FAIL … (step_timeout)`, 127/1. I moved the window back to drain time (both retry attempts still share one window): 128/0. My directive's wording ("reuse the deadline computed at first send") invited this.
+- **Controller gates (outside any sandbox, pinned rc.5 and Godot 4.7.2, load 6–10):** all rc 0.
+  - `make sim-bridge` 128/0 on `4f7321a8`, then 129/0 on `ed996a1b`.
+  - `script-gate-lint`, `uid-guard` (562), `crew-bridge-test` (0 failures), `comms-log-bridge-test` (9/0) and `protocol-221-test` (PASS).
+  - The plan's C3 drill, extracted from the plan and run with `/bin/sh … C3`: rc 0. The mutant failed "correction retry records normalized input" (sync and pipeline), 126/2, and the restore was byte-identical (sha).
+  - Commits `4f7321a8` and `ed996a1b`: messages scanned for closing keywords (none; control fired); files secret-scanned (`verdict=clean`, hits 0, control ok).
+- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter160-judge` at `4f7321a8`; a different model from the codex executor and the Opus controller). The directive gave the plan, design, diff and gates, and no controller findings.
+  - **Round 1: 86/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R2-2C-CORRECTION_C3b_round_1_sonnet.json`). It ran all 7 gates (sim-bridge 128/0) and the plan's drill (rc 0).
+  - 8 mutations, 7 killed: the zero-`dtau` clause, `reply_tick == tick`, no `dtau = 0`, the second-retry rejection, the minor clause, the post-retry flush and the plan drill.
+  - **Survivor:** removing the `_cleanup` flush of the held line. The controller reproduced it and added `test_record_unanswered_input` (fake `silent_step`, record == child dump, input line before quit). Mutant: `FAIL unanswered input recorded before quit (3 lines)`, 128/1. Restored by `git diff --exit-code`: 129/0. Committed `ed996a1b`.
+  - Its other non-blocking notes: ordinary ticks are now written to the record at reply, not at send, so a hard kill between the two drops the last line (now stated in the CHANGELOG, with the rejected-retry case); the `new_game` pre-drain guard is untested.
+  - Unmeasured: live-game feel (Mark's dev build), and a retry pending at timeout or EOF (read only).
+- **Routing evidence**
+
+  base=67a475832d52bfdcae9c0dadc00d6333186538a2@2026-12-11T12:49:31Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-11T11:43:10Z). The record goes on PR #532's branch, as in iterations 158–163, written from `../stapledons-godot-iter158`.
+
+  Driver routing note: empty (lanes as configured; over-ration buckets `openrouter` and `google`).
+
+  Resolver output (`resolve-role-spawn.sh`, this fire):
+  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`, not spawned (no new design);
+  - planner: `agent-tool opus fail-closed:no-doc`, not spawned (the C3 plan exists);
+  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator: `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the executor through the codex recipe and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer and planner were not spawned by scope, not by failure.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `codex:gpt-6.2-sol` (129,575 tok; quota bucket codex).
+  - Evaluator `sonnet` via the Agent tool (63,608 tok; quota bucket sonnet).
+  - Metered total: **$0 of $5**.
+- **CI:** PR #532 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: Stay a while, the work readouts, GR heat and the port correction are visible). C3b itself changes nothing player-visible. Fast tier on `9c703a2f`: success. On `ed996a1b`: polled at Gate 3b, result in the STATUS dashboard line.
+- **Ruled out:**
+  - Building the `course_correction` replay in the same fire: authoring and tuning a multi-year 2.22 session, reviewing its raw transcript and recording two architectures is its own milestone (C3c).
+  - Banking the executor's in-sandbox greens: re-run outside, and the late-drain regression was invisible to its 127/0.
+  - Treating the late-drain change as intended by the plan: the plan says "reuse the existing absolute reply deadline", and the existing one for a pipelined tick starts at `drain()`.
+  - Testing the `new_game` pre-drain guard this fire: noted for C3c's test pass.
+- **Retro:**
+  1. Instrument, mine, caught before any damage reached git: my archive append opened the file for writing before reading it (`open(a,'w').write(open(a).read()…)`), truncating `stapledon-mission-status-archive.md` to one stamp. The diff stat (−836) and the `ITERATION 160` control (0) caught it. Restored with `git checkout -- <archive>` (it was clean at HEAD) and appended with a read-then-write; the archive went 836 → 839, with controls 160 and 158 present. One instance; the rule it confirms is Gate 4's "assert the archive end too".
+  2. Instrument, mine: the Gate-1 skill drift loop printed DIFF for all 14 files because zsh `ls resources/` names lacked the directory prefix. The `git show` failed, and `cmp -s -` against empty input reads as "different". Re-run with paths built from the glob: SAME for 14 of 14. Failure looked like drift, which is the safe direction, but it was still a broken instrument.
+  3. Process: a directive sentence about a deadline produced a regression the executor's own sandboxed suite could not see. Directives that change timing should name the old behaviour per path (here: sync from send, pipelined from drain). One instance.
+  4. Harness share over the last 20 log headlines (145 to 164): 0/20 HARNESS (20 tagged).
+- **Record:**
+  - Charter: STATUS 164 added; STATUS 161 rotated to the end of the status archive; R2-2c row tagged `[NEXT: C3c, iteration 164]` with the C3b result; CURRENT GOAL names iteration 164.
+  - The sprint JSON C3 notes and commits; the plan's Built notes; the evaluation JSON; this log entry, the dashboard and the index.
+- **Next:** C3c on #532. Author the `course_correction` replay at **2.22** (plan steps 1–4: a seed-2 Sol crew session, a 31–45 day correction quote, arrival, planning during the drain, a refused commit while owed, then a commit at elapsed 0), record it on arm64 and seed x86_64, then add the judge-161 survivors G, I, J and N as `sim/stay_test.ail` cases.
+  - Mark: a dev-build look at PR #532 (now through Wave-14); D-187, D-185 and D-186; D-180 to D-184 unchanged.
+  - Tonight's nightly `rig/full` is the first on `67a47583` (with #540 and Wave-14).

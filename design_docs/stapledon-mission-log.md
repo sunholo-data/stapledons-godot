@@ -7,74 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 164 — 2026-12-11 — R2-2c C3b BUILT (PR #532, `4f7321a8` + `ed996a1b`, after merging main through Wave-14 as `9c703a2f`): the bridge resubmits a `correction_headroom` retry once at `dtau = 0` and records only the effective line; a controller review fix keeps a pipelined tick's reply window at drain time; judge Sonnet 86 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; #511 still open with the loop's head, no comments); clause 5 ongoing. R2 crew-work: R2-2c is down to C3c (the replay and four survivor tests). Goal (R1 bar) unmoved.
-- **Pick:** iterations 162–163's Next (C3b on #532). Clause map: no routable row moves clause 4. Every nightly red row (7bn, 7bo, 7bq–7bt, 7bv, 7bw) waits on D-181 to D-184, D-186 or D-187, and no nightly has run since iteration 163 triaged `ea98e78c`. Scoped at Gate 3 to the bridge half of C3, because C3 as planned (bridge, plus a tuned multi-year replay, plus four sim tests) does not fit one 30-minute executor run. The replay and survivors are C3c.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1796989306-83839`, attempt 1.
-  - #523 (16 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
-  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
-  - Inbox: the same old `stapledons_godot` reply (2026-11-02, informational).
-  - #523 was created 2026-12-07T22:39Z, after Monday 07:00 local, so there was no rotation and no weekly sweep.
-  - Skill: the resolved skill directory matches `origin/dev` on all 14 files. My first loop printed DIFF for every resource, but it built paths without `resources/` (zsh `ls` output). That was an instrument failure, not drift, and the corrected loop read SAME for all 14.
-  - Main and CI: origin/main `67a47583` (Wave-14 #541, merged 09:59 local), fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 163, `a7170ba5`).
-  - Died-mid-flight traces: none. Three side clones, all clean, with no local-only commits or stashes. `git worktree list` shows only the main checkout, so no attended swarm was in flight.
-  - Ledger: 180 rows valid; D-180 to D-187 OPEN and unchanged.
-- **Reality check:** `git merge-tree` of origin/main into #532 was clean. Wave-14's diff (26 files) touches no `sim/protocol.ail`, `bridge/sim_bridge.gd` or `sim/core.ail`; only `sim/protocol_test.ail` overlaps (#540's 3.995 line), and it auto-merged. The controller merged (`9c703a2f`, message scanned: no closing keywords, control fired) and pushed; the fast tier on `9c703a2f` succeeded. Baseline at `9c703a2f`, outside the sandbox: `make import` rc 0, `make sim-bridge` 110 passed, 0 failures (142 s at load ~6), `script-gate-lint` rc 0, `uid-guard` 562.
-- **Design / plan:** none. The R2-2c plan's C3 row covers the slice, read at 2.22 as iteration 162 recorded. The controller wrote the executor directive (`/tmp/codex_directive_iter164.txt`). It fixed the names `_pending_record`, `retry_line` and `initial_line` so the plan's C3 drill applies verbatim, gave the sim's exact retry envelope from `sim/protocol_test.ail:230`, and carried the baselined gate list.
-- **Build:** executor codex `gpt-6.2-sol` (recipe, probe rc 0; run rc 0, not capped, about 25 min, 129,575 tok, no git writes).
-  - `bridge/sim_bridge.gd` (+76/−23): `_take_input_reply` is shared by `_send` and `drain`, and `_can_retry_correction` checks minor ≥ `WORK_MINOR`, the code, the prior tick, empty changes/events/refused, `full: false`, a nonzero first `dtau` and no second retry. The retry goes out once at `dtau = 0`; invalid retries fail closed with `bad_response`. The record holds each tick line (`_pending_record`) until its first reply and flushes on `_cleanup` before quit. `new_game` returns false when its pre-drain closed the child.
-  - `tests/test_sim_bridge.gd` (+139): `test_correction_retry` uses an inline Python fake at minor 22 and a counting relay, with 17 named assertions: sync and pipeline, normalized record, and controls for a second retry, wrong tick, zero `dtau`, minor 21 and an unrelated refusal.
-  - CHANGELOG entry.
-  - The executor ran Godot inside its sandbox and reported 127/0 plus both mutations killed. Not banked; re-run below.
-- **Controller review fix (measured):** the executor computed the pipelined tick's deadline at send (`_inflight_deadline`), while base gives `drain()` 2 s from drain time. `_read_state` loops `while now < deadline`, so a drain more than 2 s after a heartbeat (a slow frame or a scene load) times out even with the reply waiting, and kills the sim. I added `test_pipelined_late_drain` (pipelined send, 2.1 s pause, drain): on the executor's version, `FAIL … (step_timeout)`, 127/1. I moved the window back to drain time (both retry attempts still share one window): 128/0. My directive's wording ("reuse the deadline computed at first send") invited this.
-- **Controller gates (outside any sandbox, pinned rc.5 and Godot 4.7.2, load 6–10):** all rc 0.
-  - `make sim-bridge` 128/0 on `4f7321a8`, then 129/0 on `ed996a1b`.
-  - `script-gate-lint`, `uid-guard` (562), `crew-bridge-test` (0 failures), `comms-log-bridge-test` (9/0) and `protocol-221-test` (PASS).
-  - The plan's C3 drill, extracted from the plan and run with `/bin/sh … C3`: rc 0. The mutant failed "correction retry records normalized input" (sync and pipeline), 126/2, and the restore was byte-identical (sha).
-  - Commits `4f7321a8` and `ed996a1b`: messages scanned for closing keywords (none; control fired); files secret-scanned (`verdict=clean`, hits 0, control ok).
-- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter160-judge` at `4f7321a8`; a different model from the codex executor and the Opus controller). The directive gave the plan, design, diff and gates, and no controller findings.
-  - **Round 1: 86/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R2-2C-CORRECTION_C3b_round_1_sonnet.json`). It ran all 7 gates (sim-bridge 128/0) and the plan's drill (rc 0).
-  - 8 mutations, 7 killed: the zero-`dtau` clause, `reply_tick == tick`, no `dtau = 0`, the second-retry rejection, the minor clause, the post-retry flush and the plan drill.
-  - **Survivor:** removing the `_cleanup` flush of the held line. The controller reproduced it and added `test_record_unanswered_input` (fake `silent_step`, record == child dump, input line before quit). Mutant: `FAIL unanswered input recorded before quit (3 lines)`, 128/1. Restored by `git diff --exit-code`: 129/0. Committed `ed996a1b`.
-  - Its other non-blocking notes: ordinary ticks are now written to the record at reply, not at send, so a hard kill between the two drops the last line (now stated in the CHANGELOG, with the rejected-retry case); the `new_game` pre-drain guard is untested.
-  - Unmeasured: live-game feel (Mark's dev build), and a retry pending at timeout or EOF (read only).
-- **Routing evidence**
-
-  base=67a475832d52bfdcae9c0dadc00d6333186538a2@2026-12-11T12:49:31Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-11T11:43:10Z). The record goes on PR #532's branch, as in iterations 158–163, written from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty (lanes as configured; over-ration buckets `openrouter` and `google`).
-
-  Resolver output (`resolve-role-spawn.sh`, this fire):
-  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`, not spawned (no new design);
-  - planner: `agent-tool opus fail-closed:no-doc`, not spawned (the C3 plan exists);
-  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
-  - evaluator: `agent-tool sonnet declared:alias-pin`.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the executor through the codex recipe and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer and planner were not spawned by scope, not by failure.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Executor `codex:gpt-6.2-sol` (129,575 tok; quota bucket codex).
-  - Evaluator `sonnet` via the Agent tool (63,608 tok; quota bucket sonnet).
-  - Metered total: **$0 of $5**.
-- **CI:** PR #532 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: Stay a while, the work readouts, GR heat and the port correction are visible). C3b itself changes nothing player-visible. Fast tier on `9c703a2f`: success. On `ed996a1b`: polled at Gate 3b, result in the STATUS dashboard line.
-- **Ruled out:**
-  - Building the `course_correction` replay in the same fire: authoring and tuning a multi-year 2.22 session, reviewing its raw transcript and recording two architectures is its own milestone (C3c).
-  - Banking the executor's in-sandbox greens: re-run outside, and the late-drain regression was invisible to its 127/0.
-  - Treating the late-drain change as intended by the plan: the plan says "reuse the existing absolute reply deadline", and the existing one for a pipelined tick starts at `drain()`.
-  - Testing the `new_game` pre-drain guard this fire: noted for C3c's test pass.
-- **Retro:**
-  1. Instrument, mine, caught before any damage reached git: my archive append opened the file for writing before reading it (`open(a,'w').write(open(a).read()…)`), truncating `stapledon-mission-status-archive.md` to one stamp. The diff stat (−836) and the `ITERATION 160` control (0) caught it. Restored with `git checkout -- <archive>` (it was clean at HEAD) and appended with a read-then-write; the archive went 836 → 839, with controls 160 and 158 present. One instance; the rule it confirms is Gate 4's "assert the archive end too".
-  2. Instrument, mine: the Gate-1 skill drift loop printed DIFF for all 14 files because zsh `ls resources/` names lacked the directory prefix. The `git show` failed, and `cmp -s -` against empty input reads as "different". Re-run with paths built from the glob: SAME for 14 of 14. Failure looked like drift, which is the safe direction, but it was still a broken instrument.
-  3. Process: a directive sentence about a deadline produced a regression the executor's own sandboxed suite could not see. Directives that change timing should name the old behaviour per path (here: sync from send, pipelined from drain). One instance.
-  4. Harness share over the last 20 log headlines (145 to 164): 0/20 HARNESS (20 tagged).
-- **Record:**
-  - Charter: STATUS 164 added; STATUS 161 rotated to the end of the status archive; R2-2c row tagged `[NEXT: C3c, iteration 164]` with the C3b result; CURRENT GOAL names iteration 164.
-  - The sprint JSON C3 notes and commits; the plan's Built notes; the evaluation JSON; this log entry, the dashboard and the index.
-- **Next:** C3c on #532. Author the `course_correction` replay at **2.22** (plan steps 1–4: a seed-2 Sol crew session, a 31–45 day correction quote, arrival, planning during the drain, a refused commit while owed, then a commit at elapsed 0), record it on arm64 and seed x86_64, then add the judge-161 survivors G, I, J and N as `sim/stay_test.ail` cases.
-  - Mark: a dev-build look at PR #532 (now through Wave-14); D-187, D-185 and D-186; D-180 to D-184 unchanged.
-  - Tonight's nightly `rig/full` is the first on `67a47583` (with #540 and Wave-14).
-
 ## 165 — 2026-12-11 — W16-1 M1 BUILT (draft PR #543, `ea48f119` + `898931cf`): in the app a saved AI key beats an ambient env key, a new key clears the failure latch, the live AI child is fenced from Vertex/ADC; Wave-16 doc through two pick-time quorum rounds (r3 under the carve-out); judge Sonnet 88 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M1 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
@@ -1184,3 +1116,61 @@ Append-only. One entry per iteration, newest at the bottom.
   - On #552: the [Q184]/[C184] docs, the plan, the sprint JSON (four milestones completed with commits), the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
 - **Next:** LL-5 (`sunholo/worlds` 0.7.0 `history.upheavalsIn`) or LL-6 (`sunholo/crew_core` 0.8.0 `driftWith`). The view bank's M3 onward waits on the parent's two round-2 objections (zoom-key replay; the altitude card in the core loop). LL-12 (view bank M3) needs the sim to pin observe 0.10.0 (attended).
   - Mark: D-216 (charge the 1,000 km orbit's drag?); OQ17 in `loop-view-bank.md` (hold a lens look longer for its picture?); the sim pin of relativity 0.15.0 / observe 0.10.0 on `play/loop-lab`; #549/#551's inherited `script-gate-lint` red; D-215, D-189, D-199, D-188 and the older asks unchanged.
+
+## 185 — 2026-12-18 — LL-5 (worlds upheaval stream) BUILT AND PUBLISHED: sunholo/worlds 0.7.0 `history` adds keyed, window-consistent upheaval streams, unrest thinning, injection and stable merges, every fault a named `StreamError`, on ailang-packages #248; LL-5 split out of `loop-world-minds.md`; two quorum rounds blocked, round 2's fixes applied verbatim; span limit 2^19 years from a measured full-cost prototype; judge Sonnet 91 PASS, its four surviving mutants killed by three new rows [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar: LL-5 is loop-lab (R3) work from Mark's 2026-12-17 tranche, the package half of the world-minds upheavals (D-208, OQ-M8).
+- **Pick:** LL-5, next in the tranche after LL-4 (iteration 184). Not already landed: the registry listed worlds 0.6.0 as latest, and no ailang-packages branch carried `upheaval` or a 0.7.0. The parent `loop-world-minds.md` carries 183's blocked quorum on the kernel (WM1/WM2), so LL-5's package rows became their own doc `loop-world-minds-upheavals.md` (the 183/184 decomposition precedent). No directive and no ruling outranks it. No died-mid-flight traces.
+- **Preflight / observation:**
+  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797565733-46469` attempt 1. #547 (22 comments) read whole (no watermark file): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451`, already reported).
+  - Inbox (`stapledons_godot`): one unread, ailang's "@limit callers stay on the VM (#2797)" fix notice; information only. Nothing outranks the queue.
+  - Skill: the pin copy (`~/.ailang-driver-pin/stapledon`) equals ailang `origin/dev` `898853dc9` on `SKILL.md` and all 13 resource files; the resolved symlink target (the main ailang checkout, 28 commits behind) differs on all 13 resources, so the pin copy (= origin/dev) was followed, per rule (c).
+  - Main `e0954cbd` (unchanged since 182). Open loop PRs #552, #551, #550, #549, #545, #544, #543, #532, #511.
+- **Design (designer Opus 5.5 via `claude-sub`; quorum at pick):**
+  - First draft `b56341e3` (rc 0, about 15 min).
+  - Round 1 (`loop-world-minds-upheavals-2026-12-18T04-04-46Z.json`): BLOCKED, $0.063. Neon: cell enumeration unbounded across the [-2^40, 2^40] domain, and floor(t1/128) inclusive read an extra cell. Astra: a bad uniform silently deleted a cell's events, indistinguishable from an empty cell. GLM and Kimi unreachable.
+  - Designer revision `c11c3251` ([Q185], rc 0, about 20 min): `Result[[Upheaval], StreamError]` with six causes, `Ok([])` only for a valid empty window, `BadUnrest` instead of clamping, cells floor(t0/128) .. ceil(t1/128) − 1, a span cap, `mergeStreams`/`appendStreams`, publish last after a dry run and the judge (OQ-U4 closed on the standing approval).
+  - Round 2 (`…T04-23-55Z.json`): BLOCKED, $0.095, GLM and Kimi unreachable. Astra: a positive subnormal endpoint divided by 128 underflows to 0 and drops cell 0. Neon: the 2^20 span was sized from a scalar prototype; AC-U3's flags; the `ensures` clauses unmeasured. Both carried concrete fixes and neither disputed the direction, so the controller applied them verbatim under gate 2's narrow-refinement carve-out (`e3ac7dbd`, [C185]) with measurements: V28's full-cost prototype (records, per-cell sort, the whole list, the `ensures` scan) took 1.017–1.039 s on the strict VM at 2^20 years (98,455 records; interpreter 7.19 s), over Neon's 1 s line, so `maxUpheavalSpanYr` = 2^19; v1.0.0 refuses `check --package . --strict-bytecode`, so AC-U3 checks per file; 0.6.0 baselines 158/158 on both engines; integer subnormal-safe cell bounds; base-before-unrest tie order. No further quorum.
+- **Plan:** planner codex `gpt-6.3-astra` (probe rc 0; run rc 0, 124,481 tok): four milestones, 110 min, 34 named AILANG tests plus 33 oracle checks. Controller rulings R1–R4 (the 56 fault cases are 8 fault sets including `{}`; UH-11 excluded from the reported minima; −2^40 included; halve N only if a row takes more than 10 s), `4fbfff34`.
+- **Build:** executor resolver `recipe agy:gemini-4-neon-high declared:provider-pin`; probe `success=true`; one run `success=true`, rc 0, 49 turns, about 14 min, $4.01 list-price-equivalent (provenance null). Test-first, snapshots M1–M4. It hit STRICT_FALLBACK_001 on `Ok([])` and annotated `@allow_empty_ok`.
+- **Controller checks outside any sandbox (pinned AILANG v1.0.0):**
+  - Commits rebuilt per milestone from the snapshots, final tree byte-identical (sha256 manifest): ailang-packages `e3d4152` M1.2, `abffee3` M1.3, `192b83f` M1.4; game `38ae1e7b` (oracle and allowlist line), `192bb3d1` (sprint JSON).
+  - `check --package .` 29 files; `check -strict-bytecode` on `history.ail` and `upheaval_test.ail` clean; `lock --check` current; `test --package . --strict-bytecode` 192/192 (189 on the VM, 0 fallbacks); `test --package .` 192/192; `upheaval_test.ail` 34/34 on both engines; `pkg quality` rc 0, no gates (contracts 1/23 verified, release kind feature, attested 192).
+  - Oracle `--check` 33/33 (exp guard minimum 6.5 × 10⁻¹⁰); `make python-guard` ok with a negative control (rc 2).
+  - AC-U4: the 311,423-byte probe and the 17-line smoke byte-identical to a registry 0.6.0 copy; `history.ail`'s diff removes only two import lines.
+  - Mutation drills, 4 of my own, all killed: a float upper cell bound (UH-9(d) tiny, UH-5 tiny positive; the first attempt did not compile, an instrument failure, re-run with `ceil` imported); span 2^20 (UH-1, UH-2 span and clamp, UH-12); clamping U (both UH-9(f)); `merge(kept, base)` (UH-8 tie).
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground, own clones `../ll5-iter185-judge/{pkgs,game}`; about 9.8 min, 134,186 tok. **91/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R3-LOOP-WORLD-MINDS-UPHEAVALS_round_1.json`). It re-derived UH-2's span, UH-3, 4, 7, 8, 10, 11, 12 and the statistical rows independently and ran 22 drills. Survivors: same-grid-point slot order; `injected` (UH-13 builds its expectation with `injected()`); the end clip (no window crossed endT); `ensures` edits (`ailang test` does not evaluate `ensures`). Fix-forward: three new rows, values from the oracle (`/tmp/c185spike/survivors.py`) — UH-2b slot tie, UH-12b end clip ([9000, 11000) = 1 event at 9336.598510742188, Revolution, equal to the stream over [9000, 10000)), UH-13b injected fields (`380246b`). Each reproduced mutant (insertTie, injectedOrigin, injectedOriginOnly, endClip) now fails exactly its new row; 37/37 on both engines, package 195/195. The `ensures` finding: `ailang test --help` has no contract flag and `run --verify-contracts` is interpreter-only (documented), so it is recorded in the package AGENT.md, not reported upstream. Open nits: UH-7's 19-event expectation uses the package's own merge; the oracle's printed minimum means something different from the doc's 1.2 × 10⁻⁶.
+- **Publish:** secret scans on the 5 package files, the 7 game files and both PR bodies: `verdict=clean`, hits 0, control ok (the first scan read `scanned=0`, an instrument failure: zsh passed the path list as one argument; re-run split). `ailang publish --dry-run` clean ("Tarball ready but not uploaded", no gates); `ailang-publish` published **sunholo/worlds 0.7.0** (attested 195/0, smoke passed; tarball sha256 `bcd89f27…`); `ailang pkg info` lists v0.7.0. Standing package-publish approval (Mark, 2026-10-13). ailang-packages **#248** (base `worlds/star-age`, stacked on #235). Game record: draft **#553** against `play/loop-lab` (`2650a079`).
+- **Routing evidence**
+
+  base=e0954cbda37e85959c2ee4e432802751c2684f24@2026-12-18T05:29:12Z (`mission-base.sh record gate4`; Gate 1 read the same SHA at 2026-12-18T03:50:10Z; steady). Package work in a full clone of ailang-packages at `../ll5-iter185/pkgs`; docs, plan, oracle and evaluation on `mission/stapledon-iter185-ll5` in `../stapledons-godot-iter185` → draft #553. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Driver routing note: empty. Resolver output (`resolve-role-spawn.sh`, this fire): designer `recipe claude:claude-opus-5-5 declared:provider-pin` (rotation file holds `claude:claude-opus-5-5`, not advanced: the revision goes to the author's vendor); planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`; executor `recipe agy:gemini-4-neon-high declared:provider-pin`; evaluator `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The designer, planner and executor ran through their provider recipes (`claude-sub` inside `mission_scoped_run.sh claude-role`, codex, agy) as the table and pins direct; the evaluator ran through the Agent tool. No role failed and no fallback was used. Every spawned role returned a deliverable.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` via `claude-sub`, two runs (tok: not reported; subscription, bucket anthropic).
+  - Planner `codex:gpt-6.3-astra` (124,481 tok; subscription, bucket codex 24 % of the week before).
+  - Executor `agy:gemini-4-neon-high` (276,754 in / 100,800 out tok; $4.01 list-price-equivalent, provenance null; bucket google 20 % of the week before).
+  - Evaluator Agent `sonnet` (134,186 tok; bucket anthropic).
+  - Quorum: round 1 $0.063 (Neon 0.063, Astra 0; GLM and Kimi unreachable); round 2 $0.095 (Neon 0.095, Astra 0; GLM and Kimi unreachable).
+  - Metered total: **$0.16 of $5**.
+- **CI:** #553's fast tier (run 50232533494, head `2650a079`) was pending at record time; it shares `play/loop-lab` `cb1ce6c0`, so it is expected to carry the inherited `script-gate-lint` red. ailang-packages has no CI for `worlds` (the publish's attested gate is the package gate). Nothing merged into `play/loop-lab` (D-211).
+- **Ruled out:**
+  - A 2^20-year span: the full-cost prototype measured 1.02–1.04 s on the strict VM, over the 1 s bound; 2^19 kept.
+  - `check --package . --strict-bytecode` as AC-U3's command: v1.0.0 refuses it; per-file strict checks instead.
+  - Clamping an out-of-range unrest value: it hid a fault; `BadUnrest` instead.
+  - Treating `ensures` as a runtime gate under `ailang test`: documented as not evaluated; the named tests are the gate.
+  - Reporting the `ensures` behaviour upstream as a bug: it is documented (`run --verify-contracts`, interpreter only).
+  - Parking LL-5 after round 2: both objections carried concrete fixes and did not dispute the direction, so the carve-out applied.
+- **Retro:**
+  1. Lanes: GLM and Kimi were unreachable in both quorum rounds, as in 184's round 2 and split; four consecutive rounds ran at N−2 with Neon and Astra only. A routing-policy signal for Mark: the quorum is two vendors deep while they are down.
+  2. Instruments: the secret scan's `scanned=0` was a zsh word-splitting slip (`$F` passed as one argument), caught because the scanner reported an instrument failure rather than a clean verdict; and the first float-bound mutant did not compile (missing `ceil`), read as a failure until the failing line was read. Same class as 184's missing `floor` import.
+  3. Process: the judge's survivors were all test-construction gaps (expectations built with the function under test; no window crossing the clip edge). The fix-forward rows took their values from the independent oracle, not the package.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 185; STATUS 182 moved to the end of the status archive; CURRENT GOAL names iteration 185. No new ask.
+  - On #553: the [Q185]/[C185] docs, the plan, the sprint JSON (milestones completed with commits, publish recorded), the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
+- **Next:** LL-6 (`sunholo/crew_core` 0.8.0 `driftWith`). The world-minds kernel (WM1/WM2) still waits on the parent's round-2 objections. The sim pin of worlds 0.7.0 is attended.
+  - Mark: the sim pin of worlds 0.7.0 (with relativity 0.15.0 / observe 0.10.0) on `play/loop-lab`; OQ-U1 (half revolutions, half disasters) and OQ-U3 (upheavals only in the technological span) are Design defaults in `loop-world-minds-upheavals.md`, open to overrule; GLM and Kimi unreachable in the quorum; D-216, D-215, D-189, D-199, D-188 and the older asks unchanged; #549/#551's inherited `script-gate-lint` red.

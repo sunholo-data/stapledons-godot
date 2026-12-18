@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 185 | 2026-12-18 | LL-5 (worlds upheaval stream) BUILT AND PUBLISHED: sunholo/worlds 0.7.0 `history` adds keyed, window-consistent upheaval streams, unrest thinning, ... |
 | 184 | 2026-12-18 | LL-4 (view bank M2) BUILT AND PUBLISHED: sunholo/observe 0.10.0 `imaging` (OB-218..OB-232: disc resolution, the lens image's pixel count and time, ... |
 | 183 | 2026-12-17 | LL-3 (group influence, WM0) BUILT, not published: sunholo/social_dynamics 0.5.0 `influence` (integer-ppm Friedkin–Johnsen: coupled, step, settle wi... |
 | 182 | 2026-12-17 | LL-2 (Landing M1) BUILT AND PUBLISHED, released by Mark's D-212 "A": sunholo/relativity 0.15.0 (`bubble`, HB-150..HB-182) and sunholo/observe 0.9.0... |
