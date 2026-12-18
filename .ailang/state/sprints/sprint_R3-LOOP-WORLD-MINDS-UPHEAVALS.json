@@ -3,7 +3,7 @@
   "design_doc": "design_docs/planned/r3/loop-world-minds-upheavals.md",
   "sprint_plan": "design_docs/planned/r3/loop-world-minds-upheavals-sprint.md",
   "iteration": 185,
-  "status": "not_started",
+  "status": "completed",
   "roots": {
     "game": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185",
     "pkgs": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs"
@@ -185,8 +185,9 @@
       ],
       "estimate_min": 30,
       "estimated_loc": 250,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "game 38ae1e7b"
     },
     {
       "id": "M1.2",
@@ -236,8 +237,9 @@
       ],
       "estimate_min": 30,
       "estimated_loc": 250,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages e3d4152"
     },
     {
       "id": "M1.3",
@@ -293,8 +295,9 @@
       ],
       "estimate_min": 30,
       "estimated_loc": 230,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages abffee3"
     },
     {
       "id": "M1.4",
@@ -354,12 +357,16 @@
       ],
       "estimate_min": 20,
       "estimated_loc": 110,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages 192b83f"
     }
   ],
   "out_of_scope": [
     "AC-U8 including dry run and publication belongs to the controller after AC-U1 through AC-U7 and independent evaluation ≥70.",
     "Git writes by the executor, sim pin, kernel rules, LL-6, UI and gameplay changes."
-  ]
+  ],
+  "executor": "agy:gemini-4-neon-high (iteration 185, one run, success=true)",
+  "controller_verification": "Outside any sandbox on pinned v1.0.0: test --package . 192/192 on interpreter and --strict-bytecode; upheaval_test 34/34 both; check --package . 29 files; check -strict-bytecode history.ail and upheaval_test.ail clean; lock --check current; pkg quality no gates; oracle --check 33/33 (exp guard min 6.5e-10 > 1e-12); make python-guard ok with negative control rc 2; AC-U4 probe 311,423 B and smoke 17 lines/1,638 B byte-identical to registry 0.6.0; history.ail loses only 2 import lines; 4 controller mutation drills killed (float upper bound -> UH-5 tiny positive, UH-9(d) tiny; span 2^20 -> UH-1, UH-2 span, UH-2 clamp, UH-12; clamp U -> UH-9(f) x2; merge(kept, base) -> UH-8 tie).",
+  "publish": "pending: controller, after the independent evaluation (AC-U8)"
 }
