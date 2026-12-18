@@ -9,28 +9,31 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
-import stapledons/sim/loop/truth (newTruthIn)
-import stapledons/sim/lab_source (mindsPossible, makeAgedCoreSource, queryStopTargets)
-import stapledons/sim/loop/actions (sweepStars)
-import stapledons/sim/loop/state (origin)
-import pkg/sunholo/worlds/dial (zeroDial)
-import std/list (range)
-import std/math (intToFloat)
-import pkg/sunholo/celestial/kepler (norm)
-import stapledons/sim/loop/stars (loopStarRows, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
-import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, catalogueKnown, radioRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, scanAtRest, lookTargets, beaconSiteAt)
+import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets)
+import stapledons/sim/loop/actions (sweepStars, worldNameIn)
+import stapledons/sim/loop/state (GameState, origin)
+import stapledons/sim/loop/knowledge (literature)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName)
+import stapledons/sim/data/detect (shipSuite)
+import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
+import pkg/sunholo/observe/lightcone (seenAt)
+import std/list (range, nthOr, map, filter, flatMap, foldl, length, any, all, find, sortBy)
+import std/map (fromList, member, insert)
+import std/math (intToFloat, log10)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
-import stapledons/sim/loop/actions (worldNameIn)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
-import stapledons/sim/reach (ReachStar, flagDestination)
+import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy)
+import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan)
 import pkg/sunholo/worlds/age (AgeNormal)
-import std/list (map, filter, flatMap, foldl, length, any, all, find)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (join, startsWith, contains)
-import stapledons/sim/loop/scope (Target, scopeTarget, scopeJson, viewMessage, separationOf, captionOf, featuresOf, lambdaOverDMas, iwaMas, iwaLambdaM, apertureM, iwaScales, discMas, geomAlbedo, contrastOf)
+import std/string (join, startsWith, contains, compare)
+import stapledons/sim/loop/scope (Target as ScopeTarget, scopeTarget, scopeJson, viewMessage, separationOf, captionOf, featuresOf, lambdaOverDMas, iwaMas, iwaLambdaM, apertureM, iwaScales, discMas, geomAlbedo, contrastOf)
 import stapledons/sim/data/detect (referenceTelescope, assumedGeomAlbedo)
 import stapledons/sim/loop/tui (initialUi)
 import stapledons/sim/loop/screens (Bridge, Plans, Chart)
@@ -157,11 +160,11 @@ pure func checkScopeInstrument() -> bool {
     && near(lambdaOverDMas(), 11.3446, 0.001) && near(iwaMas(), 54.8655, 0.001)
 }
 
-pure func target(world: string, host: string, ly: float, cls: string, signals: [string], via: string) -> Target =
+pure func target(world: string, host: string, ly: float, cls: string, signals: [string], via: string) -> ScopeTarget =
   { world: world, host: host, name: world, sure: "hint", snr: Some(6.0), distanceLy: ly, lightAgeYears: ly, signals: signals,
     livingNow: 0.5, techNow: 0.01, lensed: [], via: via, hostClass: cls }
 
-pure func barnardHz(signals: [string], via: string) -> Target = target("synth:Gaia DR3 4472832130942575872:hz", "Gaia DR3 4472832130942575872", 5.96, "M", signals, via)
+pure func barnardHz(signals: [string], via: string) -> ScopeTarget = target("synth:Gaia DR3 4472832130942575872:hz", "Gaia DR3 4472832130942575872", 5.96, "M", signals, via)
 
 -- Where the planet sits: an HZ world at its Earth-sunlight distance from the catalogue's luminosity
 -- (Barnard's Star's is inside the edge, Alpha Centauri A's far outside); the records win when the
@@ -216,10 +219,533 @@ export pure func chartVm(_u: int) -> string =
     ("namesAndAges", checkNamesAndAges()),
     ("truthStars", checkTruthStars(7)),
     ("sweepGate", checkSweepGate()),
+    ("RG-1", checkRg1()),
+    ("RG-2", checkRg2()),
+    ("RG-3", checkRg3()),
+    ("RG-4", checkRg4()),
+    ("RG-5", checkRg5()),
+    ("RG-5b", checkRg5b()),
+    ("RG-6", checkRg6()),
+    ("RG-7", checkRg7()),
+    ("RG-8", checkRg8()),
+    ("RG-9", checkRg9()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7))
   ], "chart-ok", "chart-BAD")
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
+
+-- Quick stars for stage-1 gate checks without a binary registry: copies of 12 fixture stars'
+-- intrinsic V (shifted by the distance modulus 5*log10(d/d0) so inferStar keeps their dwarf
+-- radius instead of inferring a giant r > 2.5 R_sun at 100-650 ly) and Teff at 100, 150, ...,
+-- 650 ly along +x, plus one FGK giant copy (flags = 1) whose dwarf-scaled V would otherwise pass.
+pure func scaledV(s: ReachStar, d: float) -> float = {
+  let d0 = norm(s.pos);
+  if d0 > 0.0 then s.v + 5.0 * log10(d / d0) else s.v
+}
+
+pure func quickStars() -> [ReachStar] = {
+  let fs = fixtureStars();
+  let fallback = { id: "rgq:0", pos: { x: 100.0, y: 0.0, z: 0.0 }, v: 5.0, teff: 5772.0, flags: 0 };
+  let twelve = map(\i. {
+    let s = nthOr(fs, i, fallback);
+    let d = 100.0 + intToFloat(i) * 50.0;
+    { id: "rgq:${show(i + 1)}", pos: { x: d, y: 0.0, z: 0.0 }, v: scaledV(s, d), teff: s.teff, flags: 0 }
+  }, range(0, 12));
+  let fgk = match find(\s. s.teff >= 3900.0 && s.teff < 7000.0, fs) { Some(s) => s, None => fallback };
+  twelve ++ [{ id: "rgq:giant", pos: { x: 225.0, y: 0.0, z: 0.0 }, v: scaledV(fgk, 225.0), teff: fgk.teff, flags: 1 }]
+}
+
+pure func dense(p: WorldParams) -> WorldParams =
+  { p | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, windowYr: 2.0, lifetimeYr: 1000000000.0 }
+
+pure func eqStrings(xs: [string], ys: [string]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => a == b && eqStrings(ar, br),
+  _ => false
+}
+
+pure func eqSpans(xs: [(float, float)], ys: [(float, float)]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  ((a1, a2) :: ar, (b1, b2) :: br) => a1 == b1 && a2 == b2 && eqSpans(ar, br),
+  _ => false
+}
+
+pure func checkRg1() -> bool = {
+  let c = fixture();
+  let asRadio = match catalogueAs(c, radioId()) {
+    Ok(c2) => c2.id == radioId() && radioRules(c2) && isMeasured(c2) && starCount(c2) == starCount(c),
+    Err(_) => false
+  };
+  let asMeasured = match catalogueAs(c, measuredId()) {
+    Ok(c1) => c1.id == measuredId() && not radioRules(c1) && isMeasured(c1),
+    Err(_) => false
+  };
+  let refuseEmb = match catalogueAs(c, "embedded") { Ok(_) => false, Err(_) => true };
+  let refuseFromEmb = match catalogueAs(embedded(), radioId()) { Ok(_) => false, Err(_) => true };
+  measuredId() == "reach-100pc"
+    && radioId() == "reach-100pc-2"
+    && catalogueKnown("embedded")
+    && catalogueKnown(measuredId())
+    && catalogueKnown(radioId())
+    && not catalogueKnown("reach-100pc-99")
+    && not radioRules(embedded())
+    && not radioRules(c)
+    && asRadio
+    && asMeasured
+    && refuseEmb
+    && refuseFromEmb
+    && reachRadiusLy() == 326.1563777
+}
+
+pure func checkRg2() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let ages = catalogueStarAges();
+  all(\seed. {
+    let tr = newTruthIn(seed, defaultSetup(), c);
+    let gNoMinds = radioGateOf(seed, { tr.wParams | fMinds: 0.0 }, ages, exact, quick);
+    let gNoLife = radioGateOf(seed, { tr.wParams | fLife: 0.0 }, ages, exact, quick);
+    length(gNoMinds.stars) == 0 && length(gNoLife.stars) == 0
+  }, range(1, 13))
+}
+
+pure func checkRg3() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let allStars = fixtureStars() ++ quick;
+  let ages = catalogueStarAges();
+  let (ok, c1Pass) = foldl(\acc seed. {
+    let (allOk, passSum) = acc;
+    let p = dense((newTruthIn(seed, defaultSetup(), c)).wParams);
+    let g = radioGateOf(seed, p, ages, exact, quick);
+    let gateIds = fromList(map(\gs. (gs.row.id, true), g.stars));
+    let noGiant = not member(gateIds, "rgq:giant");
+    let spansOk = all(\gs. length(gs.spans) > 0 && all(\sp. match sp {
+      (techT, endT) => techT >= 0.0 - 1.0 && techT < 1.0 && endT == techT + 1000000000.0
+    }, gs.spans), g.stars);
+    let (starsOk, seedC1Pass) = foldl(\sacc s. {
+      let (sok, cp) = sacc;
+      let r = rowOfStar(s);
+      let mSun = if r.mSun > 0.0 then r.mSun else 1.0;
+      let pa = agedParamsFor(seed, p, ages, r.id, mSun);
+      let inGate = member(gateIds, r.id);
+      let isC1 = pa.fLife == p.fLife && pa.fComplex == p.fComplex && pa.fMinds == p.fMinds;
+      let isC2 = pa.fMinds == 0.0;
+      let rowOk =
+        if isC1 then inGate == (length(historyUniformsFromPlan(seed, p, prepareHistoryDrawPlan(r, []))) > 0)
+        else if isC2 then not inGate
+        else true;
+      (sok && rowOk, cp + (if isC1 && inGate then 1 else 0))
+    }, (true, 0), allStars);
+    (allOk && noGiant && spansOk && starsOk, passSum + seedC1Pass)
+  }, (true, 0), range(1, 13));
+  ok && c1Pass > 0
+}
+
+pure func checkRg4For(seed: int, p: WorldParams, exact: [StarRow], quick: [ReachStar], allRows: [StarRow]) -> (bool, int) = {
+  let ages = catalogueStarAges();
+  let g = radioGateOf(seed, p, ages, exact, quick);
+  let wantIds = map(\r. r.id, filter(\r. mindsPossible(seed, p, ages, r), allRows));
+  let gotIds = map(\gs. gs.row.id, g.stars);
+  let idsOk = eqStrings(gotIds, wantIds);
+  let pop = queryStopTargets(makeAgedCoreSource(map(\gs. gs.row, g.stars), [], None, ages), seed, p, Some(zeroDial()), origin(), 1000.0, 1000.0, 0.0, []);
+  let spansOk = all(\gs. {
+    let popSpans = flatMap(\t. match t.history.mind { Some(m) => [(m.techT, m.endT)], None => [] }, filter(\t. t.host == gs.row.id, pop));
+    eqSpans(gs.spans, popSpans)
+  }, g.stars);
+  (idsOk && spansOk, length(g.stars))
+}
+
+-- Controller amendment A1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
+-- under ~8 min on the loaded host), retaining own-universe, dense() and non-empty dense control.
+pure func checkRg4() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let allRows = exact ++ map(rowOfStar, quick);
+  let (ok, denseTotal) = foldl(\acc seed. {
+    let (allOk, dSum) = acc;
+    let tr = newTruthIn(seed, defaultSetup(), c);
+    let (ownOk, _) = checkRg4For(seed, tr.wParams, exact, quick, allRows);
+    let (dOk, dN) = checkRg4For(seed, dense(tr.wParams), exact, quick, allRows);
+    (allOk && ownOk && dOk, dSum + dN)
+  }, (true, 0), [1, 7, 12]);
+  ok && denseTotal > 0
+}
+
+pure func checkRg7() -> bool = {
+  let cat1 = fixture();
+  match catalogueAs(cat1, radioId()) {
+    Err(_) => false,
+    Ok(cat2) => {
+      let setup = defaultSetup();
+      let reachLy = farReachLy(setup.universe);
+      let (ok, m1InnerSum, m2Sum) = foldl(\acc seed. {
+        let (allOk, innerSum, m2Total) = acc;
+        let tr1 = newTruthIn(seed, setup, cat1);
+        let tr2 = newTruthIn(seed, setup, cat2);
+        let expected = filter(\t. norm(t.pos) > 326.1563777, tr1.farPool);
+        let eq = eqStrings(map(\t. t.world, tr2.farPool), map(\t. t.world, expected));
+        let noInner = all(\t. norm(t.pos) > 326.1563777, tr2.farPool);
+        let innerN = length(filter(\t. norm(t.pos) <= 326.1563777, tr1.farPool));
+        (allOk && eq && noInner, innerSum + innerN, m2Total + length(tr2.farPool))
+      }, (true, 0, 0), range(1, 41));
+      let embOk = all(\seed. {
+        let trE = newTruth(seed, setup);
+        let srcE = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: 81.539094425, maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
+        let wantE = farFieldTechPool(srcE, seed, trE.wParams, reachLy);
+        coreRadiusLy() == 81.539094425 && eqStrings(map(\t. t.world, trE.farPool), map(\t. t.world, wantE))
+      }, [1, 7, 12]);
+      ok && m1InnerSum > 0 && m2Sum > 0 && embOk
+    }
+  }
+}
+
+pure func checkRg8() -> bool = {
+  let c = fixture();
+  let tr1 = newTruthIn(7, defaultSetup(), c);
+  let radioNone = match tr1.measured {
+    Some(m) => match m.radio { None => true, Some(_) => false },
+    None => false
+  };
+  match (catalogueAs(c, measuredId()), catalogueAs(c, radioId())) {
+    (Ok(cat1), Ok(cat2)) => {
+      let tr2 = newTruthIn(7, defaultSetup(), cat2);
+      let radioSome = match tr2.measured {
+        Some(m) => match m.radio { Some(_) => true, None => false },
+        None => false
+      };
+      let run1 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, stars: measuredId(), inputs: [] };
+      let run2 = { run1 | stars: radioId() };
+      let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
+      let replayOk = match replayRunIn(run1, cat1) {
+        Ok(rp) => replayDigest(rp) == directDigest,
+        Err(_) => false
+      };
+      let refuse12 = match replayRunIn(run1, cat2) {
+        Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-2",
+        Ok(_) => false
+      };
+      let refuse21 = match replayRunIn(run2, cat1) {
+        Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc",
+        Ok(_) => false
+      };
+      radioNone && radioSome && replayOk && refuse12 && refuse21
+    },
+    _ => false
+  }
+}
+
+pure func checkRg9() -> bool = {
+  let trE = newTruth(7, defaultSetup());
+  let noMeasured = match trE.measured { None => true, Some(_) => false };
+  let hasInner = any(\seed. any(\t. norm(t.pos) <= 326.1563777, (newTruth(seed, defaultSetup())).farPool), range(1, 41));
+  checkEmbeddedUnchanged(7) && noMeasured && hasInner
+}
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2b)
+
+pure func obsKey(o: Observation) -> string = "${o.world}|${o.instrument}|${show(o.method)}|${show(o.quantity)}"
+
+pure func obsSortKey(o: Observation) -> string =
+  "${o.world}|${show(o.quantity)}|${o.instrument}|${show(o.method)}|${show(o.detected)}|${show(o.snr)}"
+
+pure func sortObs(rs: [Observation]) -> [Observation] =
+  sortBy(\a b. compare(obsSortKey(a), obsSortKey(b)), rs)
+
+pure func eqObsList(xs: [Observation], ys: [Observation]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => a == b && eqObsList(ar, br),
+  _ => false
+}
+
+pure func eqFloats(xs: [float], ys: [float]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => a == b && eqFloats(ar, br),
+  _ => false
+}
+
+pure func eqBelief(a: WorldBelief, b: WorldBelief) -> bool =
+  a.world == b.world
+    && a.host == b.host
+    && hostClassName(a.hostClass) == hostClassName(b.hostClass)
+    && a.kind == b.kind
+    && a.sure == b.sure
+    && a.snr == b.snr
+    && a.lastLightYear == b.lastLightYear
+    && eqFloats(a.p, b.p)
+    && eqObsList(sortObs(a.records), sortObs(b.records))
+
+pure func eqBeliefList(xs: [WorldBelief], ys: [WorldBelief]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => eqBelief(a, b) && eqBeliefList(ar, br),
+  _ => false
+}
+
+pure func sortBeliefs(bs: [WorldBelief]) -> [WorldBelief] =
+  sortBy(\a b. compare(a.world, b.world), bs)
+
+pure func allUniqueIds(xs: [string]) -> bool = {
+  let (ok, _) = foldl(\acc x. match acc {
+    (b, m) => if member(m, x) then (false, m) else (b, insert(m, x, true))
+  }, (true, fromList([])), xs);
+  ok
+}
+
+pure func denseRadioTruth(seed: int, cat2: Catalogue) -> Truth = {
+  let tr = newTruthIn(seed, defaultSetup(), cat2);
+  let p = dense(tr.wParams);
+  let gate = radioGateOf(seed, p, catalogueStarAges(), navRows(cat2), quickStars());
+  { tr | wParams: p, measured: match tr.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } }
+}
+
+pure func techAt(tg: Target, tEm: float) -> bool =
+  match tg.history.mind { Some(m) => tEm >= m.techT && tEm < m.endT, None => false }
+
+-- Controller amendment B1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
+-- under ~8 min on the loaded host), retaining all three times {0, 1000, 10000}, full-population
+-- equality, positive distant QLeakage control, M1 negative control, and unique builder world ids.
+-- B6 finding: tvReachLy(shipSuite(), stopLookS) = 1.54 ly and radarCrossingChance(stopLookS) = 6.79e-6,
+-- so 30-day stopLookS yields 0 distant hits across all 12 seeds x 3 times. We check exact equality at
+-- stopLookS and also run a long radio stare (5.0e11 s, same radR = 646.36 ly, radarCrossP = 0.73) for
+-- the positive distant QLeakage control (and B5 imgR-vs-radR mutation kill).
+pure func checkRg5() -> bool = {
+  let cat1 = fixture();
+  match catalogueAs(cat1, radioId()) {
+    Err(_) => false,
+    Ok(cat2) => {
+      let suite = shipSuite();
+      let imgR = imagingRadiusLy();
+      let stareS = 500000000000.0;
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let prior = (literature()).predictive;
+      let posP = { x: 150.0, y: 0.0, z: 0.0 };
+      let allRows = navRows(cat2) ++ map(rowOfStar, quickStars());
+      let ages = catalogueStarAges();
+      let (ok, distantHits) = foldl(\sacc seed. {
+        let (allOk, hitSum) = sacc;
+        let trM2 = denseRadioTruth(seed, cat2);
+        let trM1Base = newTruthIn(seed, defaultSetup(), cat1);
+        let trM1 = { trM1Base | wParams: trM2.wParams };
+        let fullAll = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), posP, radR, radR, 0.0, []);
+        let fullBand = filter(\w. { let d = norm(sub(w.pos, posP)); d > imgR && d <= radR }, fullAll);
+        let (_, ts0) = lookTargets(trM2, seed, posP, imgR, radR);
+        let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+        let refRadioOnly = filter(\w. not member(lookIds, w.world), dedupTargets(fullBand));
+        foldl(\tacc t. {
+          let (tok, hsum) = tacc;
+          -- Check at stopLookS (design default)
+          let rsStop = scanAtRest(trM2, seed, posP, t, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+          let r0Stop = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts0, posP, t);
+          let rRStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], refRadioOnly, posP, t);
+          let refStop = filter(\o. o.instrument == suite.receiver.id, r0Stop.records ++ rRStop.records);
+          let eqStop = eqObsList(sortObs(rsStop.radio), sortObs(refStop));
+          -- Check at stareS (same radR = 646.36 ly; exercises real distant radar QLeakage detections)
+          let rsM2 = scanAtRest(trM2, seed, posP, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
+          let r0Ref = observeAtRest(suite, suite.stopLookS, stareS, true, 1, [], [], ts0, posP, t);
+          let rRRef = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refRadioOnly, posP, t);
+          let refRadio = filter(\o. o.instrument == suite.receiver.id, r0Ref.records ++ rRRef.records);
+          let m2Dish = filter(\o. not member(lookIds, o.world), rsM2.radio);
+          let eqFull = eqObsList(sortObs(rsM2.radio), sortObs(refRadio));
+          let eqDish = eqObsList(sortObs(m2Dish), sortObs(rRRef.records));
+          let hits = length(filter(\o. o.quantity == QLeakage && o.detected && not startsWith(o.host, "far:") && not startsWith(o.host, "farbio:"), m2Dish));
+          let rsM1 = scanAtRest(trM1, seed, posP, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
+          let m1Neg = all(\o. startsWith(o.host, "far:") || startsWith(o.host, "farbio:"), rsM1.radio);
+          let uniqTs = allUniqueIds(map(\tg. tg.world, ts0 ++ radioOnlyTargets(trM2, seed, posP, t, imgR, radR, ts0)));
+          let uniqPos = allUniqueIds(map(\p. p.world, rsM2.scan.positions));
+          (tok && eqStop && eqFull && eqDish && m1Neg && uniqTs && uniqPos, hsum + hits)
+        }, (allOk, hitSum), [0.0, 1000.0, 10000.0])
+      }, (true, 0), [1, 7, 12]);
+      ok && distantHits > 0
+    }
+  }
+}
+
+-- RG-5b (Q188): beacons and host classes over the merged list (seeds {1, 7, 12} per B1).
+-- Uses both stopLookS and stareS (5.0e11 s, same radR = 646.36 ly) so quick-star radioOnly worlds
+-- are detected and verified in beliefs, hostClass, scan.truth.known (once) and scan.positions (once).
+-- Note: over seeds {1, 7, 12} none of the 17 radioOnly worlds has hasBeacon=true (prevalence 0.1),
+-- recorded per RG-5b; QBeacon equality against the full-population reference runs and passes.
+pure func checkRg5b() -> bool = {
+  let cat1 = fixture();
+  match catalogueAs(cat1, radioId()) {
+    Err(_) => false,
+    Ok(cat2) => {
+      let suite = shipSuite();
+      let imgR = imagingRadiusLy();
+      let stareS = 500000000000.0;
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let prior = (literature()).predictive;
+      let allRows = navRows(cat2) ++ map(rowOfStar, quickStars());
+      let ages = catalogueStarAges();
+      let (ok, radioDetTotal) = foldl(\sacc seed. {
+        let (allOk, detSum) = sacc;
+        let trM2 = denseRadioTruth(seed, cat2);
+        let navPop = queryStopTargets(makeAgedCoreSource(navRows(cat2), [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), origin(), 100.0, 100.0, 0.0, []);
+        match find(\tg. norm(tg.pos) >= 0.1 && (beaconSiteAt(trM2, tg.pos, 0.0, [tg])).living, navPop) {
+          None => (false, detSum),
+          Some(siteTg) => {
+            let sPos = siteTg.pos;
+            let fullAll = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), sPos, radR, radR, 0.0, []);
+            let fullBand = filter(\w. { let d = norm(sub(w.pos, sPos)); d > imgR && d <= radR }, fullAll);
+            let (_, ts0) = lookTargets(trM2, seed, sPos, imgR, radR);
+            let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+            let refRadioOnly = filter(\w. not member(lookIds, w.world), dedupTargets(fullBand));
+            let tsAllRef = ts0 ++ refRadioOnly;
+            foldl(\tacc t. {
+              let (tok, dsum) = tacc;
+              let site = beaconSiteAt(trM2, sPos, t, ts0);
+              let buildersRef = if site.living
+                then tsAllRef ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, tsAllRef), trM2.farPool)
+                else tsAllRef;
+              let rsM2 = scanAtRest(trM2, seed, sPos, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
+              let r0Ref = observeAtRest(suite, suite.stopLookS, stareS, true, 1, [], [], ts0, sPos, t);
+              let rRRef = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refRadioOnly, sPos, t);
+              let bRef = beaconsAtRest(suite, stareS, 1, [], site, sPos, buildersRef, t);
+              let m2Beacons = filter(\o. o.quantity == QBeacon, rsM2.radio);
+              let eqBeacons = eqObsList(sortObs(m2Beacons), sortObs(bRef.records));
+              let refBeliefs = worldCandidates(prior, targetHostClasses(buildersRef), r0Ref.records ++ rRRef.records ++ bRef.records);
+              let eqBs = eqBeliefList(sortBeliefs(rsM2.scan.beliefs), sortBeliefs(refBeliefs));
+              let radioOnlySet = fromList(map(\tg. (tg.world, true), refRadioOnly));
+              let detRadioWorlds = filter(\tg. any(\o. o.world == tg.world && o.detected, rsM2.radio), refRadioOnly);
+              let hostKnownPosOk = all(\tg. {
+                let bOk = match find(\wb. wb.world == tg.world, rsM2.scan.beliefs) {
+                  Some(wb) => hostClassName(wb.hostClass) == hostClassName(tg.hostClass),
+                  None => false
+                };
+                let kCount = length(filter(\k. k.world == tg.world, rsM2.scan.truth.known));
+                let pCount = length(filter(\p. p.world == tg.world, rsM2.scan.positions));
+                bOk && kCount == 1 && pCount == 1
+              }, detRadioWorlds);
+              let hasAnyRec = all(\o. if member(radioOnlySet, o.world) && o.detected
+                then any(\wb. wb.world == o.world, rsM2.scan.beliefs) else true, rsM2.radio);
+              (tok && site.living && eqBeacons && eqBs && hostKnownPosOk && hasAnyRec, dsum + length(detRadioWorlds))
+            }, (allOk, detSum), [0.0, 1000.0, 10000.0])
+          }
+        }
+      }, (true, 0), [1, 7, 12]);
+      ok && radioDetTotal > 0
+    }
+  }
+}
+
+pure func firstFarInBand(cat2: Catalogue, pos2: Vec3, imgR: float, radR: float) -> Option[(int, Target)] =
+  foldl(\acc seed. match acc {
+    Some(_) => acc,
+    None => {
+      let tr = newTruthIn(seed, defaultSetup(), cat2);
+      match find(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, tr.farPool) {
+        Some(fw) => Some((seed, fw)),
+        None => None
+      }
+    }
+  }, None, [1, 7, 12] ++ range(1, 41))
+
+-- Controller amendment B1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
+-- under ~8 min on the loaded host), retaining both looks, injected known far: and heard-now worlds
+-- in both tr.known and knownWorlds (C188/Q188), full-population equality, and zero duplicates.
+-- B6 finding: tvReachLy(shipSuite(), stopLookS) = 1.54 ly, so no TV silence fires beyond 59 ly;
+-- at look=91 on seed 7 a real false-candidate record (soiRate 1/2769) fires on a look-1-known world
+-- at exact P2 = S+(0,120,0). In Part 2, farW (seed 1, far:far:2:36:hz at 622.8 ly) carries a
+-- RadioCand and stareS (5.0e11 s) is used so both (a) and (b) actively emit records (killing the
+-- B5 lookIds-removal mutant via duplicate records in rsInj.radio).
+pure func checkRg6() -> bool = {
+  let cat1 = fixture();
+  match catalogueAs(cat1, radioId()) {
+    Err(_) => false,
+    Ok(cat2) => {
+      let suite = shipSuite();
+      let imgR = imagingRadiusLy();
+      let stareS = 500000000000.0;
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let prior = (literature()).predictive;
+      let ages = catalogueStarAges();
+      match find(\s. s.id == "CNS5:3627", fixtureStars()) {
+        None => false,
+        Some(starS) => {
+          let pos1 = { x: starS.pos.x + 1.0, y: starS.pos.y, z: starS.pos.z };
+          let pos2 = { x: starS.pos.x, y: starS.pos.y + 120.0, z: starS.pos.z };
+          -- Part 1: own universe, look 1 at S+(1,0,0) -> look 2 at P2 = S+(0,120,0).
+          let (part1Ok, knownBeyondRecs) = foldl(\sacc seed. {
+            let (allOk, recSum) = sacc;
+            let tr0 = newTruthIn(seed, defaultSetup(), cat2);
+            let rs1 = scanAtRest(tr0, seed, pos1, 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+            let known1 = rs1.scan.truth.known;
+            let knownIds1 = map(\k. k.world, known1);
+            let knownFar = filter(\k. { let d = norm(sub(k.pos, pos2)); d > imgR && d <= radR }, known1);
+            let knownFarSet = fromList(map(\k. (k.world, true), knownFar));
+            let lookNo = if seed == 7 then 91 else 2;
+            let rs2 = scanAtRest(rs1.scan.truth, seed, pos2, 100.0, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, [], [], prior, true);
+            let (_, ts0_2) = lookTargets(rs1.scan.truth, seed, pos2, imgR, radR);
+            let lookIds2 = fromList(map(\tg. (tg.world, true), ts0_2));
+            let fullAll2 = queryStopTargets(makeAgedCoreSource(navRows(cat2), [], None, ages), seed, tr0.wParams, Some(tr0.preset.dial), pos2, radR, radR, 0.0, []);
+            let fullBand2 = filter(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, fullAll2);
+            let refRadioOnly2 = filter(\w. not member(lookIds2, w.world), dedupTargets(fullBand2 ++ knownFar));
+            let r0Ref2 = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, ts0_2, pos2, 100.0);
+            let rRRef2 = observeAtRest(suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds1, refRadioOnly2, pos2, 100.0);
+            let refRecs = filter(\o. member(knownFarSet, o.world), r0Ref2.records ++ rRRef2.records);
+            let m2Recs = filter(\o. member(knownFarSet, o.world), rs2.radio);
+            let noDups = allUniqueIds(map(obsKey, rs2.radio));
+            let uniqPos = allUniqueIds(map(\p. p.world, rs2.scan.positions));
+            (allOk && length(knownFar) > 0 && eqObsList(sortObs(m2Recs), sortObs(refRecs)) && noDups && uniqPos, recSum + length(m2Recs))
+          }, (true, 0), [1, 7, 12]);
+          -- Part 2 (Q188/C188): inject (a) known far: lineage within radR of P2 and (b) known
+          -- currently-Technological quick-star world beyond 59 ly of P2, in both tr.known and knownWorlds.
+          let part2Ok = match firstFarInBand(cat2, pos2, imgR, radR) {
+            None => false,
+            Some((farSeed, farW)) => {
+              let trD = denseRadioTruth(farSeed, cat2);
+              let allRows = navRows(cat2) ++ map(rowOfStar, quickStars());
+              let fullD = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), farSeed, trD.wParams, Some(trD.preset.dial), pos2, radR, radR, 0.0, []);
+              let tInj = 1000.0;
+              let techOpt = find(\w. {
+                let d = norm(sub(w.pos, pos2));
+                startsWith(w.host, "rgq:") && d > imgR && d <= 450.0 && techAt(w, seenAt(tInj, pos2, w.pos))
+              }, fullD);
+              match techOpt {
+                None => false,
+                Some(techW) => {
+                  let trInj = { trD | known: [farW, techW] };
+                  let knownInj = [farW.world, techW.world];
+                  let candsInj = [{ world: farW.world, snr: 12.0, seconds: suite.stopLookS, beacon: false }];
+                  let rsInj = scanAtRest(trInj, farSeed, pos2, tInj, suite.stopLookS, stareS, true, 2, candsInj, knownInj, [], [], prior, true);
+                  let (_, ts0Inj) = lookTargets(trInj, farSeed, pos2, imgR, radR);
+                  let lookIdsInj = fromList(map(\tg. (tg.world, true), ts0Inj));
+                  let fullBandInj = filter(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, fullD);
+                  let refRadioOnlyInj = filter(\w. not member(lookIdsInj, w.world), dedupTargets(fullBandInj ++ [farW, techW]));
+                  let r0Inj = observeAtRest(suite, suite.stopLookS, stareS, true, 2, candsInj, knownInj, ts0Inj, pos2, tInj);
+                  let rRInj = observeAtRest(suite, 0.0, stareS, false, 2, candsInj, knownInj, refRadioOnlyInj, pos2, tInj);
+                  let refInjRadio = filter(\o. o.instrument == suite.receiver.id, r0Inj.records ++ rRInj.records);
+                  let noDupRecs = allUniqueIds(map(obsKey, rsInj.radio));
+                  let farCount = length(filter(\o. o.world == farW.world, rsInj.radio));
+                  let techCount = length(filter(\o. o.world == techW.world, rsInj.radio));
+                  let farInTs0 = member(lookIdsInj, farW.world);
+                  let roInj = radioOnlyTargets(trInj, farSeed, pos2, tInj, imgR, radR, ts0Inj);
+                  let farNotInRo = not any(\w. w.world == farW.world, roInj);
+                  let uniqTsInj = allUniqueIds(map(\tg. tg.world, ts0Inj ++ roInj));
+                  let uniqPos = allUniqueIds(map(\p. p.world, rsInj.scan.positions));
+                  eqObsList(sortObs(rsInj.radio), sortObs(refInjRadio))
+                    && noDupRecs
+                    && farInTs0
+                    && farNotInRo
+                    && farCount == 1
+                    && techCount <= 1
+                    && uniqTsInj
+                    && uniqPos
+                }
+              }
+            }
+          };
+          part1Ok && knownBeyondRecs > 0 && part2Ok
+        }
+      }
+    }
+  }
+}
 
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
@@ -227,6 +753,16 @@ test "a run records its catalogue and replays on it, never on the wrong stars" {
 test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
 test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }
 test "the hole's sweep on a catalogue builds only stars whose worlds can hold minds, and its card counts the catalogue's FGK stars" { checkSweepGate() }
+test "RG-1 ids and the edge" { checkRg1() }
+test "RG-2 no minds means no gate entries" { checkRg2() }
+test "RG-3 hand-computed dense gate and spans" { checkRg3() }
+test "RG-4 exact mindsPossible ids and populated spans" { checkRg4() }
+test "RG-5 lossless hearing and distant positive control" { checkRg5() }
+test "RG-5b beacons and host classes over merged list" { checkRg5b() }
+test "RG-6 known-world equivalence and zero duplicates" { checkRg6() }
+test "RG-7 far-pool edge and embedded control" { checkRg7() }
+test "RG-8 M1 rules still replay" { checkRg8() }
+test "RG-9 embedded and goldens unchanged" { checkRg9() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }

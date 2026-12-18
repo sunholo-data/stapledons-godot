@@ -13,13 +13,14 @@ module stapledons/sim/tools/loop_chart_probe
 -- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
 -- whose positions were copied from the catalogue within 0.01 ly of it.
 
-import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, starCount, starsWithin, embedded, navStarsOf, fgkRowsWithin)
-import stapledons/sim/loop/stars (catalogueIds, loopStarRows)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, radioId, catalogueAs, starCount, starsWithin, embedded, navStarsOf, navRows, registryStars, rowOfStar, fgkRowsWithin)
+import stapledons/sim/loop/stars (catalogueIds, loopStarRows, catalogueStarAges)
 import pkg/sunholo/celestial/kepler (norm, sub)
-import std/list (map, find, flatMap, all)
+import std/list (map, find, flatMap, all, foldl, reverse, length, filter)
 import std/option (Some, None)
 import std/math (absFloat)
-import stapledons/sim/loop/truth (newTruthIn, lookTargets, scanAtRest)
+import stapledons/sim/loop/truth (newTruthIn, lookTargets, radioOnlyTargets, scanAtRest)
+import stapledons/sim/lab_source (mindsPossible)
 import stapledons/sim/loop/knowledge (literature, learn, believe)
 import stapledons/sim/loop/step (newGameIn, stepKey)
 import stapledons/sim/loop/state (GameState)
@@ -31,18 +32,30 @@ import stapledons/sim/loop/tui (frame)
 import std/string (length as slen)
 import stapledons/sim/evidence (observeAtRest, radioRestReachLy)
 import stapledons/sim/data/detect (shipSuite)
-import stapledons/sim/reach (imagingRadiusLy)
+import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy, reachRadiusLy)
 import std/fs (readFile, readFileRaw)
 import std/io (println)
-import std/list (length, filter)
 import std/result (Ok, Err)
 
 type Args = { what: string, seed: int }
 
 pure func sol() -> { x: float, y: float, z: float } = { x: 0.0, y: 0.0, z: 0.0 }
 
+pure func eqStrs(xs: [string], ys: [string]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => if a != b then false else eqStrs(ar, br),
+  _ => false
+}
+
 pure func measure(cat: Catalogue, a: Args) -> string =
   if a.what == "load" then "load stars=${show(starCount(cat))} within59=${show(length(starsWithin(cat, sol(), imagingRadiusLy())))}"
+  else if a.what == "truth1" then match catalogueAs(cat, measuredId()) {
+    Err(e) => "truth1 err=${e}",
+    Ok(cat1) => {
+      let tr1 = newTruthIn(a.seed, canonSetup("standard"), cat1);
+      "truth1 far=${show(length(tr1.farPool))}"
+    }
+  }
   else if a.what == "session" then {
     let s = startIn(a.seed, canonSetup("standard"), cat, "default");
     "session frame=${show(slen(frameNow(s)))}"
@@ -88,12 +101,41 @@ pure func measure(cat: Catalogue, a: Args) -> string =
   }
   else {
     let tr = newTruthIn(a.seed, canonSetup("standard"), cat);
-    if a.what == "truth" then "truth far=${show(length(tr.farPool))}"
+    if a.what == "truth" then {
+      let gn = match tr.measured { Some(m) => match m.radio { Some(g) => length(g.stars), None => 0 }, None => 0 };
+      "truth far=${show(length(tr.farPool))} gate=${show(gn)}"
+    }
+    else if a.what == "radiocheck" then {
+      let gs = match tr.measured { Some(m) => match m.radio { Some(g) => g.stars, None => [] }, None => [] };
+      let in330 = length(filter(\x. norm(x.row.pos) <= 330.0, gs));
+      let in168 = length(filter(\x. norm(x.row.pos) <= radioRadiusLy(), gs));
+      let in59 = length(filter(\x. norm(x.row.pos) <= imagingRadiusLy(), gs));
+      let far = length(tr.farPool);
+      let farIn326 = length(filter(\t. norm(t.pos) <= reachRadiusLy(), tr.farPool));
+      "radiocheck in330=${show(in330)} in168=${show(in168)} in59=${show(in59)} far=${show(far)} farIn326=${show(farIn326)}"
+    }
+    else if a.what == "gateExact" then {
+      let ages = catalogueStarAges();
+      let gs = match tr.measured { Some(m) => match m.radio { Some(g) => g.stars, None => [] }, None => [] };
+      let gateIds = map(\x. x.row.id, gs);
+      let revNav = foldl(\acc r. if mindsPossible(a.seed, tr.wParams, ages, r) then r.id :: acc else acc, [], navRows(cat));
+      let revAll = foldl(\acc s. {
+        let r = rowOfStar(s);
+        if mindsPossible(a.seed, tr.wParams, ages, r) then r.id :: acc else acc
+      }, revNav, registryStars(cat));
+      let exactIds = reverse(revAll);
+      let same = length(gateIds) == length(exactIds) && eqStrs(gateIds, exactIds);
+      "gateExact gate=${show(length(gateIds))} exact=${show(length(exactIds))} equal=${show(same)}"
+    }
     else {
       let suite = shipSuite();
       let radR = radioRestReachLy(suite, suite.stopLookS);
       let (tr1, ts) = lookTargets(tr, a.seed, sol(), imagingRadiusLy(), radR);
-      if a.what == "scan" || a.what == "learn" || a.what == "believe" then {
+      if a.what == "radio" then {
+        let ro = radioOnlyTargets(tr1, a.seed, sol(), 3.6, imagingRadiusLy(), radR, ts);
+        "radio heard=${show(length(ro))} known=${show(length(tr1.known))}"
+      }
+      else if a.what == "scan" || a.what == "learn" || a.what == "believe" then {
         let k = literature();
         let rs = scanAtRest(tr, a.seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], k.predictive, a.seed != 8);
         let bs = rs.scan.beliefs;
@@ -143,6 +185,9 @@ export func main(a: Args) -> () ! {IO, FS} =
     Err(e) => println("probe: ${e}"),
     Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
       Err(e) => println("probe: ${e}"),
-      Ok(cat) => println(measure(cat, a))
+      Ok(cat) => match catalogueAs(cat, radioId()) {
+        Err(e) => println("probe: ${e}"),
+        Ok(cat2) => println(measure(cat2, a))
+      }
     }
   }

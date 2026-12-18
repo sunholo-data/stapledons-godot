@@ -18,8 +18,8 @@ import stapledons/sim/loop/biosphere (biosphereOf, viewOf, assumedAgeGyr)
 import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
-import stapledons/sim/worlds_model (StarRow)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
+import stapledons/sim/worlds_model (StarRow, slotEligible, prepareHistoryDrawPlan, historyUniformsFromPlan, historyUniformsFromKey)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/loop/study (kindOfState)
 import stapledons/sim/loop/look (lookAt, lookAtStar)
@@ -31,15 +31,19 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
   inSystemLy, QPlanet, QOxygen, QOxygenMethane, QRedEdge)
 import pkg/sunholo/observe/belief (HostClass)
 
-import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
   dedupTargets, farLocalBiospheres, mindsPossible, lifePossible)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
-import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+import pkg/sunholo/worlds/occurrence (FGK, MDwarf, etaEarth)
 import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
+import pkg/sunholo/observe/lightcone (seenAt)
 import stapledons/sim/lab_strategy (gaiaReachLy)
-import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import stapledons/sim/reach (ReachStar, imagingRadiusLy, radioRadiusLy, reachRadiusLy)
+import stapledons/sim/data/stars (destinationStars)
+import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
 import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, stateLabel, outcomeKey)
 import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
 import pkg/sunholo/worlds/baseline (Factor, medianOf)
@@ -63,7 +67,9 @@ import std/result (Result, Ok, Err)
 -- them all from anywhere in it); ball, the worlds of the registry's stars within the telescope's
 -- imaging reach of ballAt, the ship's last resting place, drawn when the ship first looks from
 -- there and kept while it stays (the same draws whenever they are made: keyed by seed and star).
-export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target] }
+export type GateStar = { row: StarRow, spans: [(float, float)] }
+export type RadioGate = { stars: [GateStar] }
+export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate] }
 
 export type Truth = {
   src: WorldSource,
@@ -176,21 +182,29 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let priorV = priorOf(wParams);
   let reachLy = farReachLy(setup.universe);
   let measured = isMeasured(cat);
+  let withRadio = radioRules(cat);
   let rows = if measured then navRows(cat) else loopStarRows();
   let ages = if measured then catalogueStarAges() else loopStarAges();
   let src = makeAgedCoreSource(rows, [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
+  let rawFar = farFieldTechPool(src, seed, wParams, reachLy);
+  let farPool = if withRadio then filter(\t. norm(t.pos) > reachRadiusLy(), rawFar) else rawFar;
   {
     src: src,
     preset: preset,
     wParams: wParams,
     priorVec: priorV,
     priorBelief: toWorldsBelief(priorV),
-    farPool: farFieldTechPool(src, seed, wParams, reachLy),
+    farPool: farPool,
     known: [],
     universe: u,
     passAu: passDistanceAu(seed),
     fateDraw: unit53(keyed(seed, 0x666174, idHash("fate"), 1)),
-    measured: if not measured then None else Some({ cat: cat, ballAt: None, ball: [] })
+    measured: if not measured then None else Some({
+      cat: cat,
+      ballAt: None,
+      ball: [],
+      radio: if withRadio then Some(radioGateOf(seed, wParams, ages, rows, registryStars(cat))) else None
+    })
   }
 }
 
@@ -228,6 +242,68 @@ export pure func lookTargets(tr: Truth, seed: int, pos: Vec3, imgR: float, radR:
       ({ tr | measured: Some(m1) }, dedupTargets(m1.ball ++ farBio ++ farNear))
     }
   }
+
+-- ------------------------------------------------------------------ the radio gate (loop-real-chart-radio §1)
+
+-- Curated star ids in worlds_catalogue.curated (private there, V38): the three Alpha Centauri /
+-- Proxima literals plus destinationStars()'s catalogue ids. Built once per gate call.
+pure func curatedIdSet() -> Map[string, bool] =
+  fromList(map(\id. (id, true), ["CNS5:3627", "HIP 71681", "Gaia DR3 5853498713190525696"] ++ map(\s. s.catalogueId, destinationStars())))
+
+pure func gateSpansOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], row: StarRow) -> [(float, float)] = {
+  let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
+  flatMap(\u. match (historyOf(pa, true, u)).mind { Some(m) => [(m.techT, m.endT)], None => [] },
+    historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
+}
+
+pure func exactGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], acc: [GateStar], row: StarRow) -> [GateStar] = {
+  let spans = gateSpansOf(seed, p, ages, row);
+  if length(spans) == 0 then acc else { row: row, spans: spans } :: acc
+}
+
+pure func quickGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], curated: Map[string, bool],
+  surveyV: float, surveyR: float, hzHash: int, etaM: float, etaFgk: float, acc: [GateStar], s: ReachStar) -> [GateStar] =
+  if member(curated, s.id) || (s.v <= surveyV && norm(s.pos) <= surveyR) then
+    exactGateStep(seed, p, ages, acc, rowOfStar(s))
+  else if (s.flags & 1) != 0 || (s.flags & 2) != 0 then acc
+  else {
+    let key = idHash(s.id) ^ hzHash;
+    let eta = if s.teff < 3900.0 then etaM else etaFgk;
+    if unit53(keyed(seed, 0x776f726c6473, key, 0)) >= eta then acc
+    else {
+      let u = historyUniformsFromKey(seed, key);
+      match (historyOf(p, true, u)).mind {
+        None => acc,
+        Some(_) => {
+          let row = rowOfStar(s);
+          if not slotEligible(row) then acc
+          else {
+            let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
+            match (historyOf(pa, true, u)).mind {
+              None => acc,
+              Some(m) => { row: row, spans: [(m.techT, m.endT)] } :: acc
+            }
+          }
+        }
+      }
+    }
+  }
+
+-- One-draw radio gate over exact StarRows (stars.json) and quick ReachStars (the 100 pc registry),
+-- preserving catalogue order. Stage 1 works from the ReachStar alone; stage 2 builds StarRows only
+-- for stage-1 survivors (and curated/survey stars), gating by aged parameters. Uses foldl + reverse
+-- so 297,123 registry rows never recurse non-tail or materialise StarRows up front.
+export pure func radioGateOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], exact: [StarRow], quick: [ReachStar]) -> RadioGate = {
+  let curated = curatedIdSet();
+  let surveyV = rvSurveyBrightV();
+  let surveyR = rvSurveyRadiusPc() * 3.261563777;
+  let hzHash = idHash("hz");
+  let etaM = etaEarth(MDwarf);
+  let etaFgk = etaEarth(FGK);
+  let revExact = foldl(\acc row. exactGateStep(seed, p, ages, acc, row), [], exact);
+  let revAll = foldl(\acc s. quickGateStep(seed, p, ages, curated, surveyV, surveyR, hzHash, etaM, etaFgk, acc, s), revExact, quick);
+  { stars: reverse(revAll) }
+}
 
 -- ------------------------------------------------------------------ the rogue hole's pass (§1.7)
 
@@ -493,17 +569,45 @@ export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Ta
 pure func beaconBuilders(tr: Truth, site: BeaconSite, ts: [Target]) -> [Target] =
   ts ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, ts), tr.farPool)
 
+-- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1):
+-- heard-now gate stars beyond imgR within radR (populated with radR and tr.wParams, C188),
+-- plus known worlds in (imgR, radR], deduplicated, minus world ids already in ts0 (Q188).
+-- Empty when Measured.radio is None (M1 rules and embedded stay byte-identical).
+export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> [Target] =
+  match tr.measured {
+    None => [],
+    Some(m) => match m.radio {
+      None => [],
+      Some(gate) => {
+        let heardRows = map(\gs. gs.row, filter(\gs. {
+          let d = norm(sub(gs.row.pos, pos));
+          d > imgR && d <= radR && {
+            let tEm = seenAt(t, pos, gs.row.pos);
+            any(\sp. match sp { (techT, endT) => tEm >= techT && tEm < endT }, gs.spans)
+          }
+        }, gate.stars));
+        let heard = if length(heardRows) == 0 then [] else populated(seed, tr.wParams, tr.preset.dial, heardRows, pos, radR);
+        let knownBand = filter(\w. { let d = norm(sub(w.pos, pos)); d > imgR && d <= radR }, tr.known);
+        let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+        filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ knownBand))
+      }
+    }
+  }
+
 export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
   cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], beacons: bool) -> RestScan {
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
+  let radioOnly = radioOnlyTargets(tr1, seed, pos, t, imagingRadiusLy(), radioR, ts0);
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
+  let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
+  let tsAll = ts0 ++ radioOnly;
   let site = beaconSiteAt(tr, pos, t, ts0);
-  let builders = if beacons && site.living then beaconBuilders(tr, site, ts0) else ts0;
+  let builders = if beacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll;
   let b = if beacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
   let ts = builders;
-  let r = { records: r0.records ++ b.records, newCands: r0.newCands ++ b.newCands };
+  let r = { records: r0.records ++ rR.records ++ b.records, newCands: r0.newCands ++ rR.newCands ++ b.newCands };
   let worlds = uniq(map(\o. o.world, r.records));
   let fresh = byWorld(r.records);
   let led = byWorld(ledger);
