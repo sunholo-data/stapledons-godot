@@ -1,0 +1,375 @@
+{
+  "sprint_id": "R3-LOOP-WORLD-MINDS-COHORTS",
+  "design_doc": "design_docs/planned/r3/loop-world-minds-cohorts.md",
+  "sprint_plan": "design_docs/planned/r3/loop-world-minds-cohorts-sprint.md",
+  "iteration": 186,
+  "status": "not_started",
+  "roots": {
+    "game": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186",
+    "pkgs": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs",
+    "crew_core": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+    "social_dynamics": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/social-dynamics"
+  },
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "export PATH=\"/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH\"",
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 640,
+    "estimated_total_min": 120
+  },
+  "baseline": {
+    "crew_core_version": "0.7.0",
+    "existing_tests": 235,
+    "existing_passes": 235,
+    "measured_seconds": 74,
+    "rule": "Run ailang test --package . after every milestone; all 235 existing tests stay green. Expected totals are 235, 248, 262 and 264."
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1.1",
+      "package": "none",
+      "action": "none",
+      "reason": "Independent stdlib Python oracle, reusing no package implementation."
+    },
+    {
+      "milestone": "M1.2",
+      "package": "sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Use local 0.5.0 influence through the path dependency; contribute checked network types to sunholo/crew_core."
+    },
+    {
+      "milestone": "M1.3",
+      "package": "sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Reuse coupled and settle; contribute contact networks, targets and driftWith to sunholo/crew_core without copying FJ."
+    },
+    {
+      "milestone": "M1.4",
+      "package": "sunholo/crew_core",
+      "action": "contribute",
+      "reason": "Document and verify additive 0.8.0 against published 0.7.0; publication remains controller-owned and blocked by D-215."
+    }
+  ],
+  "acceptance_commands": {
+    "AC-C1": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+      "commands": [
+        "ailang test cohorts_net_test.ail"
+      ]
+    },
+    "AC-C2": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+      "commands": [
+        "ailang test --strict-bytecode cohorts_net_test.ail"
+      ]
+    },
+    "AC-C3": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+      "commands": [
+        "ailang check --package .",
+        "ailang check -strict-bytecode cohorts.ail",
+        "ailang check -strict-bytecode cohorts_net_test.ail",
+        "ailang check -strict-bytecode drift_probe_test.ail",
+        "ailang test --package .",
+        "ailang test --package . --strict-bytecode"
+      ],
+      "note": "v1.0.0 refuses check --package . --strict-bytecode; retain the per-file form."
+    },
+    "AC-C4": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core and a fresh scratch copy of the published 0.7.0 tree",
+      "commands": [
+        "git diff --stat 5a1ba81 -- '*_test.ail'",
+        "ailang run --strict-bytecode --entry driftProbe drift_probe_test.ail > a",
+        "cmp a b"
+      ],
+      "comparison": "Run the entry separately in both trees. Name old output a and new output b in the same scratch directory; require nonempty byte-identical output. Never write to the registry cache."
+    },
+    "AC-C5": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+      "commands": [
+        "ailang lock --check",
+        "ailang pkg quality ."
+      ],
+      "expected": "Development form: quality exit 2, PUB015 only, one gate. Any other gate fails."
+    },
+    "AC-C6": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186",
+      "commands": [
+        "python3 tools/world_minds_cohorts_ref.py --check"
+      ]
+    },
+    "AC-C7": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186",
+      "commands": [
+        "make python-guard"
+      ]
+    },
+    "AC-C8_controller_only_not_a_milestone": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core",
+      "commands": [
+        "grep -n '^version\\|^kind\\|social_dynamics' ailang.toml",
+        "grep -n '## 0.8.0' CHANGELOG.md",
+        "ailang publish --dry-run",
+        "ailang-publish",
+        "ailang pkg info sunholo/crew_core"
+      ],
+      "blocked_by": "D-215: social_dynamics 0.5.0 must be published first. Controller decides later after independent evaluation and release-form AC-C1 through AC-C5."
+    }
+  },
+  "milestones": [
+    {
+      "id": "M1.1",
+      "title": "Build the independent deterministic oracle and allowlist it",
+      "dependencies": [],
+      "files": [
+        "game/tools/world_minds_cohorts_ref.py",
+        "game/tools/python-allowlist.txt"
+      ],
+      "tests": [
+        "oracle DW-1 constants and bands",
+        "oracle DW-2 SD-13b",
+        "oracle DW-4 contact weights",
+        "oracle DW-5 pulled down",
+        "oracle DW-5c low-neighbour control",
+        "oracle DW-6 one anchor band",
+        "oracle DW-8(1) shape",
+        "oracle DW-8(2) net duplicate",
+        "oracle DW-8(3) missing",
+        "oracle DW-8(4) unknown",
+        "oracle DW-8(5) row length",
+        "oracle DW-8(6) stochastic",
+        "oracle DW-8(7) self floor",
+        "oracle DW-8(8) precedence",
+        "oracle DW-8(9) empty net",
+        "oracle DW-8(11) population duplicates",
+        "oracle DW-8(12) empty population",
+        "oracle DW-9 order",
+        "oracle DW-10 children",
+        "oracle DW-14 one-band bound",
+        "oracle DW-15 settle cost",
+        "oracle DW-17 duplicate contacts"
+      ],
+      "mutations": {
+        "oracle DW-1 constants and bands": "Put the 750000 boundary in the lower band.",
+        "oracle DW-2 SD-13b": "Settle with cap 1.",
+        "oracle DW-4 contact weights": "Include children in adult contact apportionment.",
+        "oracle DW-5 pulled down": "Set contact self weight to 1000000.",
+        "oracle DW-5c low-neighbour control": "Set contact self weight to 1000000.",
+        "oracle DW-6 one anchor band": "Start settling at anchors rather than present opinions.",
+        "oracle DW-8(1) shape": "Skip shape validation on the exact-id path.",
+        "oracle DW-8(2) net duplicate": "Deduplicate net ids before validation.",
+        "oracle DW-8(3) missing": "Treat a missing net row as an identity row.",
+        "oracle DW-8(4) unknown": "Drop extra net ids silently.",
+        "oracle DW-8(5) row length": "Check only the first row length.",
+        "oracle DW-8(6) stochastic": "Check the wrapped sum before entry bounds.",
+        "oracle DW-8(7) self floor": "Reject self weight exactly 200000.",
+        "oracle DW-8(8) precedence": "Run duplicate validation before shape validation.",
+        "oracle DW-8(9) empty net": "Treat empty net as identity.",
+        "oracle DW-8(11) population duplicates": "Skip the duplicate check when ids equal the population ids.",
+        "oracle DW-8(12) empty population": "Call coupled on the empty matrix.",
+        "oracle DW-9 order": "Permute rows but not columns.",
+        "oracle DW-10 children": "Let children speak to adults.",
+        "oracle DW-14 one-band bound": "Set contact self weight to 200000.",
+        "oracle DW-15 settle cost": "Use cap 1 in the cost loop.",
+        "oracle DW-17 duplicate contacts": "Deduplicate ids while building contactNet."
+      },
+      "acceptance_criteria": [
+        "AC-C6",
+        "AC-C7"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186 && python3 tools/world_minds_cohorts_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186 && make python-guard",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --package ."
+      ],
+      "estimate_min": 30,
+      "estimated_loc": 230,
+      "status": "not_started",
+      "passes": null
+    },
+    {
+      "id": "M1.2",
+      "title": "Add the path dependency, checked types, constants and NetError validation",
+      "dependencies": [
+        "M1.1"
+      ],
+      "files": [
+        "pkgs/packages/crew-core/cohorts_net_test.ail",
+        "pkgs/packages/crew-core/cohorts.ail",
+        "pkgs/packages/crew-core/ailang.toml",
+        "pkgs/packages/crew-core/ailang.lock"
+      ],
+      "tests": [
+        "DW-1 constants and bands",
+        "DW-8(1) shape",
+        "DW-8(2) net duplicate",
+        "DW-8(3) missing",
+        "DW-8(4) unknown",
+        "DW-8(5) row length",
+        "DW-8(6) stochastic",
+        "DW-8(7) self floor",
+        "DW-8(8) precedence",
+        "DW-8(9) empty net",
+        "DW-8(10) drift error",
+        "DW-8(11) population duplicates",
+        "DW-8(12) empty population"
+      ],
+      "mutations": {
+        "DW-1 constants and bands": "Put the 750000 boundary in the lower band.",
+        "DW-8(1) shape": "Skip the shape check when ids match population ids.",
+        "DW-8(2) net duplicate": "Deduplicate net ids before checking.",
+        "DW-8(3) missing": "Treat a missing net row as an identity row.",
+        "DW-8(4) unknown": "Silently drop extra net ids.",
+        "DW-8(5) row length": "Validate only the first row's length.",
+        "DW-8(6) stochastic": "Check the wrapped row sum before entry bounds.",
+        "DW-8(7) self floor": "Reject a self weight equal to 200000.",
+        "DW-8(8) precedence": "Run duplicate detection before shape validation.",
+        "DW-8(9) empty net": "Treat an empty net as universal identity.",
+        "DW-8(10) drift error": "Fall back to drift on validation error.",
+        "DW-8(11) population duplicates": "Skip the duplicate check when ids equal the population ids.",
+        "DW-8(12) empty population": "Call coupled before the empty-population case."
+      },
+      "acceptance_criteria": [
+        "AC-C1",
+        "AC-C2",
+        "AC-C5 lock check only"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang lock",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang lock --check",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --strict-bytecode cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --package ."
+      ],
+      "estimate_min": 25,
+      "estimated_loc": 140,
+      "status": "not_started",
+      "passes": null
+    },
+    {
+      "id": "M1.3",
+      "title": "Implement contact networks, trust targets and weekly driftWith",
+      "dependencies": [
+        "M1.2"
+      ],
+      "files": [
+        "pkgs/packages/crew-core/cohorts_net_test.ail",
+        "pkgs/packages/crew-core/cohorts.ail"
+      ],
+      "tests": [
+        "DW-2 SD-13b",
+        "DW-3 identity",
+        "DW-4 contact weights",
+        "DW-5 pulled down",
+        "DW-5c low-neighbour control",
+        "DW-6 one anchor band",
+        "DW-7 weekly invariance",
+        "DW-9 order",
+        "DW-10 children",
+        "DW-11 empty cohorts",
+        "DW-12 split",
+        "DW-14 one-band bound",
+        "DW-15 settle cost",
+        "DW-17 duplicate contacts"
+      ],
+      "mutations": {
+        "DW-2 SD-13b": "Settle with cap 1.",
+        "DW-3 identity": "Make noInfluence return zero rows instead of identity rows.",
+        "DW-4 contact weights": "Include children in adult contact apportionment.",
+        "DW-5 pulled down": "Set contact self weight to 1000000.",
+        "DW-5c low-neighbour control": "Reuse trust-10 signals for the trust-30 control.",
+        "DW-6 one anchor band": "Start the settle at anchors instead of present opinions.",
+        "DW-7 weekly invariance": "Settle only once per whole call rather than once per week.",
+        "DW-9 order": "Permute rows but not columns.",
+        "DW-10 children": "Let children speak to adults.",
+        "DW-11 empty cohorts": "Give an empty twin positive contact weight.",
+        "DW-12 split": "Resolve rows solely by population position and ignore missing ids.",
+        "DW-14 one-band bound": "Set contact self weight to 200000.",
+        "DW-15 settle cost": "Use cap 1 for the cost loop.",
+        "DW-17 duplicate contacts": "Deduplicate ids while building contactNet."
+      },
+      "acceptance_criteria": [
+        "AC-C1",
+        "AC-C2"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --strict-bytecode cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --package ."
+      ],
+      "estimate_min": 45,
+      "estimated_loc": 220,
+      "status": "not_started",
+      "passes": null,
+      "runtime_rule": "If DW-3 exceeds 60 s on a backend, drop only the 365-day span from seeded fixtures. Never drop the 1095-day skip, a mode, signal shape or shortage state. Record timing and trim."
+    },
+    {
+      "id": "M1.4",
+      "title": "Prove backend parity and additive bytes; prepare 0.8.0 documentation",
+      "dependencies": [
+        "M1.3"
+      ],
+      "files": [
+        "pkgs/packages/crew-core/cohorts_net_test.ail",
+        "pkgs/packages/crew-core/drift_probe_test.ail",
+        "pkgs/packages/crew-core/CHANGELOG.md",
+        "pkgs/packages/crew-core/ailang.toml",
+        "pkgs/packages/crew-core/AGENT.md",
+        "pkgs/packages/crew-core/README.md"
+      ],
+      "tests": [
+        "DW-13 backend parity",
+        "DW-16 additive bytes"
+      ],
+      "mutations": {
+        "DW-13 backend parity": "Use settle cap 0; the cross-backend roster must reject it.",
+        "DW-16 additive bytes": "Change the old trust rate from moved / 2 to moved / 3."
+      },
+      "acceptance_criteria": [
+        "AC-C1",
+        "AC-C2",
+        "AC-C3",
+        "AC-C4",
+        "AC-C5",
+        "AC-C6",
+        "AC-C7"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --strict-bytecode cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang check --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang check -strict-bytecode cohorts.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang check -strict-bytecode cohorts_net_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang check -strict-bytecode drift_probe_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang test --package . --strict-bytecode",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && git diff --stat 5a1ba81 -- '*_test.ail'",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang lock --check",
+        "cd /Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs/packages/crew-core && ailang pkg quality .",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186 && python3 tools/world_minds_cohorts_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186 && make python-guard"
+      ],
+      "byte_identity_gate": "In a fresh scratch directory, copy the published crew_core 0.7.0 tree and run ailang run --strict-bytecode --entry driftProbe drift_probe_test.ail > a there; run the same entry in P with output b in the scratch directory; require successful nonempty output and cmp a b.",
+      "estimate_min": 20,
+      "estimated_loc": 50,
+      "status": "not_started",
+      "passes": null
+    }
+  ],
+  "risks": [
+    "MOD015: cohorts.decay clashes with influence.decay; use the design's explicit import list without decay.",
+    "DW-3 interpreter runtime is about 93 s untrimmed; apply only the design's narrow seeded 365-day trim if needed.",
+    "ailang.lock must remain path source ../social-dynamics version 0.5.0 with influence; release registry form is controller-only later.",
+    "The driftOne split must preserve all keys, rates and ordering; DW-3, restricted diff and DW-16 raw bytes guard it.",
+    "DW-14 is specified, not prototyped; independently recompute it rather than tuning weights.",
+    "Development pkg quality must be PUB015 only; socket/cache observations are UNINFORMATIVE UNDER SANDBOX until controller rerun."
+  ],
+  "publication": {
+    "milestone": false,
+    "executor_allowed": false,
+    "blocked_by": "D-215",
+    "reason": "crew_core 0.8.0 cannot be published until social_dynamics 0.5.0 is published. Controller decides publication later after evaluation and release-form gates."
+  },
+  "questions_for_controller": [],
+  "planning_verification": "Pinned AILANG v1.0.0 and prompt v0.16.21 loaded. Independent calculations reproduced DW-2, DW-5, DW-5c, DW-6, DW-10 and DW-15. No check values changed. README.md is absent and will be created as requested."
+}
