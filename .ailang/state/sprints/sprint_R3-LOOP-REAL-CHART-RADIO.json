@@ -1,0 +1,353 @@
+{
+  "sprint_id": "R3-LOOP-REAL-CHART-RADIO",
+  "design_doc": "design_docs/planned/r3/loop-real-chart-radio.md",
+  "sprint_plan": "design_docs/planned/r3/loop-real-chart-radio-sprint.md",
+  "iteration": 188,
+  "status": "not_started",
+  "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+  "branch": "mission/stapledon-iter188-ll7",
+  "base": "cb1ce6c0",
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "syntax": {
+    "ailang_version": "v1.0.0",
+    "prompt_version_loaded": "v0.16.21",
+    "showcase_module": false,
+    "contracts": "skip: no new verified runtime contract is specified",
+    "effects": "skip: fixture and kernel additions stay pure; existing probe effects remain IO,FS",
+    "inline_tests": "include: 13 named RG rows; every fixture row is called by chartVm"
+  },
+  "executor": {
+    "model": "Gemini 4 Neon",
+    "runs_allowed": 1,
+    "run_limit_min": 30,
+    "assigned_milestones": [
+      "M2a.1",
+      "M2a.2"
+    ],
+    "fixture_only": true,
+    "forbidden_commands": [
+      "make loop-test",
+      "make loop-parity",
+      "make test",
+      "make loop-tui-golden",
+      "anything with LONG=1"
+    ],
+    "git_writes": false
+  },
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 380,
+    "estimated_total_min": 70,
+    "this_run_min": 30,
+    "design_original_min": 150
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M2a.1",
+      "package": "sunholo/worlds 0.6.0; sunholo/observe 0.8.0",
+      "action": "depend",
+      "reason": "Reuse pinned historyOf, draw plans, ageing and seenAt; no package edit or lock change. Registry search/info was UNINFORMATIVE UNDER SANDBOX (Forbidden); cached docs loaded."
+    },
+    {
+      "milestone": "M2a.2",
+      "package": "sunholo/worlds 0.6.0; sunholo/observe 0.8.0",
+      "action": "depend",
+      "reason": "Regression, parity and firewall checks retain the same dependencies and semantics."
+    },
+    {
+      "milestone": "M2b.1",
+      "package": "sunholo/worlds 0.6.0; sunholo/observe 0.8.0",
+      "action": "depend",
+      "reason": "Lossless hearing uses the pinned history and lightcone contracts, with no new formula."
+    },
+    {
+      "milestone": "M2b.2",
+      "package": "none",
+      "action": "none",
+      "reason": "Shell, Makefile and probe wiring add no package-like capability."
+    }
+  ],
+  "test_protocol": {
+    "named_rows": 13,
+    "row_ids": [
+      "RG-1",
+      "RG-2",
+      "RG-3",
+      "RG-4",
+      "RG-5",
+      "RG-5b",
+      "RG-6",
+      "RG-7",
+      "RG-8",
+      "RG-9",
+      "RG-10",
+      "RG-11",
+      "RG-12"
+    ],
+    "mutation_rule": "For each row, apply its mapped mutation in a disposable copy, require the named assertion or gate to fail, revert, and confirm green. A compile error alone is not a behavioural kill.",
+    "baseline": "Controller on cb1ce6c0: make loop-chart-test 6 tests, 6 passed, 3m40s on the loaded host.",
+    "runtime_budget": "Keep make loop-chart-test under about 8 minutes. Declared deviation: RG-4/RG-5/RG-6 use seeds {1,7,12}, retaining all controls; other doc seed loops remain unchanged. Do not reduce further silently.",
+    "probe_baseline": "make loop-chart-probe rc 0: load stars=302808 within59=2241; truth far=29; targets n=4519; records detected=476; scan beliefs=402; game candidates=13 (29.2 s real)."
+  },
+  "acceptance_commands": {
+    "AC-R1": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-chart-test"
+      ],
+      "runner": "executor"
+    },
+    "AC-R2": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-chart-parity"
+      ],
+      "runner": "executor"
+    },
+    "AC-R3": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-real-chart"
+      ],
+      "runner": "controller afterwards, real data, outside any sandbox"
+    },
+    "AC-R4": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-chart-probe"
+      ],
+      "runner": "controller afterwards, real data, outside any sandbox; record game RSS and one gateExact run"
+    },
+    "AC-R5": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-firewall"
+      ],
+      "runner": "executor"
+    },
+    "AC-R6": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make play-quick"
+      ],
+      "runner": "controller afterwards, outside any sandbox"
+    },
+    "AC-R7": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make play-replay RUN=<AC-R3's reach-100pc run>"
+      ],
+      "runner": "controller afterwards; AC-R3 also exercises the same replay entry"
+    },
+    "AC-R8": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": [
+        "make loop-replay-test",
+        "make loop-tui-test"
+      ],
+      "runner": "controller/GitHub background gates only, never executor-local"
+    },
+    "RG-9": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188",
+      "commands": [
+        "git diff --exit-code origin/play/loop-lab -- tests/fixtures/loop/"
+      ],
+      "runner": "executor and controller; empty diff required"
+    }
+  },
+  "milestones": [
+    {
+      "id": "M2a.1",
+      "title": "Versioned two-stage radio gate and far-pool edge",
+      "dependencies": [],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/catalogue.ail",
+        "sim/loop/truth.ail"
+      ],
+      "tests": [
+        "RG-1 ids and the edge",
+        "RG-2 no minds means no gate entries",
+        "RG-3 hand-computed dense gate and spans",
+        "RG-4 exact mindsPossible ids and populated spans",
+        "RG-7 far-pool edge and embedded control"
+      ],
+      "mutations": {
+        "RG-1 ids and the edge": "Mutate radioId() to reach-100pc or let catalogueAs(c, embedded) succeed.",
+        "RG-2 no minds means no gate entries": "Make stage 1 ignore historyOf(...).mind and admit every eta survivor.",
+        "RG-3 hand-computed dense gate and spans": "Use (onset, onset + lifetimeYr/2) for spans.",
+        "RG-4 exact mindsPossible ids and populated spans": "Stage 1 skips the eta draw and runs historyOf for every otherwise-eligible star; under dense() this admits stars with no habitable slot.",
+        "RG-7 far-pool edge and embedded control": "Drop the far-pool filter."
+      },
+      "acceptance_criteria": [
+        "AC-R1"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test"
+      ],
+      "estimate_min": 17,
+      "estimated_loc": 175,
+      "snapshot": ".snap/M2a.1/",
+      "status": "not_started",
+      "passes": null
+    },
+    {
+      "id": "M2a.2",
+      "title": "M1 and embedded controls, strict parity and firewall",
+      "dependencies": [
+        "M2a.1"
+      ],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/catalogue.ail",
+        "sim/loop/truth.ail"
+      ],
+      "tests": [
+        "RG-8 M1 rules still replay",
+        "RG-9 embedded and goldens unchanged",
+        "RG-10 strict VM equals interpreter",
+        "RG-11 D-68 boundary"
+      ],
+      "mutations": {
+        "RG-8 M1 rules still replay": "Build the gate for reach-100pc too.",
+        "RG-9 embedded and goldens unchanged": "Apply the 326 ly far-pool filter unconditionally, including embedded truth.",
+        "RG-10 strict VM equals interpreter": "Change the all-pass chartVm sentinel to chart-BAD; AC-R2 must reject it.",
+        "RG-11 D-68 boundary": "Move/export RadioGate through client-importable catalogue.ail; the grep and make loop-firewall must fail."
+      },
+      "acceptance_criteria": [
+        "AC-R1",
+        "AC-R2",
+        "AC-R5",
+        "RG-9 golden diff"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && git diff --exit-code origin/play/loop-lab -- tests/fixtures/loop/"
+      ],
+      "estimate_min": 10,
+      "estimated_loc": 55,
+      "snapshot": ".snap/M2a.2/",
+      "status": "not_started",
+      "passes": null
+    },
+    {
+      "id": "M2b.1",
+      "title": "Lossless radio-only hearing, beacons and known worlds",
+      "dependencies": [
+        "M2a.2"
+      ],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/truth.ail"
+      ],
+      "tests": [
+        "RG-5 lossless hearing and distant positive control",
+        "RG-5b beacons and host classes over merged list",
+        "RG-6 known-world equivalence and zero duplicates"
+      ],
+      "mutations": {
+        "RG-5 lossless hearing and distant positive control": "Populate the dish's stars with imgR instead of radR; the positive control must fail.",
+        "RG-5b beacons and host classes over merged list": "Set ts=ts0 instead of the merged builders/tsAll.",
+        "RG-6 known-world equivalence and zero duplicates": "Remove the lookIds filter from radioOnly."
+      },
+      "acceptance_criteria": [
+        "AC-R1",
+        "AC-R2"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity"
+      ],
+      "estimate_min": 25,
+      "estimated_loc": 100,
+      "snapshot": ".snap/M2b.1/",
+      "status": "not_started",
+      "passes": null
+    },
+    {
+      "id": "M2b.2",
+      "title": "Exact-id shell wiring and real-data instrumentation",
+      "dependencies": [
+        "M2b.1"
+      ],
+      "files": [
+        "sim/tools/loop_play.ail",
+        "mk/loop-tui.mk",
+        "sim/tools/loop_chart_probe.ail",
+        "mk/loop-chart.mk",
+        "sim/loop/chart_test.ail"
+      ],
+      "tests": [
+        "RG-12 real-data radiocheck and gateExact"
+      ],
+      "mutations": {
+        "RG-12 real-data radiocheck and gateExact": "Omit registry stage 1 and gate only stars.json rows."
+      },
+      "acceptance_criteria": [
+        "AC-R1",
+        "AC-R2",
+        "AC-R3",
+        "AC-R4",
+        "AC-R5",
+        "AC-R6",
+        "AC-R7",
+        "AC-R8"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter188 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall"
+      ],
+      "controller_gates": [
+        "AC-R3",
+        "AC-R4",
+        "AC-R6",
+        "AC-R7",
+        "AC-R8"
+      ],
+      "estimate_min": 18,
+      "estimated_loc": 50,
+      "snapshot": ".snap/M2b.2/",
+      "status": "not_started",
+      "passes": null
+    }
+  ],
+  "partial_run_policy": {
+    "snapshot_contents": "diff, status, commands, logs and notes; no Git writes by executor",
+    "before_M2a.1_green": "No commit or handoff; retain latest snapshot and failing command.",
+    "after_M2a.1_green": "Controller may commit the isolated gate/far-filter slice; no real-data acceptance and no radio-hearing claim.",
+    "after_M2a.2_green": "Commit M2a and stop this run; M2b requires another run.",
+    "after_M2b.1_green": "Kernel hearing may be committed but remains shell-unwired.",
+    "after_M2b.2_green": "Controller runs real-data/background acceptance and then generator-not-judge evaluation."
+  },
+  "risks": [
+    "Strict VM over long lists: use first-order or tail traversal; never non-tail recursion over 297123 rows and never materialise 302808 StarRows.",
+    "MOD015: alias imports or rename module-level helpers when imported names collide.",
+    "Attended truth.ail and loop_play.ail: only the design's small Conflict surface edits; no sweep or pictures changes.",
+    "Embedded goldens must remain byte-identical; never re-record to make a failure pass.",
+    "Loaded-host interpreter time: retain all controls and stop rather than silently reducing the declared seed set further.",
+    "Registry/cache/socket planner results are UNINFORMATIVE UNDER SANDBOX. The planner package check timed out after 120 s and is not acceptance evidence."
+  ],
+  "questions_for_controller": [
+    "The doc specifies 12 seeds for RG-4/RG-5/RG-6, but the six-test baseline is 3m40s. Confirm the declared {1,7,12} reduction with all controls retained, or schedule the full 12-seed rows as follow-up.",
+    "Design section 5 assigns one gateExact run to the executor, while this mission makes the executor fixture-only. This plan assigns gateExact to the controller with AC-R4; confirm.",
+    "AC-R4 requests before/after new-position timings, but design section 5 names only the opening radio step and no new-position probe invocation. Supply the exact command; do not invent an M2 performance gate."
+  ],
+  "out_of_scope": [
+    "M3, M4, M6 and M7; GUI, Universe Lab and protocol changes",
+    "Package bumps, new formulas, edits to sim/reach.ail or sim/lab_source.ail",
+    "Embedded catalogue or golden changes",
+    "Executor real-data commands, long suites, Git writes, publication or evaluation"
+  ]
+}
