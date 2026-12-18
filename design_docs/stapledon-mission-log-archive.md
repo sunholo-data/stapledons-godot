@@ -7258,3 +7258,64 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
 - **Next:** W16-1 M3 on #543: plate-only JPEG/PNG reply decoding and the Gemini Net transport (plan §M3). Then M4 (orbital and close-up paint lifecycle).
   - C3c on #532 waits behind Wave 16 per Mark's tranche order.
   - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
+
+## 167 — 2026-12-12 — W16-1 M3 BUILT (draft PR #543, `de4079e1` + `99492c31`): a `plate` reply is decoded as JPEG or PNG from its bytes (thought parts skipped), stored as a matching `.jpg`/`.png` blob and index entry, and sent over Gemini Net through one shared live image dispatcher; portraits and avatars unchanged; judge MiniMax M3 91 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M3 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
+- **Pick:** iteration 166's Next, W16-1 M3 on #543 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5 first). Clause map: no routable row moves clause 4.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797070373-55357`, attempt 1.
+  - #523 (21 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives. #523 was created after Monday 07:00 local with under 80 comments, so no thread rotation.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - Inbox `mission-stapledon`: no unread messages. Only the driver's own lane-degraded notice for this fire on `controlplane`.
+  - Skill: the resolved skill directory matches `origin/dev` on all 14 files.
+  - Main and CI: origin/main `4a2a3afe`, fast tier green (`checks=1`). Nightly #392: no run since `4a2a3afe` (15 red, all filed).
+  - The record lives on PR #532's branch (iteration 166, `13987aa9`).
+  - The canonical checkout is clean, on the pushed `backup/dispatch-review-20261212` (`3a4fbc06`): the attended R3-DISPATCH work and a combined review build with W16-1 M1–M2. The loop did not touch it.
+  - Died-mid-flight traces: none. Side clones were clean apart from already-banked judge JSONs.
+- **Reality check (at `d1407d33`):** no `jpegSize`, `parsePlateImage` or `thoughtSignature` in `ai/`; `liveRun` sent every image to `geminiImage`; the plan's anchors held (`ai/provider.ail:217` `okImage`, `ai/service.ail:152` `liveRun`, `ai/adapters.ail:98` `geminiImageNet`).
+- **Base gates (controller, outside any sandbox, base clone at `d1407d33`, pinned rc.5):** `strict-ai` rc 0, `ai-pkg-test` rc 0, `ai-loopback` rc 0, `ai-loopback-mutants` rc 0 (5 killed); `ai-adapter` and `ai-stub` red with the V60 names; base `lane.out`, prompts and five `norm.out` files saved for AC2.
+- **Build M3:** executor `claude:claude-sonnet-5-5` (recipe through `claude-sub` in the `claude-role` scope; probe rc 0; run rc 0 in 391 s, 52 turns, 46,129 output tokens; own clone `../stapledons-godot-iter165-exec`, no git writes). 9 files, +252/−36:
+  - `ai/reply.ail`: pure `jpegSize` (SOI, a 64-step segment walk, SOF0–SOF2, width at +7, height at +5); a shared `geminiEnvelope`; `parsePlateImage` takes the first inline `image/jpeg`/`image/png` part without `thoughtSignature` and decides the format from the decoded bytes; `parseGeminiImage` unchanged.
+  - `ai/provider.ail`: `okImage` derives `jpg`/`image/jpeg` or `png`/`image/png` from the bytes for the descriptor, asset, blob and index.
+  - `ai/adapters.ail`: `geminiImageNetVia(base, j, key, refs)` (plate → plate parser); `geminiImageNetAt` (sprite-sheet CLI) unchanged.
+  - `ai/service.ail`: `liveImageAt(base, key, j, legacy)`, effect-polymorphic in the legacy callback, used by `liveRun` and the lane.
+  - `ai/loopback_lane.ail` + `tests/fixtures/ai_loopback.py`: an admitted plate job against the loopback: one generateContent POST, fake key header, 16:9/2K/OPAQUE, thought PNG skipped, 1344×768 JPEG blob and index, one charged usage line.
+  - `mk/ai.mk`: one `ai-loopback-mutants` row (outside the plan's file list; judged justified).
+  Tests M3.1–M3.4 first; each named mutation red and restored with `cmp`. Committed by the controller as `de4079e1` (closing-keyword scan 0, control fired; secret scan clean, control ok).
+- **Controller gates on `de4079e1` (outside any sandbox):** `strict-ai` rc 0 (`aiVm` and `aiWireVm` digests equal base); `ai-pkg-test` 73/73; `ai-loopback` rc 0; `ai-loopback-mutants` 6 killed; `ai-live-guard`, `replay-noai`, `uid-guard`, `script-gate-lint`, `python-guard` rc 0; **`ci-fast` rc 0** (426 s). `ai-adapter` and `ai-stub` fail with the base names only; `lane.out`, prompts and all five `norm.out` byte-identical to base. `ai-key-check` read rc 2 once (5 GETs, one a stray `GET /` on the fixture port; the diff does not touch GET handling); then branch 3/3 and base 3/3 rc 0.
+- **Evaluation:** the resolver answered `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` (the configured judge, Sonnet, built the milestone). Judge MiniMax M3 via `mission_pi_run.sh` (handshake preamble, own clone `../stapledons-godot-iter160-c1` at `de4079e1`; verdict `ok`, 163 turns, 286,235 in / 52,325 out tokens, $0.89 metered). The directive carried the plan, design, gate list and the executor's own deviations, not controller counts.
+  - **Round 1: 91/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-1-M3_round_1_minimax.json`). All four planned mutations killed; AC2 and AC2b re-derived; `ai-loopback` and its mutants UNMEASURED in its sandbox (loopback bind denied).
+  - Survivors reproduced by the controller outside the sandbox before acting: **F1** six `jpegWalk` guards untested (SOI check, SOS/EOI stops, SOF3, SOF length ≥ 8, the 0xFF fill skip): confirmed; **F2** `liveRun` calling `geminiImage(j)` directly survives `ai-loopback`, `ai-pkg-test` and `strict-ai` (all rc 0): confirmed (the executor had flagged it too); **F3** `geminiImageNetVia` always parsing PNG: **refuted as a survivor**, `ai-loopback` rc 2 outside the sandbox (the thought PNG is stored instead of the JPEG).
+  - Closed in `99492c31`: six `jpegSize` fixtures in M3.1 (each guard's mutation now fails the row; the first EOI fixture did not discriminate, because a bogus segment length also returned None, so it was rebuilt with a well-formed length after the EOI); a harness text check that `liveRun` calls `liveImageAt`; two mutant rows (F2, F3). `ai-loopback-mutants` 8 killed; `strict-ai`, `ai-pkg-test` 73/73, `ai-loopback`, `ai-key-check`, `replay-noai`, `uid-guard`, `script-gate-lint`, `python-guard` rc 0; **`ci-fast` rc 0** (676 s); AC2 bytes unchanged. Non-blocking notes left: no CHANGELOG entry yet (W16-1 adds one at landing, like M1–M2); `ai/live_test.ail` unchanged.
+- **Routing evidence**
+
+  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-12T11:05:26Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-12T10:13:50Z). The work is on `mission/stapledon-iter165` → draft PR #543. The record goes on PR #532's branch, as in iterations 158–166, written from `../stapledons-godot-iter158` (main already contained).
+
+  Driver routing note: `planner`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud`; `executor`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `claude:claude-sonnet-5-5`.
+
+  Resolver output (`resolve-role-spawn.sh`, this fire): executor `recipe claude:claude-sonnet-5-5 declared:provider-pin`; evaluator `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge`; planner `recipe pi:ollama/kimi-k3.1-pro:cloud`; designer `recipe claude:claude-opus-5-5`. Designer and planner not spawned: the design doc (r3) and the four-milestone plan already exist and passed review in iteration 165.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The resolver routes the executor through the claude CLI recipe and the evaluator through the pi recipe (the Agent tool is not a valid path for either this fire), and that is what ran. The evaluator returned a full deliverable. No role failed to spawn and no fallback was used.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `claude:claude-sonnet-5-5` (46,129 output tok, 5.34 M cache-read; subscription, quota bucket sonnet).
+  - Evaluator `pi:openrouter/minimax/minimax-m3` (286,235 in / 52,325 out tok; metered $0.89).
+  - Metered total: **$0.89 of $5**.
+- **CI:** PR #543 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: the settings panel changes visibly), after W16-1 M4 and with W16-5's combined `--dev` build. Fast tier on `de4079e1` success (run 48963970453); the head `39f921a6` (survivor tests + sprint JSON) is read at Gate 3b below.
+- **Ruled out:**
+  - Re-running the design quorum: the doc is unchanged since iteration 165.
+  - Reading the first `ai-key-check` red as M3's: the diff does not touch GET handling, and six reruns (3 base, 3 branch) are green; a stray local `GET /` hit the fixture port once.
+  - F3 as a survivor: the judge's reading came from a sandbox that denied the loopback bind; outside it the mutant is killed (now pinned as a mutant row).
+  - The first EOI fixture: it returned None under the mutation for a different reason (a bogus segment length), so it guarded nothing; rebuilt and re-proved.
+- **Retro:**
+  1. Lane: the first Sonnet executor on this mission via the claude CLI recipe (codex over ration). It took 6.5 min against codex's ~21 min for M2, and it flagged its own residual survivor (F2) in the report. One data point; no routing change.
+  2. Judge sandbox: the pi judge's loopback-bound gates were UNMEASURED, and one "survivor" was a sandbox artefact. This is false-green (3) of `codex-lane-false-greens.md` applied to a judge, already covered by the rule that the controller re-runs out of sandbox; no edit.
+  3. A guard fixture can pass its mutation for the wrong reason (the EOI case). Running each mutation against its row caught it (rule 3i).
+  4. Harness share over the last 20 log headlines (148 to 167): 0/20 HARNESS, 20 of 20 tagged. Bar-moving check: the last three builds (165, 166, 167) moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
+- **Record:**
+  - Charter: STATUS 167 added; STATUS 164 rotated to the end of the status archive; the W16-1 row tagged `M3 BUILT iteration 167 …; NEXT: M4`; CURRENT GOAL names iteration 167.
+  - On #543: M3 (`de4079e1`), the survivor tests (`99492c31`) and the sprint JSON M3 progress (`39f921a6`).
+  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
+- **Next:** W16-1 M4 on #543: the orbital and close-up paint request lifecycle (plan §M4: canonical plate keys from both views, JPG/PNG cache load, terminal reasons and Retry, the shared bridge deadline). Then W16-2.
+  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
+  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.

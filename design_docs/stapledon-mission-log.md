@@ -7,67 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 167 — 2026-12-12 — W16-1 M3 BUILT (draft PR #543, `de4079e1` + `99492c31`): a `plate` reply is decoded as JPEG or PNG from its bytes (thought parts skipped), stored as a matching `.jpg`/`.png` blob and index entry, and sent over Gemini Net through one shared live image dispatcher; portraits and avatars unchanged; judge MiniMax M3 91 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M3 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
-- **Pick:** iteration 166's Next, W16-1 M3 on #543 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5 first). Clause map: no routable row moves clause 4.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797070373-55357`, attempt 1.
-  - #523 (21 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives. #523 was created after Monday 07:00 local with under 80 comments, so no thread rotation.
-  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
-  - Inbox `mission-stapledon`: no unread messages. Only the driver's own lane-degraded notice for this fire on `controlplane`.
-  - Skill: the resolved skill directory matches `origin/dev` on all 14 files.
-  - Main and CI: origin/main `4a2a3afe`, fast tier green (`checks=1`). Nightly #392: no run since `4a2a3afe` (15 red, all filed).
-  - The record lives on PR #532's branch (iteration 166, `13987aa9`).
-  - The canonical checkout is clean, on the pushed `backup/dispatch-review-20261212` (`3a4fbc06`): the attended R3-DISPATCH work and a combined review build with W16-1 M1–M2. The loop did not touch it.
-  - Died-mid-flight traces: none. Side clones were clean apart from already-banked judge JSONs.
-- **Reality check (at `d1407d33`):** no `jpegSize`, `parsePlateImage` or `thoughtSignature` in `ai/`; `liveRun` sent every image to `geminiImage`; the plan's anchors held (`ai/provider.ail:217` `okImage`, `ai/service.ail:152` `liveRun`, `ai/adapters.ail:98` `geminiImageNet`).
-- **Base gates (controller, outside any sandbox, base clone at `d1407d33`, pinned rc.5):** `strict-ai` rc 0, `ai-pkg-test` rc 0, `ai-loopback` rc 0, `ai-loopback-mutants` rc 0 (5 killed); `ai-adapter` and `ai-stub` red with the V60 names; base `lane.out`, prompts and five `norm.out` files saved for AC2.
-- **Build M3:** executor `claude:claude-sonnet-5-5` (recipe through `claude-sub` in the `claude-role` scope; probe rc 0; run rc 0 in 391 s, 52 turns, 46,129 output tokens; own clone `../stapledons-godot-iter165-exec`, no git writes). 9 files, +252/−36:
-  - `ai/reply.ail`: pure `jpegSize` (SOI, a 64-step segment walk, SOF0–SOF2, width at +7, height at +5); a shared `geminiEnvelope`; `parsePlateImage` takes the first inline `image/jpeg`/`image/png` part without `thoughtSignature` and decides the format from the decoded bytes; `parseGeminiImage` unchanged.
-  - `ai/provider.ail`: `okImage` derives `jpg`/`image/jpeg` or `png`/`image/png` from the bytes for the descriptor, asset, blob and index.
-  - `ai/adapters.ail`: `geminiImageNetVia(base, j, key, refs)` (plate → plate parser); `geminiImageNetAt` (sprite-sheet CLI) unchanged.
-  - `ai/service.ail`: `liveImageAt(base, key, j, legacy)`, effect-polymorphic in the legacy callback, used by `liveRun` and the lane.
-  - `ai/loopback_lane.ail` + `tests/fixtures/ai_loopback.py`: an admitted plate job against the loopback: one generateContent POST, fake key header, 16:9/2K/OPAQUE, thought PNG skipped, 1344×768 JPEG blob and index, one charged usage line.
-  - `mk/ai.mk`: one `ai-loopback-mutants` row (outside the plan's file list; judged justified).
-  Tests M3.1–M3.4 first; each named mutation red and restored with `cmp`. Committed by the controller as `de4079e1` (closing-keyword scan 0, control fired; secret scan clean, control ok).
-- **Controller gates on `de4079e1` (outside any sandbox):** `strict-ai` rc 0 (`aiVm` and `aiWireVm` digests equal base); `ai-pkg-test` 73/73; `ai-loopback` rc 0; `ai-loopback-mutants` 6 killed; `ai-live-guard`, `replay-noai`, `uid-guard`, `script-gate-lint`, `python-guard` rc 0; **`ci-fast` rc 0** (426 s). `ai-adapter` and `ai-stub` fail with the base names only; `lane.out`, prompts and all five `norm.out` byte-identical to base. `ai-key-check` read rc 2 once (5 GETs, one a stray `GET /` on the fixture port; the diff does not touch GET handling); then branch 3/3 and base 3/3 rc 0.
-- **Evaluation:** the resolver answered `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` (the configured judge, Sonnet, built the milestone). Judge MiniMax M3 via `mission_pi_run.sh` (handshake preamble, own clone `../stapledons-godot-iter160-c1` at `de4079e1`; verdict `ok`, 163 turns, 286,235 in / 52,325 out tokens, $0.89 metered). The directive carried the plan, design, gate list and the executor's own deviations, not controller counts.
-  - **Round 1: 91/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-1-M3_round_1_minimax.json`). All four planned mutations killed; AC2 and AC2b re-derived; `ai-loopback` and its mutants UNMEASURED in its sandbox (loopback bind denied).
-  - Survivors reproduced by the controller outside the sandbox before acting: **F1** six `jpegWalk` guards untested (SOI check, SOS/EOI stops, SOF3, SOF length ≥ 8, the 0xFF fill skip): confirmed; **F2** `liveRun` calling `geminiImage(j)` directly survives `ai-loopback`, `ai-pkg-test` and `strict-ai` (all rc 0): confirmed (the executor had flagged it too); **F3** `geminiImageNetVia` always parsing PNG: **refuted as a survivor**, `ai-loopback` rc 2 outside the sandbox (the thought PNG is stored instead of the JPEG).
-  - Closed in `99492c31`: six `jpegSize` fixtures in M3.1 (each guard's mutation now fails the row; the first EOI fixture did not discriminate, because a bogus segment length also returned None, so it was rebuilt with a well-formed length after the EOI); a harness text check that `liveRun` calls `liveImageAt`; two mutant rows (F2, F3). `ai-loopback-mutants` 8 killed; `strict-ai`, `ai-pkg-test` 73/73, `ai-loopback`, `ai-key-check`, `replay-noai`, `uid-guard`, `script-gate-lint`, `python-guard` rc 0; **`ci-fast` rc 0** (676 s); AC2 bytes unchanged. Non-blocking notes left: no CHANGELOG entry yet (W16-1 adds one at landing, like M1–M2); `ai/live_test.ail` unchanged.
-- **Routing evidence**
-
-  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-12T11:05:26Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-12T10:13:50Z). The work is on `mission/stapledon-iter165` → draft PR #543. The record goes on PR #532's branch, as in iterations 158–166, written from `../stapledons-godot-iter158` (main already contained).
-
-  Driver routing note: `planner`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud`; `executor`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `claude:claude-sonnet-5-5`.
-
-  Resolver output (`resolve-role-spawn.sh`, this fire): executor `recipe claude:claude-sonnet-5-5 declared:provider-pin`; evaluator `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge`; planner `recipe pi:ollama/kimi-k3.1-pro:cloud`; designer `recipe claude:claude-opus-5-5`. Designer and planner not spawned: the design doc (r3) and the four-milestone plan already exist and passed review in iteration 165.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The resolver routes the executor through the claude CLI recipe and the evaluator through the pi recipe (the Agent tool is not a valid path for either this fire), and that is what ran. The evaluator returned a full deliverable. No role failed to spawn and no fallback was used.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Executor `claude:claude-sonnet-5-5` (46,129 output tok, 5.34 M cache-read; subscription, quota bucket sonnet).
-  - Evaluator `pi:openrouter/minimax/minimax-m3` (286,235 in / 52,325 out tok; metered $0.89).
-  - Metered total: **$0.89 of $5**.
-- **CI:** PR #543 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: the settings panel changes visibly), after W16-1 M4 and with W16-5's combined `--dev` build. Fast tier on `de4079e1` success (run 48963970453); the head `39f921a6` (survivor tests + sprint JSON) is read at Gate 3b below.
-- **Ruled out:**
-  - Re-running the design quorum: the doc is unchanged since iteration 165.
-  - Reading the first `ai-key-check` red as M3's: the diff does not touch GET handling, and six reruns (3 base, 3 branch) are green; a stray local `GET /` hit the fixture port once.
-  - F3 as a survivor: the judge's reading came from a sandbox that denied the loopback bind; outside it the mutant is killed (now pinned as a mutant row).
-  - The first EOI fixture: it returned None under the mutation for a different reason (a bogus segment length), so it guarded nothing; rebuilt and re-proved.
-- **Retro:**
-  1. Lane: the first Sonnet executor on this mission via the claude CLI recipe (codex over ration). It took 6.5 min against codex's ~21 min for M2, and it flagged its own residual survivor (F2) in the report. One data point; no routing change.
-  2. Judge sandbox: the pi judge's loopback-bound gates were UNMEASURED, and one "survivor" was a sandbox artefact. This is false-green (3) of `codex-lane-false-greens.md` applied to a judge, already covered by the rule that the controller re-runs out of sandbox; no edit.
-  3. A guard fixture can pass its mutation for the wrong reason (the EOI case). Running each mutation against its row caught it (rule 3i).
-  4. Harness share over the last 20 log headlines (148 to 167): 0/20 HARNESS, 20 of 20 tagged. Bar-moving check: the last three builds (165, 166, 167) moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
-- **Record:**
-  - Charter: STATUS 167 added; STATUS 164 rotated to the end of the status archive; the W16-1 row tagged `M3 BUILT iteration 167 …; NEXT: M4`; CURRENT GOAL names iteration 167.
-  - On #543: M3 (`de4079e1`), the survivor tests (`99492c31`) and the sprint JSON M3 progress (`39f921a6`).
-  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** W16-1 M4 on #543: the orbital and close-up paint request lifecycle (plan §M4: canonical plate keys from both views, JPG/PNG cache load, terminal reasons and Retry, the shared bridge deadline). Then W16-2.
-  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
-  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
-
 ## 168 — 2026-12-12 — W16-1 M4 BUILT (draft PR #543, `3d6d34cc` + `461bad54`): the orbital and close-up views ask for the `plate` kind through one shared request helper (canonical key, JPG/PNG blobs, the bridge's plate deadline, scoped refusals and cancels, `Retry AI paint` with the reason); W16-1 M1–M4 all built; judge MiniMax M3 81 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M4 of 4), the first of 5 sub-milestones. Goal (R1 bar) unmoved.
@@ -1142,3 +1081,108 @@ Append-only. One entry per iteration, newest at the bottom.
   - On #532: this entry, the evaluation JSON, the dashboard and the index.
 - **Next:** read #555's CI. If green and still mergeable on a rebased head, merge it under D-211, then rebase the tranche's PRs onto the new `play/loop-lab` and read their fast tier. Then LL-7 (Real chart M2: radio over the registry, `loop-real-chart.md` M2).
   - Mark: codex sign-in expired; Ollama Cloud weekly limit; D-216, D-215, D-189, D-199, D-188 and the older asks unchanged. OQ-C1 (#554) is a Design default open to overrule. A candidate row: the hole targets assume `make import` has run (see Ruled out).
+
+## 188 — 2026-12-18 — LL-7 (Real chart M2: radio over the registry) BUILT on PR #556 (not yet merged): `STARS=reach-100pc-2`, now `make play`'s default, gates all 302,808 catalogue stars for minds in two stages (exactly `mindsPossible` on seed 7, 3,361 = 3,361), moves the far field past 326 ly, and lets the dish hear transmitting gate stars and known worlds out to its radio reach; M1 and embedded byte-identical; at the Sol opening with a normal stop the dish hears nothing new, so an ordinary game shows no change yet; designer Opus, planner Kimi, executor Neon, judge Sonnet 80 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar. Delivers LL-7 from Mark's 2026-12-17 tranche, the next item after the red fixed in 187.
+- **Pick:** LL-7. Nothing outranks it: no allowlisted directive, no stapledon inbox item ahead of the queue, and #555 (187's red fix) still in CI, so not yet mergeable. No branch or open PR held M2 work. The real chart's M2 had no design doc, so the designer wrote `design_docs/planned/r3/loop-real-chart-radio.md` (RG-1..RG-12, AC-R1..AC-R8).
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797603628-34010` attempt 1. #547 (27 comments) read whole (no watermark files): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 old transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). Weekly sweep not due.
+  - Skill: the resolved copy matches ailang `origin/dev` on `SKILL.md` and all 13 resources. A first loop printed DIFF for every file because it left out the `resources/` prefix: an instrument error, re-run correctly.
+  - Main `e0954cbd` (unchanged since 182). `play/loop-lab` tip `cb1ce6c0` still carries the `script-gate-lint` red until #555 merges.
+  - Baseline on `cb1ce6c0` (rule 3e): `make loop-chart-test` 6/6 (3m40s). The probe, rc 0: load 302,808 stars (59 ly: 2,241) 43.1 s cold; truth far=29; targets 4,519 at radio reach 646.36 ly; records 1,004, detected 476; scan beliefs 402; game candidates 13 in 29.2 s.
+- **Quorum at pick (round 1):** BLOCKED, $0.067. Neon rejected on a real duplicate-observation bug (a world in both the look's targets and the dish list would be observed twice), which the controller reproduced by reading the code path, and on missing verification rows. Astra was absent (quota); GLM and Kimi were unreachable. The designer revised it ([Q188]): the dish list is deduplicated and minus the look's own targets, and more rows were added.
+- **Quorum at pick (round 2):** BLOCKED, $0.090, the same absences. Neon objected on four premises; the controller measured each one true:
+  - `populated` cuts at its radius argument;
+  - `curated` is private, its five ids are all in `stars.json`, and the export is `destinationStars`;
+  - the lens look reads only known worlds;
+  - `inSystemLy` is 0.1.
+  The fixes were applied verbatim under the narrow-refinement carve-out ([C188], `cfdb686d`):
+  - §1 populates at the radio radius with `tr.wParams`, the ball boundary is inclusive, and curated ids are reused;
+  - RG-6 looks first at S+(1,0,0) ly, and injected worlds go into both `tr.known` and `knownWorlds`;
+  - rows V37–V39 were added.
+- **Plan:** resolver `pi:openrouter/moonshotai/kimi-k3.1-pro` (driver route: codex Astra rc 75, Ollama Kimi rc 2). Lane verdict ok in 244 s; 117,544 in / 18,876 out tok; $0.261. Four slices: M2a.1, M2a.2, M2b.1, M2b.2. The controller ruled its three questions:
+  - RG-4, RG-5 and RG-6 run seeds {1,7,12};
+  - `gateExact`'s one real-data run belongs to the controller;
+  - the new-position look is recorded, not a probe step.
+- **Build:** executor `agy:gemini-4-neon-high` (recipe, `mission_scoped_run.sh agy-role`), two runs, each just under its 30-minute cap. The controller committed each slice from the executor's `.snap/` snapshots after checking the tree byte for byte (`shasum`/`cmp`).
+  - **Run A (M2a):** 104 turns, 398,371 in / 86,376 out tok, $6.05 list-price-equivalent (subscription).
+    - Two-stage `RadioGate` in `newTruthIn`: a quick filter on catalogue photometry, then the exact `mindsPossible` spans. Stage 1 skips flags&1|2.
+    - The far pool is now only stars beyond 326 ly.
+    - `catalogueAs` and `radioId`.
+    - RG-1..4 and RG-7..9; mutations killed for RG-1, 2, 3, 4, 7, 8, 9, 10 and 11.
+    - The executor found that raw V at 100–650 ly made the quick fixture stars read as giants, so RG-4's mutant survived. A distance-modulus V shift fixed it.
+    - Commits `f43d829b`, `cadf28e3`.
+  - **Run B (M2b):** 79 turns, 368,194 in / 103,062 out tok, $5.70 list-price-equivalent.
+    - `radioOnlyTargets`: heard-now gate stars and known worlds in (59 ly, radio reach], minus the look's own ids, observed with imaging off. `scanAtRest` adds those records.
+    - RG-5, RG-5b and RG-6; mutations killed.
+    - `loop_play` accepts `reach-100pc-2`, and the default `STARS` is now `reach-100pc-2`.
+    - Probe steps truth1, radio, radiocheck and gateExact; the m2 game in `loop-real-chart`.
+    - Documented deviation: at `stopLookS` the radar crossing chance is 6.8e-6, and no distant leakage fires on any of seeds 1–12. The positive controls add a 5.0e11 s stare beside the exact stop-look comparison.
+    - Commits `755d3038`, `00973442`.
+- **Controller checks outside any sandbox** (pinned v1.0.0, load 5–8):
+  - **M2a:**
+    - `loop-chart-test` 13/13.
+    - `loop-chart-parity`: chart-ok.
+    - `loop-firewall`: PASS, 22 controls.
+    - Fixture golden diff: empty.
+    - RG-11 grep: chart_test and truth only.
+  - **M2b:**
+    - `ailang check` on the 4 touched files.
+    - `loop-chart-test` 16/16 (6m15s).
+    - `loop-chart-parity`: chart-ok, strict VM = interpreter, RG-1..RG-9 (412 s).
+    - `loop-firewall`: PASS.
+    - Golden diff: empty.
+    - RG-11: chart_test 6, truth 7.
+    - `loop-real-chart` rc 0: pairs 29; the reach-100pc and reach-100pc-2 games both replay; radiocheck `in330=3360 in168=521 in59=29 far=29 farIn326=0`, the exact RG-12 line.
+    - `loop-chart-probe` (s, real): load 6.7, truth1 6.7, truth 12.0 (gate 3,361), targets 14.2, radio 17.8 (heard 0, known 0), records 14.0 (1,004 / 476), scan 20.7 (beliefs 402), game 28.2 (candidates 13), against a baseline of 29.2.
+    - Game RSS 4.81 GB.
+    - `gateExact` seed 7: 3,361 = 3,361, equal (48.7 s).
+    - `play-quick` ok (98 checks).
+    - `play-replay` of the m2 run: identical.
+  - **Finding:** the reach-100pc-2 transcript differs from reach-100pc's only in its header line. At the Sol opening the dish's radio-only list is empty, and records, detections and beliefs equal M1's.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`. Agent tool, `model=sonnet`, foreground, own clone `../stapledons-godot-iter188-judge` at `7de446f5`; 1,670 s, 96,704 tok. **80/100 PASS** (`.ailang/state/evaluations/eval_R3-LOOP-REAL-CHART-RADIO_round_1_sonnet.json`).
+  - It ran `loop-chart-test` 16/16, the firewall, gateExact and radiocheck.
+  - 7 mutation drills; 5 killed.
+  - **Important follow-ups:**
+    - Removing `tEm < endT` survives. The fixture lifetime is 1e9 years, so no span ends inside the test times, and a dish that hears a world after its era ended is untested. The controller confirmed the 1e9 fixture by reading it.
+    - The lossless claim has no automated real-data gate: `gateExact` is in no make or CI target. The controller confirmed this by grep.
+  - **Nits:**
+    - The flags&1|2 skip is redundant with `slotEligible` (its removal survives).
+    - The design doc still says Planned, and there is no CHANGELOG entry.
+    - The 5.0e11 s stare is judged justified.
+  - **Info:** no hidden-truth leak found.
+- **Publish:** branch `mission/stapledon-iter188-ll7` pushed. PR **#556** (ready, base `play/loop-lab`), head `7c8da721`. Secret scan on the PR body: `verdict=clean`, hits 0, control ok. Closing-keyword scan: all four commit messages and the PR body 0, with the control firing.
+- **Routing evidence**
+
+  base=e0954cbda37e85959c2ee4e432802751c2684f24 (`mission-base.sh record gate1` at 2026-12-18T14:21:51Z). The work ran on `mission/stapledon-iter188-ll7`, cut from `origin/play/loop-lab` `cb1ce6c0`, in full clone `../stapledons-godot-iter188` → #556. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Driver routing note: planner codex `gpt-6.3-astra` unusable (probe rc 75) → `pi:ollama/kimi-k3.1-pro:cloud` unusable (rc 2) → `pi:openrouter/moonshotai/kimi-k3.1-pro`. Designer probe `codex:gpt-6.2-sol` rc 1 (refresh token expired), recorded with `mission-lane-dead.sh`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. Designer, planner and executor ran through their provider recipes (claude-sub, pi, agy) as the table resolves them, and the evaluator through the Agent tool. No role fell back.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` via `mission_scoped_run.sh claude-role -- claude-sub`, two runs (create, revision [Q188]); tok not reported (subscription).
+  - Planner `pi:openrouter/moonshotai/kimi-k3.1-pro` (117,544 in / 18,876 out tok; $0.261).
+  - Executor `agy:gemini-4-neon-high`, two runs (766,565 in / 189,438 out tok; $11.75 list-price-equivalent, subscription; google bucket 22.0 % of the week at pick, under the 50.3 % pace line).
+  - Evaluator Agent `sonnet` (96,704 tok; bucket anthropic).
+  - Quorum: two rounds, N−3 each (Neon only reachable; Astra quota, GLM and Kimi unreachable); $0.157.
+  - Metered total: **$0.42 of $5**.
+- **CI:** #556's fast tier (run 50348642904) was pending at record time, and #555's run 50293357634 was still in progress. CI on this branch takes about 3–4 h, past the 60-minute Gate 3b ceiling, so a later iteration reads both and merges on green under D-211 (rebased, `gh pr checks` success, play-quick, judge pass; a merge commit, never `--auto`). #556 must rebase onto `play/loop-lab` after #555 merges, because its base still carries the lint red.
+- **Ruled out:**
+  - Running `loop-tui-test` (AC-R8) locally: it includes `loop-tui-golden`, which is barred locally. Left to GitHub CI.
+  - A round-2 executor run for the judge's follow-ups inside this iteration: the sprint passes, and each follow-up is a test or gate addition worth its own bounded run. Carried as follow-up rows.
+  - Reading "radio heard=0 at the opening" as a bug: the probe measured 0 heard-now gate stars in band from Sol at t=3.6 on seed 7, and at `stopLookS` the radar crossing chance is 6.8e-6. It is a gameplay finding for Mark (no visible change yet), not a defect.
+  - Codex as designer: its sign-in expired (rc 1). Opus wrote both drafts.
+- **Retro:**
+  1. Process: two quorum rounds blocked on premises that the controller could measure in minutes. Measuring them first, rather than revising the design again, kept the second revision to a verbatim, bounded edit.
+  2. Instruments: the executor's fixture finding shows a mutation drill catching a test that passed for the wrong reason (distant stars read as giants). The judge's surviving `tEm < endT` mutant is the same class one layer out: a fixture whose lifetimes never end cannot test an ending.
+  3. Lanes: Neon ran two 28-minute runs back to back without loss; snapshot-per-slice made both commits verifiable byte for byte. The quorum ran N−3 for both rounds, the fourth straight iteration with only Neon reachable.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 188; STATUS 185 moved to the end of the status archive; CURRENT GOAL names iteration 188. No new ask.
+  - On #532: this entry, the evaluation JSON, the dashboard and the index.
+- **Next:** read #555's CI and merge it on green under D-211. Then rebase #556 onto the new `play/loop-lab`, read its fast tier, and merge on green. Two follow-up rows from the judge (LL-7b):
+  - an RG row with a finite tech span, so that `tEm < endT` dies;
+  - `gateExact` in `loop-real-chart`, or a nightly gate, on more than one seed.
+  - Mark: no visible change in an ordinary game yet; hearing needs a long stare or a beacon. Whether the dish should listen longer at rest is a design question for the follow-up, not a ledger ask yet. Codex sign-in expired; Ollama Cloud GLM and Kimi unreachable. D-216, D-215, D-189, D-199, D-188 and the older asks unchanged.
