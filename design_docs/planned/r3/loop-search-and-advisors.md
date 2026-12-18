@@ -1,6 +1,6 @@
 # R3-LOOP-SEARCH: finding minds beyond the hole's reach, and advisors who help the search
 
-**Status:** Proposed 2026-12-17 for Mark's approval. Origin, Mark the same day, after a G1 sweep in seed 7 found 13,423 living worlds and no minds: *"a way to find minds in this instance for example would be ok we need to find a new blackhole in a sector we havent scanned yet?"* and *"can we have the archive interject events to help us search? or the crew - they are interested in helping so they can help with suggested best actions, and depending on relationship may give better or worse advice"*. Nothing is built. Open questions OQ-H1..OQ-H12 are at the end, each with a recommendation.
+**Status:** Approved 2026-12-18 (D-217: all twelve recommendations; counsel on `C`). Origin, Mark on 2026-12-17, after a G1 sweep in seed 7 found 13,423 living worlds and no minds: *"a way to find minds in this instance for example would be ok we need to find a new blackhole in a sector we havent scanned yet?"* and *"can we have the archive interject events to help us search? or the crew - they are interested in helping so they can help with suggested best actions, and depending on relationship may give better or worse advice"*. Nothing is built. Open questions OQ-H1..OQ-H12 are at the end, each with a recommendation.
 **Release:** R3, loop lab (`play/loop-lab`). It extends [loop-lab.md](loop-lab.md) §1.6 (the lens and the deep survey) and §6.3 (voices).
 **Priority:** P0 for game design. Without a second sweep site, the search for minds ends at the hole.
 
@@ -425,7 +425,7 @@ Memory Health is not in the loop kernel yet (only `ledger.archiveTrust`). Adding
 
 The Archive's face shows when an interjection is attached. The strip is a picture first (visual-UI standing order): faces, icons and arrows, with words last.
 
-**On demand.** `k` (counsel, a free key) opens the strip on any decision card in 0 ms. Other cards show it only on `k`.
+**On demand.** `C` (counsel, a free key; `k` is the chart lens key) opens the strip on any decision card in 0 ms. Other cards show it only on `C`.
 
 **The Bridge.** The last voice stays on top, as now. A small "counsel" or "logs unread" mark appears when a released reading or an interjection is waiting.
 
@@ -467,7 +467,7 @@ The Archive's face shows when an interjection is attached. The strip is a pictur
 | AC-H13 | Archive interjections: triggers and cooldowns as §B5; 2–5 candidates; a live pick outside the list falls back; picks are recorded and replay offline byte for byte | `make loop-test` (`interjectTriggers`, `interjectFallback`) · `make loop-voices-test` |
 | AC-H14 | The Archive's smudged recalls occur only below the damage threshold of Memory Health and are seeded from records, never the truth (with H12) | `make loop-test` (`archiveWrongOnlyDamaged`) |
 | AC-H15 | Counsel voices: purpose `counsel` passes the reply screen (no digits, in-world, no secrets); recorded and replayed; leak check over recorded runs with a planted control | `make loop-voices-test` · `make loop-archive-leak` |
-| AC-H16 | The counsel strip: faces, arrows to keys, agenda icons, named and dimmed costs, at 60, 80 and 160 columns; `k` opens it in one key | `make loop-tui-test` (`counselStrip`) · `make play-quick` |
+| AC-H16 | The counsel strip: faces, arrows to keys, agenda icons, named and dimmed costs, at 60, 80 and 160 columns; `C` opens it in one key | `make loop-tui-test` (`counselStrip`) · `make play-quick` |
 | AC-H17 | Gate 7: in `make loop-sweep`, the bots `FollowTrusted`, `FollowAnalyst` and `IgnoreCounsel` join the personas; no action chosen > 80 % or < 5 % across them is unflagged; illumination shows where they end; no total or ranking | `make loop-sweep` |
 | AC-H18 | Corpus: which counsel lines and interjection templates 64 seeds reach is reported, never a target | `make loop-corpus` |
 | AC-H19 | Strict VM and parity for every new kernel module | `make play-quick` · `make loop-parity` |
@@ -486,7 +486,7 @@ Each milestone is 60–90 minutes of work, run in order unless marked parallel. 
 | H6 | `CoverageView` for the voyage view (parallel with H3) | 150–200 | — | AC-H8 |
 | H7 | `knowledge.prospectOf` and the forecast line on sweep and watch cards | 250–350 | H4 | AC-H9 |
 | H8 | *(only if OQ-H3 allows)* white-dwarf flags in the catalogue (Hollands' 139 within 20 pc as the check), OB-243/244 in play | 200–300 | H1 | listed under H8 if ruled |
-| H9 | Counsel kernel: agendas, domination guard, candour and confidence bands, `k` | 350–450 | H7 | AC-H10, AC-H11 |
+| H9 | Counsel kernel: agendas, domination guard, candour and confidence bands, `C` | 350–450 | H7 | AC-H10, AC-H11 |
 | H10 | Private readings: tracker passages and re-reduction; the release queue | 250–350 | H3, H9 | AC-H12 |
 | H11 | Archive interjections: triggers, candidate pool, pure pick, D-7 live pick | 300–400 | H9 | AC-H13 |
 | H12 | Memory Health in the loop (D-113 events) and smudged recalls | 200–300 | H11 | AC-H14 |
@@ -528,7 +528,7 @@ Each milestone is 60–90 minutes of work, run in order unless marked parallel. 
 - **OQ-H6. Navigation's tracker precision.** *Recommend:* 3 × the watch's σ (Design). Holes reveal themselves slowly even without a watch, which gives the trusted pilot something real to share.
 - **OQ-H7. Over-confidence and omissions.** *Recommend:* words only. Numbers are never false. Omitted costs are dimmed beside the speaker's face, so a careful captain can see them.
 - **OQ-H8. Pacing.**
-  - *Recommend:* counsel appears automatically on search cards only, and on `k` elsewhere.
+  - *Recommend:* counsel appears automatically on search cards only, and on `C` elsewhere.
   - Archive interjections are cooled for at least 2 ship years per kind.
   - Neither stops a skip unless it carries a new candidate.
 - **OQ-H9. Memory Health in the loop.** *Recommend:* yes, with D-113's events (wear −1 a decade, −10 at a hole's zone). Errors only below a threshold that wear alone never reaches (archive-voice decision 3, the proposed reading). Until then the Archive is never wrong, only uncertain.
