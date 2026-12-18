@@ -83,7 +83,7 @@ pure func checkReplayOnCatalogue(seed: int) -> bool {
   let s0 = newGameIn(seed, defaultSetup(), cat);
   let ins = map(input, keysFor());
   let direct = replayIn(seed, s0.setup, cat, ins);
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, stars: "reach-100pc", inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, stars: "reach-100pc", inputs: ins };
   let text = encodeRun(run);
   contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc\"")
     && contains(text, "\"stars\":\"reach-100pc\"")

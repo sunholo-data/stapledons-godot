@@ -10,6 +10,7 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
 import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault)
+import ./advice (counselHere)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
   ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand)
@@ -38,7 +39,8 @@ export type Ui = {
   lens: string,
   lensWorld: string,
   page: int,
-  chart: ChartQuery
+  chart: ChartQuery,
+  counsel: bool
 }
 
 -- lens: the lens look whose card is open (its kernel key, "" none); g opens it, y (or Enter)
@@ -53,14 +55,14 @@ export type Ui = {
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0, chart: defaultQuery() }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0, chart: defaultQuery(), counsel: false }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens, chart: u.chart
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens, chart: u.chart, counsel: u.counsel
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -182,6 +184,7 @@ pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
     if legalKey(v, to) then stay({ u | lens: to, message: "" }) else say(u, "that speed is not open now: not enough free mass")
   }
   else if k == "x" then say(dropLens(u), if startsWith(u.lens, "G") then "deep survey dropped: nothing moved" else "lens look dropped: nothing moved")
+  else if k == "C" then toggleCounsel(u, v)
   else onChar(dropLens(u), v, k)
 
 pure func onLensCard(u: Ui, v: View, ev: KeyEvent) -> Outcome = match ev {
@@ -293,8 +296,19 @@ pure func enterFind(u: Ui, v: View) -> Outcome = match pickedFind(v, u.chart) {
     else say(u, "a find goes on the chart at rest: docked, or with a plan")
 }
 
+-- D-217 (H14): C opens the crew's counsel on the card shown (or closes it); 0 ms, never a step. The
+-- next step closes it again.
+pure func toggleCounsel(u: Ui, v: View) -> Outcome = {
+  let open = if u.lens != "" && legalKey(v, u.lens) then u.lens else ""
+  let picked = if u.screen == Chart || u.screen == Plans then u.selected else 0
+  if v.crew.counsel < 1 || not v.crew.on then say(u, "no counsel in this game: it began before the crew gave counsel (D-217)")
+  else if not counselHere(v, open, picked) then say(u, "no card to counsel on: open a decision, a plan, a star's card or a lens look")
+  else stay({ u | counsel: not u.counsel, message: "" })
+}
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
+  else if k == "C" then toggleCounsel(u, v)
   else if k == "v" && legalKey(v, k) then startAsk(u)
   else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
@@ -391,7 +405,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
   let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
-  let base = { u | inputs: u.inputs + 1, digits: "", message: "" }
+  let base = { u | inputs: u.inputs + 1, digits: "", message: "", counsel: false }
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no
   -- c/s/p for a star the player has not looked at)

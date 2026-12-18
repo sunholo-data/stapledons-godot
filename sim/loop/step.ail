@@ -20,6 +20,7 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLifeWith, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli, successorLine)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey)
+import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy)
 import stapledons/sim/reach (imagingRadiusLy)
@@ -1419,16 +1420,25 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
     None => Err(refusalFor(s, key)),
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),
-      Ok((s2, evs0)) => {
+      Ok((s2c, evs0)) => {
+        let (s2, hevs) = heeded(s, key, s2c);
         let ask = voiceFor(s, key, question);
         let sp = match ask { Some(q) => Some(heard(q, reply, secretsOf(s))), None => None };
         let evs1 = radiatorsOnline(s, s2, evs0);
-        let evs = match (ask, sp) { (Some(q), Some(h)) => withVoice(evs1, voiceEvents(s, q, h)), _ => evs1 };
+        let evs = hevs ++ (match (ask, sp) { (Some(q), Some(h)) => withVoice(evs1, voiceEvents(s, q, h)), _ => evs1 });
         let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
         Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st, spoken: sp }, evs), evs))
       }
     }
   }
+
+-- D-217 (OQ-H10, heed.ail): a key on a search card weighed against the crew's counsel there, as the
+-- captain saw it before the step; the people move after it, and a "counsel" event says whose was
+-- taken. Nothing when the game plays no counsel (Setup.counselRules 0) or the key is on no search card.
+pure func heeded(s: GameState, key: string, s2: GameState) -> (GameState, [Event]) = match counselBefore(s, key) {
+  None => (s2, []),
+  Some(c) => { let h = heedLife(s2.life, c, key); ({ s2 | life: h.life }, [eventNow(s, "counsel", h.title, h.text)]) }
+}
 
 -- step by Action: only the key is used; the kernel applies its own copy of the action.
 export pure func step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] = stepKey(s, a.key)

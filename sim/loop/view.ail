@@ -13,7 +13,7 @@ import stapledons/sim/loop/hunt (Hunt, FoundHole, Watch, forecastFor, forecastRa
 import stapledons/sim/loop/actions (watchActions, watchLeft)
 import stapledons/sim/loop/hole (holeName, holeId, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
-import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
+import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate, successorName)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, LensLook, SweepDone, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
@@ -163,9 +163,19 @@ pure func crewOf(s: GameState) -> CrewView = {
     shipborn: shipbornCount(l.pop, s.tau),
     oldest: oldestAboard(l.pop),
     cohorts: if l.on then map(cohortOf, l.pop.cohorts) else [],
-    faces: map(\f. { role: f.role, name: f.name, department: f.department, age: ageOf(f, s.tau), emotion: emotionOf(l.pop, f.department, f.trust), trust: f.trust, generation: f.generation }, l.featured)
+    faces: map(\f. { role: f.role, name: f.name, department: f.department, age: ageOf(f, s.tau), emotion: emotionOf(l.pop, f.department, f.trust), trust: f.trust, generation: f.generation }, l.featured),
+    heir: heirRole(l),
+    counsel: if l.on then s.setup.counselRules else 0
   }
 }
+
+-- Who Life.successor names, as a role (life.successorName's words, read back): the captain's own
+-- record of the choice, never anything hidden.
+pure func heirRole(l: Life) -> string =
+  if l.successor == "" then ""
+  else if l.successor == successorName(l, "apprentice") then "apprentice"
+  else if l.successor == successorName(l, "vote") then "vote"
+  else match find(\f. l.successor == "${f.name}, the ${f.role}", l.featured) { Some(f) => f.role, None => "named" }
 
 pure func planOf(sel: PlanSel) -> PlanView =
   { world: sel.option.world, name: sel.option.name, profile: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile) }
@@ -544,7 +554,7 @@ pure func crewJ(c: CrewView) -> Json =
     kv("cohorts", ja(map(\k. jo([kv("id", js(k.id)), kv("department", js(k.department)), kv("shipborn", jb(k.shipborn)), kv("headcount", jint(k.headcount)),
       kv("mood", ints(k.mood)), kv("trust", ints(k.trust)), kv("pressure", jint(k.pressure))]), c.cohorts))),
     kv("faces", ja(map(\f. jo([kv("role", js(f.role)), kv("name", js(f.name)), kv("department", js(f.department)), kv("age", jnum(f.age)),
-      kv("emotion", js(f.emotion)), kv("trust", jint(f.trust)), kv("generation", jint(f.generation))]), c.faces)))])
+      kv("emotion", js(f.emotion)), kv("trust", jint(f.trust)), kv("generation", jint(f.generation))]), c.faces))), kv("heir", js(c.heir)), kv("counsel", jint(c.counsel))])
 
 pure func chronicleJ(c: ChronicleView) -> Json =
   jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),

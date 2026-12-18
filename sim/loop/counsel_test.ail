@@ -1,0 +1,369 @@
+module stapledons/sim/loop/counsel_test
+
+-- R3-LOOP-SEARCH H9 and H13 named checks (design loop-search-and-advisors.md AC-H10, AC-H11, AC-H15;
+-- D-217): the crew's counsel. `ailang test` runs the test blocks; counselVm prints one line per
+-- check and a verdict (make play-quick, make loop-counsel-test). A test module, not a client: it may
+-- read GameState internals and the truth to check them.
+
+import stapledons/sim/loop/types (View, Action, Event, Setup, CrewView, FaceView, OptionView, DecisionView, VoiceAsk, defaultSetup, canonSetup)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/step (newGame, legal, stepKey, stepVoice)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/record (decodeRun, headerLine)
+import stapledons/sim/loop/life (founders)
+import stapledons/sim/loop/truth (secretPhrases)
+import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
+import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
+  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers)
+import stapledons/sim/loop/heed (counselBefore, heedLife, heedTrustBy)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
+import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
+import stapledons/sim/loop/draw (cells)
+import pkg/sunholo/terminal_ui/events (Input, Character)
+import std/list (map, filter, flatMap, foldl, find, any, all, length, range, take, drop)
+import std/string (join, startsWith, contains, lines, substring)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+-- ------------------------------------------------------------------ driving a game
+
+pure func phaseOf(s: GameState) -> string = (observe(s)).phase
+
+pure func press(s: GameState, k: string) -> GameState = match stepKey(s, k) { Ok((s2, _)) => s2, Err(_) => s }
+
+pure func settle(s: GameState, n: int) -> GameState =
+  if n <= 0 || phaseOf(s) != "decision" then s else settle(press(s, "1"), n - 1)
+
+pure func drive(s: GameState, keys: [string]) -> GameState = settle(foldl(\st k. press(settle(st, 20), k), s, keys), 20)
+
+-- Canon's opening with the people aboard, docked at the hole with the sweep open.
+pure func atHole(seed: int) -> GameState = drive(newGame(seed, canonSetup("standard")), ["1s", "y"])
+
+pure func keysOf(v: View) -> [string] = map(\a. a.key, v.actions)
+
+-- Every card the View offers now: the decision or the plan, the sweep, every destination.
+pure func cardsNow(v: View) -> [CounselCard] = {
+  let byKey = flatMap(\a. match cardFor(v, a.key) { Some(c) => [c], None => [] }, v.actions)
+  foldl(\acc c. if any(\x. x.id == c.id, acc) then acc else acc ++ [c], [], byKey)
+}
+
+-- ------------------------------------------------------------------ AC-H10: legal, guarded, banded
+
+-- Every advice backs a key of its card, every card key is legal now, and counsel is a function of
+-- the View (the same View, the same counsel).
+pure func legalOn(v: View) -> bool =
+  all(\c. all(\k. any(\x. x == k, keysOf(v)), c.keys)
+    && (match counselOn(v, c) { cn => all(\a. any(\k. k == a.key, c.keys), cn.advice) && length(cn.advice) >= 5 && counselOn(v, c) == cn }), cardsNow(v))
+
+pure func checkCounselLegal(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup())
+  let v0 = observe(s0)
+  let planned = press(s0, "1s")
+  let h = atHole(seed)
+  let vh = observe(h)
+  legalOn(v0) && legalOn(observe(planned)) && legalOn(vh)
+    && (match find(\c. c.kind == "destination", cardsNow(v0)) { Some(_) => true, None => false })
+    && (match find(\c. c.kind == "departure", cardsNow(observe(planned))) { Some(c) => (match c.keys { k :: _ => k == "y", [] => false }), None => false })
+    && (match cardFor(vh, "G1") { Some(c) => c.kind == "sweep" && c.search, None => false })
+}
+
+-- A View with the faces' trust set (role, trust), the rest as observed.
+pure func withTrust(v: View, ts: [(string, int)]) -> View =
+  { v | crew: { v.crew | faces: map(\f. match find(\t. match t { (r, _) => r == f.role }, ts) { Some((_, n)) => { f | trust: n }, None => f }, v.crew.faces) } }
+
+-- A made-up crew card on a real View: option 2 is beaten on every currency by option 1, but lifts
+-- the archive department; option 3 spends mass. Keys and badges as the kernel writes them.
+pure func dominatedCard(v: View) -> View = {
+  let opt = \k. \lbl. \bs. { key: k, kind: "choose", label: lbl, target: "test", choice: "o${k}", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: bs }
+  let acts = [opt("1")("Share the stores")(["habitation +40 calm +40 trust", "archive +10 trust"]),
+    opt("2")("Give the archive the stores")(["archive +30 calm +30 trust", "habitation -60 calm -60 trust", "400 kg of free mass"]),
+    opt("3")("Build a new hall")(["habitation +50 calm +50 trust", "2,000 kg of free mass"])]
+  { v | phase: "decision", actions: acts,
+    decision: Some({ id: "test", title: "A test of the guard", brief: "", options: map(\a. { key: a.key, id: a.choice, label: a.label, summary: "", badges: a.reasons }, acts), speaker: None }) }
+}
+
+pure func adviceBy(c: Counsel, role: string) -> Option[Advice] = find(\a. a.role == role, c.advice)
+
+pure func checkCounselGuard(seed: int) -> bool = {
+  let base = dominatedCard(observe(newGame(seed, defaultSetup())))
+  let card = match cardFor(base, "1") { Some(c) => c, None => { id: "", kind: "", title: "", keys: [], search: false } }
+  let ms = map(\k. meritOf(base, card, k), card.keys)
+  let high = counselOn(withTrust(base, [("pilot", 90), ("medic", 90), ("engineer", 90), ("analyst", 90), ("counselor", 90)]), card)
+  let low = counselOn(withTrust(base, [("analyst", 30), ("pilot", 10)]), card)
+  let lowAnalyst = match adviceBy(low, "analyst") { Some(a) => a, None => dummy() }
+  isDominated(ms, "2") && not isDominated(ms, "1")
+    && all(\a. a.guarded && a.key != "2", high.advice)
+    && card.keys == ["1", "2", "3"]
+    -- the analyst at low trust has Conscientiousness 80: the guard holds; at no trust it does not
+    && lowAnalyst.key != "2"
+    && (match adviceBy(counselOn(withTrust(base, [("analyst", 10)]), card), "analyst") { Some(a) => a.key == "2" && not a.guarded, None => false })
+}
+
+-- When the pick departs from the agenda's best because the advisor's own department gains, the words
+-- open with the department's parochial pitch, never the agenda's (the words never contradict the
+-- pick). The made-up card: the analyst (archive) at no trust backs option 2, which lifts the archive;
+-- at high trust the same analyst backs the agenda's pick with the agenda's pitch. The real card: the
+-- crew card that paused the hole's sweep, where the low-trust pilot backs the answer that lifts
+-- navigation and lets the sweep go on.
+pure func checkCounselParochial(seed: int) -> bool = {
+  let base = dominatedCard(observe(newGame(seed, defaultSetup())))
+  let card = match cardFor(base, "1") { Some(c) => c, None => { id: "", kind: "", title: "", keys: [], search: false } }
+  let lowA = match adviceBy(counselOn(withTrust(base, [("analyst", 10)]), card), "analyst") { Some(a) => a, None => dummy() }
+  let highA = match adviceBy(counselOn(withTrust(base, [("analyst", 90)]), card), "analyst") { Some(a) => a, None => dummy() }
+  let paused = observe(press(atHole(seed), "G2"))
+  let pilotLow = match cardFor(paused, "1") { Some(pc) => adviceBy(counselOn(withTrust(paused, [("pilot", 30)]), pc), "pilot"), None => None }
+  lowA.key == "2" && lowA.parochial && startsWith(lowA.words, "The archive would welcome it.") && not contains(lowA.words, "Most found per year")
+    && not highA.parochial && highA.key != "2" && startsWith(highA.words, "Most found per year of ours.")
+    && (match pilotLow { Some(a) => a.key == "1" && a.parochial && startsWith(a.words, "Navigation would welcome it.") && not contains(a.words, "Nearest first"), None => false })
+    && all(\d. not hasDigit(parochialPitch(d)), parochialDepartments())
+}
+
+pure func dummy() -> Advice = { role: "", name: "", department: "", emotion: "", agenda: "", icon: "", key: "", trust: "", guarded: false, candour: "", confidence: "", named: [], omitted: [], words: "", heir: false, parochial: false }
+
+-- §B3's table: candour and confidence by trust band and personality (the founders' mixes).
+pure func checkCounselBands(seed: int) -> bool = {
+  let h = observe(atHole(seed))
+  match cardFor(h, "G1") {
+    None => false,
+    Some(card) => {
+      let at = \ts. counselOn(withTrust(h, ts), card)
+      let get = \c. \r. match adviceBy(c, r) { Some(a) => a, None => dummy() }
+      let high = at([("pilot", 90), ("medic", 90), ("engineer", 90), ("analyst", 90), ("counselor", 90)])
+      let fair = at([("pilot", 60), ("medic", 60), ("engineer", 60), ("analyst", 60), ("counselor", 60)])
+      let low = at([("pilot", 30), ("medic", 30), ("engineer", 30), ("analyst", 30), ("counselor", 30)])
+      let none = at([("pilot", 5), ("medic", 5), ("engineer", 5), ("analyst", 5), ("counselor", 5)])
+      all(\a. a.trust == "high" && a.candour == "candid" && a.confidence == "matched" && a.omitted == [] && not hasDigit(a.words), high.advice)
+        && all(\a. a.trust == "fair" && a.candour == "candid" && a.omitted == [], fair.advice)
+        -- fair trust: Openness 60+ keeps the words calibrated; the engineer (55) overstates
+        && (get(fair)("engineer")).confidence == "over" && (get(fair)("pilot")).confidence == "matched" && (get(fair)("analyst")).confidence == "matched"
+        && all(\a. a.trust == "low" && a.candour == "upside" && a.confidence == "over", low.advice)
+        -- low trust: high Agreeableness (medic 80, counselor 80) still names the cost to their own cause
+        && all(\a. not any(\x. x != "ship", a.named), [get(low)("medic")]) && (get(low)("pilot")).named == [] && (get(low)("engineer")).named == []
+        && all(\a. a.trust == "none" && a.candour == "upside" && a.confidence == "over", none.advice)
+        && all(\a. contains(a.words, "for certain"), low.advice) && not any(\a. contains(a.words, "for certain"), high.advice)
+        -- omitted costs are the costs of the pick not named: nothing is hidden from the strip
+        && all(\a. length(a.named) + length(a.omitted) == length((get(high)(a.role)).named) || a.key != (get(high)(a.role)).key, low.advice)
+    }
+  }
+}
+
+-- Situational (gate 7): agendas disagree on the sweep, and none backs every key.
+pure func checkCounselDisagrees(seed: int) -> bool = {
+  let h = observe(atHole(seed))
+  match cardFor(h, "G1") {
+    None => false,
+    Some(card) => {
+      let c = counselOn(h, card)
+      let keys = foldl(\acc a. if any(\k. k == a.key, acc) then acc else acc ++ [a.key], [], c.advice)
+      length(keys) >= 2 && (match adviceBy(c, "engineer") { Some(a) => a.key != "G3", None => false })
+        && (match adviceBy(c, "medic") { Some(a) => a.key == "G1", None => false })
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ AC-H11: twin truths
+
+-- Two truths behind the same records: the same View, the same counsel on every card, the same
+-- counsel weighed and the same people after it.
+pure func checkCounselTwinTruth(seed: int) -> bool = {
+  let s = atHole(seed)
+  let other = newGame(seed + 1000, canonSetup("standard"))
+  let t = { s | truth: other.truth }
+  let v1 = observe(s)
+  let v2 = observe(t)
+  all(\c. counselOn(v1, c) == counselOn(v2, c), cardsNow(v1)) && cardsNow(v1) == cardsNow(v2)
+    && (match (counselBefore(s, "G1"), counselBefore(t, "G1")) {
+      (Some(a), Some(b)) => a == b && show((heedLife(s.life, a, "G1")).life) == show((heedLife(t.life, b, "G1")).life),
+      _ => false
+    })
+}
+
+-- ------------------------------------------------------------------ OQ-H10: heed
+
+-- A key on a search card: whoever backed it gains trust, whoever was passed over loses it, their
+-- departments move a third of a card's rate, and the log says whose counsel was taken. A run with
+-- counsel off (Setup.counselRules 0) moves nothing and logs nothing.
+pure func checkCounselHeed(seed: int) -> bool = {
+  let s = atHole(seed)
+  let off = { s | setup: { s.setup | counselRules: 0 } }
+  match counselBefore(s, "G1") {
+    None => false,
+    Some(c) => match (stepKey(s, "G1"), stepKey(off, "G1")) {
+      (Ok((s1, evs)), Ok((o1, oevs))) => {
+        let trustOf = \st. \r. match find(\f. f.role == r, st.life.featured) { Some(f) => f.trust, None => 0 - 1 }
+        any(\e. e.kind == "counsel", evs) && not any(\e. e.kind == "counsel", oevs)
+          && all(\a. if a.role == "apprentice" then true else if a.key == "G1" then trustOf(s1)(a.role) == minI(100, trustOf(o1)(a.role) + heedTrustBy()) else trustOf(s1)(a.role) == maxI(0, trustOf(o1)(a.role) - heedTrustBy()), c.advice)
+          && show(s1.life.pop) != show(o1.life.pop)
+          && counselBefore(off, "G1") == None
+          -- a destination's burn is not a search card: no counsel weighed, nothing moves
+          && counselBefore(newGame(seed, defaultSetup()), "1s") == None
+      },
+      _ => false
+    }
+  }
+}
+
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+
+-- New games play counsel (header "counsel":1); a header without it (every run before D-217) replays
+-- with none, and its View says so.
+pure func checkCounselVersioned(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup())
+  let old = newGame(seed, { defaultSetup() | counselRules: 0 })
+  (observe(s0)).crew.counsel == counselRulesNow() && (observe(old)).crew.counsel == 0
+    && contains(headerLine(seed, defaultSetup()), "\"counsel\":1") && not contains(headerLine(seed, { defaultSetup() | counselRules: 0 }), "counsel")
+    && (match decodeRun(headerLine(seed, { defaultSetup() | counselRules: 0 })) { Ok(r) => r.counselRules == 0, Err(_) => false })
+    && (match decodeRun(headerLine(seed, defaultSetup())) { Ok(r) => r.counselRules == 1, Err(_) => false })
+    && all(\c. (counselOn(observe(old), c)).advice == [], cardsNow(observe(old)))
+}
+
+-- The departments' OCEAN mixes are life.founders()'s.
+pure func checkCounselMix() -> bool = all(\c. c.department == "children" || mixOf(c.department) == c.mix, founders())
+
+-- ------------------------------------------------------------------ AC-H15 (offline half): the words
+
+-- Every offline line the counsel can say is in-world and digit-free, names no secret of a run's
+-- truth, and passes the reply screen a live voice must pass; and a planted line that names a
+-- secret is caught.
+pure func checkCounselWords(seed: int) -> bool = {
+  let s = atHole(seed)
+  let secrets = secretPhrases(s.truth)
+  let ask = { purpose: "counsel", speaker: "pilot", name: "", emotion: "", question: "", context: [], offline: "", maxChars: 200 }
+  let lines = offlineCorpus((observe(s)).crew)
+  let planted = match secrets { x :: _ => "It's there, Captain: ${x}.", [] => "" }
+  length(lines) > 100
+    && all(\l. not hasDigit(l) && (match accept(ask, l, secrets) { Ok(_) => true, Err(_) => false }), lines)
+    && (planted == "" || (match accept(ask, planted, secrets) { Ok(_) => false, Err(_) => true }))
+    && (match cardFor(observe(s), "G1") {
+      Some(card) => { let c = counselOn(observe(s), card); all(\a. { let q = counselAsk(observe(s), c, a); q.purpose == "counsel" && q.offline == a.words && not hasDigit(q.offline) }, c.advice) },
+      None => false
+    })
+}
+
+-- H13 (D-68): every line the crew would speak over a played voyage, at every trust band, on every
+-- card it meets (sweeps, a paused sweep's crew cards, plans, destinations, lens looks), passes the
+-- voice filter against that run's own truth and carries no digit. The control: a counsel line in
+-- the truth's own words is refused by the same filter.
+pure func heardAt(v: View) -> [string] =
+  flatMap(\t. { let vt = withTrust(v, [("pilot", t), ("medic", t), ("engineer", t), ("analyst", t), ("counselor", t)]);
+    flatMap(\c. map(\a. a.words, (counselOn(vt, c)).advice), cardsNow(vt) ++ (match destinationCard(vt, 1) { Some(d) => [d], None => [] })) }, [90, 60, 30, 10])
+
+pure func walkHeard(s: GameState, keys: [string], acc: [string]) -> [string] = match keys {
+  [] => acc ++ heardAt(observe(s)),
+  k :: rest => walkHeard(press(s, k), rest, acc ++ heardAt(observe(s)))
+}
+
+pure func checkCounselLeak(seed: int) -> bool = {
+  let s0 = newGame(seed, canonSetup("standard"))
+  let secrets = secretPhrases(s0.truth)
+  let ask = { purpose: "counsel", speaker: "pilot", name: "", emotion: "", question: "", context: [], offline: "", maxChars: 200 }
+  let heard = walkHeard(s0, ["1s", "y", "G2", "1", "2", "3", "1", "1", "1"], [])
+  let planted = match secrets { x :: _ => "Trust me, Captain: ${x}.", [] => "" }
+  length(heard) > 50 && all(\l. not hasDigit(l) && (match accept(ask, l, secrets) { Ok(_) => true, Err(_) => false }), heard)
+    && planted != "" && (match accept(ask, planted, secrets) { Ok(_) => false, Err(_) => true })
+}
+
+-- ------------------------------------------------------------------ entries
+
+pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
+
+pure func verdict(rs: [(string, bool)], good: string, bad: string) -> string =
+  join("\n", map(\r. match r { (n, ok) => line(n, ok) }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then good else bad])
+
+export pure func counselVm(_u: int) -> string = verdict([
+  ("counselLegal", checkCounselLegal(7)),
+  ("counselGuard", checkCounselGuard(7)),
+  ("counselParochial", checkCounselParochial(7)),
+  ("counselBands", checkCounselBands(7)),
+  ("counselDisagrees", checkCounselDisagrees(7)),
+  ("counselTwinTruth", checkCounselTwinTruth(7)),
+  ("counselHeed", checkCounselHeed(7)),
+  ("counselVersioned", checkCounselVersioned(7)),
+  ("counselMix", checkCounselMix()),
+  ("counselWords", checkCounselWords(7)),
+  ("counselStrip", checkCounselStrip(7)),
+  ("counselLeak", checkCounselLeak(7) && checkCounselLeak(11))
+], "counsel-ok", "counsel-BAD")
+
+test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
+test "counselGuard (AC-H10): trusted advisors never back a dominated action; parochial ones may" { checkCounselGuard(7) }
+test "counselParochial: a pick made for the advisor's own people opens with that department's pitch, never the agenda's" { checkCounselParochial(7) }
+test "counselBands (AC-H10, §B3): candour and confidence follow trust and personality" { checkCounselBands(7) }
+test "counselDisagrees (gate 7): the agendas disagree on the sweep" { checkCounselDisagrees(7) }
+test "counselTwinTruth (AC-H11): twin truths give the same counsel and the same heed" { checkCounselTwinTruth(7) }
+test "counselHeed (OQ-H10): taking and passing over counsel on a search card moves trust a third of a card's rate" { checkCounselHeed(7) }
+test "counselVersioned: new games play counsel; old headers replay without it" { checkCounselVersioned(7) }
+test "counselMix: the departments' personalities are the founders'" { checkCounselMix() }
+test "counselLeak (H13, D-68): no line the crew speaks over a voyage carries the truth or a digit; a planted one is refused" { checkCounselLeak(7) && checkCounselLeak(11) }
+test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }
+test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
+
+pure func showAdvice(a: Advice) -> string = "${a.role} ${a.trust} -> ${a.key} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"
+pure func showCard(v: View, c: CounselCard) -> string = {
+  let cn = counselOn(v, c)
+  join("\n", ["CARD ${c.id} ${c.kind} keys=${join(",", c.keys)} search=${show(c.search)}"] ++ map(\k. { let m = meritOf(v, c, k); "  ${k}: ship=${show(m.ship)} earth=${show(m.earth)} mass=${show(m.mass)} finds=${show(m.finds)} calm=${show(m.calm)}" }, c.keys) ++ map(showAdvice, cn.advice))
+}
+-- What the crew say on the first cards from Sol and the search cards at the hole (a finding, never a gate).
+export pure func counselDemo(seed: int) -> string = {
+  let s0 = newGame(seed, defaultSetup())
+  let v0 = observe(s0)
+  let h = observe(atHole(seed))
+  join("\n", map(\c. showCard(v0, c), take(3, cardsNow(v0))) ++ map(\c. showCard(h, c), filter(\c. c.search, cardsNow(h))))
+}
+
+-- ------------------------------------------------------------------ H14: the strip on real cards
+
+pure func uiAt(s: ScreenId, lens: string, sel: int, asked: bool) -> UiView =
+  { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: lens, chart: defaultQuery(), counsel: asked }
+
+pure func frameAt(u: UiView, v: View, w: int) -> string = frameText(render(defaultProfile(), u, v, w, 0))
+
+pure func allTrust(v: View, t: int) -> View = withTrust(v, [("pilot", t), ("medic", t), ("engineer", t), ("analyst", t), ("counselor", t)])
+
+-- The counsel strip at a width on three real cards, at high and at low trust: the hole's sweep (a
+-- search card, by itself), a crew card that paused a sweep (a search card), and a destination's
+-- burns from Sol (on C). For Mark's look (make loop-counsel-screens), never a gate.
+export pure func counselScreens(w: int) -> string = {
+  let h = atHole(7)
+  let vh = observe(h)
+  let paused = observe(press(h, "G2"))
+  let sol = observe(newGame(7, defaultSetup()))
+  let shots = [("the hole's sweep card (G, search: by itself)", uiAt(Plans, "G1", 0, false), vh),
+    ("a crew card that paused the sweep (search: by itself)", uiAt(Bridge, "", 0, false), paused),
+    ("a destination's burns from Sol (C pressed)", uiAt(Plans, "", 1, true), sol)]
+  join("\n", flatMap(\x. match x { (title, u, v) => [
+    "=== ${title} · ${show(w)} columns · trust high", frameAt(u, allTrust(v, 85), w),
+    "=== ${title} · ${show(w)} columns · trust low", frameAt(u, allTrust(v, 30), w)] }, shots))
+}
+
+-- AC-H16: the strip by itself on a search card, at 60, 80 and 160 columns: a row per advisor with
+-- the arrow to their key and their agenda's icon, nothing wider than the screen, the words at 80 and
+-- wider and behind C at 60; on a destination's card only on C. C is a UI key: no step, no input to
+-- the kernel, and the next step closes it.
+pure func stripRowsOk(f: string, c: Counsel, w: int, words: bool) -> bool =
+  contains(f, "COUNSEL · who backs what") && all(\a. contains(f, "→ [${a.key}]") && contains(f, a.icon), c.advice)
+    && all(\l. cells(l) <= w, lines(f)) && (contains(f, "“${take1(c)}") == words)
+
+pure func take1(c: Counsel) -> string = match c.advice { a :: _ => substring(a.words, 0, 12), [] => "" }
+
+pure func checkCounselStrip(seed: int) -> bool = {
+  let h = observe(atHole(seed))
+  let sol = observe(newGame(seed, defaultSetup()))
+  match (cardFor(h, "G1"), destinationCard(sol, 1)) {
+    (Some(sweep), Some(dest)) => {
+      let cs = counselOn(h, sweep)
+      let cd = counselOn(sol, dest)
+      all(\w. stripRowsOk(frameAt(uiAt(Plans, "G1", 0, false), h, w), cs, w, w >= 72), [60, 80, 160])
+        && stripRowsOk(frameAt(uiAt(Plans, "G1", 0, true), h, 60), cs, 60, true)
+        && not contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "COUNSEL")
+        && all(\w. stripRowsOk(frameAt(uiAt(Plans, "", 1, true), sol, w), cd, w, true), [60, 80, 160])
+        && (match onKey(initialUiOn(Plans, 1), sol, Input(Character("C"))) { o => o.act == None && o.ui.counsel && contains(frameAt(uiView(o.ui), sol, 80), "COUNSEL") })
+        && contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "C counsel")
+        && not (afterStep({ initialUi() | counsel: true }, sol, "wait", [])).counsel
+    },
+    _ => false
+  }
+}
+
+pure func initialUiOn(s: ScreenId, sel: int) -> Ui = { initialUi() | screen: s, selected: sel }

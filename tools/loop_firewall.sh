@@ -18,7 +18,8 @@
 #      projection of a question), observe or isEnded (so `show(s.st)`, `let g = s.st` or
 #      an encoder over it fail);
 #   R5 a rendering client imports, from the game, only the client contract and the TUI's own
-#      modules (types, record, draw, screens, tui, session, picture, media, scope) and the ship's star catalogue
+#      modules (types, record, draw, screens, hunt_screens, tui, session, picture, media, scope, counsel,
+#      advice) and the ship's star catalogue
 #      (catalogue: measured public astrometry the shell reads from disk, loop-real-chart M1; itself
 #      held to R1-R3 below); session.ail alone may also import state (GameState and nothing
 #      else), step and view, to step the kernel and observe it;
@@ -33,6 +34,8 @@
 #      (which asks the truth what a watch saw and where a found hole is) names the hidden population
 #      (loneHole, LoneHole, loneHolesWithin, loneDensity, watchPassages, locateLoneHole, holePassages);
 #      tests are exempt (they probe the truth on purpose).
+#   R9 (D-217, loop-search-and-advisors §B8) the crew's counsel reads only the View: counsel.ail is
+#      held to R1-R3 and imports nothing from the game but the contract's types.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
 #
@@ -43,7 +46,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -68,7 +71,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tui session picture media scope catalogue"
+  allowed="types record draw screens hunt_screens tui session picture media scope catalogue counsel advice"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -111,6 +114,14 @@ for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|sim/loop/step.ail|*_test.ail) continue ;; esac
   r8 "$f" || fail=1
 done
+# R9 (D-217, loop-search-and-advisors §B8): the crew's counsel reads only the View: counsel.ail is held
+# to R1-R3 and imports nothing from the game but the contract's types, so a rendering client may
+# import it (R5) and twin truths give the same counsel (counsel_test counselTwinTruth).
+counsel="sim/loop/counsel.ail"
+r9() { bad=$(game_imports "$1" | grep -vx 'types'); [ -z "$bad" ] || { echo "$1: counsel imports game modules beyond the contract's types (R9): $bad"; return 1; }; return 0; }
+[ -f "$counsel" ] || { echo "loop-firewall: FAIL $counsel is missing"; fail=1; }
+client "$counsel" || fail=1
+r9 "$counsel" || fail=1
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 for f in sim/loop/*.ail; do
   [ "$f" = sim/loop/truth.ail ] && continue
@@ -167,8 +178,16 @@ control "view.ail counting the hidden lone holes" r8 "$scratch/firewall-view-lon
 control "actions.ail forecasting with the true density" r8 "$scratch/firewall-actions-lone.ail"
 { cat sim/loop/hunt_screens.ail; printf '%s\n' 'import ./hunt (Hunt)'; } > "$scratch/firewall-huntscreens-kernel.ail"
 control "hunt_screens.ail importing the kernel's hunt" r5 "$scratch/firewall-huntscreens-kernel.ail"
+{ cat "$counsel"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-counsel-truth.ail"
+control "counsel.ail importing the truth" r1 "$scratch/firewall-counsel-truth.ail"
+{ cat "$counsel"; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-counsel-state.ail"
+control "counsel.ail importing the kernel's state" r9 "$scratch/firewall-counsel-state.ail"
+{ cat "$counsel"; printf '%s\n' 'import stapledons/sim/loop/knowledge (galaxyOf)'; } > "$scratch/firewall-counsel-knowledge.ail"
+control "counsel.ail importing the ship's knowledge instead of the View" r9 "$scratch/firewall-counsel-knowledge.ail"
+{ cat "$counsel"; printf '%s\n' '  let w = s.truth'; } > "$scratch/firewall-counsel-named.ail"
+control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); $n controls caught)"
