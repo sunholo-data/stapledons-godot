@@ -4,7 +4,7 @@
   "milestones": [
     {
       "id": "M2.1",
-      "title": "Freeze the independent OB-218–232 oracle and reconcile the printed checks",
+      "title": "Freeze the independent OB-218\u2013232 oracle and reconcile the printed checks",
       "files": [
         "game/tools/view_bank_imaging_ref.py",
         "game/tools/python-allowlist.txt"
@@ -70,7 +70,10 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter184 && make python-guard"
       ],
       "estimate_min": 35,
-      "status": "planned"
+      "status": "completed",
+      "passes": true,
+      "commit": "stapledons-godot 961724f8 (oracle + allowlist)",
+      "notes": "Executor codex gpt-6.2-sol (fallback after agy soft-denial); gates re-run by the controller outside the sandbox: package 362/362, imaging 34/34 and surface 21/21 on interpreter and --strict-bytecode, imagingProbe byte-identical (5,505 B), check/lock --check/pkg quality clean, oracle 54/0, python-guard ok."
     },
     {
       "id": "M2.2",
@@ -113,7 +116,10 @@
         "cd /Users/voightkampff/dev/sunholo-data/ll4-iter184/obs/packages/observe && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --package ."
       ],
       "estimate_min": 30,
-      "status": "planned"
+      "status": "completed",
+      "passes": true,
+      "commit": "ailang-packages a1ea724",
+      "notes": "Executor codex gpt-6.2-sol (fallback after agy soft-denial); gates re-run by the controller outside the sandbox: package 362/362, imaging 34/34 and surface 21/21 on interpreter and --strict-bytecode, imagingProbe byte-identical (5,505 B), check/lock --check/pkg quality clean, oracle 54/0, python-guard ok."
     },
     {
       "id": "M2.3",
@@ -154,7 +160,10 @@
         "cd /Users/voightkampff/dev/sunholo-data/ll4-iter184/obs/packages/observe && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --package ."
       ],
       "estimate_min": 30,
-      "status": "planned"
+      "status": "completed",
+      "passes": true,
+      "commit": "ailang-packages c6e1ab3",
+      "notes": "Executor codex gpt-6.2-sol (fallback after agy soft-denial); gates re-run by the controller outside the sandbox: package 362/362, imaging 34/34 and surface 21/21 on interpreter and --strict-bytecode, imagingProbe byte-identical (5,505 B), check/lock --check/pkg quality clean, oracle 54/0, python-guard ok."
     },
     {
       "id": "M2.4",
@@ -201,7 +210,10 @@
         "cd /Users/voightkampff/dev/sunholo-data/ll4-iter184/obs/packages/observe && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang pkg quality"
       ],
       "estimate_min": 35,
-      "status": "planned"
+      "status": "completed",
+      "passes": true,
+      "commit": "ailang-packages f771ee6 (controller pin + lock) and e96dce6; judge follow-up 22e7177",
+      "notes": "Executor codex gpt-6.2-sol (fallback after agy soft-denial); gates re-run by the controller outside the sandbox: package 362/362, imaging 34/34 and surface 21/21 on interpreter and --strict-bytecode, imagingProbe byte-identical (5,505 B), check/lock --check/pkg quality clean, oracle 54/0, python-guard ok."
     }
   ],
   "out_of_scope": [
@@ -210,5 +222,17 @@
     "LL-5",
     "LL-6",
     "Publishing (controller only after judge)"
-  ]
+  ],
+  "status": "completed",
+  "iteration": 184,
+  "executor": "codex:gpt-6.2-sol",
+  "planner": "codex:gpt-6.3-astra",
+  "evaluation": {
+    "path": ".ailang/state/evaluations/eval_R3-LOOP-VIEW-BANK-M2_round_1.json",
+    "evaluator": "Agent sonnet",
+    "score": 90,
+    "verdict": "PASS",
+    "blocking": 0
+  },
+  "controller_rulings": "D1-D7 in the executor directive; recorded [C184] in the design doc"
 }
