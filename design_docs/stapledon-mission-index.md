@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 189 | 2026-12-18 | D-215 actioned: `sunholo/social_dynamics` 0.5.0 PUBLISHED (LL-3/WM0, the group-influence rule) with the D-215 test set (SD-1..SD-8, SD-10..SD-13b, ... |
 | 188 | 2026-12-18 | LL-7 (Real chart M2: radio over the registry) BUILT on PR #556 (not yet merged): `STARS=reach-100pc-2`, now `make play`'s default, gates all 302,80... |
 | 187 | 2026-12-18 | play/loop-lab's inherited `script-gate-lint` red fixed on PR #555 (not yet merged): the rogue-hole renders `hole-picture` and `hole-model` now run ... |
 | 186 | 2026-12-18 | LL-6 (cohort influence kernel) BUILT, not published: sunholo/crew_core 0.8.0 `driftWith` drifts cohort trust toward targets settled through social_... |

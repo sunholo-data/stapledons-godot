@@ -1,52 +1,31 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-18, iteration 188. **LL-7 (Real chart M2: radio over the registry) is built on PR #556, not yet merged.** `STARS=reach-100pc-2` is now `make play`'s catalogue. A two-stage gate finds every star that could ever hold minds among all 302,808 (exactly `mindsPossible` on seed 7: 3,361 = 3,361). The far field starts past 326 ly. The dish can hear a transmitting gate star or a known world out to about 646 ly, not only inside the telescope's 59 ly. M1 (`reach-100pc`) and `embedded` are byte-identical. **What you would see: nothing new yet.** At the Sol opening with a normal stop the dish hears no extra star, and the scripted game differs from M1 only in its header; hearing needs a long stare or a beacon. Independent judge 80 PASS.
+Updated 2026-12-18, iteration 189. **Your D-215 = A is done: `sunholo/social_dynamics` 0.5.0 (the group-influence rule) is published** with SD-1..SD-8, SD-10..SD-13b and SD-17..SD-19 (170/170 on both engines, no quality gates). SD-9, SD-14, SD-15 and SD-16 come with the WM1/WM2 kernel; the package CHANGELOG and README say so. Independent judge 91 PASS before publishing. **#556 (LL-7) now includes the latest `play/loop-lab`** (one conflict, keeping both sides' tests) and its CI is running; it merges itself on green (D-211).
 
 Your calls, first:
-- **No new ask this iteration.** #555 merges itself on green CI (D-211). #556 then rebases onto it and merges on green.
-- **A design question for the LL-7 follow-up, not yet a ledger ask:** should the dish listen longer at rest, so that radio hearing shows up in an ordinary game?
-- **Lanes need an attended fix:** codex refuses (sign-in expired); Ollama Cloud GLM and Kimi are unreachable. The quorum ran with Neon alone for both rounds.
-- **D-215 (open):** publish social_dynamics 0.5.0? crew_core 0.8.0 (#249) waits on it too.
-- **D-216 (open):** charge the 1,000 km survey orbit's drag (about 0.64 g a year)? **A** charge it (recommended), **B** uncharged (default).
+- **No new ask this iteration.** D-215 and D-216 were seen and acknowledged: D-216's drag charge goes in with the view bank kernel (LL-12).
+- **D-217 (search and advisors):** seen on main; its headless milestones are not yet in the loop's queue. They will be groomed in at a later fire.
+- **Lanes need an attended fix:** codex refuses (sign-in expired); Ollama Cloud GLM and Kimi are unreachable. agy soft-denied a file read this fire, after it had finished its edits.
+- **A design question from LL-7, not yet a ledger ask:** should the dish listen longer at rest, so that radio hearing shows up in an ordinary game?
 - **Sim pins (attended):** `play/loop-lab` still pins relativity, observe and worlds below 0.15.0, 0.10.0 and 0.7.0.
-- **D-189**, **D-199**, **D-188**; older asks unchanged. OQ-R1..R5 (#556), OQ-C1 (#554), OQ-U1/OQ-U3 (#553) and OQ17 (#552) are Design defaults you can overrule.
-- **Candidate row (from 187):** the hole targets assume `make import` has run once after clone.
+- **D-189**, **D-199**, **D-188**; older asks unchanged.
 
-**What changed since iteration 187:**
-- Main unchanged at `e0954cbd`. #555 still in CI.
-- Design: Opus wrote the design doc (`loop-real-chart-radio.md`). Two quorum rounds blocked, both fixed. Round 1 found a double observation, fixed by the designer; round 2 rested on four premises the controller measured true, and their fixes went in verbatim.
-- Plan: OpenRouter Kimi, four slices.
-- Build: Neon (agy), two 28-minute runs. The controller checked outside any sandbox:
-  - chart tests 16/16 and strict VM = interpreter;
-  - firewall, and fixture goldens unchanged;
-  - `loop-real-chart` with the exact RG-12 radiocheck;
-  - probe game 28.2 s against a 29.2 s baseline, 4.8 GB RSS;
-  - `gateExact`, `play-quick` and `play-replay`.
-- Judge Sonnet: 80 PASS. Follow-ups:
-  - the end of a transmitting era is untested (fixture lifetimes are 1e9 years);
-  - `gateExact` is in no gate.
+**What changed since iteration 188:**
+- #555 (the lint red fix) merged into `play/loop-lab` at 19:16Z. Main is `f296e45f` (your D-217).
+- social_dynamics 0.5.0 published from ailang-packages #246 (`c228ec0a`). The Publish gate row V31 is on #551.
+- #246's red `crew` job is inherited, as the judge confirmed: ailang-packages `main` holds crew_core 0.6.1 while the registry has 0.7.0.
+- #556: merged with `play/loop-lab` (`05d5d134`); chart tests 19/19, parity ok, firewall PASS, `play-quick` ok.
 
 R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
-Next: merge #555 on green, rebase and merge #556, then the LL-7 follow-ups (a finite-era RG row, `gateExact` in a gate), then the next tranche row.
+Next: merge #556 on green; publish crew_core 0.8.0 (#249) against the new social_dynamics; LL-7's two follow-ups; then LL-8.
 Current PRs:
-- #556 `7c8da721`, CI pending; #555 `83b702c9`, CI in progress.
-- Drafts: #554 `08294d09`, #553, #552, #551, #550, #549, #545, #544, #543, #532 (draft + record), #511.
-- ailang-packages: #249 (unpublished, D-215), #246 (unpublished, D-215), #232 (crew_core 0.7.0).
+- #556 `05d5d134`, CI pending.
+- Drafts: #554, #553, #552, #551 (`04083d7e`), #550, #549, #545, #544, #543, #532 (draft + record), #511.
+- ailang-packages: #246 (published 0.5.0, open), #249 (crew_core 0.8.0, next), #247, #248, #244, #245.
 
 Bookkeeping thread: **#547** (week of 2026-12-14).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins on main: AILANG v1.0.0, Godot 4.7.2.
-Lanes this fire:
-- Designer: Opus via claude-sub, two runs.
-- Planner: OpenRouter Kimi (136,420 tok, $0.26).
-- Executor: agy Neon, two runs (955,903 tok, $11.75 list-equivalent).
-- Judge: Sonnet via the Agent tool (96,704 tok).
-- Quorum: $0.16.
-- Metered $0.42 of $5.
-Cadence: two-hour driver; google bucket 22.0 % of the week at pick (pace line 50.3 %); codex unavailable (sign-in).
+Lanes this fire: executor agy Neon (one run, soft-denied after its edits); judge Sonnet via the Agent tool (55,887 tok); no designer, planner or quorum needed. Metered $0 of $5.
+Cadence: two-hour driver; google bucket 24.0 % of the week (pace line 52.6 %).
 Canonical checkout: attended `backup/dispatch-review-20261212` at `b81aaa26`, clean; untouched.
-Side clones:
-- `../stapledons-godot-iter188` (#556) and `../stapledons-godot-iter188-judge`;
-- `../stapledons-godot-iter187` (#555) and `../stapledons-godot-iter187-judge`;
-- `../stapledons-godot-iter186` (#554), `../ll6-iter186`, `../ll6-iter186-judge`;
-- `../stapledons-godot-iter185` (#553), `../stapledons-godot-iter184` (#552), `../stapledons-godot-iter183` (#551), `../stapledons-godot-iter181` (#549, #550);
-- `../stapledons-godot-iter158` (record).
-Full history: stapledon-mission-log.md, entry 188.
+Side clones: `../ailang-packages-iter189` (#246), `../stapledons-godot-iter188` (#556), `../stapledons-godot-iter183` (#551), `../stapledons-godot-iter158` (record), and older ones as listed in entry 188.
+Full history: stapledon-mission-log.md, entry 189.

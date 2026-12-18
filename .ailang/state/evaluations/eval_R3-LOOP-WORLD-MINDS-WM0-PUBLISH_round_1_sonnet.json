@@ -1,0 +1,33 @@
+{
+ "task": "R3-LOOP-WORLD-MINDS-WM0-PUBLISH", "round": 1, "judge": "sonnet", "score": 91, "verdict": "PASS",
+ "rubric": {"rulings_honoured_D210_D215": 28, "gates_reproduced": 28, "mutation_resistance": 14, "doc_edits_correct": 13, "ci_claim_verified": 8, "max_each": "30/30/15/15/10"},
+ "findings": [
+  {"severity":"nit","what":"Two mutants survived: decayRaw `whole >= 21` (line 498) and remComesBefore `a.idx <= b.idx`. Both are semantically equivalent (v*table/1e6 <= 1e6 so any >>20 gives 0; idx never ties), not test gaps.","evidence":"test --package . -> 170 passed after each mutation"},
+  {"severity":"nit","what":"pkg quality PUB016: 24 of 60 contracts not proved by Z3 (21 verified, 0 refuted); not a gate. Package states this and asserts contracts explicitly in tests.","evidence":"ailang pkg quality . -> '21/60 verified, 0 refuted ... PUB016 ... no gates'"},
+  {"severity":"nit","what":"check warns personality_test not in [exports].modules (pre-existing, not from this PR; diff vs origin/main touches only packages/social-dynamics).","evidence":"check --package . rc 0, 20 files"},
+  {"severity":"nit","what":"GitHub run for c228ec0 was still in_progress at judging time; the crew job's red status on the head is verified only via the prior run (3f18251).","evidence":"gh run list: 50373079545 c228ec0 in_progress; 50173851110 3f18251 failure"}
+ ],
+ "verifications": {
+  "toolchain": "AILANG v1.0.0 commit 32083c8 (runtime/bin/ailang)",
+  "check": "20 files checked, all passed, rc 0",
+  "test": "170 passed 0 failed rc 0 (interpreter) and 170/0 rc 0 (--strict-bytecode)",
+  "pkg_quality": "no gates; release kind feature (ailang.toml [release] kind=\"feature\", version 0.5.0); changelog_section true; measured B vs 0.4.1; 21/60 contracts verified, 0 refuted",
+  "publish_dry_run": "PATH ailang (v1.0.2-37) --dry-run rc 0, tarball + interface hashes produced, 'Dry run complete'",
+  "tests_present": "influence_test.ail contains SD-1..8, SD-10..13, SD-13b, SD-17..19; no SD-9/14/15/16 (matches D-215 set exactly)",
+  "D-215_text": "ledger row: 'A ... SD-1..SD-8, SD-10..SD-13b, SD-17..SD-19 ... SD-9, SD-14, SD-15 and SD-16 land with the WM1/WM2 kernel'; CHANGELOG and README name exactly that set, cite D-215 (2026-12-18) amending D-210; no false claim. D-210 also requires CHANGELOG, [release] kind, no gates: all met.",
+  "provenance": "mission_ledger_provenance.sh --id D-215 on mission/stapledon-iter158 @4286b31e -> verdict=attended flip=5225d359 creation=0dbd0051 (matches V31)",
+  "doc_edit": "git diff in iter183 clone: V31 row, Publish gate 'Met' sentence, change-log row; V31 command, SHAs and quoted ledger text all reproduce. Satisfies §15 condition (verification-log row recording amendment + ledger commit). One nit-level gap: V31 lists flip/creation SHAs, which is what the gate asked for.",
+  "crew_job": "CONFIRMED inherited: failed run 50173851110 (head 3f18251) fails on 'PUB025 [release] kind = fix, but measured change against 0.7.0 is class C' while checking sunholo/crew_core; main's packages/crew-core/ailang.toml is 0.6.1, registry has crew_core 0.7.0; PR diff vs origin/main touches only packages/social-dynamics (7 files)."
+ },
+ "mutation_drills": [
+  {"mutation":"remComesBefore tie-break a.idx < b.idx -> >","expected_killer":"SD-19 / apportion tie tests","result":"killed: SD-19, ROWS-ERR, SOURCE-round failed (167/170)"},
+  {"mutation":"settleLoop Converged rounds: k -> k+1","expected_killer":"SD-1/SD-3..7 settle status/rounds","result":"killed: SD-1, SD-3, SD-4, SD-5, SD-7 and more failed"},
+  {"mutation":"halfLifeTable entry 997296 -> 997297","expected_killer":"TABLE test","result":"killed: TABLE failed (169/170)"},
+  {"mutation":"settleLoop cap check k == cap -> k > cap","expected_killer":"SD-1/SD-7/SD-13/SD-17 cap boundary","result":"killed: SD-1, SD-7, SD-13, SD-17 failed"},
+  {"mutation":"fracIndex256 rem >= gap -> rem > gap","expected_killer":"SD-8 half-life index","result":"killed: SD-8 failed (169/170)"},
+  {"mutation":"decayRaw whole >= 20 -> >= 21","expected_killer":"SD-8 clamp","result":"survived, equivalent mutant (shift of 20 already yields 0 for v,table<=1e6)"},
+  {"mutation":"remComesBefore a.idx < b.idx -> <=","expected_killer":"none possible","result":"survived, equivalent mutant (indices unique)"}
+ ],
+ "cleanup": "influence.ail restored via git checkout; stray file from my shell redirect removed; tree clean before clone deletion",
+ "publish_recommendation": "publish: D-215 authorises exactly this test set, D-210's other conditions (CHANGELOG, [release] kind, no gates) are met, the gates reproduce on pinned v1.0.0, and the red crew job is an inherited crew_core PUB025 unrelated to this PR."
+}
