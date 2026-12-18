@@ -7,74 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 163 — 2026-12-11 — Nightly red on `ea98e78c` (16 targets, 6 new from Waves 10–13): `sim` fixed forward (row 7bu, PR #540, merge `ef8be1b2`, judge Sonnet 96 PASS); the four AI targets (Wave-10's image-model rename) and `loading-jump-test` (New Game now opens the escape prologue) filed as rows 7bv and 7bw and asked as D-187 [ADMIN]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing (this fix is gate-1 hygiene under it). Goal unmoved. Main's nightly should go from 16 red targets to 15 once tonight's run sees `ef8be1b2`. Of those 15, rows 7bn, 7bo, 7bq–7bt, 7bv and 7bw each carry an ask.
-- **Pick:** main's nightly `rig/full` on `ea98e78c` (#392, 2026-12-10T23:40:12Z) failed 16 targets: the 10 of `0de28f09`, plus `sim`, `ai-stub`, `ai-adapter`, `ai-godot`, `ai-relay` and `loading-jump-test`. Gate 1 ranks a red main ahead of the queue for the owning mission, and tranche row R2-0 ("fix the standing nightly reds") is the authority for headless fixes, as in iteration 157 (#531). So iteration 162's Next (C3b) waits one fire. Clause map: no routable row moves clause 4.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1796962115-90794`, attempt 1.
-  - #523 (14 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
-  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
-  - Inbox: one old unread `stapledons_godot` reply (2026-11-02, celestial validator memory, informational).
-  - #523 was created 2026-12-07T22:39Z, after Monday 07:00 local, so no rotation and no weekly sweep (iteration 154 ran it).
-  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files.
-  - Main and CI: origin/main `ea98e78c` with the fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 162, `7e6592a6`).
-  - Died-mid-flight traces: none. The three side clones are clean, with no local-only commits or stashes. `git worktree list` shows only the main checkout, and no attended PR is open (only #532 and #511, both the loop's).
-- **Triage (controller, pinned rc.5):**
-  - **`sim`**: fresh clone `../stapledons-godot-iter163` at `ea98e78c`. `protocol_test.ail` gives 40 passed, 1 failed ("2.21 ergosphere_escape starts ~4.55 ly out …", `:839`). A scratch file split its 17-clause conjunction one clause per test: 14 of the 15 split clauses passed and only the escape metadata clause failed. A `--caps IO` dump of the minor-20 new game shows `"emergence_ly":3.995`, with the rest of the expected prefix identical. W13-1 `ad3340b9` set 3.995 (Earth +4.00 yr) and updated `ergosphere_escape_test.ail` and `mk/ergosphere-escape.mk`, but not this assertion. Row 7bu.
-  - **AI four** (from the nightly log): `ai-stub` (`both.norm.out` vs `tests/ai/results.both.golden.ndjson`, char 342), `ai-adapter` (`tests/ai/adapter.golden.txt` line 7), `ai-godot` (87/2, "live launch: --ai gemini-2.5-flash-image") and `ai-relay` (59/4, AC14 "--ai bound to the image model"). `git log -S` points at W10-1 `093a73a0`, which renamed the image model in `data/ai/models.json`, `routing.json` and `prices.json` to `gemini-nano-banana-3` (price unchanged, $0.039 a call). The goldens and `tests/test_ai_bridge.gd`/`test_ai_relay.gd` still pin the old id. The new id and price were not verified (no live call, D-20). Row 7bv.
-  - **`loading-jump-test`**: main checkout at `ea98e78c`, 2 of 2 runs at load ~4: `83 passed, 1 failures`, `FAIL ship: the same destination (current ship, live rest, the Z2 Deck view)`. This is deterministic, not load. New Game now runs the W11 3-act `ErgosphereEscapeController`. Candidates `62c3e160`, `fa9a32f7`, `785946ff` and `1f1e40a5`; not bisected.
-  - **Already-red targets with new findings**: a `comm -13` of the two nights' `FAIL` lines (37 against 29) finds 8 new causes: the playthrough's "the Voyage console begins the guided voyage", "completion exactly two commits", `missing field journey.plan.{earth_years,ship_years,energy.total_kg}`, four `stale-known` D-78 map entries, `transit-ISM missing ship.ism.glow_w_m2`, Wave-13's unbound HUD `CompassDirectiveLabel`, and the finder count now "294 of 294 candidates" (row 7bn). Folded into row 7bw except the finder count (7bn).
-  - One instrument slip, caught: this Mac has no `timeout` command, so an early probe wrapped in `timeout 600` printed nothing. It was re-run without it before anything was concluded.
-- **Design / plan:** none. A 2-line test fix restores an existing gate. The controller wrote the executor directive (`/tmp/codex_directive_iter163.txt`) with the gate list baselined at `ea98e78c`: `check --package sim` rc 0 at base, and `protocol_test` 40/1 at base as the intended red.
-- **Build:** executor codex `gpt-6.2-sol` (recipe, probe rc 0, rc 0, 62,865 tok, no git writes).
-  - The diff is `sim/protocol_test.ail`, 2 lines: the expected `emergence_ly` 4.55 → 3.995 and the test name.
-  - It grepped `4.55` across `sim mk tests tools` and classified 20 hits: only the two fixed lines are escape literals.
-  - Its mutation 3.995 → 3.996 went red (40/1) and was restored by `cmp`.
-  - Commit `a325621e` was made by the controller (message scanned for closing keywords: none; control fired).
-- **Controller gates (outside any sandbox, on `a325621e`, pinned rc.5):** all rc 0.
-  - `protocol_test.ail` 41/41.
-  - The full `cd sim && ailang test --package .` gave **921 passed, 0 failed** in 37.8 min under load 5–7; it is the nightly's own command.
-  - `check --package sim` (240 files).
-  - Fast tier on #540: pass (run 48718938929, 11 min).
-- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter163-judge` at `a325621e`; a different model from the codex executor and the Opus controller).
-  - **Round 1: 96/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_7BU-SIM-ESCAPE-LITERAL_round_1_sonnet.json`).
-  - It found base 40/1 and head 41/41.
-  - Mutations: the expected 3.995 → 3.996, `rogue_spin` 0.9 → 0.8 in the prefix, and the sim's `ergosphereEscapeDistanceLy` → 3.996 were all killed. Its first sed missed the escaped quotes; it caught that and redid the mutation.
-  - It confirmed 3.995 is intended (`sim/solar_departure.ail:110`, `sim/protocol.ail:662`, `ad3340b9`'s own tests).
-- **Routing evidence**
-
-  base=ea98e78cf71875b1c4441f9146ad9c6930b57b11@2026-12-11T04:09:26Z (Gate 1 `record gate1`). The fix is on its own branch `mission/stapledon-iter163` → PR #540 into main. The record goes on PR #532's branch, as in iterations 158–162, written from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty (lanes as configured; over-ration bucket `google` only).
-
-  Resolver output (`resolve-role-spawn.sh`, this fire):
-  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`, not spawned (no design doc needed);
-  - planner: `agent-tool opus fail-closed:no-doc`, not spawned (no plan needed for a 2-line test fix; the directive carries the baselined gate list);
-  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
-  - evaluator: `agent-tool sonnet declared:alias-pin`.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the executor through the codex recipe and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer and planner were not spawned by scope (above), not by failure.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Executor `codex:gpt-6.2-sol` (62,865 tok; quota bucket codex).
-  - Evaluator `sonnet` via the Agent tool (40,942 tok; quota bucket sonnet).
-  - Metered total: **$0 of $5**.
-- **CI:** #540 merged by the loop on the fast tier and the judge (merge rule: nothing visible or audible changes), merge `ef8be1b2`. CI on the merge SHA: success (run 48720559164, fast tier). Tonight's nightly is the end-to-end check.
-- **Ruled out:**
-  - Fixing the AI four by updating goldens to `gemini-nano-banana-3`. That would bless an unverified model id and price on a live spend path. It needs Mark (D-187).
-  - Treating `loading-jump` as load noise: 2 of 2 runs at load ~4 fail the same check.
-  - Building C3b in the same fire: one item per iteration, and this one is not bookkeeping-only.
-  - Bisecting 7bw to one commit: four candidate commits, each a large attended UI change. The design question comes first.
-- **Retro:**
-  1. Instrument: macOS has no `timeout`. A probe wrapped in it printed nothing, and an empty result reads like a pass. Use a `date +%s` loop or the Bash tool's own timeout. One instance, no process edit yet.
-  2. Process: splitting a failing conjunction into one test per clause in a scratch file found the false clause in 3.5 minutes without editing the tracked test. Worth reusing for `contains`-chain tests.
-  3. Harness share over the last 20 log headlines (144 to 163): 0 HARNESS.
-- **Record:**
-  - Charter: STATUS 163 added; STATUS 160 rotated to the end of the status archive; rows 7bu, 7bv and 7bw; D-187; the tranche row R2-0 notes iteration 163; CURRENT GOAL names iteration 163.
-  - The evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** C3b on #532. The bridge resubmits a `correction_headroom` retry once at `dtau = 0`, holds the tick's record line and writes only the effective input. Then the `course_correction` replay at 2.22, with the judge-161 survivors G, I, J and N as tests. #532 should merge main (`ef8be1b2`) first; `sim/protocol_test.ail` may conflict in one line.
-  - Mark: D-187 (new), a dev-build look at #532, D-185 and D-186; D-180 to D-184 unchanged.
-
 ## 164 — 2026-12-11 — R2-2c C3b BUILT (PR #532, `4f7321a8` + `ed996a1b`, after merging main through Wave-14 as `9c703a2f`): the bridge resubmits a `correction_headroom` retry once at `dtau = 0` and records only the effective line; a controller review fix keeps a pipelined tick's reply window at drain time; judge Sonnet 86 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; #511 still open with the loop's head, no comments); clause 5 ongoing. R2 crew-work: R2-2c is down to C3c (the replay and four survivor tests). Goal (R1 bar) unmoved.
@@ -1193,3 +1125,62 @@ Append-only. One entry per iteration, newest at the bottom.
   - On #551: the [Q183] revision, the split doc with [C183], the plan, the sprint JSON (four milestones completed with commits), the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
 - **Next:** LL-4 (observe imaging rows, observe 0.10.0) or LL-5/LL-6. WM1/WM2 (the kernel half, LL-14) need the parent doc's round-2 objections answered first: Neon's lazy-view linearity and Kimi's seeding of x.
   - Mark: D-215 (publish social_dynamics 0.5.0 with the reduced test set); the cascade caps C1–C4 and §4.3's budget estimate in `loop-world-minds.md`; #549's inherited `script-gate-lint` red; AC3 from 182; D-189, D-199, D-188 and the older asks unchanged.
+
+## 184 — 2026-12-18 — LL-4 (view bank M2) BUILT AND PUBLISHED: sunholo/observe 0.10.0 `imaging` (OB-218..OB-232: disc resolution, the lens image's pixel count and time, the WholeDisc class, light-curve turns and kernel, ground resolution, pixel scale, orbit drag, the float, de-orbit and wind) on ailang-packages #247; float density and drag reuse relativity 0.15.0's `bubble`; the parent doc blocked twice at quorum, M2 was split out and the split's fixes applied verbatim; a 1,000× unit slip in the parent's orbit-drag table fixed; new ask D-216; judge Sonnet 90 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar: LL-4 is loop-lab (R3) work from Mark's 2026-12-17 tranche. It builds the view bank's M2 (the package rows), now its own doc `loop-view-bank-imaging.md`.
+- **Pick:** LL-4, next in the 2026-12-17 tranche after LL-3 (iteration 183). Not already landed: the registry listed observe 0.9.0 (with `flash`, OB-233..OB-235) and no `imaging` module on any ailang-packages branch; OB-218..OB-232 were free in observe 0.9.0's source and tests. No directive and no ruling outranks it. Version moved to 0.10.0 because LL-2 took 0.9.0.
+- **Preflight / observation:**
+  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797554331-28034` attempt 1. #547 (21 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451`, already reported).
+  - Inbox (`stapledons_godot`): nothing new beyond the controlplane digests and the `lambda` SMT report sent in 183. Nothing outranks the queue.
+  - Skill: the resolved symlink copy equals ailang `origin/dev` `898853dc9` on `SKILL.md` and all 13 resource files (per-file `cmp`).
+  - Main `e0954cbd` (unchanged since 182). Gate 1 and gate 4 base the same SHA (steady).
+  - Records: newest log entry 183 on #532's branch. #551's fast tier (run 50173884265) failed after 2 h 18 min on the inherited `script-gate-lint` (unguarded `--script` gates `hole-model` and `hole-picture`, attended `mk/loop-pictures.mk` on `play/loop-lab`), the same class as #549. #550's fast tier passed (5 h 2 min).
+- **Measurement (controller spike, `/tmp`, stdlib, untracked, before any role ran):** OB-218 1 AU 1,270.8 and 1,024 px at 1.2410 AU reproduce, but 4 ly gives 0.005024, not 0.005018; OB-219 8.701 × 10⁻⁴; OB-229 2.387 × 10⁻⁷ kg/m³ and 104.87 km by log-interpolation between the 1976 table at 100 and 110 km; OB-230 241.3 and 85.81 m/s only at a 104.87 km perigee; OB-231 reproduces; OB-232's 57.81 elements is 58.0 from its own 4.654 cm. Relativity 0.15.0's `standardDensity1976` stops at 86 km, and its `floatDensity` and `windForce` already compute OB-229 and OB-231.
+- **Design (quorum at pick, then split):**
+  - Round 1 on `loop-view-bank.md` (`loop-view-bank-2026-12-18T00-42-15Z.json`, author Opus, Claude benched): BLOCKED 3/3, $0.480. GLM 5.4: §5's lens caption used the 100 ly pixel count (122) for an 8.3 ly target, and a stale cost. Kimi K3.1: the zoom key did not identify the crop. Astra: §4's replay claim. None touched M2.
+  - Designer revision (Opus 5.5 via `claude-sub`, 539 s, `2205a86b`, 47 [Q184] markers). It found that a Sun lens look in play holds 10 minutes, not 90 days (`lens.holdFor`, `lensMaxHoldYears`; `checkLensLook` asserts "10 min on the line"), so Lalande 21185 earns 134 px, not 122 or the reviewer's 648; new OQ17 (hold longer for a picture?). Zoom key `zoom/2` with its box; replay claim narrowed. Controller verified the hold claims first-party (`sim/loop/lens.ail:84,99`, `loop_test.ail:1724`, `screens_test.ail:279,305`).
+  - Round 2 (`…T00-55-33Z.json`): BLOCKED, $0.149. GLM and Kimi unreachable; Neon sat as reserve. Astra: zoom keys depend on decoded parent pixels, so replay cannot reproduce them. Neon: the altitude card (§2.6.7, M10, AC26) is a new recorded choice in the core loop with no module list or conflict surface. Both outside M2, so the controller split M2 into `loop-view-bank-imaging.md` (`dad80080`) under gate 2's decomposition rule (precedent: iteration 183); both objections stay on the parent verbatim for M3 onward.
+  - Split quorum (`loop-view-bank-imaging-2026-12-18T00-59-10Z.json`): BLOCKED, $0.056, GLM and Kimi unreachable. Astra: OB-221's min(D/d, n) gives 0.542 where OB-223 claimed 1 px. Neon: the dependency, reuse and 86–1,000 km densities were left to build time, and contradicted values stayed in AC1/AC27. Both gave concrete fixes and did not dispute the direction; applied verbatim under the narrow-refinement carve-out (`92099e3e`, [C184]): relativity 0.15.0 and reuse, ρ as an input above 86 km, the stated interpolation, OB-221 continuous with `imagingClass` → `WholeDisc | Resolved(n)`, OB-223 as two assertions, corrected values, V-I4 checks against observe 0.9.0 at `9f872ba`. No further quorum.
+- **Plan:** planner codex `gpt-6.3-astra` (resolver `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`; probe rc 0 with `--skip-git-repo-check`; run rc 0, 114,403 tok). Four milestones, 130 min: M2.1 the oracle; M2.2 disc geometry, lens integration and the class (AC1); M2.3 photometry, kernel, surface and transfers; M2.4 drag, float, wind and release files. 54 named rows, each with a mutation. It listed seven check-value questions; the controller ruled them (D1–D7, in the executor directive and the doc, `ae083e73`): OB-223 0.5423 from the unrounded `imageRadiusM`; full-precision 4 s.f. asserts; OB-224 at 50 ly 220 days (whole turns, max(3, ⌈turns⌉)); OB-227's literal 11 m field; OB-228's SI values; the unrounded 104,867.4 m float chained into OB-230/OB-232, with sidereal co-rotating air as an explicit input; the `Exposure` record. Controller pre-step outside the sandbox: observe's relativity pin 0.14.1 → 0.15.0 and `ailang lock` (`f771ee6`); 307/307 still pass.
+- **Doc fixes from the rulings:** the parent's §2.6.1 drag table read 1.7 µg a day, 52 µg a survey and 0.64 mg a year at 1,000 km; the SI value is 1.742 × 10⁻⁶ kg a day (AC17 had it right), so 1.7 mg, 52 mg and 0.64 g. The Design sentence "its drag costs under a milligram a year, below the station keeping that departure 8 leaves uncharged" becomes about 0.64 g a year, and whether it stays uncharged is new ask **D-216**.
+- **Build:** executor resolver `recipe agy:gemini-4-neon-high declared:provider-pin`; probe `success=true`. The real run returned `success=false`: "agy soft-denied 1 tool permission(s) [read_file(ReadFile)]" ($0.50 list-price-equivalent, provenance null), no files written. Recorded with `mission-lane-dead.sh executor agy:gemini-4-neon-high` and fell back to the next chain entry, codex `gpt-6.2-sol` (FLAGGED). Probe rc 0; one run rc 0 in about 25 min (176,927 tok), all four milestones, test-first, snapshots M1–M4. Its claim to have opened the 1976 Table I came through codex's hosted web search (the sandbox DNS was blocked); the four densities match. Findings: the `imaging` export had to enter `ailang.toml` in M2.2 (package-local import on v1.0.0); full discovery's never-ran properties went 7 → 11 (`lightCurve`'s `Budget` parameter has no generator); an extra 11.25 m OB-227 control.
+- **Controller checks outside any sandbox (pinned AILANG v1.0.0):**
+  - Commits rebuilt per milestone from the snapshots: ailang-packages `a1ea724` M2.2, `c6e1ab3` M2.3, `e96dce6` M2.4 (final tree byte-identical to M4); game `961724f8` (oracle and allowlist line).
+  - `test --package .` 361/361; `imaging_test` 34/34 and `imaging_surface_test` 20/20 on the interpreter and `--strict-bytecode`; `check` 32 files; `lock --check` rc 0; `pkg quality` no gates (97/172 contracts verified, 0 refuted; PUB016 45 skipped, PUB011 118). `imagingProbe` byte-identical on both engines (5,505 bytes). Full discovery: 1,010 tests, 465 passed, 0 failed, rc 1 with 11 never-ran properties (base 892, 411, 0 failed, 7).
+  - Oracle `--check` 54 rows, 0 failed; `make python-guard` ok, with a negative control (the allowlist line removed → rc 2 naming the file).
+  - Mutation drills, 4 of my own: the class threshold `< 1.0` → `< 0.5` killed OB-221 below and OB-223 spectrum; dropping the zero-time branch killed OB-221 zero; linear for log interpolation killed OB-229 buoyancy; R × 1.001 in orbit drag killed OB-228 low, high and reuse.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground, own clones `../ll4-iter184-judge/{obs,game}`; about 3.6 min, 20 tool uses, 102,416 tok. **90/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R3-LOOP-VIEW-BANK-M2_round_1.json`). It re-derived OB-220, 221, 223, 224 (50 ly), 226, 227, 228, 229, 230, 231 and 232 independently, judged D1–D7 right and the reuse real, confirmed VM = interpreter, and ran 13 mutations (12 killed). Findings: (important) the sprint JSON lacked statuses — filled with commits (`91aa613d`); (nit) `ceil(turns)` → `floor(turns) + 1` survived — reproduced first-party (20/20 green on the old rows; the first attempt did not compile, an instrument failure, and was re-run with the import), then killed by the new row "OB-224 whole turns" (`22e7177`; 21/21 on both engines, 362/362); (nits, open) a few tautological asserts, no `airMs = 0` case, OB-230's 400 km `airJPerKg` unasserted, 11 never-ran properties; (nit) the plan's "exactly 104870 m" — annotated as superseded by D6 (`a962950a`).
+- **Publish:** secret scans on the 17 changed files and both PR bodies: `verdict=clean`, hits 0, control ok. ailang-packages **#247** (base `feat/observe-0.9.0-strike-flash`, stacked on #244). `ailang-publish` (the key-file wrapper; bare `ailang publish` refuses without a key) published **sunholo/observe 0.10.0** (attested 362/0, smoke passed, no gates); `ailang pkg info` lists v0.10.0. Standing package-publish approval (Mark, 2026-10). Game record: draft **#552** against `play/loop-lab` (`a962950a`, rebased on `cb1ce6c0`).
+- **Routing evidence**
+
+  base=e0954cbda37e85959c2ee4e432802751c2684f24@2026-12-18T01:43:57Z (`mission-base.sh record gate4`; Gate 1 read the same SHA at 2026-12-18T00:40:16Z; steady). Package work in a full clone of ailang-packages at `../ll4-iter184/obs`; docs, plan, oracle and evaluation on `mission/stapledon-iter184-ll4` in `../stapledons-godot-iter184` → draft #552. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Driver routing note: empty. Resolver output (`resolve-role-spawn.sh`, this fire): designer `recipe claude:claude-opus-5-5 declared:provider-pin` (rotation file holds `claude:claude-opus-5-5`, not advanced: the revision goes to the author's vendor); planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`; executor `recipe agy:gemini-4-neon-high declared:provider-pin`; evaluator `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The designer, planner and executor ran through their provider recipes (`claude-sub` inside `mission_scoped_run.sh claude-role`, codex, agy) as the table and pins direct; the evaluator ran through the Agent tool. **Fallback used:** the executor's agy lane failed (soft-denial, above) and the role ran on the chain's next entry, codex `gpt-6.2-sol`, recorded dead-lane first. Every spawned role returned a deliverable.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` via `claude-sub` (tok: not reported; subscription, bucket anthropic).
+  - Planner `codex:gpt-6.3-astra` (114,403 tok; subscription, bucket codex).
+  - Executor `agy:gemini-4-neon-high` failed (tok: not reported; $0.50 list-price-equivalent, provenance null; bucket google 20 % of the week after). Fallback executor `codex:gpt-6.2-sol` (176,927 tok; bucket codex, 22 % of the week before).
+  - Evaluator Agent `sonnet` (102,416 tok; bucket anthropic).
+  - Quorum: round 1 $0.480 (GLM 0.127, Kimi 0.353, Astra 0); round 2 $0.149 (Neon 0.149, Astra 0; GLM and Kimi unreachable); split $0.056 (Neon 0.056, Astra 0; GLM and Kimi unreachable).
+  - Metered total: **$0.685 of $5**.
+- **CI:** #552's fast tier (run 50203440745, head `a962950a`) was in progress at record time; it shares `play/loop-lab` `cb1ce6c0`, so it is expected to carry the inherited `script-gate-lint` red. ailang-packages has no CI for `observe` (the publish's attested gate is the package gate). Nothing merged into `play/loop-lab` (D-211 reads `verdict=fleet`).
+- **Ruled out:**
+  - Asserting the doc's rounded displays (0.5422, 219 days, 57.81, 104,870 m): each double-rounds or contradicts the unrounded model; D1–D7 assert the model values.
+  - A second copy of float density and drag in observe: relativity 0.15.0 already has them (CLAUDE.md gate 3).
+  - An atmosphere model above 86 km in observe: density is an input; the 1976 table values are the check rows' inputs.
+  - Parking LL-4 after round 2: both objections were outside M2, so gate 2's split rule applies.
+  - Re-prompting agy in place after the soft-denial: the recipe calls it a lane failure.
+- **Retro:**
+  1. Lanes: agy soft-denied a plain `read_file` on its first real run after a green probe, with nothing written. Iterations 182 and 183 ran agy without this; one instance, recorded with `mission-lane-dead.sh`; watch for a second.
+  2. Instruments: a mutation that did not compile (missing `floor` import) read as "1 failed"; caught by reading the failing line, re-run with the import. python-guard's count did not move after the new file was committed, so a negative control was run before believing it.
+  3. Process: a reviewer's "this number is wrong" round improved the doc twice (the 10-minute hold; the 1,000× drag slip), and both corrections came from re-deriving rather than accepting the table.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 184; STATUS 181 moved to the end of the status archive; CURRENT GOAL names iteration 184; new ask **D-216** (free on main, this branch, `play/loop-lab` and #549–#551). `mission_decisions.sh --check` after the edit.
+  - On #552: the [Q184]/[C184] docs, the plan, the sprint JSON (four milestones completed with commits), the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
+- **Next:** LL-5 (`sunholo/worlds` 0.7.0 `history.upheavalsIn`) or LL-6 (`sunholo/crew_core` 0.8.0 `driftWith`). The view bank's M3 onward waits on the parent's two round-2 objections (zoom-key replay; the altitude card in the core loop). LL-12 (view bank M3) needs the sim to pin observe 0.10.0 (attended).
+  - Mark: D-216 (charge the 1,000 km orbit's drag?); OQ17 in `loop-view-bank.md` (hold a lens look longer for its picture?); the sim pin of relativity 0.15.0 / observe 0.10.0 on `play/loop-lab`; #549/#551's inherited `script-gate-lint` red; D-215, D-189, D-199, D-188 and the older asks unchanged.
