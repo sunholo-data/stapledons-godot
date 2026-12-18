@@ -89,7 +89,8 @@ export type Phase =
 -- "the hole"), the Earth year the look was done, the best S/N of the look's optical records (0: the
 -- lensed light was too faint to read), the lens's gain over the Sun's, and whether radio was
 -- focused too (a dark lens). It feeds the chart's "◉ lensed" and a repeat look's card (D-21).
-export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, snr: float, gainRelSun: float, radio: bool }
+-- shipYears: the ship's clock at the look, beside Earth's (the voyage lens, Setup.voyageView).
+export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, shipYears: float, snr: float, gainRelSun: float, radio: bool }
 
 -- A blind sweep of the hole's catalogue stars (D-196): where (lensAt), how far out (radiusLy) and
 -- how much of it is done (the fraction of the sky's longitude swept; a crew card stops one part-way);
@@ -97,8 +98,10 @@ export type LensLook = { world: string, lensAt: string, lens: string, earthYears
 -- signs (D-209, a general sweep): every living world it read, counted by the signs it showed (truth
 -- Sweep.signs), kept or not; lifeChecked: the stars among `checked` whose life the sweep could read
 -- (the measured catalogue's; beyond its edge the disc model draws only makers, so a star there that
--- shows nothing says nothing of life). Both empty before D-209.
-export type SweepDone = { lensAt: string, radiusLy: float, done: float, checked: float, found: [string], signs: [(string, float)], lifeChecked: float }
+-- shows nothing says nothing of life). Both empty before D-209. from, shipYears, earthYears: where
+-- the ship was and its two clocks when the sweep began (its first part; the voyage lens).
+export type SweepDone = { lensAt: string, radiusLy: float, done: float, checked: float, found: [string], signs: [(string, float)], lifeChecked: float,
+  from: Vec3, shipYears: float, earthYears: float }
 
 export type GameState = {
   seed: int,

@@ -6,10 +6,10 @@ module stapledons/sim/loop/screens_test
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
-  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView)
+  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
-  chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor)
+  chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor, chartLensesIn)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
@@ -90,7 +90,8 @@ export pure func baseView() -> View = {
   spoken: None,
   biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
   hole: None,
-  finds: []
+  finds: [],
+  voyage: None
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -672,7 +673,7 @@ export pure func screensDemo(n: int) -> string = {
      ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0),
      ("chronicle", Bridge, endedView(), 0)])
   let card = "=== plans, a lens look's card with its speeds (D-201)\n${frame(p, (keys({ ui(Chart) | selected: 2 }, hopView(), ["g"])).ui, hopView(), 100, 0)}"
-  join("\n", blocks ++ [card] ++ findsDemo(p))
+  join("\n", blocks ++ [card] ++ findsDemo(p) ++ voyageDemo(p))
 }
 
 -- The finds view (loop-real-chart M5) over the 2,000-find fixture: 48, 60, 100 and 160 columns, and an
@@ -691,6 +692,104 @@ pure func findsDemo(p: Profile) -> [string] = {
 }
 
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
+
+-- ------------------------------------------------------------------ the voyage (Setup.voyageView)
+
+-- Made up for layout, like every fixture here: canon's opening (the emergence, thrown to Sol), a leg
+-- to the hole and a 300-ly sweep from it stopped at 60 %, two lens looks, then a leg to a world where
+-- arriving found microbes and no minds, docked there. The finds fixture's world 5 is that world (◎),
+-- world 23 one where minds were found, and world 46 one where only their end was seen.
+pure func arrivedAt(life: string, minds: string, label: string, title: string, t: float) -> Option[FoundView] =
+  Some({ life: life, minds: minds, label: label, title: title, earthYears: t })
+
+pure func voyageFixture() -> VoyageView = {
+  stops: [{ kind: "emergence", world: "hole", name: "the rogue black hole", x: 3.4, y: 0.7, z: 0.0 - 0.5, shipYears: 0.0, earthYears: 0.0, found: None },
+          { kind: "thrown", world: "Sol", name: "Sol", x: 0.0, y: 0.0, z: 0.0, shipYears: 0.62, earthYears: 12.3, found: None },
+          { kind: "hole", world: "hole", name: "the rogue black hole", x: 3.4, y: 0.7, z: 0.0 - 0.5, shipYears: 1.9, earthYears: 16.6, found: None },
+          { kind: "world", world: "w5", name: "Gaia DR3 3741297293732404352 · HZ world", x: 0.0 - 9.0, y: 15.5, z: 2.0, shipYears: 4.74, earthYears: 30.0,
+            found: arrivedAt("found", "none", "Microbes", "Living biosphere confirmed", 30.0) }],
+  sweeps: [{ lensAt: "hole", x: 3.4, y: 0.7, z: 0.0 - 0.5, radiusLy: 300.0, done: 0.6, stars: 46036.0, kept: 538, living: 1234.0, shipYears: 1.9, earthYears: 16.6 }],
+  looks: [{ world: "w7", name: "Barnard's Star · HZ world", lens: "the hole", lensAt: "hole", snr: 12.4, radio: true, shipYears: 3.1, earthYears: 22.0, placed: true, x: 0.0 - 0.1, y: 5.9, z: 0.5 },
+          { world: "w9", name: "Alpha Centauri B · HZ world", lens: "the hole", lensAt: "hole", snr: 0.0, radio: false, shipYears: 3.3, earthYears: 22.4, placed: true, x: 3.0, y: 0.0 - 2.9, z: 0.0 - 0.1 }],
+  studyYears: 2.0,
+  finds: 2000
+}
+
+pure func visitedFind(f: FindView) -> FindView =
+  if f.world == "w5" then { f | found: arrivedAt("found", "none", "Microbes", "Living biosphere confirmed", 30.0), distanceLy: 0.0, chart: 0, via: "arrived" }
+  else if f.world == "w23" then { f | found: arrivedAt("found", "found", "Technological", "Active technological minds confirmed", 12.0), chart: 0, via: "arrived" }
+  else if f.world == "w46" then { f | found: arrivedAt("found", "gone", "Remnant", "Silent ruins without prior broadcast", 20.0), chart: 0, via: "arrived" }
+  else f
+
+pure func voyageView() -> View = {
+  let b = findsView()
+  { b | finds: map(visitedFind, b.finds), voyage: Some(voyageFixture()), ship: { b.ship | at: "w5", atName: "Gaia DR3 3741297293732404352 · HZ world", x: 0.0 - 9.0, y: 15.5, z: 2.0 },
+        clocks: { b.clocks | shipYears: 4.74, earthYears: 30.0 } }
+}
+
+pure func voyageUi(w: int) -> Ui = (keys(initialUi(), voyageView(), ["V"])).ui
+
+-- The voyage lens (Setup.voyageView): k cycles to it after the finds' lenses only when the View has a
+-- voyage (a run recorded before it cycles as it did); V opens it from any panel and again goes back to
+-- the destinations; V does nothing without one. The lens draws the summary, the map and every stop,
+-- sweep and lens look with both clocks, within the width from 48 to 160 columns, and the map's stops
+-- are numbered as the table's.
+pure func checkVoyageLens() -> bool = {
+  let v = voyageView()
+  let old = findsView()
+  let lensesAfter = \vv n. (keys({ initialUi() | screen: Chart }, vv, take(n, ["k", "k", "k", "k", "k", "k"]))).ui.chart.lens
+  let on = voyageUi(100)
+  let text = frame(defaultProfile(), on, v, 160, 0)
+  allOf([chartLensesIn(old) == ["chart", "finds", "heard", "deep", "arrived"], chartLensesIn(v) == ["chart", "finds", "heard", "deep", "arrived", "voyage"],
+    lensesAfter(v, 5) == "voyage", lensesAfter(v, 6) == "chart", lensesAfter(old, 5) == "chart",
+    on.screen == Chart && on.chart.lens == "voyage", (keys(on, v, ["V"])).ui.chart.lens == "chart", (keys(initialUi(), old, ["V"])).ui.chart.lens == "chart",
+    (keys(initialUi(), old, ["V"])).ui.screen == Bridge,
+    contains(text, "swept 60% of the sky to 300 ly from the hole · 2 lens looks · 1 world visited · 2.00 y studying life · 2,000 finds"),
+    contains(text, "the rogue black hole: the emergence"), contains(text, "Sol: thrown home by the hole"), contains(text, "sweep to 300 ly"),
+    contains(text, "46,036 stars read · 538 worlds kept · 1,234 living counted"), contains(text, "lens look: Barnard's Star · HZ world through the hole · S/N 12 · radio too"),
+    contains(text, "too faint to read"), contains(text, "Microbes · life ✓ · minds none seen"), contains(text, "▶ now: at Gaia DR3"),
+    not contains(frame(defaultProfile(), { initialUi() | screen: Chart }, old, 100, 0), "voyage 4"), contains(frame(defaultProfile(), { initialUi() | screen: Chart }, v, 100, 0), "voyage 4"),
+    contains(frame(defaultProfile(), ui(Help), v, 100, 0), "[V] the voyage"), not contains(frame(defaultProfile(), ui(Help), old, 100, 0), "[V]")] ++
+    map(\w. widthsOk(frame(defaultProfile(), on, v, w, 0), w) && widthsOk(frame(defaultProfile(), on, v, w, 30), w), barWidths()))
+}
+test "voyageLens: k reaches the voyage only with one; V opens and closes it; the route, sweeps and looks with both clocks fit 48 to 160 columns" { checkVoyageLens() }
+
+-- What arriving found (Setup.voyageView): a visited world's row shows ◎ visited and what was found
+-- (✓ found · none seen · ◆ found · gone) in place of the light's odds; its picked lines show both,
+-- labelled; in the interest order a world where minds were found leads and one where none were seen
+-- follows every world not visited; the strip counts the visited; a View without it is unchanged.
+pure func checkVisitedFinds() -> bool = {
+  let v = voyageView()
+  let u = (keys(initialUi(), v, ["k"])).ui
+  let rows = chartRows(v, u.chart)
+  let names = map(\f. f.world, rows)
+  let picked = { u | chart: { u.chart | find: "w5" } }
+  let text = frame(defaultProfile(), picked, v, 100, 0)
+  let narrowText = frame(defaultProfile(), picked, v, 60, 0)
+  allOf([take(1, names) == ["w23"], drop(length(names) - 2, names) == ["w46", "w5"] || drop(length(names) - 2, names) == ["w5", "w46"],
+    findClass(match find(\f. f.world == "w23", rows) { Some(f) => f, None => fakeFind(1) }) == "minds",
+    contains(text, "◎ visited"), contains(text, "✓ found"), contains(text, "none seen"), contains(text, "◆ found"), contains(text, "gone"),
+    contains(text, "what arriving found: Microbes · life ✓ · minds none seen"), contains(text, "the light says now: life"),
+    contains(text, "◎ visited ") && contains(text, "arrived in Earth year 30 · Living biosphere confirmed"),
+    contains(narrowText, "none seen"), widthsOk(text, 100), widthsOk(narrowText, 60),
+    not contains(frame(defaultProfile(), (keys(initialUi(), findsView(), ["k"])).ui, findsView(), 100, 0), "◎ visited")])
+}
+test "visitedFinds: a visited world shows what arriving found, leads the interest order with minds and trails it without" { checkVisitedFinds() }
+
+-- The voyage lens and a finds list with visited worlds at 60 and 100 columns (Setup.voyageView).
+pure func voyageDemo(p: Profile) -> [string] = {
+  let v = voyageView()
+  let u = (keys(initialUi(), v, ["k"])).ui
+  let picked = { u | chart: { u.chart | find: "w5" } }
+  let top = { u | chart: { u.chart | find: "w23" } }
+  let pg = \w h. focusPage(p, uiView(picked), v, w, h)
+  ["=== voyage lens 60×0\n${frame(p, voyageUi(60), v, 60, 0)}", "=== voyage lens 100×0\n${frame(p, voyageUi(100), v, 100, 0)}",
+   "=== finds with visited worlds 60×30, the first (minds found) picked\n${frame(p, top, v, 60, 30)}",
+   "=== destinations with visited worlds on the plot (◎), 100×0\n${frame(p, { initialUi() | screen: Chart }, v, 100, 0)}",
+   "=== finds with visited worlds 60×30, on the page of the docked world (page ${show(pg(60, 30))})\n${frameText(renderScrolled(p, uiView(picked), v, 60, 30, pg(60, 30)))}",
+   "=== finds with visited worlds 100×40, on the page of the docked world (page ${show(pg(100, 40))})\n${frameText(renderScrolled(p, uiView(picked), v, 100, 40, pg(100, 40)))}"]
+}
+
 
 -- bridgeStatus (Mark, 2026-12-15: "the bridge has 'the rogue black hole' and 'the galaxy' - are
 -- these status for global game goals? just reminders? we can try to be more concise and visual
@@ -752,7 +851,7 @@ pure func fakeFind(i: int) -> FindView = {
   { world: "w${show(i)}", host: "h${show(i)}", name: if i % 5 == 0 then "Gliese ${show(i)} b" else "Gaia DR3 ${show(h * 7)}${show(i)} · HZ world", kind: kind, sure: if i % 2 == 0 then "hint" else "strong",
     hostClass: if i % 3 == 0 then "M" else "FGK", via: via, signals: if kind == "techno" then ["leakage", "technosignature: candidate"] else if kind == "bio" then ["planet", "o2_ch4"] else ["planet"],
     distanceLy: d, fromSolLy: d + 1.0, lightAgeYears: d + intToFloat(i % 50), livingNow: if kind == "bio" then 0.6 else 0.1 + intToFloat(h % 5) / 100.0, techNow: if kind == "techno" then 0.3 else intToFloat(h % 97) / 1000000.0,
-    chart: if i >= 1 && i <= 12 then i else 0 }
+    chart: if i >= 1 && i <= 12 then i else 0, found: None }
 }
 
 pure func findsView() -> View = {
@@ -899,5 +998,5 @@ pure func checkPlansMinds() -> bool = {
 test "plansMinds: the Plans rows show each destination's chance of minds in a game ranked by interest, at 100, 60 and 48 columns, never cut" { checkPlansMinds() }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds()
+  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds()
   then "screens-ok" else "screens-BAD"

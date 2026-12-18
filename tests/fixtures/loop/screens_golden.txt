@@ -617,3 +617,225 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                    [F] all kinds  [H] host      
                                                    [D] within  [/] search       
  ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                
+=== voyage lens 60×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+ [k]  destinations 6  every find 2,000  heard 86  lens &    
+   sweep 321  arrived 3 ▸voyage 4                           
+                                                            
+voyage swept 60% of the sky to 300 ly from the hole · 2 lens
+  looks · 1 world visited · 2.00 y studying life · 2,000    
+  finds                                                     
+                                                            
+route · 20 ly across     reach · √ ly from Sol              
+    ▶ 3                        ⢀⠠⠐ ⠂⠂⠂⠂⠄⡀                   
+     ⠱⣄                      ⠄⠊          ⠁⠢                 
+      ⠈⠣⡀                  ⡐⠁              ⠈⢢               
+        ⠙⢦                ⡐                  ⢣              
+          ⠑⣄             ⢀⠂       ▶⢤⡀        ⠈⡆             
+           ⠈⠣◉           ⢰          ⠟⠂        ⡇             
+             ⠘⢦          ⠘⡄                  ⢀⠇             
+               ⠑⣄         ⢳⡀                 ⡜              
+              1⣠⠬2 0       ⠳⡄              ⢀⠞               
+                            ⠈⠳⣄          ⣠⠔⠉                
+                 ◉             ⠉⠒⠲⠤⠤⠤⠤⠔⠒⠉                   
+                                                            
+▶ the ship  0 1 2 … stops (the table's numbers)             
+⣀⠤ the route flown  ◉ a world looked at by lens             
+⠒⠒ reach 300 ly from the hole: dense where swept (60%),     
+  dotted where not                                          
+top-down; the route at true scale, the reach with Sol at the
+  centre                                                    
+                                                            
+ ship y │ Earth y │ the route, the sweeps and the lens looks
+   0.00 │       0 │  0 the rogue black hole: the emergence  
+   0.62 │      12 │  1 Sol: thrown home by the hole         
+   1.90 │      17 │  2 the rogue black hole                 
+   1.90 │      17 │    ⊙ sweep to 300 ly from the hole (then
+        │         │      3.5 ly from Sol): 60% of the sky   
+        │         │      46,036 stars read · 538 worlds kept
+        │         │      · 1,234 living counted             
+   3.10 │      22 │    ◉ lens look: Barnard's Star · HZ     
+        │         │      world through the hole · S/N 12 ·  
+        │         │      radio too                          
+   3.30 │      22 │    ◉ lens look: Alpha Centauri B · HZ   
+        │         │      world through the hole · too faint 
+        │         │      to read                            
+   4.74 │      30 │  3 Gaia DR3 3741297293732404352 · HZ    
+        │         │      world  ◎ visited                   
+        │         │    Microbes · life ✓ · minds none seen  
+   4.74 │      30 │  ▶ now: at Gaia DR3 3741297293732404352 
+        │         │      · HZ world                         
+▣ picture: the sky as the ship sees it                      
+────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                                        
+ ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage    ↑↓ ←→ k Esc n q              
+=== voyage lens 100×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k]  destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3 ▸voyage 4             
+                                                                                                    
+voyage swept 60% of the sky to 300 ly from the hole · 2 lens looks · 1 world visited · 2.00 y       
+  studying life · 2,000 finds                                                                       
+                                                                                                    
+route · 20 ly across           reach · √ ly from Sol                                                
+     ▶ 3                               ⢀ ⠄⠄⠐ ⠂⠐⠠ ⡀            ▶ the ship  0 1 2 … stops (the table's
+      ⠓⣄                             ⠄⠐           ⠁⠐⠠           numbers)                            
+       ⠈⠣⡀                         ⠄⠁                ⠈⠠       ⣀⠤ the route flown  ◉ a world looked  
+         ⠙⢤⡀                     ⠠⠁                    ⠘⢆       at by lens                          
+           ⠑⣄                   ⢀⠂                      ⠈⣆    ⠒⠒ reach 300 ly from the hole: dense  
+            ⠈⠢⡀                 ⠄          ▶⡀            ⢸⡀     where swept (60%), dotted where not 
+              ⠈⢦               ⢀⠂           ⠉⣳⡄           ⡇   top-down; the route at true scale, the
+                ⠱◉             ⠸⡄            ⠁            ⡇     reach with Sol at the centre        
+                  ⠳⡀            ⡇                        ⢰⠁                                         
+                   ⠘⢆           ⠸⡄                      ⢀⠏                                          
+                     ⣙2 0        ⠘⡄                    ⢠⠎                                           
+                 1⠚⠉⠉⠁            ⠈⠢⡀                ⢀⠔⠁                                            
+                                    ⠈⠳⢤⡀          ⣀⡠⠖⠁                                              
+                      ◉                ⠈⠉⠒⠒⠦⠤⠤⠤⠒⠒⠉⠁                                                 
+                                                                                                    
+ ship y │ Earth y │ the route, the sweeps and the lens looks                                        
+   0.00 │       0 │  0 the rogue black hole: the emergence                                          
+   0.62 │      12 │  1 Sol: thrown home by the hole                                                 
+   1.90 │      17 │  2 the rogue black hole                                                         
+   1.90 │      17 │    ⊙ sweep to 300 ly from the hole (then 3.5 ly from Sol): 60% of the sky       
+        │         │      46,036 stars read · 538 worlds kept · 1,234 living counted                 
+   3.10 │      22 │    ◉ lens look: Barnard's Star · HZ world through the hole · S/N 12 · radio too 
+   3.30 │      22 │    ◉ lens look: Alpha Centauri B · HZ world through the hole · too faint to read
+   4.74 │      30 │  3 Gaia DR3 3741297293732404352 · HZ world  ◎ visited                           
+        │         │    Microbes · life ✓ · minds none seen                                          
+   4.74 │      30 │  ▶ now: at Gaia DR3 3741297293732404352 · HZ world                              
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ↑↓ ←→ k Esc n q                                            
+=== finds with visited worlds 60×30, the first (minds found) picked
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
+   sweep 321  arrived 3  voyage 4                           
+ [K] by most interesting  [F] all kinds  [H] all stars  [D] 
+   all  [/] search   2,000 of 2,000                         
+                                                            
+ ◆ minds  ····1·1·1211112111233432222332232342336642        
+ ● life   1·121243444444355565786788798+9++9++++9+++        
+ ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
+ ◎ visit  1········1························1·······        
+          0         21         82        186     330 ly (√) 
+                                                            
+    #    find                             ly     minds  how 
+▶   1 ◆ Gaia DR3 4669023 · HZ world    18.0   ◆ found  ◎    
+        ◎ visited · arrived in Earth year 12 · Active       
+          technological minds confirmed                     
+        what arriving found: Technological · life ✓ · minds 
+          ◆ found                                           
+  ↓ more below: PgDn (A− on the page fits more)             
+────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                                     
+ ◷ REST   [w] 1 y                                           
+ ■ END    [e] end the voyage                                
+ ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] host    
+          [D] within  [/] search    ↑↓ ←→ V Esc n q         
+=== destinations with visited worlds on the plot (◎), 100×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3  voyage 4             
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤◎                       ◎     [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                              [2]  ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11       [3]  ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                              [10] ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3         [11] ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                              [12] ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                               6 of 2,000 shown · [k] all finds                              
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
+  ◎ visited: life as found                                                                          
+                                                                                                    
+press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ↑↓ ←→ k V Esc n q                                          
+=== finds with visited worlds 60×30, on the page of the docked world (page 125)
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+  ↑ more above: PgUp                                        
+ 1990 ○ Gaia DR3 51604454 · HZ world   88.2        0%  ·    
+ 1991 ○ Gaia DR3 17654926 · HZ world  253.2        0%  ·    
+ 1992 ○ Gaia DR3 258021213 · HZ worl   44.6        0%  ·    
+ 1993 ○ Gaia DR3 59752741 · HZ world  204.6        0%  ◉    
+ 1994 ○ Gaia DR3 42777977 · HZ world  287.1        0%  ·    
+ 1995 ○ Gaia DR3 01972 · HZ world       1.0        0%  ·    
+ 1996 ○ Gaia DR3 509251264 · HZ worl   78.5        0%  ·    
+ 1997 ○ Gliese 1500 b                 161.0        0%  ·    
+ 1998 ○ Gaia DR3 679001028 · HZ worl  321.0        0%  ·    
+ 1999 ● Gaia DR3 6076746 · HZ world   219.1      gone  ◎    
+▶2000 ● Gliese 5 b                      0.0 none seen  ◎    
+        ◎ visited · arrived in Earth year 30 · Living       
+          biosphere confirmed                               
+        what arriving found: Microbes · life ✓ · minds none 
+          seen                                              
+        the light says now: life 11% · minds 1 in 18k (light
+  ↓ more below: PgDn (A− on the page fits more)             
+────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                                     
+ ◷ REST   [w] 1 y                                           
+ ■ END    [e] end the voyage                                
+ ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] host    
+          [D] within  [/] search    ↑↓ ←→ V Esc n q         
+=== finds with visited worlds 100×40, on the page of the docked world (page 69)
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑ more above: PgUp                                                                                
+ 1993 ○ Gaia DR3 59752741 · HZ world              204.6    245.6       11%        0%  ◉             
+ 1994 ○ Gaia DR3 42777977 · HZ world              287.1    314.1       11%        0%  ·             
+ 1995 ○ Gaia DR3 01972 · HZ world                   1.0     23.0       10%        0%  ·             
+ 1996 ○ Gaia DR3 509251264 · HZ world              78.5     92.5       10%        0%  ·             
+ 1997 ○ Gliese 1500 b                             161.0    161.0       10%        0%  ·             
+ 1998 ○ Gaia DR3 679001028 · HZ world             321.0    349.0       10%        0%  ·             
+ 1999 ● Gaia DR3 6076746 · HZ world               219.1    265.1   ✓ found      gone  ◎ visited     
+▶2000 ● Gliese 5 b                                  0.0    103.6   ✓ found none seen  ◎ visited     
+        ◎ visited · arrived in Earth year 30 · Living biosphere confirmed                           
+        what arriving found: Microbes · life ✓ · minds none seen                                    
+        the light says now: life 11% · minds 1 in 18k (light 103.6 y old; the ship's estimate, not  
+          what it found)                                                                            
+        FGK star · 99.6 ly from Sol                                                                 
+        seen: the world itself                                                                      
+        the ship was there: its report is in Hindsight (i) and the Chronicle                        
+                                                                                                    
+   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list                 
+   ◎ visited: the ship arrived there; its life and minds show what arriving found (✓ found · none   
+     seen · gone: only their end), not the light's odds                                             
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                             ◷ REST   [w] 1 y                                
+ ■ END    [e] end the voyage                        ▦ CHART  [k] lens  [K] by odds  [F] all kinds   
+                                                             [H] host  [D] within  [/] search       
+ ↑↓ finds  ←→ panels  V voyage  Esc Bridge  n note  q quit                                          
