@@ -18,8 +18,8 @@
 #
 # The shell runs on the bytecode VM (--bytecode). terminal_ui's adapter keeps IO @limit budgets,
 # which the VM hands to the evaluator through the bridge (package AGENT.md), so the shell is not
-# --strict-bytecode; the pure modules it drives (draw, screens, tui, session) are, and agree
-# with the interpreter (loop-tui-parity).
+# --strict-bytecode; the pure modules it drives (draw, screens, tui, session) are (loop-tui-vm, per PR),
+# and agree with the interpreter (loop-tui-parity, nightly: D-218).
 
 # The pinned runtime (runtime/bin/ailang, v1.0.0) unless AILANG names another binary (the
 # Makefile overrides AILANG, so its origin cannot tell): a newer ailang on PATH is not what the goldens were made with.
@@ -76,7 +76,7 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 # log, so nothing lands on the alternate screen; the shell's own last line is shown after.
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
-.PHONY: play play-replay loop-tui-test loop-tui-parity loop-tui-golden
+.PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden
 play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=sol UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	case "$(STARS)" in reach-100pc*) if ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi ;; esac; \
@@ -91,20 +91,28 @@ play-replay: ## R3-LOOP-LAB: re-feed RUN=<run>.ndjson's keys through the same se
 	@mkdir -p $(SCRATCH); $(LOOP_TUI_RUN) --entry replay --args-json "{\"run\":\"$(RUN)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\"}" sim/tools/loop_play.ail > $(SCRATCH)/play-replay.log 2>&1; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-replay.log; exit $$rc
 
-# The pure TUI modules on the strict VM and on the interpreter, byte for byte; each named-check
-# entry must print its ok word. In make strict and make parity (so ci-fast).
+# The pure TUI modules on the strict VM: each named-check entry must print its ok word, and the demo
+# entries feed the goldens (loop-tui-golden). Per PR (ci-loop through loop-tui-test).
 LOOP_TUI_PARITY := loop/draw_test:drawVm:draw-ok loop/screens_test:screensVm:screens-ok loop/session_test:sessionVm:session-ok loop/draw_test:drawDemo: loop/screens_test:screensDemo: loop/session_test:sessionDemo:
-loop-tui-parity: ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, tui) run wholly on the strict VM and agree with the interpreter
+loop-tui-vm: ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, session) run wholly on the strict VM; each named-check entry prints its ok word
 	@mkdir -p $(SCRATCH)
 	@for spec in $(LOOP_TUI_PARITY); do \
 	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; want=$${rest#*:}; \
-	  env -u AI_LIVE $(AILANG) run --quiet --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-vm.txt || { echo "loop-tui-parity: FAIL $$e (strict VM)"; exit 1; }; \
+	  env -u AI_LIVE $(AILANG) run --quiet --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-vm.txt || { echo "loop-tui-vm: FAIL $$e (strict VM)"; exit 1; }; \
+	  if [ -n "$$want" ]; then test "$$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)" = "$$want" || { echo "loop-tui-vm: FAIL $$e: $$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)"; exit 1; }; fi; \
+	  echo "loop-tui-vm: $$e $${want:-$$(wc -c < $(SCRATCH)/loop-tui-$$e-vm.txt | tr -d ' ') bytes} (strict VM)"; \
+	done
+
+# The same entries on the interpreter, byte for byte against the strict VM's. D-218: an engine
+# comparison, so nightly on play/loop-lab (.github/workflows/loop-nightly.yml on main) and in make test.
+loop-tui-parity: loop-tui-vm ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, session) agree with the interpreter byte for byte (nightly, D-218)
+	@for spec in $(LOOP_TUI_PARITY); do \
+	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; \
 	  env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-interp.txt || { echo "loop-tui-parity: FAIL $$e (interpreter)"; exit 1; }; \
 	  cmp -s $(SCRATCH)/loop-tui-$$e-vm.txt $(SCRATCH)/loop-tui-$$e-interp.txt || { echo "loop-tui-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
-	  if [ -n "$$want" ]; then test "$$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)" = "$$want" || { echo "loop-tui-parity: FAIL $$e: $$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)"; exit 1; }; fi; \
-	  echo "loop-tui-parity: $$e $${want:-$$(wc -c < $(SCRATCH)/loop-tui-$$e-vm.txt | tr -d ' ') bytes} (strict VM = interpreter)"; \
+	  echo "loop-tui-parity: $$e $$(wc -c < $(SCRATCH)/loop-tui-$$e-vm.txt | tr -d ' ') bytes (strict VM = interpreter)"; \
 	done
-strict parity: loop-tui-parity
+test: loop-tui-parity
 
 # The D-68 firewall for the TUI's modules is the kernel's loop-firewall (mk/loop.mk,
 # tools/loop_firewall.sh): one guard over every client, so the two lists cannot drift apart.
@@ -112,7 +120,7 @@ strict parity: loop-tui-parity
 loop-tui-firewall: loop-firewall ## R3-LOOP-LAB AC3: the TUI's modules pass the one D-68 guard (loop-firewall)
 
 # Line-mode goldens: every drawing helper and every screen over the fixture View.
-loop-tui-golden: loop-tui-parity ## R3-LOOP-LAB: drawDemo and screensDemo equal their committed goldens (tests/fixtures/loop/*_golden.txt)
+loop-tui-golden: loop-tui-vm ## R3-LOOP-LAB: drawDemo and screensDemo equal their committed goldens (tests/fixtures/loop/*_golden.txt)
 	@cmp $(SCRATCH)/loop-tui-drawDemo-vm.txt $(LOOP_TUI_FIX)/draw_golden.txt || { echo "loop-tui-golden: drawDemo differs from $(LOOP_TUI_FIX)/draw_golden.txt"; exit 1; }
 	@cmp $(SCRATCH)/loop-tui-screensDemo-vm.txt $(LOOP_TUI_FIX)/screens_golden.txt || { echo "loop-tui-golden: screensDemo differs from $(LOOP_TUI_FIX)/screens_golden.txt"; exit 1; }
 	@{ cat $(LOOP_TUI_FIX)/tui_golden.md; echo; } | cmp - $(SCRATCH)/loop-tui-sessionDemo-vm.txt || { echo "loop-tui-golden: the pure session on the strict VM differs from the shell's transcript $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }
@@ -121,9 +129,9 @@ loop-tui-golden: loop-tui-parity ## R3-LOOP-LAB: drawDemo and screensDemo equal 
 # AC6: a whole game from a key script through the real shell in plain mode (no TTY), with a
 # note, against the golden transcript and run file; then the run replays to the same screens;
 # the note is in the run file and the transcript but not among the inputs given to step.
-loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named checks, goldens, a scripted game in line mode against its golden transcript (with a note), and its replay
+loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named checks on the strict VM (D-218), goldens, a scripted game in line mode against its golden transcript (with a note), and its replay
 	@mkdir -p $(SCRATCH)
-	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
+	@cd sim && $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \
 	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
 	cmp $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md || { diff $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md | head -20; echo "loop-tui-test: transcript differs from $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }; \
@@ -134,7 +142,7 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	$(MAKE) --no-print-directory play-replay RUN=$$out/golden-7.ndjson || exit 1; \
 	echo "loop-tui-test: two-leg scripted game to an ending = golden transcript ($$(grep -c "^## " $$out/golden-7.md) screens, a note), run file = golden, replay identical"
 test: loop-tui-test
-ci-fast: loop-tui-test
+ci-loop: loop-tui-test
 
 # Mark, 2026-12-17 ("do you have a way to track load times?"): a played game's step times, from the
 # sidecar loop_play writes beside the run (<run>.timing.ndjson); the slowest steps and each kind's.

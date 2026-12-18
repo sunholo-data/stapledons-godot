@@ -1,0 +1,191 @@
+module stapledons/sim/loop/hunt_screens
+
+-- The hunt for lone black holes on screen (R3-LOOP-SEARCH H4, H6; design_docs/planned/r3/
+-- loop-search-and-advisors.md §A2, §A4, the mock-up Mark approved on 2026-12-18): the watch card O
+-- opens, and the coverage map in the voyage lens (V). Data only from the View (HuntView, CoverageView:
+-- the ship's own records and forecast, never the truth, D-68). Its own module, apart from screens.ail,
+-- so the counsel strip (H9, H14: advice.stripFor) joins the card at one marked place.
+
+import ./types (View, Action, HuntView, WatchOptView, CoverageView, FoundHoleView, WatchView, VoyageView, SweepView)
+import ./advice (stripFor)
+import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Span, sp, tx, padText, padTextLeft, thousands, fixed, roundInt, keycap)
+import std/list (map, filter, flatMap, foldl, range, length, find, any, take, nth, sortBy)
+import std/string (join, repeat, startsWith, chars)
+import std/math (sqrt, floor, floatToInt, intToFloat, maxInt, minInt)
+import std/option (Option, Some, None)
+
+-- A watch preset's key: H1, H5, H10 (kernel kind "holewatch").
+export pure func isWatchCardKey(k: string) -> bool = k == "H1" || k == "H5" || k == "H10"
+
+-- 1, 2, 3 on the open card switch preset, as G's card does.
+export pure func watchKeyOfDigit(k: string) -> string = if k == "1" then "H1" else if k == "2" then "H5" else if k == "3" then "H10" else ""
+
+-- The preset O opens: a watch a card paused, if any, else H5 when open, else the first open one.
+export pure func watchDefault(v: View) -> string = {
+  let ks = map(\a. a.key, filter(\a. a.kind == "holewatch", v.actions))
+  let going = map(\a. a.key, filter(\a. a.kind == "holewatch" && isGoingOn(a), v.actions))
+  match going {
+    k :: _ => k,
+    [] => if any(\k. k == "H5", ks) then "H5" else match ks { k :: _ => k, [] => "" }
+  }
+}
+
+pure func isGoingOn(a: Action) -> bool = startsWith(a.label, "Continue the watch")
+
+-- Two significant figures, as the mock-up's 0.35, 2.2, 7.8.
+export pure func sig2(x: float) -> string =
+  if x < 0.0095 then fixed(x, 3) else if x < 0.995 then fixed(x, 2) else if x < 9.95 then fixed(x, 1) else fixed(x, 0)
+
+pure func yearsWord(y: float) -> string = if y == 1.0 then "1 year" else "${fixed(y, 0)} years"
+
+pure func clockY(y: float) -> string = if y < 9.95 then "${fixed(y, 1)} y" else "${fixed(y, 0)} y"
+
+-- The mass a watch costs: none from the drive; basking adds starlight's mass (negative cost).
+pure func watchMass(kg: float) -> string =
+  if kg < 0.0 - 0.0005 then "mass +${fixed(0.0 - kg, if 0.0 - kg >= 1.0 then 1 else 2)} kg" else "mass 0 t"
+
+-- One preset's row: its key, its span (or what is left of it), both clocks and the mass.
+pure func optRow(open: string, o: WatchOptView) -> [Span] = {
+  let mark = if o.key == open then sp(Warn, "▸") else tx(" ")
+  let span = if o.left < o.years - 0.0001 then "${fixed(o.left, 1)} y left" else yearsWord(o.years)
+  [mark, keycap(o.key), tx(padText("", 4 - length(chars(o.key)))), sp(if o.key == open then Strong else Plain, padText(span, 11)),
+   sp(Ship, "ship ${clockY(o.shipYears)}"), sp(Dim, " · "), sp(Earth, "Earth ${clockY(o.earthYears)}"), sp(Dim, " · "), sp(Mass, watchMass(o.massKg))]
+}
+
+-- A forecast bar: solid to the low end, hollow to the high end, on one scale for the card's rows.
+pure func forecastBar(lo: float, hi: float, top: float, cellsW: int) -> [Span] = {
+  let n = \x. if top <= 0.0 then 0 else minInt(cellsW, roundInt(intToFloat(cellsW) * x / top))
+  let a = maxInt(if lo > 0.0 then 1 else 0, n(lo))
+  let b = maxInt(a, n(hi))
+  [sp(Light, repeat("▮", a)), sp(Dim, repeat("▯", b - a)), tx(repeat(" ", cellsW - b))]
+}
+
+pure func nthF(xs: [float], i: int) -> float = match nth(xs, i) { Some(x) => x, None => 0.0 }
+
+pure func forecastRows(h: HuntView, o: WatchOptView, w: int) -> [[Span]] = {
+  let top = foldl(\m x. if x > m then x else m, 0.0, o.hi)
+  let barW = if w >= 72 then 16 else 10
+  map(\i. {
+    let r = nthF(h.radiiLy, i)
+    [tx(" "), sp(Dim, "within ${padTextLeft(fixed(r, 0), 3)} ly "), tx("")] ++ forecastBar(nthF(o.lo, i), nthF(o.hi, i), top, barW) ++
+    [sp(Strong, "  ${sig2(nthF(o.lo, i))} – ${sig2(nthF(o.hi, i))}"), sp(Dim, if i == 0 then " holes" else "")]
+  }, range(0, length(h.radiiLy)))
+}
+
+pure func pct(x: float) -> string = fixed(100.0 * x, 0)
+
+-- The card (D-21): what a watch does, every preset with both clocks and its mass, then the ship's own
+-- forecast for the open one with its range, before the key. Never "recommended" (§A2): the crew's
+-- counsel follows, by itself (a search card, §B6). asked: C pressed (the words at any width); face: the
+-- screens' face glyph for an emotion.
+export pure func watchCard(v: View, h: HuntView, k: string, asked: bool, face: string -> Span, w: int) -> [[Span]] = match find(\o. o.key == k, h.options) {
+  None => [],
+  Some(o) => {
+    let ruleW = minInt(60, maxInt(20, w - 2))
+    [[sp(Warn, "WATCH FOR DARK LENSES"), sp(Dim, " · at rest at ${h.atName}")],
+     [sp(Dim, repeat("─", ruleW))],
+     [tx("Hold still and measure where the stars are. A hole that")],
+     [tx("passes in front of a distant star nudges it, and the")],
+     [tx("nudge shows. No drive mass is spent; the ship basks.")],
+     []] ++
+    map(\x. optRow(k, x), h.options) ++
+    [[],
+     [sp(Dim, "THE SHIP'S FORECAST · ${yearsWord(o.left)} · Gaia's precision")]] ++
+    forecastRows(h, o, w) ++
+    [[tx(" "), sp(Plain, "chance of at least one within 100 ly: "), sp(Strong, "${pct(o.chanceLo)} – ${pct(o.chanceHi)} %")],
+     ] ++ (if w >= 70 then [[sp(Dim, " the range is how many holes there might be; finds will narrow it")]]
+       else [[sp(Dim, " the range is how many holes there might be;")], [sp(Dim, " finds will narrow it")]]) ++
+    (if h.baseYears > 0.0 then [[sp(Dim, " already watched from here: ${clockY(h.baseYears)}; only the new years count")]] else []) ++
+    (if h.records > 0 then [[sp(Dim, " records so far: ${show(h.records)} stars moved · ${show(length(h.found))} holes found · ${show(h.open)} not yet sure")]] else []) ++
+    counselStrip(v, k, asked, face, w) ++
+    [[],
+     [tx(" "), keycap("1"), keycap("2"), keycap("3"), sp(Dim, " H1 H5 H10  "), keycap("y"), sp(Bad, " watch: clocks move  "), keycap("x"), tx(" back out")]]
+  }
+}
+
+-- The counsel strip (R3-LOOP-SEARCH H9, H14): who backs which preset (counsel.cardFor's "watch" card,
+-- agendas over H1, H5, H10 from the card's own clocks, mass and forecast), joined here.
+export pure func counselStrip(v: View, k: string, asked: bool, face: string -> Span, w: int) -> [[Span]] = stripFor(v, k, 0, asked, face, w)
+
+-- ------------------------------------------------------------------ the coverage map (§A4, H6)
+
+export pure func cellLy() -> float = 75.0
+
+-- A found hole's cell from above (Sol's cell 0, 0; north up). One in Sol's own cell is drawn in the
+-- next cell its way, so both show.
+pure func cellIx(x: float) -> int = floatToInt(floor(x / cellLy() + 0.5))
+
+pure func holeCell(f: FoundHoleView) -> (int, int) = {
+  let i = cellIx(f.x);
+  let j = cellIx(f.y);
+  if i == 0 && j == 0 then (if absF(f.x) >= absF(f.y) then (if f.x < 0.0 then 0 - 1 else 1, 0) else (0, if f.y < 0.0 then 0 - 1 else 1)) else (i, j)
+}
+
+pure func found2(holes: [FoundHoleView], ci: int, cj: int) -> bool =
+  any(\f. match holeCell(f) { (i, j) => i == ci && j == cj }, holes)
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+
+-- The most of a cell's centre any sweep has checked, seen from above (a sweep covers the disc of its
+-- radius about its lens): 1 swept, between part-swept, 0 not.
+pure func sweptAt(sweeps: [SweepView], cx: float, cy: float) -> float =
+  foldl(\m s. { let dx = cx - s.x; let dy = cy - s.y; if dx * dx + dy * dy <= s.radiusLy * s.radiusLy && s.done > m then s.done else m }, 0.0, sweeps)
+
+pure func cellSpan(vg: VoyageView, c: CoverageView, i: int, j: int, mi: int, mj: int) -> Span = {
+  let cx = intToFloat(i - mi) * cellLy()
+  let cy = intToFloat(mj - j) * cellLy()
+  if i == mi && j == mj then sp(Strong, "☉")
+  else if found2(c.holes, i - mi, mj - j) then sp(Warn, "◉")
+  else {
+    let d = sweptAt(vg.sweeps, cx, cy)
+    if d >= 0.999 then sp(Ship, "█") else if d > 0.0 then sp(Ship, "▒") else sp(Dim, "·")
+  }
+}
+
+pure func mapRow(vg: VoyageView, c: CoverageView, j: int, cols: int, mi: int, mj: int) -> [Span] =
+  flatMap(\i. if i == cols - 1 then [cellSpan(vg, c, i, j, mi, mj)] else [cellSpan(vg, c, i, j, mi, mj), tx(" ")], range(0, cols))
+
+pure func lensName(c: CoverageView, holes: [FoundHoleView], at: string) -> string =
+  match find(\f. f.id == at, holes) { Some(f) => f.name, None => if at == "hole" then "the hole" else at }
+
+pure func presetOf(s: SweepView) -> string = if s.radiusLy < 500.0 then "G1" else "G2/G3"
+
+pure func sweepLegend(c: CoverageView, s: SweepView) -> [Span] =
+  if s.done >= 0.999 then [sp(Ship, "█"), sp(Dim, " swept to ${thousands(roundInt(s.radiusLy))} ly (${lensName(c, c.holes, s.lensAt)}, ${presetOf(s)})")]
+  else [sp(Ship, "▒"), sp(Dim, " ${pct(s.done)} % swept to ${thousands(roundInt(s.radiusLy))} ly (${lensName(c, c.holes, s.lensAt)}, ${presetOf(s)})")]
+
+pure func fromSol(f: FoundHoleView) -> float = sqrt(f.x * f.x + f.y * f.y + f.z * f.z)
+
+-- The legend names the four nearest Sol; the map marks every one.
+pure func nearestFirst(hs: [FoundHoleView]) -> [FoundHoleView] =
+  sortBy(\a b. if fromSol(a) < fromSol(b) then 0 - 1 else if fromSol(a) > fromSol(b) then 1 else 0, hs)
+
+pure func holeLegend(f: FoundHoleView) -> [Span] =
+  [sp(Warn, "◉"), sp(Dim, " ${f.name}, ${fixed(sqrt(f.x * f.x + f.y * f.y + f.z * f.z), 0)} ly from Sol: ${f.band}${if f.reached then ", weighed" else ""}")]
+
+pure func watchLine(c: CoverageView) -> [[Span]] =
+  if length(c.watches) == 0 then [[sp(Dim, "no watch for dark lenses yet: O at rest")]]
+  else {
+    let yrs = foldl(\a x. a + x.years, 0.0, c.watches)
+    let deep = foldl(\m x. if x.depthLy > m then x.depthLy else m, 0.0, c.watches)
+    let recs = foldl(\a x. a + x.records, 0, c.watches)
+    [[sp(Dim, "watched ${clockY(yrs)} in all, ${show(recs)} stars moved;")], [sp(Dim, "a 7-sun hole within about ${fixed(deep, 0)} ly would have shown")]]
+  }
+
+-- The map (the mock-up's: 1 cell = 75 ly, Sol at the centre, north up), then the legend and the share
+-- of the 1,000 ly about Sol no sweep has checked.
+export pure func coverageLines(vg: VoyageView, c: CoverageView, w: int) -> [[Span]] = {
+  let cols0 = minInt(25, maxInt(9, (w - 1) / 2))
+  let cols = if cols0 % 2 == 0 then cols0 - 1 else cols0
+  let rows = 9
+  let mi = cols / 2
+  let mj = rows / 2
+  [[sp(Dim, "THE VOYAGE · coverage seen from above, 1 cell = ${fixed(cellLy(), 0)} ly")]] ++
+  map(\j. mapRow(vg, c, j, cols, mi, mj), range(0, rows)) ++
+  [[]] ++
+  map(\s. sweepLegend(c, s), vg.sweeps) ++
+  [[sp(Dim, "·"), sp(Dim, " not swept")]] ++
+  map(holeLegend, take(4, nearestFirst(c.holes))) ++ (if length(c.holes) > 4 then [[sp(Dim, "  and ${show(length(c.holes) - 4)} more found holes (each ◉)")]] else []) ++
+  [[tx("unswept within ${thousands(roundInt(c.radiusLy))} ly: "), sp(Warn, "${pct(c.unswept)} %")]] ++
+  watchLine(c)
+}
