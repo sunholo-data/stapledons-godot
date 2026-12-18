@@ -1,0 +1,377 @@
+module stapledons/sim/loop/hunt_test
+
+-- R3-LOOP-SEARCH H2-H6 (design loop-search-and-advisors.md; ledger D-217): the hole hunt's named checks.
+-- Reads the hidden truth (a test, never a client). Entries: huntVm (one line per check, verdict
+-- last: hunt-ok), huntCaptures (the watch card and the voyage lens's coverage at 60 and 80 columns).
+
+import stapledons/sim/loop/truth (LoneHole, loneHolesWithin, loneDensityPc3, loneCellMean, watchPassages, locateLoneHole, loneHoleAt)
+import stapledons/sim/loop/hunt (Hunt, Watch, FoundHole, DarkLensRec, emptyHunt, forecastFor, watchDepthLy, confirmAt, foundById)
+import stapledons/sim/loop/types (Event, Setup, View, defaultSetup, canonSetup)
+import stapledons/sim/loop/state (GameState, Phase, Docked, Council)
+import stapledons/sim/loop/step (newGame, stepKey, legal, isStopWatch, stopWatchId)
+import stapledons/sim/loop/actions (refreshOptions)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/record (Input, input, inputLine, replay, replayDigest, headerLine, decodeRun, encodeRun, replayRun)
+import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
+import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Plans, Chart)
+import stapledons/sim/loop/tui (Ui, Outcome, initialUi, onKey, frame)
+import stapledons/sim/loop/draw (Span, lineText, lineCells, cells)
+import pkg/sunholo/terminal_ui/events (Input as KeyInput, Character)
+import pkg/sunholo/observe/microlens (lensMassSun)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale, dot)
+import std/list (map, filter, foldl, length, range, all, any, find, last, take, nth)
+import std/string (formatFixed, join, contains, toLower, lines)
+import std/math (sqrt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+pure func sol() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+
+pure func near(a: float, b: float, tol: float) -> bool = absF(a - b) <= tol
+
+pure func unit(v: Vec3) -> Vec3 = scale(1.0 / norm(v), v)
+
+-- A game with no crew cards (life off), so a watch runs its whole span.
+pure func quiet() -> Setup = { defaultSetup() | life: false }
+
+pure func verdict(rs: [(string, bool)]) -> string =
+  join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then "hunt-ok" else "hunt-FAIL"])
+
+-- ------------------------------------------------------------------ H2: the hidden population
+
+-- Within 300 ly of Sol the count is the seed's density times the volume, within four standard
+-- deviations of Poisson; the density is in the prior's range (6.7e-5 to 1.6e-4 per pc^3); masses
+-- 5 to 15 suns; the same cells answer the same from another centre (lazy and consistent); the
+-- draw is deterministic.
+pure func lyPc() -> float = 3.261563777
+
+export pure func checkHolePopulation(seed: int) -> bool = {
+  let hs = loneHolesWithin(seed, sol(), 300.0, 0.0);
+  let d = loneDensityPc3(seed);
+  let rPc = 300.0 / lyPc();
+  let mean = d * 4.0 / 3.0 * 3.141592653589793 * rPc * rPc * rPc;
+  let n = intToFloat(length(hs));
+  let off = { x: 60.0, y: 0.0 - 40.0, z: 20.0 };
+  let sub30 = loneHolesWithin(seed, off, 30.0, 0.0);
+  d >= 0.000067 && d <= 0.00016 && absF(n - mean) <= 4.0 * sqrt(mean) + 1.0
+    && all(\h. h.massSun >= 5.0 && h.massSun <= 15.0 && norm(loneHoleAt(h, 0.0)) <= 300.0, hs)
+    && all(\h. norm(sub(loneHoleAt(h, 0.0), off)) > 30.0 || any(\g. g.key == h.key, hs), sub30)
+    && show(hs) == show(loneHolesWithin(seed, sol(), 300.0, 0.0))
+}
+
+-- ------------------------------------------------------------------ H3: the watch
+
+pure func watchOf(s: GameState) -> Option[Watch] = last(s.knowledge.hunt.watches)
+
+-- H1 at Sol in a quiet game: both clocks move one year, no drive mass is spent (basking adds a
+-- little), the records are exactly what the truth saw from there in that year (watch 1, part 0),
+-- the watch is done, and H1 is offered again as a new watch; the same step twice is the same.
+export pure func checkWatchRest(seed: int) -> bool = {
+  let s0 = newGame(seed, quiet());
+  match (stepKey(s0, "H1"), stepKey(s0, "H1")) {
+    (Ok((s1, evs)), Ok((s1b, _))) => {
+      let h = s1.knowledge.hunt;
+      near(s1.tau - s0.tau, 1.0, 0.000001) && near(s1.t - s0.t, 1.0, 0.000001)
+        && s1.ledger.freeMassKg >= s0.ledger.freeMassKg
+        && show(h.records) == show(map(\r. { r | watch: 1 }, watchPassages(seed, s0.pos, s0.t, 1.0, 0.0, 64)))
+        && any(\e. e.kind == "dark_lens", evs) && any(\e. e.kind == "watch" && e.title == "The watch is done", evs)
+        && (match watchOf(s1) { Some(w) => w.done == 1.0 && w.years == 1.0 && w.parts == 1, None => false })
+        && (match find(\a. a.key == "H1", legal(s1)) { Some(a) => a.label == "Watch the sky for dark lenses: 1 year", None => false })
+        && (match s1.phase { Docked => true, _ => false })
+        && show(s1.knowledge.hunt) == show(s1b.knowledge.hunt)
+    },
+    _ => false
+  }
+}
+
+-- H5 with the crew aboard: a card pauses it, its last option "Stop the watch here" (with its
+-- badges); answering the card goes on (the watch resumes and runs further), stopping ends the watch
+-- where it stood (years = what it ran) with the card still waiting, and its option gone.
+export pure func checkWatchPause(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(s0, "H5") {
+    Err(_) => false,
+    Ok((s1, _)) => match s1.phase {
+      Council(d) => {
+        let ran = match watchOf(s1) { Some(w) => w.done, None => 0.0 };
+        let lastIsStop = match last(d.options) { Some(o) => o.id == "${stopWatchId()}:H5" && isStopWatch(o.id) && o.badges != [], None => false };
+        let resumed = match stepKey(s1, "1") {
+          Ok((s2, evs2)) => any(\e. e.kind == "watch" && e.title == "The watch resumes · ${formatFixed(5.0 - ran, 1)} y to go", evs2)
+            && (match watchOf(s2) { Some(w) => w.done > ran && w.index == 1, None => false }),
+          Err(_) => false
+        };
+        let stopped = match stepKey(s1, show(length(d.options))) {
+          Ok((s3, _)) => (match s3.phase { Council(d3) => not any(\o. isStopWatch(o.id), d3.options), _ => false })
+            && (match watchOf(s3) { Some(w) => w.years == w.done && w.done == ran, None => false }),
+          Err(_) => false
+        };
+        ran > 0.0 && ran < 5.0 && lastIsStop && resumed && stopped
+      },
+      _ => false
+    }
+  }
+}
+
+-- New rules for new games only: a game begun before (holeHunt false) offers no watch, has no hunt
+-- in its View and no coverage, and its header has no "hole_hunt"; a new game's header has
+-- "hole_hunt":1, and its run (a watch in it) replays from its encoded form to the same state.
+export pure func checkHoleHuntReplays(seed: int) -> bool = {
+  let old = newGame(seed, { quiet() | holeHunt: false });
+  let vOld = observe(old);
+  let fresh = replay(seed, quiet(), map(input, ["H1"]));
+  let direct = match stepKey(newGame(seed, quiet()), "H1") { Ok((s1, _)) => show(s1.knowledge.hunt), Err(_) => "" };
+  let runOk = match decodeRun("${headerLine(seed, quiet())}\n${inputLine(input("H1"))}\n") {
+    Ok(r) => r.holeHunt && (match replayRun(r) { Ok(rp) => show(rp.state.knowledge.hunt) == direct, Err(_) => false }),
+    Err(_) => false
+  };
+  not any(\a. a.kind == "holewatch", legal(old)) && (match vOld.hunt { None => true, Some(_) => false })
+    && (match vOld.voyage { Some(vg) => (match vg.coverage { None => true, Some(_) => false }), None => true })
+    && not contains(headerLine(seed, { quiet() | holeHunt: false }), "hole_hunt")
+    && contains(headerLine(seed, quiet()), "\"hole_hunt\":1")
+    && show(fresh.state.knowledge.hunt) == direct && length(fresh.refusals) == 0
+    && runOk
+}
+
+-- ------------------------------------------------------------------ the records and the fit
+
+pure func trueHoleOf(hs: [LoneHole], r: DarkLensRec) -> Option[LoneHole] =
+  find(\h. dot(unit(sub(loneHoleAt(h, r.epoch), r.from)), r.dir) > 0.999999999, hs)
+
+pure func recordGood(hs: [LoneHole], r: DarkLensRec) -> bool = match trueHoleOf(hs, r) {
+  Some(h) => absF(lensMassSun(r.thetaEMas, r.parallaxMas) - h.massSun) <= 2.0 * sqrt(5.0) * r.relErr * h.massSun,
+  None => false
+}
+
+pure func tenYears() -> Watch = { index: 1, key: "H10", at: "Sol", from: sol(), years: 10.0, done: 10.0, t0: 0.0, tau0: 0.0, base: 0.0, parts: 1 }
+
+-- Every record's own mass (its ring and parallax, observe microlens.lensMassSun) is within two
+-- standard deviations (2 · √5 · its relative error, the linear propagation of m ∝ θE²/π) of the
+-- true hole's in at least 85 % of the records of a 10-year watch from Sol (most records sit at the
+-- five-sigma floor, where θE² over π skews the tail past the linear 95 %; seeds 7 and 11 give 89 %
+-- and 93 %); every found hole's fitted mass is within its stated error in at least 90 % of the
+-- holes (both seeds: all), and the ship can find every one where the light placed it.
+export pure func checkDarkLensRecords(seed: int) -> bool = {
+  let hs = loneHolesWithin(seed, sol(), 1000.0, 0.0);
+  let recs = watchPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
+  let good = filter(\r. recordGood(hs, r), recs);
+  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [] }, 10.0);
+  let fits = filter(\f. match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
+      Some((_, m)) => absF(f.massSun - m) <= f.massErr,
+      None => false
+    }, found);
+  length(recs) >= 20 && intToFloat(length(good)) >= 0.85 * intToFloat(length(recs))
+    && length(found) >= 3 && intToFloat(length(fits)) >= 0.9 * intToFloat(length(found))
+}
+
+export pure func recordsProbe(seed: int) -> string = {
+  let hs = loneHolesWithin(seed, sol(), 1000.0, 0.0);
+  let recs = watchPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
+  let good = filter(\r. recordGood(hs, r), recs);
+  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [] }, 10.0);
+  let fits = map(\f. match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
+      Some((p, m)) => "${f.name} ${formatFixed(f.distanceLy, 1)} ly fit ${formatFixed(f.massSun, 2)}±${formatFixed(f.massErr, 2)} true ${formatFixed(m, 2)} at ${formatFixed(norm(p), 1)} ly n=${show(f.records)}",
+      None => "${f.name} ${formatFixed(f.distanceLy, 1)} ly NOT LOCATED"
+    }, found);
+  "recs ${show(length(recs))} good ${show(length(good))} found ${show(length(found))}\n${join("\n", fits)}"
+}
+
+-- ------------------------------------------------------------------ H4: the card and the found hole
+
+pure func textOf(lines: [[Span]]) -> [string] = map(lineText, lines)
+
+pure func nthF(xs: [float], i: int) -> float = match nth(xs, i) { Some(x) => x, None => 0.0 }
+
+pure func keysOut(v: View, ks: [string]) -> Outcome =
+  foldl(\o key. { let r = onKey(o.ui, v, KeyInput(Character(key))); match r.act { None => { r | act: o.act }, Some(_) => r } }, { ui: initialUi(), act: None, note: None, ask: None }, ks)
+
+-- The card's numbers are the legal actions' own (both clocks, the mass), the forecast's ranges run
+-- low to high, and the card says what a watch does, the forecast with its range and the line that
+-- finds will narrow it; never "recommended"; it fits 60 and 80 columns. O opens it on H5, 1 to 3
+-- switch preset, x backs out without a step and y takes it.
+export pure func checkWatchCardBound(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  let v = observe(s0);
+  match v.hunt {
+    None => false,
+    Some(h) => {
+      let acts = filter(\a. a.kind == "holewatch", v.actions);
+      let bound = map(\o. o.key, h.options) == ["H1", "H5", "H10"]
+        && all(\o. match find(\a. a.key == o.key, acts) { Some(a) => a.cost.shipYears == o.shipYears && a.cost.earthYears == o.earthYears && a.cost.massKg == o.massKg, None => false }, h.options)
+        && all(\o. all(\i. nthF(o.lo, i) < nthF(o.hi, i), range(0, 3)) && o.chanceLo < o.chanceHi && o.depthLy > 0.0, h.options);
+      let txt = join("\n", textOf(watchCard(v, h, "H5", false, faceGlyph, 60)));
+      -- as drawn: the counsel's words under the card wrap to the screen like every line
+      let fits = all(\l. cells(l) <= 60, lines(frame(defaultProfile(), keysUi(v, ["O"]), v, 60, 0))) && all(\l. cells(l) <= 80, lines(frame(defaultProfile(), keysUi(v, ["O", "3"]), v, 80, 0)));
+      bound && fits && contains(txt, "WATCH FOR DARK LENSES") && contains(txt, "THE SHIP'S FORECAST") && contains(txt, "finds will narrow it")
+        && contains(txt, "chance of at least one within 100 ly") && not contains(toLower(txt), "recommend")
+        && (keysOut(v, ["O"])).ui.lens == "H5" && (keysOut(v, ["O", "1"])).ui.lens == "H1" && (keysOut(v, ["O", "3"])).ui.lens == "H10"
+        && (keysOut(v, ["O", "x"])).ui.lens == "" && (keysOut(v, ["O", "x"])).act == None && (keysOut(v, ["O", "y"])).act == Some("H5")
+    }
+  }
+}
+
+-- The truth's nearest lone hole to Sol, put in the ship's knowledge as a found hole as a watch
+-- would have (its true direction from Sol; its place off by `offLy` sideways), then on the chart.
+pure func nearestLone(seed: int) -> Option[LoneHole] =
+  foldl(\acc h. match acc { None => Some(h), Some(b) => if norm(loneHoleAt(h, 0.0)) < norm(loneHoleAt(b, 0.0)) then Some(h) else acc }, None,
+    loneHolesWithin(seed, sol(), 60.0, 0.0))
+
+pure func withFound(s: GameState, h: LoneHole, offLy: float) -> GameState = {
+  let p = loneHoleAt(h, s.t);
+  let u = unit(p);
+  let side = unit({ x: 0.0 - u.y, y: u.x, z: 0.0 });
+  let f = { id: "dl1", index: 1, name: "Dark lens 1", pos: add(p, scale(offLy, side)), from: sol(), dir: u, distanceLy: norm(p), thetaEMas: 1.0, parallaxMas: 1.0,
+    massSun: h.massSun * 1.1, massErr: h.massSun * 0.3, confirmedEarthYears: s.t, records: 3, located: false, reached: false, distRel: 0.1 };
+  refreshOptions({ s | knowledge: { s.knowledge | hunt: { s.knowledge.hunt | found: [f] } } })
+}
+
+pure func press(s: GameState, k: string) -> GameState = match stepKey(s, k) { Ok((s2, _)) => s2, Err(_) => s }
+
+pure func settle(s: GameState, n: int) -> GameState =
+  if n <= 0 then s else match s.phase { Council(_) => settle(press(s, "1"), n - 1), _ => s }
+
+pure func flyTo(s: GameState, id: string) -> GameState = match find(\o. o.world == id, s.options) {
+  Some(o) => settle(press(settle(press(s, "${show(o.index)}s"), 20), "y"), 40),
+  None => s
+}
+
+-- A found hole is a destination (◉ with its mass band on the chart, no world: no chance of life);
+-- flown to where the light placed it 2 ly off, the ship stops there, sees where the hole is and is
+-- offered the rest of the way; flown on, it is there: it weighs the hole (the true mass), rests at
+-- it, and G1 sweeps through its lens with its own mass; the sweep is kept under that lens.
+export pure func checkFoundHoleDestination(seed: int) -> bool = match nearestLone(seed) {
+  None => false,
+  Some(h) => {
+    let s0 = withFound(newGame(seed, quiet()), h, 2.0);
+    let v0 = observe(s0);
+    let offered = any(\c. c.kind == "darklens" && c.world == "dl1" && any(\x. contains(x, "suns"), c.signals) && c.livingNow == 0.0, v0.candidates);
+    let s1 = flyTo(s0, "dl1");
+    let near1 = s1.at == "dl1-near" && (match foundById(s1.knowledge.hunt, "dl1") { Some(f) => f.located && not f.reached, None => false })
+      && any(\o. o.world == "dl1" && o.distanceLy < 2.5, s1.options);
+    let s2 = flyTo(s1, "dl1");
+    let there = s2.at == "dl1" && (match foundById(s2.knowledge.hunt, "dl1") { Some(f) => f.reached && f.massSun == h.massSun && f.massErr == 0.0, None => false })
+      && not any(\o. o.world == "dl1", s2.options);
+    let g1 = find(\a. a.key == "G1", legal(s2));
+    let swept = match stepKey(s2, "G1") {
+      Ok((s3, _)) => any(\w. w.lensAt == "dl1" && w.radiusLy == 300.0, s3.sweeps),
+      Err(_) => false
+    };
+    offered && near1 && there && (match g1 { Some(a) => a.target == "dl1", None => false }) && swept
+  }
+}
+
+-- A found hole's distance carries its range (Mark, 2026-12-18): from the fit's own error (records
+-- only, D-68), the View's nearLy < distanceLy < farLy, two standard deviations of the parallax; the
+-- card's head shows "N ly (a–b)" with the line that a single sighting places it roughly, the chart row
+-- its range; once the ship has seen it where it is, the range closes.
+pure func oneSighting(s: GameState, h: LoneHole, rel: float) -> GameState = {
+  let s1 = withFound(s, h, 0.0);
+  let p = loneHoleAt(h, s.t);
+  refreshOptions({ s1 | knowledge: { s1.knowledge | hunt: { s1.knowledge.hunt | found: map(\f. { f | records: 1, pos: p, distanceLy: norm(p), distRel: rel }, s1.knowledge.hunt.found) } } })
+}
+
+export pure func checkFoundHoleRange(seed: int) -> bool = match nearestLone(seed) {
+  None => false,
+  Some(h) => {
+    let s0 = oneSighting(newGame(seed, quiet()), h, 0.15);
+    let v0 = observe(s0);
+    let d = norm(loneHoleAt(h, s0.t));
+    let ranged = match v0.hunt {
+      Some(hv) => (match hv.found {
+        [f] => f.nearLy < f.distanceLy && f.distanceLy < f.farLy && absF(f.nearLy - d / 1.3) < 0.001 && absF(f.farLy - d / 0.7) < 0.001,
+        _ => false }),
+      None => false
+    };
+    match find(\o. o.world == "dl1", s0.options) {
+      None => false,
+      Some(o) => {
+        let card = frame(defaultProfile(), { initialUi() | screen: Plans, selected: o.index }, v0, 80, 0);
+        let chart = frame(defaultProfile(), { initialUi() | screen: Chart, selected: o.index }, v0, 80, 0);
+        let s1 = flyTo(s0, "dl1");
+        let closed = match (observe(s1)).hunt { Some(hv) => all(\f. f.nearLy == f.farLy, hv.found), None => false };
+        ranged && contains(card, " ly (") && contains(card, "a single sighting places it roughly") && contains(chart, "range ") && closed
+      }
+    }
+  }
+}
+
+export pure func destinationProbe(seed: int) -> string = match nearestLone(seed) {
+  None => "no lone hole within 60 ly",
+  Some(h) => {
+    let s0 = withFound(newGame(seed, quiet()), h, 2.0);
+    let s1 = flyTo(s0, "dl1");
+    let s2 = flyTo(s1, "dl1");
+    "hole ${h.key} at ${formatFixed(norm(loneHoleAt(h, 0.0)), 1)} ly mass ${formatFixed(h.massSun, 2)}; options0 ${show(map(\o. (o.world, o.kind, o.index), s0.options))}; s1 at ${s1.at} t ${formatFixed(s1.t, 2)}; s2 at ${s2.at} t ${formatFixed(s2.t, 2)}; legal ${show(map(\a. a.key, legal(s2)))}; found ${show(s2.knowledge.hunt.found)}"
+  }
+}
+
+export pure func huntVm(_u: int) -> string =
+  verdict([
+    ("holePopulation", checkHolePopulation(7) && checkHolePopulation(11) && checkHolePopulation(126)),
+    ("watchRest", checkWatchRest(7)),
+    ("watchPause", checkWatchPause(7)),
+    ("holeHuntReplays", checkHoleHuntReplays(7)),
+    ("darkLensRecords", checkDarkLensRecords(7) && checkDarkLensRecords(11)),
+    ("watchCardBound", checkWatchCardBound(7)),
+    ("foundHoleDestination", checkFoundHoleDestination(7)),
+    ("foundHoleRange", checkFoundHoleRange(7))
+  ])
+
+-- ------------------------------------------------------------------ captures (for review)
+
+pure func keysUi(v: View, ks: [string]) -> Ui = (keysOut(v, ks)).ui
+
+-- The watch card O opens at Sol in a new game, and the voyage lens (V) after a five-year watch at
+-- Sol and the sweep G1 through a found hole, at 60 and 80 columns.
+export pure func huntCaptures(seed: int) -> string = {
+  let s0 = newGame(seed, quiet());
+  let v0 = observe(s0);
+  let watched = press(s0, "H5");
+  let voyage = match nearestLone(seed) {
+    None => watched,
+    Some(h) => press(flyTo(flyTo(withFound(watched, h, 0.0), "dl1"), "dl1"), "G1")
+  };
+  let v1 = observe(voyage);
+  join("\n", ["=== watch card, 60 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 60, 60),
+    "=== watch card, 80 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 80, 60),
+    "=== voyage lens with coverage, 60 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 60, 80),
+    "=== voyage lens with coverage, 80 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 80, 80)])
+}
+
+-- The Bridge and Plans of a new game at 80x24 and 60x30 (the watch's [O] in the LOOK group).
+export pure func barCaptures(seed: int) -> string = {
+  let v0 = observe(newGame(seed, { defaultSetup() | destRank: "kind" }));
+  join("\n", ["=== Bridge 80x24", frame(defaultProfile(), initialUi(), v0, 80, 24), "=== Plans 80x24", frame(defaultProfile(), keysUi(v0, ["o"]), v0, 80, 24),
+    "=== Bridge 60x30", frame(defaultProfile(), initialUi(), v0, 60, 30)])
+}
+
+-- After a real ten-year watch at Sol (no card): the Chart with the nearest found holes (◉ and the
+-- mass band) at 80 columns, and the voyage lens's coverage with every found hole at 80 and 60.
+export pure func chartCaptures(seed: int) -> string = {
+  let s1 = press(newGame(seed, quiet()), "H10");
+  let v1 = observe(s1);
+  join("\n", ["=== Chart after H10 at Sol, 80x40", frame(defaultProfile(), keysUi(v1, ["m"]), v1, 80, 40),
+    "=== Voyage lens after H10 at Sol, 80 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 80, 70),
+    "=== Voyage lens after H10 at Sol, 60 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 60, 70)])
+}
+
+-- The watch card O opens in a new game with the crew's counsel under it, and a found hole's card and
+-- chart row after a single sighting, at 80 and 60 columns (make loop-search-captures; for review).
+export pure func searchCaptures(seed: int) -> string = {
+  let v0 = observe(newGame(seed, defaultSetup()));
+  let found = match nearestLone(seed) { Some(h) => oneSighting(newGame(seed, defaultSetup()), h, 0.15), None => newGame(seed, defaultSetup()) };
+  let v1 = observe(found);
+  let idx = match find(\o. o.world == "dl1", found.options) { Some(o) => o.index, None => 0 };
+  let watched = press(newGame(seed, quiet()), "H10");
+  let v2 = observe(watched);
+  let realIdx = match find(\o. o.kind == "darklens", watched.options) { Some(o) => o.index, None => 0 };
+  join("\n", ["=== watch card with counsel, 80 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 80, 0),
+    "=== watch card with counsel, 60 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 60, 0),
+    "=== found hole's card (one sighting), 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 80, 0),
+    "=== found hole's card (one sighting), 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 60, 0),
+    "=== found hole on the chart, 80 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 80, 0),
+    "=== found hole on the chart, 60 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 60, 0),
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 80, 0),
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 60, 0)])
+}
