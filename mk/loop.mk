@@ -6,7 +6,7 @@ LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
 # AILANG as a command that works after `cd sim`: a path (runtime/bin/ailang) made absolute, a bare
 # command name on PATH (CI's `ailang`) left alone.
 LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
-LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
+LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok loop/hunt_test:huntVm:hunt-ok loop/counsel_test:counselVm:counsel-ok
 
 # D-186 (Mark, 2026-12-16): "the whole idea was quick iteration ... then when we push to git we can
 # run the checks". loop-test and loop-parity take minutes to hours and several at once froze his live
@@ -28,7 +28,7 @@ loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's n
 	@$(LOOP_LONG_GUARD)
 	@mkdir -p $(SCRATCH)
 	@$(AILANG) check --package sim > $(SCRATCH)/loop-check.log 2>&1 || { tail -20 $(SCRATCH)/loop-check.log; echo "loop-test: FAIL ailang check --package sim"; exit 1; }
-	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/loop_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/loop_test.ail loop/counsel_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
 	@pin=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry selectionPinVm --args-json 0 sim/loop/loop_test.ail); test "$$pin" = "selection-pin-ok" || { echo "$$pin"; echo "loop-test: FAIL the pinned selection probability"; exit 1; }
 	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) on the $(LOOP_TEST_ENGINE) (ailang check --package sim clean; the pinned 1-in-N is the package's)"
 
@@ -133,11 +133,26 @@ loop-interp-test: ## D-218 nightly: the loop's named tests (loop, draw, screens,
 # kernel check passes on the strict bytecode VM (loopVm, about 25 s; the interpreter takes minutes).
 # The full play gates (package check, the interpreter run and VM = interpreter parity, goldens,
 # replay, step and agent runs) follow in the background before the merge to main.
+.PHONY: loop-hunt-test
+loop-hunt-test: ## R3-LOOP-SEARCH (D-217): the hunt for lone holes' named checks on the strict VM (about 40 s; in loop-parity on GitHub)
+	@mkdir -p .godot/tmp
+	@$(LOOP_RUN) --bytecode --strict-bytecode --entry huntVm --args-json 0 sim/loop/hunt_test.ail > .godot/tmp/loop-hunt-vm.log 2>&1; test "$$(tail -1 .godot/tmp/loop-hunt-vm.log)" = "hunt-ok" || { grep -v ' ok$$' .godot/tmp/loop-hunt-vm.log | tail -20; echo "loop-hunt-test: FAIL"; exit 1; }
+	@echo "loop-hunt-test: ok ($$(grep -c ' ok$$' .godot/tmp/loop-hunt-vm.log) named checks on the strict VM)"
+
 .PHONY: play-quick
 play-quick: ## D-186: the under-a-minute check before a change reaches Mark's next game
 	@mkdir -p .godot/tmp; ls sim/loop/*.ail sim/tools/loop_play.ail | xargs -P 6 -n 1 $(AILANG) check > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry loopVm --args-json 0 sim/loop/loop_test.ail > .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "loop-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (named checks on the strict VM)"; exit 1; }
+	@$(LOOP_RUN) --bytecode --strict-bytecode --entry counselVm --args-json 0 sim/loop/counsel_test.ail >> .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "counsel-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (the counsel's named checks on the strict VM)"; exit 1; }
 	@echo "play-quick: ok ($$(grep -c ' ok$$' .godot/tmp/play-quick-vm.log) named checks on the strict VM); the full play gates run in the background before main"
+
+# D-217 (R3-LOOP-SEARCH H9, H13): the crew's counsel, its named checks on the strict VM (also in
+# play-quick) and what the crew say on the first cards from Sol and the search cards at the hole.
+.PHONY: loop-counsel-test loop-counsel
+loop-counsel-test: ## D-217: the crew's counsel (legal picks, the guard, trust bands, twin truths, heed, versioning, the words) on the strict VM
+	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry counselVm --args-json 0 sim/loop/counsel_test.ail); echo "$$out"; test "$$(echo "$$out" | tail -1)" = "counsel-ok"
+loop-counsel: ## D-217: what the crew say on the first cards from Sol and the search cards at the hole (SEED=7; a finding, not a gate)
+	@$(LOOP_RUN) --bytecode --entry counselDemo --args-json $(or $(SEED),7) sim/loop/counsel_test.ail
 
 # ------------------------------------------------------------------ A2: voices (loop-lab.md §6.3, §6.4)
 # Never live: the ai service runs on its stub provider; AI_LIVE is dropped from every command.
@@ -162,3 +177,7 @@ LOOP_CORPUS_SEEDS ?= 8
 loop-corpus: ## R3-LOOP-LAB A2 (§6.4): which crew cards and offline voice lines LOOP_CORPUS_SEEDS seeded voyages reach; evidence for writing or cutting, never a target or a gate
 	@mkdir -p $(SCRATCH); runs=$$(for f in $(LOOP_VOICE_RUNS); do printf '"%s",' "$$f"; done); \
 	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json "{\"seeds\":$(LOOP_CORPUS_SEEDS),\"runs\":[$${runs%,}]}" $(LOOP_VOICES) 2> $(SCRATCH)/loop-corpus.err || { tail -5 $(SCRATCH)/loop-corpus.err; exit 1; }
+
+# D-217/D-218: the hunt's and the counsel's named checks, strict VM only, per PR (their
+# strict-VM-vs-interpreter comparison stays in LOOP_PARITY, nightly).
+ci-loop: loop-hunt-test loop-counsel-test

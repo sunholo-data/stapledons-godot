@@ -64,7 +64,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
- ■ END   [e] end the voyage                      ↑↓ ←→ k Esc n q                                    
+ ■ END   [e] end the voyage                      ↑↓ ←→ k C Esc n q                                  
 === plans, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -92,7 +92,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
- ■ END   [e] end the voyage                      ↑↓ ←→ k Esc n q                                    
+ ■ END   [e] end the voyage                      ↑↓ ←→ k C Esc n q                                  
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -122,7 +122,7 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  k finds  n note  q quit                         
+ ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  k finds  C counsel  n note  q quit              
 === ribbon
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -184,7 +184,7 @@ decision Tau Ceti e: how long to stay
        a season; water and garden                                                                   
 ▣ picture: Tau Ceti e at arrival                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
 === plans + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -202,7 +202,7 @@ decision Tau Ceti e: how long to stay
                                                                                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -223,7 +223,7 @@ recent   ship y │ Earth y │ what
    5.95 │    14.3 │ ◐ the light was right                                                           
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
 === notes
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -358,7 +358,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops            
-           [3] Publish Open Condenser Schedule    ←→ panels  k finds  n note  q quit                
+           [3] Publish Open Condenser Schedule    ←→ panels  k finds  C counsel  n note  q quit     
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -405,6 +405,22 @@ which universe this was
    · radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly            
    [y] take it: final, the clocks move  [x] back out                                                
                                                                                                     
+                                                                                                    
+COUNSEL · who backs what                                                                            
+ (-_-) Pilot       → [2gf]  ⌖ short legs      crew years Earth years                                
+       “Nearest first, Captain. Life on that world: as sure as a plotted course. It does cost       
+         Earth's time. I won't pretend otherwise.”                                                  
+ (^_^) Medic       → [2gf]  ♥ crew years      crew years Earth years                                
+       “Spare the crew's years. Something living there: as near certain as I'll ever say. It does   
+         cost the crew's years. I won't pretend otherwise.”                                         
+ (°_°) Engineer    → [2gs]  ⚙ mass            crew years Earth years                                
+       “It keeps the mass in hand. Life at the target: bolted down, Captain. It costs us no mass. It
+         does cost the crew's years and Earth's time.”                                              
+ (>_<) Analyst     → [2gf]  ✦ finds a year    ~crew years~ ~Earth years~                            
+       “Most found per year of ours. Life at that world: the records leave no doubt.”               
+ (;_;) Counselor   → [2g]   ☁ calm            ~crew years~ ~Earth years~                            
+       “Nobody aboard minds much which. Something alive there: I can feel it, Captain. It costs us  
+         no goodwill.”                                                                              
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
    star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
@@ -428,7 +444,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ k Esc n q                   
+ ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ k C Esc n q                 
 === finds 48×30, find 3 picked
  ■ DOCKED at Sol: choose where next      seed 7 
  ship 4.20 y · captain 34.2 of 100              
