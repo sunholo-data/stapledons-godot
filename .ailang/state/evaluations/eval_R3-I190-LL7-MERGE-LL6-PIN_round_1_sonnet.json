@@ -1,0 +1,62 @@
+{
+  "sprint": "R3-I190-LL7-MERGE-LL6-PIN",
+  "round": 1,
+  "evaluator": "sonnet (generator was Opus)",
+  "score": 92,
+  "breakdown": {
+    "A_merge_correctness_and_firewall": {"max": 35, "got": 33},
+    "A_gates_and_mutation_sensitivity": {"max": 25, "got": 24},
+    "B_lock_and_registry_match": {"max": 15, "got": 15},
+    "B_gates_quality_dry_run": {"max": 15, "got": 14},
+    "B_docs_and_semver": {"max": 10, "got": 6}
+  },
+  "pass": true,
+  "verdicts": {
+    "A": {"item": "PR #556 merge e204f8c0", "recommendation": "merge-on-green"},
+    "B": {"item": "crew_core 0.8.0 pin 0926c0d", "recommendation": "publish"}
+  },
+  "item_A_analysis": [
+    "Re-merged 968ae959 (play/loop-lab head) into 05d5d134 in a scratch tree: git auto-merged truth.ail, loop_play.ail, loop-chart.mk, record.ail etc. with exactly one textual conflict (mk/loop-tui.mk). The only diffs between my re-merge and e204f8c0 are the conflict resolution in loop-tui.mk and the 1-line chart_test.ail run1 edit. No auto-merged file lost either side.",
+    "truth.ail: both sides intact. LL-7 side: GateStar/RadioGate, radioGateOf, radioOnlyTargets, scanAtRest radioOnly wiring, Measured.radio. loop-lab side: LoneHole population, watchPassages, locateLoneHole, extra imports (hunt, microlens, sqrt/cos...). Imports were unioned with no MOD015 collision (type-checks and tests pass).",
+    "loop_play.ail: LL-7's radioId/catalogueAs/isMeasured imports and loadingNotice change present; the file's loop-lab side adds nothing that was dropped. loop-chart.mk: LL-7's M2 block (reach-100pc-2 scripted game, RG-12 radiocheck) intact.",
+    "mk/loop-tui.mk: .PHONY has play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden (loop-lab's loop-tui-vm kept); play help line lists STARS=reach-100pc-2|reach-100pc|embedded and the asset-fetch case covers reach-100pc*; STARS default reach-100pc-2 kept; loop-tui-vm/parity/golden/test targets and the D-218 comment text are loop-lab's verbatim. make -n play resolves STARS=reach-100pc-2. Correct.",
+    "sim/loop/chart_test.ail RG-8 run1 literal now carries holeHunt: true, counselRules: 1, equal to defaultSetup() (types.ail:167-168) and to the Run type field order in record.ail:49 (holeHunt, counselRules, stars, inputs). The replay literal at line 89 was auto-merged with the same values. Correct.",
+    "D-68 firewall: loop-firewall PASS with 31 controls caught, including R8 (hunt records hold no truth; only truth.ail and step.ail name the lone holes) and R9 (counsel reads only the View). New truth.ail code is only imported by truth/step; radio gate reads stay in truth.ail."
+  ],
+  "commands": [
+    {"cmd": "make loop-firewall", "exit": 0, "summary": "PASS ... 31 controls caught"},
+    {"cmd": "make loop-hunt-test", "exit": 0, "summary": "loop-hunt-test: ok (8 named checks on the strict VM), 62 s"},
+    {"cmd": "make loop-counsel-test", "exit": 0, "summary": "counsel-ok, 79 s"},
+    {"cmd": "make loop-chart-test", "exit": 0, "summary": "19 tests: 19 passed, 0 failed (27.1 s) on the strict VM"},
+    {"cmd": "make play-quick", "exit": 0, "summary": "ok (113 named checks on the strict VM), 449 s"},
+    {"cmd": "ailang lock --check (packages/crew-core)", "exit": 0, "summary": "ailang.lock is current"},
+    {"cmd": "ailang check --package .", "exit": 0, "summary": "30 files checked, all passed (warnings: *_test modules not listed in [exports].modules, pre-existing style)"},
+    {"cmd": "ailang test --package .", "exit": 0, "summary": "268 tests: 268 passed, 0 failed (1m44s)"},
+    {"cmd": "ailang test --package . --strict-bytecode", "exit": 0, "summary": "268 tests: 268 passed, 0 failed (17.9 s)"},
+    {"cmd": "ailang pkg quality .", "exit": 0, "summary": "no gates; contracts 48/128 verified 0 refuted; release kind feature, measured B vs 0.7.0; interface v2 ba50dd47ff05, 335 signatures; effects max [IO]; style 136/136 pure; warn PUB011 (9 exports without contract), info PUB016"},
+    {"cmd": "ailang publish --dry-run", "exit": 0, "summary": "no gates; tarball 125313 bytes; tarball sha256:b5080c91008c5e43a7ed2b8d54494e923d6d76c50b9123ddca2c2bb88ea0b277; content hash sha256:8bc6a80e5ddb42a05a98318e81c5ae5bc2d6f6b46eca6eacd43278fcad613dd5; interface sha256:e69f074b...30e4; v2 sha256:ifacev2:ba50dd47ff0526c4...b636. Credentials not verified by dry run."}
+  ],
+  "mutation_drills": [
+    {"id": "M1", "mutation": "chart_test.ail:422 RG-8 run1 holeHunt: true -> false", "result": "killed", "by": "RG-8 M1 rules still replay (18/19)"},
+    {"id": "M2", "mutation": "chart_test.ail:422 RG-8 run1 counselRules: 1 -> 0", "result": "killed", "by": "RG-8 (18/19)"},
+    {"id": "M3", "mutation": "chart_test.ail:89 replay literal holeHunt: true -> false", "result": "killed", "by": "1 failure (18/19)"},
+    {"id": "M4", "mutation": "chart_test.ail:89 replay literal counselRules: 1 -> 0", "result": "killed", "by": "1 failure (18/19)"},
+    {"id": "M5", "mutation": "truth.ail newTruthIn: disable the far-pool filter beyond reachRadiusLy (if withRadio -> if false)", "result": "killed", "by": "RG-7 far-pool edge and embedded control"},
+    {"id": "M6", "mutation": "truth.ail scanAtRest: tsAll = ts0 (drop radioOnly from the beacon/observe list)", "result": "killed", "by": "RG-5b beacons and host classes over merged list"}
+  ],
+  "item_B_analysis": [
+    "0926c0d changes only packages/crew-core ailang.toml (path dep -> \"0.5.0\"), ailang.lock (source registry, version 0.5.0, path removed, same interface_hash sha256:8c84d91d...), CHANGELOG (+1 line) and README. No source or test change.",
+    "Registry social_dynamics 0.5.0 (cache ~/.ailang/cache/registry/sunholo/social_dynamics/0.5.0, ailang pkg info: v0.5.0, feature, same 10 exports incl. influence) is byte-identical in every .ail file to the branch's packages/social-dynamics/ copy. Only CHANGELOG.md differs: the registry copy carries an extra paragraph about the SD test subset and ruling D-215 that the branch copy lacks. The tests/builds that gave 268/268 therefore ran against the same code as will be served.",
+    "Registry has crew_core up to 0.7.0 only (0.8.0 not found), so 0.8.0 is publishable with no version clash; quality measures B (additive) vs 0.7.0, kind feature: consistent semver. No other package in the branch depends on social_dynamics path-style.",
+    "Docs: no remaining path-dependency or 'unpublished social_dynamics' wording in crew-core CHANGELOG, README, AGENT.md or ailang.toml (grep clean). ailang.toml line 13 comment and the 0.8.0 CHANGELOG intro are consistent with the pin."
+  ],
+  "findings": [
+    {"class": "nit", "where": "packages/social-dynamics/CHANGELOG.md (branch)", "text": "Branch copy lacks the paragraph at lines 11-12 that the published registry 0.5.0 CHANGELOG carries (SD-9/14/15/16 deferred, D-215). Sources identical; sync the file so the repo matches the registry."},
+    {"class": "nit", "where": "packages/crew-core ailang check", "text": "Warnings that codec_test and cohorts_test are compiled but not listed in [exports].modules. Pre-existing style, not a gate."},
+    {"class": "nit", "where": "ailang pkg quality", "text": "PUB011: 9 exported functions carry no contract; PUB016: 57 contracts skipped by the verifier. Not gates; consider noting in release notes."},
+    {"class": "nit", "where": "evaluation scope", "text": "I did not run make loop-real-chart (full-game scripted gate), loop-parity, loop-tui-test or the interpreter run; those were covered by the earlier 80-point judgement and by CI. The merge diff in those areas is textual only (verified by re-merge). The publish dry-run does not exercise credentials."},
+    {"class": "nit", "where": "sim/loop/chart_test.ail:89 and :422", "text": "Run literals duplicate defaultSetup() field values by hand; a future Run field will again break them at compile time (type error, loud), so low risk. Optionally build them from defaultSetup()."}
+  ],
+  "blocking": [],
+  "important": []
+}

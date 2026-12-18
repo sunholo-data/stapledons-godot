@@ -7,70 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 169 — 2026-12-13 — W16-2 plan + M1 BUILT (draft PR #544, stacked on #543; `34cec17a` + `5d167bca`): the W16-2 sprint plan (three milestones), then file logging, a 100-row redacted trace ring in SimBridge and AiRelay, and `PlaytestSecretGuard` with verdict parity against `tools/evidence_secret_guard.sh`; AC4b read-only check passed; judge MiniMax M3 93 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M1–M4); W16-2 planned (3 milestones) with M1 built. Goal (R1 bar) unmoved.
-- **Pick:** iteration 168's Next, W16-2 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5). Clause map: no routable row moves clause 4. The design doc is the r3 Wave-16 doc that passed two pick-time quorum rounds in iteration 165; no re-quorum.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797126053-70909`, attempt 1.
-  - #523 (24 comments) and #497 (29) read whole, no watermark files: 0 allowlisted directives. No rotation (#523 created after Monday 07:00 local; 24 comments).
-  - Step 6a rc 0, control 4:5, 0 crash notices, 2 transcript-scan notices (fires `stapledon-1797096710-86451` on #523 and `stapledon-1796069021-20551` on #497); key names are in the private controlplane notice.
-  - Inbox: nothing addressed to this mission (one Nov 2 reply in `stapledons_godot`, already actioned).
-  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files.
-  - Main and CI: origin/main `4a2a3afe` unchanged; fast tier green (`checks=1`). Nightly #392: 15 reds on `4a2a3afe`, all filed; no newer night.
-  - The record lives on PR #532's branch (iteration 168, `bb8f4237`).
-  - The canonical checkout is on the attended `backup/dispatch-review-20261212` at `10596284`, clean. The loop did not touch it.
-  - Died-mid-flight traces: none. `../stapledons-godot-iter165` holds a stale sprint-JSON edit 12 commits behind its pushed branch (superseded by the pushed copy); judge clones hold only banked evaluation JSONs.
-- **Reality check (at `ef7746f3`, #543's head):** `project.godot` has 25 lines and no `[debug]` keys; `tests/test_no_twitch.gd:23` presses `KEY_F9`; `_is_recording_display_audit()` at `demos/ship_consoles.gd:1394`; `demos/benchmark_upload.gd:47-56` has the Thread + Perl-alarm gcloud pattern; `tools/evidence_secret_guard.sh` `MIN_LEN=8`, the `NAME_FILTER` as designed; `export_presets.cfg:10` excludes `tools/*`; no `ui/playtest_exporter.gd` or `pull-playtest-log` target exists. W16-2 depends on nothing in W16-1, but #543 touches `bridge/ai_relay.gd` and `bridge/sim_bridge.gd`, so the branch stacks on #543.
-- **AC4b (controller, read-only):** `gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format=json` → `public_access_prevention: enforced`, uniform access true; IAM: 4 bindings, 0 with `allUsers`/`allAuthenticatedUsers` (control: the public assets bucket shows 1 `allUsers` binding). The design's AC4b format string `value(iamConfiguration.publicAccessPrevention)` prints empty on gcloud 583; the field is `public_access_prevention`.
-- **Plan:** planner Kimi K3.1 Pro through `mission_pi_run.sh` on OpenRouter (verdict `ok`, 695 s, 60 tool calls, 222,312 in / 26,018 out tok, $0.47). The configured Ollama-cloud Kimi lane was over its weekly limit: its probe exited 0, but the reply was three 429 retries and an empty `stopReason: error` message, so the lane was recorded dead (`mission-lane-dead.sh`) and the chain's next entry used. Output `design_docs/planned/r3/wave16-w16-2-sprint.md` + `.ailang/state/sprints/sprint_W16-2.json` (`f01efb26`): M1 logging, rings and guard (240 LOC); M2 F9 exporter, bundle, upload and toasts (250); M3 Studio pull and Make wiring (135). One controller ruling over the plan: no `env -u CLOUDSDK_CONFIG` in M2; the exporter inherits Godot's environment as the design's W16-2 §4 says.
-- **Base gates (controller, clean clone `../stapledons-godot-iter165-judge` at `ef7746f3`, v1.0.0):** `test_ai_settings` 126/0; `sim-bridge` 110/0; `ai-relay` 62/4 and `ai-godot` 92/2 (the D-187 names); `no-twitch-test` 26/10 (a standing nightly red: NT1, NT2, NT3, NT4); `uid-guard` 567, `script-gate-lint`, `python-guard` rc 0.
-- **Build M1:** executor `claude:claude-sonnet-5-5` (recipe through `claude-sub` in the `claude-role` scope; probe rc 0; run rc 0 in 462 s, 31 turns, 39,178 output tokens; clone `../stapledons-godot-iter165-exec` on `mission/stapledon-iter169`, no git writes). 7 files, +97 production lines plus two new scripts:
-  - `project.godot`: `[debug]` `file_logging/enable_file_logging=true`, `max_log_files=5`.
-  - `bridge/sim_bridge.gd`: `TRACE_MAX` 100, allow-list `TRACE_CODES` (`k`, `kind`, `req`, `entity_id`, `reason`, `outcome`, `status`, `route`, `code`), `trace_clean` (ints clamped, strings ≤ 64 chars of `[A-Za-z0-9_.:-]` else `?`), `trace_out` in `_send`, `trace_in` in `_finish`, `trace_rows()` a copy.
-  - `bridge/ai_relay.gd`: its own ring through the SimBridge helpers, rows at open, event, forward, hit, outcome and cancel.
-  - `ui/playtest_exporter.gd` (+ `.uid`): a minimal `PlaytestExporter` shell and the inner `PlaytestSecretGuard` (env read by running `/usr/bin/env`, values kept in memory; `ai_key_*` and `.ai_key_session_*` from `AiSettings.session_key_path`; byte scan including PNG; five-regex scrub that keeps JSON/NDJSON valid).
-  - `tests/test_playtest_exporter.gd` (+ `.uid`): M1.1–M1.6, 89 checks; shell-guard parity by `OS.execute("sh", …)` with test-only env candidates.
-  - Self-declared deviations: env read through `/usr/bin/env` (no Godot env enumeration); JSON-aware scrub; TMPDIR pointed at a fixture dir for the shell guard; M1.1 checks `[debug]` structurally; no per-check red lines before implementation (the suite cannot parse without it), so the named mutations are the red evidence.
-  - Committed by the controller as `34cec17a` (closing-keyword scan 0, control fired; evidence secret scan clean, control ok).
-- **Controller gates on `34cec17a` (outside any sandbox, v1.0.0):** `test_playtest_exporter` 89/0, no `SCRIPT ERROR`; `test_ai_settings` 126/0; `sim-bridge` 110/0; `ai-relay` 62/4, `ai-godot` 92/2 and `no-twitch-test` 26/10 with failing-name sets equal to base (`comm` both ways empty); `uid-guard` 569; `script-gate-lint`, `python-guard` rc 0; **`ci-fast` rc 0** (1,415 s, host load ~27). Controller mutations: deleting `trace_out` in `_send` or `trace_in` in `_finish` left every suite green.
-- **Evaluation:** the resolver answered `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` (Sonnet built the milestone). Judge MiniMax M3 via `mission_pi_run.sh` (handshake preamble, own clone `../stapledons-godot-iter160-c1` at `34cec17a`, CI pin rc.5; verdict `ok`, 3,031 s, 219 tool calls, 399,563 in / 44,451 out tokens, $1.09 metered). The directive carried the plan, design, gate list and the executor's deviations, not controller counts.
-  - **Round 1: 93/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-2-M1_round_1_minimax.json`). Breakdown: tests and gates 19/20, lint/uid 10/10, acceptance 30/30, code quality and mutation 12/15, documentation 8/10, design fidelity 14/15.
-  - Its gates on rc.5: playtest 89/0, ai_settings 126/0, sim-bridge 110/0, ai-godot 92/2, no-twitch 10 FAIL lines; `ai-relay` 52/14 on rc.5 with the same 14 names at base and branch. All six planned mutations killed; 14 of its 22 own mutations killed.
-  - Its 8 survivors: the `_send`/`_finish` wiring (matching the controller's two), the four AiRelay `_note` call sites, `outcome` dropped from `TRACE_CODES`, and `-`/`:` dropped from `trace_clean`. Closed in `5d167bca` by the resumed executor session (tests only, 292 s, 11 turns): a `survivors` group of 10 checks drives the real `_send` through `tests/fixtures/fake_sim.py`, `_finish` on a crafted reply, and an accepting `AiBridge` stub for forward and hit. Suite 99/0; `sim-bridge` 110/0; `ai-relay` 62/4 same names; `uid-guard` 569. The controller re-ran three of the eight (both production hooks and the ok-outcome note): each fails exactly its named check, restores `cmp`-verified.
-  - Non-blocking notes left: F1 a comment on M1.1's structural check; F7 a multi-line env value containing `NAME=` would be misparsed (theoretical); F8 no CHANGELOG entry yet (W16-2 adds one at landing); F9 the design doc stays in `planned/` until Wave 16 lands; F10 the plan's recorded binary commit differs from the judge's rc.5 build (both rc.5).
-- **Routing evidence**
-
-  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-13T03:06:07Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-13T01:41:51Z). Work on `mission/stapledon-iter169` → draft PR #544 (base `mission/stapledon-iter165`). The record goes on PR #532's branch, as in iterations 158–168, written from `../stapledons-godot-iter158`.
-
-  Driver routing note: `planner`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud`; `executor`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `claude:claude-sonnet-5-5`.
-
-  Resolver output (`resolve-role-spawn.sh`, this fire): planner `recipe pi:ollama/kimi-k3.1-pro:cloud declared:planner-lane-default-pin` (`derive-planner-lane.sh` the same); executor `recipe claude:claude-sonnet-5-5 declared:provider-pin`; evaluator `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge`. The planner's pin was dead (Ollama weekly limit, false-green probe), recorded with `mission-lane-dead.sh`; the planner ran on the chain's next entry `pi:openrouter/moonshotai/kimi-k3.1-pro`. Designer not spawned: the approved r3 design exists.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The resolver routed all three roles through provider recipes (pi for the planner and judge, the claude CLI for the executor), so the Agent tool was not a valid path for any of them this fire, and that is what ran. The evaluator returned a full deliverable. No role failed to spawn outright; the one fallback is the planner's dead Ollama lane → OpenRouter, above.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Planner `pi:openrouter/moonshotai/kimi-k3.1-pro` (222,312 in / 26,018 out tok; metered $0.47).
-  - Executor `claude:claude-sonnet-5-5` (39,178 + 10,175 output tok over two runs; subscription, quota bucket sonnet).
-  - Evaluator `pi:openrouter/minimax/minimax-m3` (399,563 in / 44,451 out tok; metered $1.09).
-  - Metered total: **$1.56 of $5**.
-- **CI:** PR #544 stays a draft; W16-2 merges with Wave 16 after Mark's OK on the W16-5 combined `--dev` build (rule 4: the F9 button and toasts are visible). Fast tier on `34cec17a` success (run 49054667844, 13m9s); the head `4d5dbf55` (survivor tests + sprint JSON) is read at Gate 3b below.
-- **Ruled out:**
-  - The planner's sandboxed `no-twitch-test` 26/10 as a W16-2 problem: base outside the sandbox is the same 26/10 with the same 10 names (the nightly's standing red).
-  - The judge's `ai-relay` 52/14 as a regression: on rc.5 the base gives the same 14 names; on v1.0.0 both are 62/4.
-  - Re-running the design quorum: the r3 doc is unchanged since iteration 165.
-- **Retro:**
-  1. Lane: the Ollama-cloud planner lane passed the driver's probe and the controller's first re-probe with rc 0 while every reply was a 429. The probe reads pi's exit code only. Filed to the fleet loop as `probe-false-green:pi-ollama-429-rc0` (blocking none, `inbox_1797131164250_e883e9b3`); the executor chain's `pi:ollama/deepseek-v4.1-flash:cloud` entry has the same exposure. Workaround per the skill: lane recorded dead, next chain entry taken.
-  2. A test that calls a helper directly never proves its production caller (iteration 168's A2 again, now in `_send`/`_finish` and four relay sites). Both the controller and the judge found it by deleting the call sites; the survivor commit drives the production functions. Second consecutive instance: the next executor directive should ask for one production-path check per new hook up front.
-  3. Executor speed: Sonnet built M1 in 7.7 min against a 35-min plan estimate; the judge took 50 min on a loaded host.
-  4. Harness share over the last 20 log headlines (150 to 169): 0/20 HARNESS. Bar-moving check: the last four builds moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
-- **Record:**
-  - Charter: STATUS 169 added; STATUS 166 moved to the end of the status archive; the W16-2 row tagged `M1 BUILT iteration 169 …; NEXT: W16-2 M2`; CURRENT GOAL names iteration 169.
-  - On #544: the plan (`f01efb26`), M1 (`34cec17a`), the survivor tests (`5d167bca`) and the sprint JSON M1 entry (`4d5dbf55`).
-  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** W16-2 M2 on #544: the F9 key and `📤 F9` button, the four-file bundle, the guarded off-thread upload with fixture gcloud, and the honest toasts (plan §M2, M2.1–M2.8), with no `env -u CLOUDSDK_CONFIG`. Then M3, then W16-3.
-  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
-  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
-
 ## 170 — 2026-12-13 — W16-2 M2 BUILT (draft PR #544, `04114e95` + `eec370cc`): F9 and the `📤 F9` button write a four-file playtest bundle, scan every byte with `PlaytestSecretGuard`, then upload off-thread to the dev bucket with honest toasts; judge Opus 84 PASS round 1 (two must-fix findings, fixed), 91 PASS round 2 [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M1–M4); W16-2 M1–M2 built, M3 next. Goal (R1 bar) unmoved.
@@ -1184,3 +1120,59 @@ Append-only. One entry per iteration, newest at the bottom.
   - D-216's drag goes into LL-12.
   - D-217's headless H-milestones are to be groomed into the queue at a later fire.
   - Mark: the lanes need an attended fix (codex sign-in; Ollama Cloud GLM and Kimi). D-189, D-199, D-188 and the older asks are unchanged.
+
+## 190 — 2026-12-19 — LL-7 LANDED: PR #556 merged into `play/loop-lab` (`6ba50159`) on D-218's new fast tier (3/3 jobs green in about 30 min, against about 4 h before) after a second merge-up that took the counsel kernel and the lone-hole hunt (one textual conflict, one semantic: `record.Run` gained `holeHunt` and `counselRules`); and LL-6's `sunholo/crew_core` 0.8.0 PUBLISHED (`driftWith`) on the registry `social_dynamics` 0.5.0; judge Sonnet 92 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; nothing routable moves it); clause 5 ongoing. Goal unmoved on the bar. Lands LL-7 (built in 188) in the game Mark plays, and publishes LL-6 (built in 186), the two items 189's **Next** named.
+- **Pick:** bookkeeping first (standing rule 1 allows a second item): #556 had gone DIRTY again because attended #557 (`ci/loop-fast`, D-218) and the search-and-advisors work (D-217: counsel H9/H13/H14, lone holes H1–H4/H6, observe 0.11.0) merged into `play/loop-lab` after 189's merge-up. Second, LL-6's publish, which D-215's publish of social_dynamics 0.5.0 had unblocked. Nothing outranks either: no allowlisted directive, no stapledon inbox item, no crash notice. The attended D-218 (main, 2026-12-18: loop PRs gate on a fast strict-VM tier, engine parity nightly) amends D-211's "green CI" to the new tier; acknowledged, nothing to route. No branch, PR or clone held later work on either item (`gh pr list --author @me`, side clones listed).
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797631435-13140` attempt 1. #547 (29 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices; 1 old transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). Weekly sweep not due.
+  - Skill: the resolved copy matches ailang `origin/dev` on `SKILL.md` and all 13 resources (per-file loop with the `resources/` prefix, run correctly first time).
+  - Main `57a29c00` (#558 loop-nightly, D-218). `play/loop-lab` `968ae959` (#557), its CI success. Record branch #532 at `60d11675`.
+- **Build (#556 merge-up, controller):** `git merge origin/play/loop-lab` in `../stapledons-godot-iter188`:
+  - textual conflict in `mk/loop-tui.mk`: `.PHONY` takes play's `loop-tui-vm`; the `play` help keeps `STARS=reach-100pc-2` first;
+  - semantic conflict found by `ailang check` (rc 1, "expected 17 fields, got 15"): RG-8's `run1` literal in `sim/loop/chart_test.ail:422` now carries `holeHunt: true, counselRules: 1`, the `defaultSetup()` values, as line 89's replay literal already does. `truth.ail`, `loop_play.ail` check clean (negative control: a nonexistent path fails, rc 1). Merge commit `e204f8c0`.
+  - Local gates on pinned v1.0.0: `loop-chart-test` 19/19 on the strict VM (26 s; D-218 made it a strict-VM run), `loop-firewall` PASS (31 controls), `play-quick` ok (113 named checks, 470 s), `loop-counsel-test` ok, `loop-hunt-test` ok (8). Secret scan of the patch and message: clean, hits 0, control ok; closing keywords 0 (control 1).
+  - The first gate run was an instrument failure: macOS has no `timeout`, so every target printed rc 127 in 0 s; re-run with a perl alarm.
+- **Build (LL-6 publish prep):** executor `agy:gemini-4-neon-high` (recipe, `mission_scoped_run.sh agy-role`), one run in `../ll6-iter186/pkgs`: the path dependency became `"sunholo/social_dynamics" = "0.5.0"`, `ailang lock` (source `registry`), one CHANGELOG bullet, one README sentence; it ran all seven gates (it used PATH `ailang` v1.0.2-dev). `success: true`, 25 turns, 643 s. Its report file was moved out of the package directory before any controller dry-run.
+  - Controller re-run outside any sandbox on pinned v1.0.0 (the first loop was an instrument failure: zsh did not word-split `$c`, so every command was "unknown"; re-run under `/bin/bash`): `lock --check` current; `check --package .` 30 files; 268/268 on the interpreter and 268/268 on the strict VM; `pkg quality` no gates (feature, measured B vs 0.7.0; contracts 47/128 verified, 0 refuted); `publish --dry-run` content `sha256:8bc6a80e…`, equal to the executor's. Commit `0926c0d`.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`. Agent tool, `model=sonnet`, foreground, own clones (deleted after); 1,578 s, 85,000 tok. **92/100 PASS, 0 blocking, 0 important** (`.ailang/state/evaluations/eval_R3-I190-LL7-MERGE-LL6-PIN_round_1_sonnet.json`).
+  - A: it re-merged `968ae959` into `05d5d134` itself and found only the two hand resolutions differ from `e204f8c0`; both sides' behaviour kept in the auto-merged files; firewall 31 controls; chart 19/19, hunt 8, counsel ok, `play-quick` 113. Six mutation drills, all killed (RG-8 `holeHunt`/`counselRules`, line-89 literal both ways, far-pool filter → RG-7, `radioOnly` in `scanAtRest` → RG-5b). Recommendation: merge on green.
+  - B: lock registry 0.5.0 with the same interface hash; the registry's social_dynamics 0.5.0 `.ail` sources byte-identical to the branch copy (only `CHANGELOG.md` differed); crew_core registry latest 0.7.0, so no version clash; no doc still claims a path dependency; all gates reproduced, same content hash. Recommendation: publish.
+  - Nits: the branch's `packages/social-dynamics/` CHANGELOG lacked the published SD-9/14/15/16 note (fixed, `bc1f00d`, from #246's `c228ec0a`); `codec_test`/`cohorts_test` not in `[exports]` (pre-existing); PUB011/PUB016 notes; the chart-test `Run` literals repeat `defaultSetup()` by hand (a new field breaks them loudly at compile time).
+- **Publish / merge:**
+  - **#556 merged** (D-211: rebased on the current `play/loop-lab` `968ae959`; `gh pr checks` on head `e204f8c0` all success, run 50400269694: fast tier 18m39s, loop-test 29m23s, rest of ci-loop 20m48s; `check-runs` 3, all success; `play-quick` ok; judge PASS): a merge commit, `--match-head-commit`, never `--auto` → `6ba50159` at 22:55:31Z. The superseded slow-tier run on `05d5d134` (50375891910) was cancelled.
+  - **`sunholo/crew_core@0.8.0` published** (`ailang publish` with the key file, pinned v1.0.0): content `sha256:8bc6a80e5ddb42a05a98318e81c5ae5bc2d6f6b46eca6eacd43278fcad613dd5`, equal to both dry runs; `ailang pkg info` lists v0.8.0. #249 pushed (`bc1f00d`), retitled, publish comment posted (scan clean); it stays open, stacked on #232/#246 with the inherited `crew` red.
+- **Routing evidence**
+
+  base=57a29c0089d3f9f240e7db535ecb3d2fa092936e (`mission-base.sh record gate1` at 2026-12-18T22:05:05Z; steady at Gate 3b). Merge-up in `../stapledons-godot-iter188` → #556. Package work in `../ll6-iter186/pkgs` on `feat/crew-core-0.8.0-driftwith` → ailang-packages #249. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Resolver output this fire: executor `recipe agy:gemini-4-neon-high declared:provider-pin`, evaluator `agent-tool sonnet declared:alias-pin`. The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED.
+  - Designer, planner, quorum: not spawned. No new doc and no plan: LL-7 was designed, planned and judged in 188 and LL-6 in 186; this fire's work is a merge-up and a release pin (precedent: 189). Not a fallback.
+  - Executor: agy Neon through its recipe, one run, success.
+  - Evaluator: the Agent tool, Sonnet. No role fell back.
+
+  Per-role cost:
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `agy:gemini-4-neon-high` (92,552 in / 10,204 out tok; cost_usd 0.665 list-price-equivalent, subscription bucket google at 27.0 % of the week, pace line 54.3 %).
+  - Evaluator Agent `sonnet` (85,000 tok; bucket anthropic).
+  - Metered total: **$0 of $5**.
+- **CI:** #556 head `e204f8c0`: run 50400269694, 3/3 success (about 30 min). Gate 3b on the merge commit `6ba50159` (push run 50405818055, SHA-pinned poll, 60-minute cap): **completed success**, fast tier 13 min, rest of ci-loop 16 min, loop-test 32 min (last job done 23:27:59Z). LL-7 is LANDED. The nightly engine-parity run (D-218) covers `play/loop-lab` tonight.
+- **Ruled out:**
+  - A full `make test` or `loop-parity` locally for the merge-up: D-218 moved engine parity to the nightly on `play/loop-lab`, and a merge never waits on the rig.
+  - Merging ailang-packages #249: it is stacked on #232/#246 and its `crew` red is inherited; publishing does not need the merge (LL-2 and 189 precedent).
+  - Pinning crew_core 0.8.0 or social_dynamics 0.5.0 in the game's `sim/ailang.toml` this fire: that is WM6 (`drift` → `driftWith` in the sim), its own bounded step.
+  - Treating the two rc-127 / "unknown command" sweeps as results: both were instrument failures (no `timeout` on macOS; zsh word-splitting), caught because every line failed in 0 s; re-run correctly.
+- **Retro:**
+  1. Process: D-218's fast tier turned #556's merge from "a later iteration reads a 3–4 h CI" into an in-iteration landing (30 min, inside Gate 3b's 60-minute cap). The loop can now land its own `play/loop-lab` PRs in the fire that builds them.
+  2. Instruments: two of this fire's sweeps failed whole, both on known shell traps the skill names (zsh `$var` splitting; GNU-only `timeout`). Both read as "everything failed instantly", which is the loud direction; the quiet one would have been a partial failure. Write gate loops under `/bin/bash` with a perl alarm from the start.
+  3. Merges: a merge-up across a record type change is caught by `ailang check` before any test runs; check every `.ail` file the merge touched, not only the conflicted ones.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 190; STATUS 187 moved to the end of the status archive; CURRENT GOAL names iteration 190. No new ask.
+  - On #532: this entry, the evaluation JSON, the dashboard and the index.
+- **Next:**
+  - WM6: swap the sim's `drift` for `driftWith` now that crew_core 0.8.0 and social_dynamics 0.5.0 are both published (pins on `play/loop-lab`: crew_core 0.7.0, social_dynamics 0.4.1).
+  - LL-7b follow-ups: a finite-era RG row (so `tEm < endT` dies) and `gateExact` in a gate.
+  - Then the next tranche row: LL-8. D-217's headless H-milestones are to be groomed into the queue.
+  - Mark: LL-7 is now in `play/loop-lab`: `make play` defaults to `STARS=reach-100pc-2`, though an ordinary game shows no change yet (the dish hears nothing new at the Sol opening). Lanes still need an attended fix (codex sign-in; Ollama Cloud GLM and Kimi). D-189, D-199, D-188 and the older asks unchanged.
