@@ -3,7 +3,7 @@
   "design_doc": "design_docs/planned/r3/loop-world-minds-cohorts.md",
   "sprint_plan": "design_docs/planned/r3/loop-world-minds-cohorts-sprint.md",
   "iteration": 186,
-  "status": "not_started",
+  "status": "executed",
   "roots": {
     "game": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter186",
     "pkgs": "/Users/voightkampff/dev/sunholo-data/ll6-iter186/pkgs",
@@ -184,8 +184,9 @@
       ],
       "estimate_min": 30,
       "estimated_loc": 230,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "bcd57d4d (game)"
     },
     {
       "id": "M1.2",
@@ -243,8 +244,9 @@
       ],
       "estimate_min": 25,
       "estimated_loc": 140,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "0c7ad71 (ailang-packages)"
     },
     {
       "id": "M1.3",
@@ -299,9 +301,10 @@
       ],
       "estimate_min": 45,
       "estimated_loc": 220,
-      "status": "not_started",
+      "status": "completed",
       "passes": null,
-      "runtime_rule": "If DW-3 exceeds 60 s on a backend, drop only the 365-day span from seeded fixtures. Never drop the 1095-day skip, a mode, signal shape or shortage state. Record timing and trim."
+      "runtime_rule": "If DW-3 exceeds 60 s on a backend, drop only the 365-day span from seeded fixtures. Never drop the 1095-day skip, a mode, signal shape or shortage state. Record timing and trim.",
+      "commit": "31f8698 (ailang-packages)"
     },
     {
       "id": "M1.4",
@@ -352,8 +355,9 @@
       "byte_identity_gate": "In a fresh scratch directory, copy the published crew_core 0.7.0 tree and run ailang run --strict-bytecode --entry driftProbe drift_probe_test.ail > a there; run the same entry in P with output b in the scratch directory; require successful nonempty output and cmp a b.",
       "estimate_min": 20,
       "estimated_loc": 50,
-      "status": "not_started",
-      "passes": null
+      "status": "completed",
+      "passes": null,
+      "commit": "ef51d62 (ailang-packages)"
     }
   ],
   "risks": [
@@ -371,5 +375,12 @@
     "reason": "crew_core 0.8.0 cannot be published until social_dynamics 0.5.0 is published. Controller decides publication later after evaluation and release-form gates."
   },
   "questions_for_controller": [],
-  "planning_verification": "Pinned AILANG v1.0.0 and prompt v0.16.21 loaded. Independent calculations reproduced DW-2, DW-5, DW-5c, DW-6, DW-10 and DW-15. No check values changed. README.md is absent and will be created as requested."
+  "planning_verification": "Pinned AILANG v1.0.0 and prompt v0.16.21 loaded. Independent calculations reproduced DW-2, DW-5, DW-5c, DW-6, DW-10 and DW-15. No check values changed. README.md is absent and will be created as requested.",
+  "execution": {
+    "iteration": 186,
+    "executor": "agy:gemini-4-neon-high (one run; 30-min cap hit during its final full test run, all four snapshots written; final tree byte-identical to M4)",
+    "controller_verification": "pinned AILANG v1.0.0 outside any sandbox: check --package . 30 files; check -strict-bytecode on cohorts.ail, cohorts_net_test.ail, drift_probe_test.ail; lock --check current; test --package . 264/264 interpreter and 264/264 --strict-bytecode; boundaries M2 249/249, M3 263/263 strict; pkg quality rc 2 with PUB015 only (development form, AC-C5); oracle 22/22; python-guard ok with negative control rc 2; AC-C4 drift probe byte-identical (26,250 B) to registry 0.7.0; controller drills killed: dupfast (DW-8(11), DW-17, DW-13), band750 (DW-1), cap1 (DW-2 and 8 more), childspeak (DW-4, DW-10, DW-15), floor (DW-8(7))",
+    "published": false,
+    "publish_blocked_by": "D-215 (social_dynamics 0.5.0 unpublished)"
+  }
 }
