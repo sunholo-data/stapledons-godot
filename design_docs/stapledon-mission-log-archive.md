@@ -7114,3 +7114,86 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
 - **Next:** C3c on #532. Author the `course_correction` replay at **2.22** (plan steps 1–4: a seed-2 Sol crew session, a 31–45 day correction quote, arrival, planning during the drain, a refused commit while owed, then a commit at elapsed 0), record it on arm64 and seed x86_64, then add the judge-161 survivors G, I, J and N as `sim/stay_test.ail` cases.
   - Mark: a dev-build look at PR #532 (now through Wave-14); D-187, D-185 and D-186; D-180 to D-184 unchanged.
   - Tonight's nightly `rig/full` is the first on `67a47583` (with #540 and Wave-14).
+
+## 165 — 2026-12-11 — W16-1 M1 BUILT (draft PR #543, `ea48f119` + `898931cf`): in the app a saved AI key beats an ambient env key, a new key clears the failure latch, the live AI child is fenced from Vertex/ADC; Wave-16 doc through two pick-time quorum rounds (r3 under the carve-out); judge Sonnet 88 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M1 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
+- **Pick:** Mark's attended Wave-16 tranche (`4a2a3afe`, 2026-12-11 19:03 local, "just write down all the pending stuff and put it in the mission loop") queues W16-1 → W16-5 ahead of the 2026-12-08 tranche, so W16-1 outranks iteration 164's Next (C3c). Clause map: no routable row moves clause 4.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797016780-26882`, attempt 1.
+  - #523 (18 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - Inbox: a controlplane notice that the pinned source clone drifted 56 commits (the pin held, so this fire ran pinned), plus two triage-mission messages, both informational.
+  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files.
+  - Main and CI: origin/main `4a2a3afe` with the fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 164, `a8177916`).
+  - Died-mid-flight traces: none. Three side clones were clean apart from iteration 164's untracked judge evaluation JSON, with no local-only commits or stashes. `git worktree list` shows only the main checkout.
+- **Reality check (at `4a2a3afe`):** every W16-1 premise still held. `key_source` checks env first (`ui/settings/ai_settings.gd:81-86`), `LIVE_WRAP` has no Vertex fence, `PRIORITY`/`TIMEOUT_MS` and `purposes()` lack `feed`, and `ai/reply.ail` is PNG-only. No W16 PR or commit existed.
+- **Design (quorum-at-pick):** `mc_quorum_gate2` rc 1 (no artifact). `design-quorum --author gemini-4-carbon`; the doc came from an attended session that reads as Gemini, so Google was benched.
+  - **Round 1** (19:21:59Z): BLOCKED. Fable 5.2 rejected: no conflict surface, env-wins reversed without a reason, scene stages passed as fake `feed` weeks, a GDScript mirror of the sim reply, and unverified premises. Astra rejected: V10 stopped at the forwarder. Kimi and GLM were unreachable.
+  - **Revision 2** came from designer `claude:claude-opus-5-5` (rotation recipe, `claude-sub`, probe rc 0, run rc 0 in about 10 min). It added V13–V59, the measured history of env-first (AI.9 `9de15779` gave no reason; the real effect is the rig's exported key), a new kind `plate`, a sim-owned reply (`appraiseAndReply` already exists; the forwarder drops the message), protocol 2.23, and the F9 guard. The designer ran one read-only `gh pr view`, outside its brief; it said so and did not rely on it.
+  - **Round 2** (19:35:11Z): BLOCKED on completeness only, with concrete fixes and no dispute of direction:
+    - Fable: the base reds were UNMEASURED; re-recording the hello goldens would silently resolve D-187; `portrait`/`avatar` transport changed; the `feed` unblock was not asked for; the enqueue was unnamed; `tx_id` was optional.
+    - Astra: a missing `payload_ids` falls back to the star map.
+  - **Revision 3**, by the controller under the narrow-refinement carve-out, applied those fixes as written:
+    - V60: the four AI gates were run at `4a2a3afe` and their failing names recorded.
+    - V61: the pins are on hello line 1, so the hello goldens get a hand edit and AC2b.
+    - V62: `ai_key_check.gd` reads keys through `key_source`.
+    - V63: the dispatch is enqueued by `push_event_json`.
+    - `geminiImageNet` and JPEG are limited to `plate`.
+    - The `feed` unblock moved to row 7bx (attended).
+    - A 2.23 `compose_send` gets typed refusals for a missing `tx_id` or payload.
+  - No third round: the carve-out routes straight to the planner.
+- **Plan:** planner codex `gpt-6.2-sol` (recipe, probe rc 0, run rc 0 in about 12 min, 232,127 tok, own clone at `d8f2a538`, no git writes). Four milestones, about 630 LOC: M1 keys, latch and fence; M2 `plate` key, route, prompt and bridge; M3 plate JPEG/PNG and Net; M4 plate UI lifecycle. Gate table G1–G18, nine of them UNMEASURED IN SANDBOX. Committed `c0e2eb7b`.
+- **Build M1:** executor codex `gpt-6.2-sol` (recipe, run rc 0 in about 15 min, 158,827 tok, own clone, no git writes). It touched 8 files (+239/−14):
+  - precedence in `key_source`, plus `has_env_key`, `has_file_key` and the `_is_headless` seam;
+  - the panel's override line, and a Remove that re-checks the env key;
+  - `AiBridge.reset_failures()`, called by `AiSession.settings_changed()` when an effective-key fingerprint changes;
+  - the `LIVE_WRAP` fence variables and their allow-list test;
+  - two one-line supersession notes in the AI.9 docs.
+  Tests M1.1–M1.5 were written first, red before and green after, and each named mutation was killed with restores checked by sha. Committed by the controller as `ea48f119` (messages scanned: no closing keywords, control fired; secret scan clean, control ok).
+- **Controller gates (outside any sandbox, pinned rc.5 and Godot 4.7.2):**
+  - Base, at `4a2a3afe`/`c0e2eb7b`: `test_ai_settings` 105/0; `ai-live-guard` rc 0; `ai-stub` (both line 1 char 342), `ai-adapter` (line 7 char 817), `ai-godot` 87/2 and `ai-relay` 59/4, all red on the D-187 pins.
+  - Head, on `ea48f119`: `test_ai_settings` 121/0; `ai-godot` 91/2 and `ai-relay` 59/4, each with failing names identical to base (`comm` of the sorted FAIL lines: no new, none dropped); `ai-live-guard`, `uid-guard` and `script-gate-lint` rc 0.
+- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter165-judge` at `ea48f119`; a different model from the codex executor and the Opus controller). The directive gave the plan, design, diff and gate commands, and no controller counts to confirm.
+  - **Round 1: 88/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-1-M1_round_1_sonnet.json`). It measured the base and head failing names itself.
+  - All 5 planned mutations killed; 12 of 16 of its own killed.
+  - **Survivors:** E3 (Remove with an idle checker), E5b (Remove shown for an env-only key), E8 (fingerprints not updated after a reset, so every later settings change would clear the latch) and E12 (`_fallback_checks.erase` in `_save_key`, guarded by the fingerprint check).
+  - The controller added three assertions for E3, E5b and E8. Each mutant fails exactly its one check (124/1), and every restore was checked by sha; clean is 125/0. Committed `898931cf`. E12 is left as a note.
+- **Routing evidence**
+
+  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-11T20:26:38Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-11T19:20:28Z). The work is on its own branch `mission/stapledon-iter165` → draft PR #543. The record goes on PR #532's branch, as in iterations 158–164, written from `../stapledons-godot-iter158` after merging origin/main (`578a9c37`; only the charter overlapped).
+
+  Driver routing note: empty (lanes as configured; over-ration buckets `openrouter` and `google`).
+
+  Resolver output (`resolve-role-spawn.sh`, this fire):
+  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`;
+  - planner: `recipe codex:gpt-6.2-sol declared:planner-lane-default-pin` (`derive-planner-lane.sh` agrees);
+  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator: `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the designer through the claude CLI recipe, the planner and executor through the codex recipe, and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer's one revision is within the Fable/designer diet (one doc: one revision); revision 3 was the controller's carve-out edit, not a designer run.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` (tok: not reported by `claude -p`; quota bucket claude).
+  - Planner `codex:gpt-6.2-sol` (232,127 tok; quota bucket codex).
+  - Executor `codex:gpt-6.2-sol` (158,827 tok; quota bucket codex).
+  - Evaluator `sonnet` via the Agent tool (63,987 tok; quota bucket sonnet).
+  - Quorum: 2 rounds × 2 present seats (`claude-fable-5-2@claude-p`, `codex:gpt-6.2-astra`), $0 reported.
+  - Metered total: **$0 of $5**.
+- **CI:** PR #543 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: the settings panel changes visibly), after W16-1 M2–M4 and with W16-5's combined `--dev` build. The fast tier on `898931cf` succeeded (run 48868794990).
+- **Ruled out:**
+  - Re-recording the AI hello goldens with `ai-stub-record`. Line 1 holds the D-187 model-id pins, so it would decide D-187 silently.
+  - Unblocking the Earth feed in W16-1. Nothing Mark asked for needs it; it would switch on live spend on a D-144 surface (row 7bx, attended).
+  - Building M2 in the same fire: one 30-minute milestone per executor run.
+  - Accepting AC2 by failure count. A new regression could hide behind a base failure that goes away, so failing names are compared as sets.
+- **Retro:**
+  1. Instrument, mine, caught before any reading counted: the survivor-mutation loop's first run passed `env -u …` through an unsplit zsh `$E`, so all four arms (clean and three mutants) returned rc 127. The clean arm's rc 127 was the control that exposed it, and the rerun without the variable gave 125/0 and 124/1 ×3. CLAUDE.md already warns (`${=flags}`); Gate 3b says to write loops for `/bin/bash`. One instance; no edit.
+  2. Process: a pick-time quorum on an attended doc marked "Approved" still caught two silent-decision hazards. Re-recording the goldens would have resolved D-187, and the `feed` unblock would have switched on live spend on a Do-not-touch file. Neither changes what Mark asked for. Worth keeping the quorum on attended docs.
+  3. Role discipline: the designer made one read-only `gh pr view` outside its brief and reported it itself. No harm; noted.
+  4. Harness share over the last 20 log headlines (146 to 165): 0/20 HARNESS.
+- **Record:**
+  - Charter: STATUS 165 added; STATUS 162 rotated to the end of the status archive; the W16-1 row tagged `[IN-SPRINT: M1 BUILT iteration 165 …; NEXT: M2]`; new row 7bx; CURRENT GOAL names iteration 165. #532 merged origin/main (`578a9c37`) so its charter carries the Wave-16 tranche.
+  - On #543: design doc r2 (`a1ea6806`) and r3 (`d8f2a538`), the sprint plan and JSON (`c0e2eb7b`), M1 (`ea48f119`, `898931cf`), and the sprint JSON M1 progress.
+  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
+- **Next:** W16-1 M2 on #543: the `plate` key, route, prompt, bridge admission and drop cancellation (plan §M2; hand-edit the hello goldens, AC2b). Then M3 and M4.
+  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
+  - Mark: a dev-build look at #532 (now through Wave-15) when convenient; D-187 (the Wave-16 doc's V6 recorded a live HTTP 200 for `gemini-nano-banana-3` on 2026-12-11, which bears on its option A); D-185, D-186; D-180 to D-184 unchanged.

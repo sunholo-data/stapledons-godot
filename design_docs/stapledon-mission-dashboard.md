@@ -1,27 +1,26 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-18, iteration 185. **LL-5 (worlds upheaval stream) BUILT AND PUBLISHED. `sunholo/worlds` 0.7.0 adds a pure, window-consistent upheaval stream to `history`: revolutions and disasters keyed by a caller's uniform source, clipped to a civilisation's technological span, unrest-thinned candidates at 3× the base rate, injected schisms, coups and strikes, and stable merges. Every fault is a named `StreamError`. ailang-packages #248; docs, plan and oracle on draft #553. Judge Sonnet 91 PASS, 0 blocking.**
+Updated 2026-12-18, iteration 186. **LL-6 (cohort influence kernel) BUILT, not published. `sunholo/crew_core` 0.8.0 adds `driftWith`: each week a cohort's trust target settles through `social_dynamics` 0.5.0 `influence` over a fail-closed, id-keyed contact network (seven named `NetError` causes). `contactNet` is the Design network (children listen, never speak); `noInfluence` is the control; 0.7.0's exports return the same bytes. ailang-packages #249 (path dependency); docs, plan and oracle on draft #554. Judge Sonnet 90 PASS, 0 blocking.**
 
 Your calls, first:
-- **No new ask this iteration.** Two Design defaults in `loop-world-minds-upheavals.md` (on #553) are open to overrule: **OQ-U1** half revolutions (h 0.5), half disasters (h 0.3); **OQ-U3** upheavals only while a world is Technological.
-- **Quorum lanes:** GLM and Kimi were unreachable in all four rounds of iterations 184 and 185; the design quorum ran on Neon and Astra only.
+- **No new ask this iteration.** One finding in `loop-world-minds-cohorts.md` (on #554): **OQ-C1**, at the Design self weight 0.6 a cohort's target moves only when its contacts lean 2.4 bands the other way, and in 256 cases it never did. 0.4 would move one at a 1.06-band gap. Default: keep 0.6 (rare, dramatic flips).
+- **Lanes need an attended fix:** codex refuses (sign-in expired or revoked; log in again on the Studio); Ollama Cloud GLM and Kimi are at their weekly limit. The design quorum ran on Neon alone in both rounds; six rounds since 184 at N−2 or worse.
+- **D-215 (open):** publish social_dynamics 0.5.0? crew_core 0.8.0 (#249) waits on it too.
 - **D-216 (open):** charge the 1,000 km survey orbit's drag (about 0.64 g a year)? **A** charge it (recommended), **B** uncharged (default).
-- **OQ17 (`loop-view-bank.md`, on #552):** may a lens look hold longer than 10 minutes for a sharper picture?
-- **Sim pins (attended):** `play/loop-lab` still pins relativity/observe/worlds below 0.15.0 / 0.10.0 / 0.7.0; LL-12 and the world-minds kernel need them.
-- **The inherited red:** #549 and #551 fail `script-gate-lint` on the unguarded `hole-model` / `hole-picture` `--script` gates in attended `mk/loop-pictures.mk`; #552 and #553 share that base.
-- **D-215** (publish social_dynamics 0.5.0), **D-189**, **D-199**, **D-188**; older asks unchanged.
+- **Sim pins (attended):** `play/loop-lab` still pins relativity/observe/worlds below 0.15.0 / 0.10.0 / 0.7.0; crew_core 0.8.0 and social_dynamics 0.5.0 follow D-215.
+- **The inherited red:** `script-gate-lint` on the unguarded `hole-model` / `hole-picture` `--script` gates in attended `mk/loop-pictures.mk`; #549–#554 share that base.
+- **D-189**, **D-199**, **D-188**; older asks unchanged. OQ-U1/OQ-U3 (#553) and OQ17 (#552) still open to overrule.
 
-**What changed since iteration 184:**
-- Main unchanged at `e0954cbd`. LL-5 split out of `loop-world-minds.md` (kernel still blocked). Two quorum rounds ($0.16), both BLOCKED with concrete fixes: a `Result` error contract, bounded span, subnormal-safe cell bounds; round 2's applied verbatim [C185].
-- A measured full-cost prototype (1.02 s on the strict VM at 2^20 years) set the one-call span to 2^19 years.
-- Executor: Gemini 4 Neon (agy), one clean run. The judge's four surviving mutants are killed by three new rows (195/195).
-- New: worlds 0.7.0 on the registry, ailang-packages #248, draft #553 against `play/loop-lab`.
+**What changed since iteration 185:**
+- Main unchanged at `e0954cbd`. LL-6 split out of `loop-world-minds.md` (kernel still blocked). Two quorum rounds ($0.18): a duplicate-id fast path (fixed by the designer, [Q186]); two never-run commands (run green by the controller, fix applied verbatim, [C186]).
+- Planner fell through to OpenRouter Kimi ($0.40). Executor Neon wrote all four milestones, then hit its 30-minute cap; the controller verified everything outside the sandbox (264/264 both engines).
+- Judge's five killable survivors die on four new rows (268/268).
 
 R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
-Next: LL-6 (crew_core 0.8.0 `driftWith`). World-minds kernel waits on the parent's round-2 objections and the sim pins.
-Current: #553 draft `2650a079` (fast tier pending at record time); #552 draft `a962950a`; #551 draft `413bdd7a` (red, inherited lint); #550; #549; #544; #545; #543; #532 draft + record; #511. ailang-packages #248 `380246b` (published), #247 (published), #246 (unpublished, D-215), #235 (worlds 0.6.0).
+Next: LL-7 (Real chart M2: radio over the registry). World-minds kernel waits on the parent's round-2 objections; WM6 (sim uses `driftWith`) waits on D-215 and the pins.
+Current: #554 draft `08294d09` (fast tier in progress at record time); #553 draft `2650a079`; #552; #551 (red, inherited lint); #550; #549; #544; #545; #543; #532 draft + record; #511. ailang-packages #249 `e370cb8` (unpublished, D-215), #248 (published), #247 (published), #246 (unpublished, D-215), #232 (crew_core 0.7.0).
 Bookkeeping thread: **#547** (week of 2026-12-14).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins on main: AILANG v1.0.0, Godot 4.7.2.
-Lanes this fire: designer Opus 5.5 via claude-sub (two runs); planner codex gpt-6.3-astra (124,481 tok); executor agy Neon (377,554 tok, $4.01 list-equivalent); judge Sonnet via the Agent tool (134,186 tok). Metered $0.16 of $5 (quorum only).
-Cadence: two-hour driver; google bucket about 20 % and codex 24 % of the week before this fire.
-Canonical checkout: attended `backup/dispatch-review-20261212` at `b81aaa26`, clean; untouched. Side clones: `../stapledons-godot-iter185` (#553), `../ll5-iter185` (#248 package clone and agy mirror), `../stapledons-godot-iter184` (#552), `../ll4-iter184`, `../stapledons-godot-iter183` (#551), `../stapledons-godot-iter181` (#549, #550), `../stapledons-godot-iter158` (record).
-Full history: stapledon-mission-log.md, entry 185.
+Lanes this fire: designer Opus 5.5 via claude-sub (two runs); planner OpenRouter Kimi K3.1 Pro (155,948 tok, $0.40); executor agy Neon (590,300 tok, $7.85 list-equivalent); judge Sonnet via the Agent tool (130,512 tok). Metered $0.58 of $5.
+Cadence: two-hour driver; google bucket about 20 % of the week before this fire; codex unavailable (sign-in).
+Canonical checkout: attended `backup/dispatch-review-20261212` at `b81aaa26`, clean; untouched. Side clones: `../stapledons-godot-iter186` (#554), `../ll6-iter186` (#249 package clone and agy mirror), `../ll6-iter186-judge` (judge), `../stapledons-godot-iter185` (#553), `../ll5-iter185`, `../stapledons-godot-iter184` (#552), `../ll4-iter184`, `../stapledons-godot-iter183` (#551), `../stapledons-godot-iter181` (#549, #550), `../stapledons-godot-iter158` (record).
+Full history: stapledon-mission-log.md, entry 186.
