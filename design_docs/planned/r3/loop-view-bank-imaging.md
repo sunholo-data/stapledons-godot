@@ -77,7 +77,7 @@ From Toth & Turyshev 2021 ("Image recovery with the solar gravitational lens", P
 | OB-220, second check | 30 pc, 2 m, 650 AU, 512 × 512 at SNR_C 50: **1.69 years** (the paper: "~1.7 years") | §III, Fig. 5 |
 | OB-221 `lensImagePixels(T, D_img, S, d, snrR)` with the sampling cap: a **continuous** resolution estimate n = min(D_img/d, n_SNR(T)), not rounded and not clamped [C184] | the Sun, 603.9 AU, 10 m, 90 d, S/N 5: 1,054 (4 ly), 361 (20 ly), 122 (100 ly) | this doc §2.2 |
 | OB-222 the hole hovering at 603.9 AU, the same look | 3,045 / 609 / 122 (sampling-limited); hover Δv 1.264 m/s over 90 d | `blurPhotonRate`, `hoverAccelMs2` |
-| OB-223 the hole as built, top of the fall [C184] | two separate assertions: (a) the sampling ratio D_img/d = **0.5422** (image diameter 2 × `imageRadiusM` 2.711 m = 5.422 m at 100 ly, inside a 10 m sample), so OB-221 returns 0.5422, not 1; (b) the look is classified **unresolved: a whole-disc spectrum** (`imagingClass` returns `WholeDisc`), using the existing OB-200 machinery (`darkLensPhotonRate`, `darkLensSnrPerRootS`), with no resolved image | OB-200 |
+| OB-223 the hole as built, top of the fall [C184] | two separate assertions: (a) the sampling ratio D_img/d = **0.5423** (image diameter 2 × `imageRadiusM` 2.71126 m = 5.423 m at 100 ly, inside a 10 m sample; the controller's adjudication D1: 0.5422 came from the rounded 2.711), so OB-221 returns 0.5423, not 1; (b) the look is classified **unresolved: a whole-disc spectrum** (`imagingClass` returns `WholeDisc`), using the existing OB-200 machinery (`darkLensPhotonRate`, `darkLensSnrPerRootS`), with no resolved image | OB-200 |
 
 **Sub-aperture images and the boundaries [C184].** OB-221 stays continuous. A new `imagingClass(T, D_img, d)` returns `WholeDisc` when D_img/d < 1 (an unresolved whole-disc spectrum, read with the OB-200 functions) or when T = 0, and `Resolved(n)` otherwise. No pixel is awarded by clamping: zero integration time earns no picture. Boundary tests: T = 0; D_img/d just below 1 (0.999), exactly 1, and just above (1.001).
 
@@ -123,7 +123,7 @@ The spike first reproduced OB-10 (2.215 × 10⁻³ s⁻¹) and OB-15 (20.68 h).
 | 4 ly | 2.411 | 2.124 | 67.9 | 0.54, so the floor of 3 | 3 days |
 | 10 ly | 0.386 | 0.374 | 26.5 | 3.6 | 4 days |
 | 20 ly | 0.0964 | 0.124 | 12.2 | 16.9 | 17 days |
-| 50 ly | 0.0154 | 0.0539 | 3.38 | 219 | 219 days |
+| 50 ly | 0.0154 | 0.0539 | 3.38 | 219.1 | 220 days [C184: whole turns, max(3, ⌈turns⌉); was 219] |
 
 - **The threshold is Cowan's regime.** S/N 50 per hourly point means 2 % photometry, with 24 points per turn. With a 15 to 30 % swing, every point sees the swing at 7.5 to 15σ. Turns beyond the first are folded on the period.
 - **There is a floor of 3 turns (Design).** The period is found from the light curve itself by periodogram, the method Kawahara & Fujii assume, citing Pallé et al. 2008 (not opened here).
@@ -146,9 +146,9 @@ The bubble's m_eff is 1 kg (D-69), and its 200 m wall reflects air (galactic-web
 | Altitude | Air density (kg/m³) | Orbital speed | Drag on the bubble | Mass per day | Per 30-day survey | Per year | Beam power, along the track |
 |---|---|---|---|---|---|---|---|
 | 400 km | 2.803 × 10⁻¹² | 7.669 km/s | 5.18 N: 5.2 m/s² on 1 kg, so it falls in minutes without thrust | 1.49 g | 45 g | 0.55 kg | 1.55 GW |
-| 1,000 km | 3.561 × 10⁻¹⁵ | 7.350 km/s | 6.0 mN | 1.7 µg | 52 µg | 0.64 mg | 1.8 MW |
+| 1,000 km | 3.561 × 10⁻¹⁵ | 7.350 km/s | 6.0 mN | 1.7 mg | 52 mg | 0.64 g | 1.8 MW (C184: the three mass cells read µg, µg and mg, 1,000 times too small; 6.044 mN / c × 86,400 s = 1.742 × 10⁻⁶ kg a day, as AC17 states) |
 
-**Design: the survey orbit is 1,000 km** (period 105 min, ground speed 6.35 km/s). Its drag costs under a milligram a year, below the station keeping that loop-lab §1.6 departure 8 leaves uncharged. It also keeps a gigawatt beam out of a living world's sky ("The drive must never fire towards them", galactic-web §5.2). A low orbit at 400 km is sharper (§2.6.2) and costs 1.5 g a day. Since D-204 the ship offers it, with a buoyant float and ground level beside the default (§2.6.7).
+**Design: the survey orbit is 1,000 km** (period 105 min, ground speed 6.35 km/s). Its drag costs about 0.64 g a year [C184: was "under a milligram a year", the same 1,000× unit slip]. Whether 0.64 g a year still sits below the station keeping that loop-lab §1.6 departure 8 leaves uncharged is open (asked of Mark, mission iteration 184). It also keeps a gigawatt beam out of a living world's sky ("The drive must never fire towards them", galactic-web §5.2). A low orbit at 400 km is sharper (§2.6.2) and costs 1.5 g a day. Since D-204 the ship offers it, with a buoyant float and ground level beside the default (§2.6.7).
 
 ##### 2.6.2 What resolves (OB-226)
 
@@ -198,7 +198,7 @@ Settled after the split doc's quorum (round 1, 2026-12-18; Astra and Gemini 4 Ne
 
 | # | Criterion | Command |
 |---|---|---|
-| AC1 | OB-218..OB-223 hold to 4 significant figures in AILANG, VM = interpreter, and the package passes its quality gate; [C184] OB-218 asserts 0.005024; OB-223 asserts the 0.5422 ratio and `WholeDisc` separately; `imagingClass` has boundary tests at T = 0 and D_img/d = 0.999, 1 and 1.001 | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
+| AC1 | OB-218..OB-223 hold to 4 significant figures in AILANG, VM = interpreter, and the package passes its quality gate; [C184] OB-218 asserts 0.005024; OB-223 asserts the 0.5423 ratio and `WholeDisc` separately; `imagingClass` has boundary tests at T = 0 and D_img/d = 0.999, 1 and 1.001 | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
 | AC17 | OB-224..OB-228 hold to 4 significant figures, VM = interpreter: OB-224 S/N in 1 h 67.89 (4 ly) and 12.17 (20 ly), turns to S/N 50 0.5425 and 16.88; OB-225 FWHM 76.84° (57°), 67.20° (77°), 60.00° (90°); OB-226 2.684 and 6.710 cm, combined with 4.6 cm 5.326 and 8.135 cm; OB-227 976.6 m, 9.766 m, 9.766 cm at 1,024 px; OB-228 1.492 × 10⁻³ kg a day at 400 km, 1.742 × 10⁻⁶ at 1,000 km | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
 | AC27 | OB-229..OB-232 hold to 4 significant figures [C184] (float density 2.387 × 10⁻⁷ kg/m³ via `bubble.floatDensity`; float altitude 104.87 km by the stated interpolation; de-orbit 241.3 m/s and 8.049 × 10⁻⁷ kg from 1,000 km, 85.81 m/s from 400 km; holding against 50 m/s 5.404 × 10⁻³ kg a day via `bubble.windForce`; at the float 7.037 mm, 4.654 cm, 58.02 elements True and 383.7 at the diffraction limit) | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
 | AC-I1 [C184] | The reuse is real: observe's `ailang.toml` pins relativity 0.15.0, and a test asserts OB-229 and OB-231 equal `bubble.floatDensity` and `bubble.windForce` bit for bit | `grep relativity packages/observe/ailang.toml`; the named test in `imaging_test.ail` |

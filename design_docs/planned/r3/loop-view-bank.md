@@ -238,7 +238,7 @@ The spike first reproduced OB-10 (2.215 × 10⁻³ s⁻¹) and OB-15 (20.68 h).
 | 4 ly | 2.411 | 2.124 | 67.9 | 0.54, so the floor of 3 | 3 days |
 | 10 ly | 0.386 | 0.374 | 26.5 | 3.6 | 4 days |
 | 20 ly | 0.0964 | 0.124 | 12.2 | 16.9 | 17 days |
-| 50 ly | 0.0154 | 0.0539 | 3.38 | 219 | 219 days |
+| 50 ly | 0.0154 | 0.0539 | 3.38 | 219.1 | 220 days [C184: whole turns, max(3, ⌈turns⌉); was 219] |
 
 - **The threshold is Cowan's regime.** S/N 50 per hourly point means 2 % photometry, with 24 points per turn. With a 15 to 30 % swing, every point sees the swing at 7.5 to 15σ. Turns beyond the first are folded on the period.
 - **There is a floor of 3 turns (Design).** The period is found from the light curve itself by periodogram, the method Kawahara & Fujii assume, citing Pallé et al. 2008 (not opened here).
@@ -276,9 +276,9 @@ The bubble's m_eff is 1 kg (D-69), and its 200 m wall reflects air (galactic-web
 | Altitude | Air density (kg/m³) | Orbital speed | Drag on the bubble | Mass per day | Per 30-day survey | Per year | Beam power, along the track |
 |---|---|---|---|---|---|---|---|
 | 400 km | 2.803 × 10⁻¹² | 7.669 km/s | 5.18 N: 5.2 m/s² on 1 kg, so it falls in minutes without thrust | 1.49 g | 45 g | 0.55 kg | 1.55 GW |
-| 1,000 km | 3.561 × 10⁻¹⁵ | 7.350 km/s | 6.0 mN | 1.7 µg | 52 µg | 0.64 mg | 1.8 MW |
+| 1,000 km | 3.561 × 10⁻¹⁵ | 7.350 km/s | 6.0 mN | 1.7 mg | 52 mg | 0.64 g | 1.8 MW (C184: the three mass cells read µg, µg and mg, 1,000 times too small; 6.044 mN / c × 86,400 s = 1.742 × 10⁻⁶ kg a day, as AC17 states) |
 
-**Design: the survey orbit is 1,000 km** (period 105 min, ground speed 6.35 km/s). Its drag costs under a milligram a year, below the station keeping that loop-lab §1.6 departure 8 leaves uncharged. It also keeps a gigawatt beam out of a living world's sky ("The drive must never fire towards them", galactic-web §5.2). A low orbit at 400 km is sharper (§2.6.2) and costs 1.5 g a day. Since D-204 the ship offers it, with a buoyant float and ground level beside the default (§2.6.7).
+**Design: the survey orbit is 1,000 km** (period 105 min, ground speed 6.35 km/s). Its drag costs about 0.64 g a year [C184: was "under a milligram a year", the same 1,000× unit slip]. Whether 0.64 g a year still sits below the station keeping that loop-lab §1.6 departure 8 leaves uncharged is open (asked of Mark, mission iteration 184). It also keeps a gigawatt beam out of a living world's sky ("The drive must never fire towards them", galactic-web §5.2). A low orbit at 400 km is sharper (§2.6.2) and costs 1.5 g a day. Since D-204 the ship offers it, with a buoyant float and ground level beside the default (§2.6.7).
 
 ##### 2.6.2 What resolves (OB-226)
 
@@ -390,7 +390,7 @@ A zoom rung descends only from a master painted for this world's own key: from t
 
 | Altitude | A 2.7 m creature, True | Processed | Cost | Visibility to the people below |
 |---|---|---|---|---|
-| **1,000 km** (Design default) | 8.1 cm a resolution element: **33** tall | 6.7 cm: **40** | drag 1.7 µg a day; none to reach | a moving point 0.011° across, passing over in minutes; the drag beam along the track is 1.8 MW |
+| **1,000 km** (Design default) | 8.1 cm a resolution element: **33** tall | 6.7 cm: **40** | drag 1.7 mg a day [C184: was µg]; none to reach | a moving point 0.011° across, passing over in minutes; the drag beam along the track is 1.8 MW |
 | **400 km** | 5.3 cm: **50** | 2.7 cm: **100** | drag 1.5 g a day (45 g a 30-day survey); from 1,000 km, a Hohmann transfer of 318 m/s in two burns: 1.06 mg | a moving point 0.029° across, plainly seen; a **1.55 GW** beam along the track for the whole stay |
 | **Buoyant float, ~105 km** (Earth-like air at 1 kg) | 4.65 cm: **58** | the diffraction limit, 7.0 mm: 382 elements, shown at most at the master's own 1.07 cm pixel: **250**, portrait scale | de-orbit **241 m/s** from 1,000 km: 0.80 mg of free mass and 7.2 × 10¹⁰ J of light along the track (25 s at 1 g, 2.94 GW). Then the air brakes it for free, putting 2.9 × 10⁷ J (about 7 kg of TNT) into their upper air. Drifting with the wind is free. Holding over one site against a 50 m/s wind costs 5.4 g a day and a 5.6 GW beam into the wind. Back to orbit: 7.37 km/s, **24.6 mg** and 2.2 × 10¹² J of light | a still or drifting object 0.11° across from directly below (a fifth of the full Moon), for days, and a meteor-like streak as it brakes: unmistakable |
 | **Ground level** | eye level through the wall: rung 10 | n/a | per the landing design: m_eff is raised at rest at no cost (D-203 (2)); the crushing beneath and the beams on the way are that design's | seen by everyone near; contact in full |
