@@ -9,22 +9,24 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
-import stapledons/sim/loop/truth (newTruthIn)
-import stapledons/sim/lab_source (mindsPossible, makeAgedCoreSource, queryStopTargets)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, catalogueKnown, radioRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
+import stapledons/sim/loop/truth (newTruth, newTruthIn, farReachLy, RadioGate, GateStar, radioGateOf)
+import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets)
 import stapledons/sim/loop/actions (sweepStars)
 import stapledons/sim/loop/state (origin)
-import pkg/sunholo/worlds/dial (zeroDial)
-import std/list (range)
-import std/math (intToFloat)
+import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
+import std/list (range, nthOr)
+import std/map (fromList, member)
+import std/math (intToFloat, log10)
 import pkg/sunholo/celestial/kepler (norm)
-import stapledons/sim/loop/stars (loopStarRows, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
+import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
 import stapledons/sim/loop/actions (worldNameIn)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
-import stapledons/sim/reach (ReachStar, flagDestination)
+import stapledons/sim/reach (ReachStar, flagDestination, reachRadiusLy)
+import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan)
 import pkg/sunholo/worlds/age (AgeNormal)
 import std/list (map, filter, flatMap, foldl, length, any, all, find)
 import std/option (Option, Some, None)
@@ -152,9 +154,185 @@ export pure func chartVm(_u: int) -> string =
     ("sweepGate", checkSweepGate())
   ], "chart-ok", "chart-BAD")
 
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
+
+-- Quick stars for stage-1 gate checks without a binary registry: copies of 12 fixture stars'
+-- intrinsic V (shifted by the distance modulus 5*log10(d/d0) so inferStar keeps their dwarf
+-- radius instead of inferring a giant r > 2.5 R_sun at 100-650 ly) and Teff at 100, 150, ...,
+-- 650 ly along +x, plus one FGK giant copy (flags = 1) whose dwarf-scaled V would otherwise pass.
+pure func scaledV(s: ReachStar, d: float) -> float = {
+  let d0 = norm(s.pos);
+  if d0 > 0.0 then s.v + 5.0 * log10(d / d0) else s.v
+}
+
+pure func quickStars() -> [ReachStar] = {
+  let fs = fixtureStars();
+  let fallback = { id: "rgq:0", pos: { x: 100.0, y: 0.0, z: 0.0 }, v: 5.0, teff: 5772.0, flags: 0 };
+  let twelve = map(\i. {
+    let s = nthOr(fs, i, fallback);
+    let d = 100.0 + intToFloat(i) * 50.0;
+    { id: "rgq:${show(i + 1)}", pos: { x: d, y: 0.0, z: 0.0 }, v: scaledV(s, d), teff: s.teff, flags: 0 }
+  }, range(0, 12));
+  let fgk = match find(\s. s.teff >= 3900.0 && s.teff < 7000.0, fs) { Some(s) => s, None => fallback };
+  twelve ++ [{ id: "rgq:giant", pos: { x: 225.0, y: 0.0, z: 0.0 }, v: scaledV(fgk, 225.0), teff: fgk.teff, flags: 1 }]
+}
+
+pure func dense(p: WorldParams) -> WorldParams =
+  { p | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, windowYr: 2.0, lifetimeYr: 1000000000.0 }
+
+pure func eqStrings(xs: [string], ys: [string]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => a == b && eqStrings(ar, br),
+  _ => false
+}
+
+pure func eqSpans(xs: [(float, float)], ys: [(float, float)]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  ((a1, a2) :: ar, (b1, b2) :: br) => a1 == b1 && a2 == b2 && eqSpans(ar, br),
+  _ => false
+}
+
+pure func checkRg1() -> bool = {
+  let c = fixture();
+  let asRadio = match catalogueAs(c, radioId()) {
+    Ok(c2) => c2.id == radioId() && radioRules(c2) && isMeasured(c2) && starCount(c2) == starCount(c),
+    Err(_) => false
+  };
+  let asMeasured = match catalogueAs(c, measuredId()) {
+    Ok(c1) => c1.id == measuredId() && not radioRules(c1) && isMeasured(c1),
+    Err(_) => false
+  };
+  let refuseEmb = match catalogueAs(c, "embedded") { Ok(_) => false, Err(_) => true };
+  let refuseFromEmb = match catalogueAs(embedded(), radioId()) { Ok(_) => false, Err(_) => true };
+  measuredId() == "reach-100pc"
+    && radioId() == "reach-100pc-2"
+    && catalogueKnown("embedded")
+    && catalogueKnown(measuredId())
+    && catalogueKnown(radioId())
+    && not catalogueKnown("reach-100pc-99")
+    && not radioRules(embedded())
+    && not radioRules(c)
+    && asRadio
+    && asMeasured
+    && refuseEmb
+    && refuseFromEmb
+    && reachRadiusLy() == 326.1563777
+}
+
+pure func checkRg2() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let ages = catalogueStarAges();
+  all(\seed. {
+    let tr = newTruthIn(seed, defaultSetup(), c);
+    let gNoMinds = radioGateOf(seed, { tr.wParams | fMinds: 0.0 }, ages, exact, quick);
+    let gNoLife = radioGateOf(seed, { tr.wParams | fLife: 0.0 }, ages, exact, quick);
+    length(gNoMinds.stars) == 0 && length(gNoLife.stars) == 0
+  }, range(1, 13))
+}
+
+pure func checkRg3() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let allStars = fixtureStars() ++ quick;
+  let ages = catalogueStarAges();
+  let (ok, c1Pass) = foldl(\acc seed. {
+    let (allOk, passSum) = acc;
+    let p = dense((newTruthIn(seed, defaultSetup(), c)).wParams);
+    let g = radioGateOf(seed, p, ages, exact, quick);
+    let gateIds = fromList(map(\gs. (gs.row.id, true), g.stars));
+    let noGiant = not member(gateIds, "rgq:giant");
+    let spansOk = all(\gs. length(gs.spans) > 0 && all(\sp. match sp {
+      (techT, endT) => techT >= 0.0 - 1.0 && techT < 1.0 && endT == techT + 1000000000.0
+    }, gs.spans), g.stars);
+    let (starsOk, seedC1Pass) = foldl(\sacc s. {
+      let (sok, cp) = sacc;
+      let r = rowOfStar(s);
+      let mSun = if r.mSun > 0.0 then r.mSun else 1.0;
+      let pa = agedParamsFor(seed, p, ages, r.id, mSun);
+      let inGate = member(gateIds, r.id);
+      let isC1 = pa.fLife == p.fLife && pa.fComplex == p.fComplex && pa.fMinds == p.fMinds;
+      let isC2 = pa.fMinds == 0.0;
+      let rowOk =
+        if isC1 then inGate == (length(historyUniformsFromPlan(seed, p, prepareHistoryDrawPlan(r, []))) > 0)
+        else if isC2 then not inGate
+        else true;
+      (sok && rowOk, cp + (if isC1 && inGate then 1 else 0))
+    }, (true, 0), allStars);
+    (allOk && noGiant && spansOk && starsOk, passSum + seedC1Pass)
+  }, (true, 0), range(1, 13));
+  ok && c1Pass > 0
+}
+
+pure func checkRg4For(seed: int, p: WorldParams, exact: [StarRow], quick: [ReachStar], allRows: [StarRow]) -> (bool, int) = {
+  let ages = catalogueStarAges();
+  let g = radioGateOf(seed, p, ages, exact, quick);
+  let wantIds = map(\r. r.id, filter(\r. mindsPossible(seed, p, ages, r), allRows));
+  let gotIds = map(\gs. gs.row.id, g.stars);
+  let idsOk = eqStrings(gotIds, wantIds);
+  let pop = queryStopTargets(makeAgedCoreSource(map(\gs. gs.row, g.stars), [], None, ages), seed, p, Some(zeroDial()), origin(), 1000.0, 1000.0, 0.0, []);
+  let spansOk = all(\gs. {
+    let popSpans = flatMap(\t. match t.history.mind { Some(m) => [(m.techT, m.endT)], None => [] }, filter(\t. t.host == gs.row.id, pop));
+    eqSpans(gs.spans, popSpans)
+  }, g.stars);
+  (idsOk && spansOk, length(g.stars))
+}
+
+-- Controller amendment A1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
+-- under ~8 min on the loaded host), retaining own-universe, dense() and non-empty dense control.
+pure func checkRg4() -> bool = {
+  let c = fixture();
+  let exact = navRows(c);
+  let quick = quickStars();
+  let allRows = exact ++ map(rowOfStar, quick);
+  let (ok, denseTotal) = foldl(\acc seed. {
+    let (allOk, dSum) = acc;
+    let tr = newTruthIn(seed, defaultSetup(), c);
+    let (ownOk, _) = checkRg4For(seed, tr.wParams, exact, quick, allRows);
+    let (dOk, dN) = checkRg4For(seed, dense(tr.wParams), exact, quick, allRows);
+    (allOk && ownOk && dOk, dSum + dN)
+  }, (true, 0), [1, 7, 12]);
+  ok && denseTotal > 0
+}
+
+pure func checkRg7() -> bool = {
+  let cat1 = fixture();
+  match catalogueAs(cat1, radioId()) {
+    Err(_) => false,
+    Ok(cat2) => {
+      let setup = defaultSetup();
+      let reachLy = farReachLy(setup.universe);
+      let (ok, m1InnerSum, m2Sum) = foldl(\acc seed. {
+        let (allOk, innerSum, m2Total) = acc;
+        let tr1 = newTruthIn(seed, setup, cat1);
+        let tr2 = newTruthIn(seed, setup, cat2);
+        let expected = filter(\t. norm(t.pos) > 326.1563777, tr1.farPool);
+        let eq = eqStrings(map(\t. t.world, tr2.farPool), map(\t. t.world, expected));
+        let noInner = all(\t. norm(t.pos) > 326.1563777, tr2.farPool);
+        let innerN = length(filter(\t. norm(t.pos) <= 326.1563777, tr1.farPool));
+        (allOk && eq && noInner, innerSum + innerN, m2Total + length(tr2.farPool))
+      }, (true, 0, 0), range(1, 41));
+      let embOk = all(\seed. {
+        let trE = newTruth(seed, setup);
+        let srcE = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: 81.539094425, maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
+        let wantE = farFieldTechPool(srcE, seed, trE.wParams, reachLy);
+        coreRadiusLy() == 81.539094425 && eqStrings(map(\t. t.world, trE.farPool), map(\t. t.world, wantE))
+      }, [1, 7, 12]);
+      ok && m1InnerSum > 0 && m2Sum > 0 && embOk
+    }
+  }
+}
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
 test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
 test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }
 test "the hole's sweep on a catalogue builds only stars whose worlds can hold minds, and its card counts the catalogue's FGK stars" { checkSweepGate() }
+test "RG-1 ids and the edge" { checkRg1() }
+test "RG-2 no minds means no gate entries" { checkRg2() }
+test "RG-3 hand-computed dense gate and spans" { checkRg3() }
+test "RG-4 exact mindsPossible ids and populated spans" { checkRg4() }
+test "RG-7 far-pool edge and embedded control" { checkRg7() }

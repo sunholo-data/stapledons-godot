@@ -13,7 +13,7 @@ module stapledons/sim/loop/catalogue
 -- (record.ail, `"stars"`). A measured catalogue may hold no registry (a fixture: stars.json rows
 -- only), so the pure tests can play it on the strict VM and the interpreter.
 
-import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDestination, starById, starsInBall, reachRadiusLy)
+import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDestination, starAt, starById, starsInBall, reachRadiusLy)
 import stapledons/sim/worlds_registry (catalogueRows)
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
@@ -22,7 +22,7 @@ import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/json (decode, getArray, getString)
-import std/list (map, filter, flatMap, length)
+import std/list (map, filter, flatMap, length, range)
 import std/math (floatToInt, round)
 import std/map (fromList, lookup, empty as emptyMap)
 import std/option (Option, Some, None)
@@ -31,9 +31,19 @@ import std/string (startsWith)
 
 export pure func embeddedId() -> string = "embedded"
 export pure func measuredId() -> string = "reach-100pc"
+export pure func radioId() -> string = "reach-100pc-2"
 
 -- The catalogues a run header may name.
-export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId()
+export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId() || id == radioId()
+
+-- Whether the catalogue runs the M2 radio-gate rules (reach-100pc-2).
+export pure func radioRules(c: Catalogue) -> bool = c.id == radioId()
+
+-- The same measured stars under another measured catalogue id; refuses embedded.
+export pure func catalogueAs(c: Catalogue, id: string) -> Result[Catalogue, string] =
+  if not isMeasured(c) then Err("cannot re-tag the embedded catalogue")
+  else if id == embeddedId() || not catalogueKnown(id) then Err("cannot tag a measured catalogue as ${id}")
+  else Ok({ c | id: id })
 
 -- nav: the 25 pc tier (stars.json); reg: the registry beyond it (None in a fixture); names: the
 -- common names by catalogue id.
@@ -86,6 +96,10 @@ export pure func catalogueRadiusLy(c: Catalogue) -> float = match c.reg { Some(_
 export pure func navRows(c: Catalogue) -> [StarRow] = map(rowOfStar, c.nav)
 
 export pure func rowOfStar(s: ReachStar) -> StarRow = rowOf(s.id, s.pos, s.v, s.teff, s.flags, [])
+
+-- Every registry star by index (0 to count - 1), preserving registry order.
+export pure func registryStars(c: Catalogue) -> [ReachStar] =
+  match c.reg { None => [], Some(reg) => map(\i. starAt(reg, i), range(0, reg.count)) }
 
 -- The registry's stars (beyond the 25 pc tier) within r of pos.
 export pure func registryStarsWithin(c: Catalogue, pos: Vec3, r: float) -> [ReachStar] =
