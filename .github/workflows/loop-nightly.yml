@@ -1,0 +1,134 @@
+name: Loop nightly (engine parity)
+
+# D-218 (Mark, 2026-12-18: "this needs to be fixed, fast iteration is needed"): a loop-lab PR gates on
+# strict-VM checks only (make ci-loop, in ci.yml). The engine comparisons (strict VM vs interpreter)
+# and the loop's named tests on the interpreter run here instead, once a night on play/loop-lab.
+# Scheduled workflows run only from the default branch, so this file lives on main and checks out
+# the play branch. A red night opens (or comments on) an issue labelled loop-nightly, like the rig's
+# nightly-rig (tools/rig_nightly.sh); a green night closes it. Fix forward on play or revert.
+on:
+  schedule:
+    - cron: '17 2 * * *' # 02:17 UTC, nightly
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch or commit to check (default play/loop-lab)
+        type: string
+        default: play/loop-lab
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: loop-nightly
+  cancel-in-progress: false
+
+env:
+  LOOP_REF: ${{ inputs.ref || 'play/loop-lab' }}
+
+jobs:
+  parity:
+    name: loop nightly ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Each shard took (GitHub, PR #555's run): loop-parity 1h46m; loop-tui-parity 27 min plus
+          # loop-chart-parity 3 min; the interpreter tests (loop 1h38m, TUI 27 min, chart 2.5 min).
+          - shard: loop-parity
+            targets: loop-parity
+          - shard: tui and chart parity
+            targets: loop-tui-parity loop-chart-parity
+          - shard: named tests on the interpreter
+            targets: loop-interp-test
+    env:
+      # Moves with ci.yml's pin (CLAUDE.md: CI, the bundled runtime and the lockfile move together).
+      AILANG_VERSION: v1.0.0
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.LOOP_REF }}
+
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Install AILANG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$AILANG_VERSION" --repo sunholo-data/ailang -p 'linux.x64.ailang.tar.gz' -D /tmp/ailang
+          tar xzf /tmp/ailang/linux.x64.ailang.tar.gz -C /tmp/ailang
+          sudo install /tmp/ailang/ailang /usr/local/bin/ailang
+          ailang --version
+
+      - name: make deps
+        run: make deps
+
+      - name: make ${{ matrix.targets }}
+        run: make ${{ matrix.targets }}
+
+  report:
+    name: report (loop-nightly issue)
+    needs: parity
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RESULT: ${{ needs.parity.result }}
+      SHA: ${{ needs.parity.outputs.sha }}
+      # Only the schedule and a manual dispatch touch issues; any other trigger prints the report only.
+      DRY_RUN: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+    steps:
+      - name: Open, update or close the loop-nightly issue
+        run: |
+          set -eu
+          run_url="https://github.com/$REPO/actions/runs/$RUN_ID"
+          short=$(printf '%.8s' "${SHA:-unknown}")
+          open=$(gh issue list --repo "$REPO" --label loop-nightly --state open --json number -q '.[0].number // ""')
+          if [ "$RESULT" = success ]; then
+            echo "green: $LOOP_REF at $short"
+            if [ -n "$open" ] && [ "$DRY_RUN" != true ]; then
+              gh issue close "$open" --repo "$REPO" --comment "Green again: the loop nightly passed on \`$LOOP_REF\` at $short ($run_url)."
+            fi
+            exit 0
+          fi
+          body=$(mktemp)
+          {
+            echo "The loop nightly (engine parity and the interpreter run of the loop's named tests, D-218) was **$RESULT** on \`$LOOP_REF\` at ${SHA:-an unknown commit}."
+            echo
+            echo "Run: $run_url"
+            echo
+            gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate -q '.jobs[] | select(.name != "report (loop-nightly issue)") | "\(.id)\t\(.conclusion)\t\(.name)"' > jobs.tsv
+            while IFS="$(printf '\t')" read -r id conclusion name; do
+              echo "- **$name**: $conclusion"
+            done < jobs.tsv
+            echo
+            while IFS="$(printf '\t')" read -r id conclusion name; do
+              [ "$conclusion" = success ] && continue
+              echo "Failing lines from **$name**:"
+              echo
+              echo '```'
+              gh api "repos/$REPO/actions/jobs/$id/logs" 2>/dev/null | cut -f2- -d' ' \
+                | grep -aE 'FAIL|differs|!=|✗|Error|\*\*\*' | grep -avE '0 failed|=FAIL$' | cut -c1-300 | tail -40 || true
+              echo '```'
+              echo
+            done < jobs.tsv
+            echo "A mismatch between the strict VM and the interpreter is an AILANG bug to shrink and report upstream (CLAUDE.md, AILANG); a named test failing only on the interpreter is the same. Find the merge into \`$LOOP_REF\` that broke it since the last green night; fix forward or revert."
+          } > "$body"
+          cat "$body"
+          if [ "$DRY_RUN" = true ]; then
+            echo "dry run ($GITHUB_EVENT_NAME): no issue opened or updated"
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body-file "$body"
+          else
+            gh label create loop-nightly --repo "$REPO" --color B60205 --description "play/loop-lab failed the nightly loop engine-parity run (D-218)" > /dev/null 2>&1 || true
+            gh issue create --repo "$REPO" --label loop-nightly --title "Loop nightly: $LOOP_REF red at $short" --body-file "$body"
+          fi
