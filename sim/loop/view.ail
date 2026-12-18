@@ -9,7 +9,7 @@ module stapledons/sim/loop/view
 import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, StopView, SweepView, LookView, VoyageView, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, CoverageView, WatchView, FoundHoleView, HuntView, WatchOptView)
-import stapledons/sim/loop/hunt (Hunt, FoundHole, Watch, forecastFor, forecastRadiiLy, watchPresets, watchDepthLy, massBand, baselineAt, densityLowPc3, densityHighPc3, candidatesOf)
+import stapledons/sim/loop/hunt (Hunt, FoundHole, Watch, distanceRangeLy, forecastFor, forecastRadiiLy, watchPresets, watchDepthLy, massBand, baselineAt, densityLowPc3, densityHighPc3, candidatesOf)
 import stapledons/sim/loop/actions (watchActions, watchLeft)
 import stapledons/sim/loop/hole (holeName, holeId, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
@@ -382,9 +382,11 @@ export pure func voyageOf(s: GameState, finds: int) -> VoyageView = {
 
 -- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH, Setup.holeHunt)
 
-pure func foundHoleView(s: GameState, f: FoundHole) -> FoundHoleView =
+pure func foundHoleView(s: GameState, f: FoundHole) -> FoundHoleView = {
+  let (nearLy, farLy) = distanceRangeLy(f, s.pos);
   { id: f.id, name: f.name, x: f.pos.x, y: f.pos.y, z: f.pos.z, distanceLy: norm(sub(f.pos, s.pos)), massSun: f.massSun, massErr: f.massErr,
-    band: massBand(f.massSun), records: f.records, located: f.located, reached: f.reached }
+    band: massBand(f.massSun), records: f.records, located: f.located, reached: f.reached, nearLy: nearLy, farLy: farLy }
+}
 
 pure func watchView(s: GameState, w: Watch) -> WatchView =
   { x: w.from.x, y: w.from.y, z: w.from.z, years: w.done, depthLy: watchDepthLy(baselineAt(s.knowledge.hunt, w.from)), shipYears: w.tau0, earthYears: w.t0,
@@ -653,7 +655,8 @@ pure func voyageJ(vg: VoyageView) -> Json =
 -- only in a game that has them, so a View of a run recorded before it encodes as it did.
 pure func foundHoleJ(f: FoundHoleView) -> Json =
   jo([kv("id", js(f.id)), kv("name", js(f.name)), kv("x", jnum(f.x)), kv("y", jnum(f.y)), kv("z", jnum(f.z)), kv("distance_ly", jnum(f.distanceLy)),
-    kv("mass_sun", jnum(f.massSun)), kv("mass_err", jnum(f.massErr)), kv("band", js(f.band)), kv("records", jint(f.records)), kv("located", jb(f.located)), kv("reached", jb(f.reached))])
+    kv("mass_sun", jnum(f.massSun)), kv("mass_err", jnum(f.massErr)), kv("band", js(f.band)), kv("records", jint(f.records)), kv("located", jb(f.located)), kv("reached", jb(f.reached)),
+    kv("near_ly", jnum(f.nearLy)), kv("far_ly", jnum(f.farLy))])
 
 pure func coverageJ(c: CoverageView) -> Json =
   jo([kv("lens_kinds", ja(map(\lk. match lk { (a, k) => jo([kv("lens_at", js(a)), kv("kind", js(k))]) }, c.lensKinds))),

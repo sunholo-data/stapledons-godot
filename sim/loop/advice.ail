@@ -23,7 +23,7 @@ module stapledons/sim/loop/advice
 import ./types (View)
 import ./counsel (Counsel, Advice, CounselCard, counselOn, shownCard, costWord, costIcon)
 import ./draw (Tone, Plain, Dim, Strong, Title, Good, Warn, Note, Key, Span, sp, tx, keycap, padText, cells)
-import std/list (map, flatMap, filter, any, length)
+import std/list (map, flatMap, filter, any, length, foldl)
 import std/string (join, toUpper, substring, length as strLength)
 import std/option (Option, Some, None)
 
@@ -37,10 +37,11 @@ pure func agendaWord(a: Advice) -> string = match a.agenda {
 }
 
 -- One advisor's row: face, role, the arrow to the key, the agenda, the costs named and left out.
-pure func headRow(face: string -> Span, a: Advice, w: int) -> [Span] = {
+-- kw: the longest key on the card, so the agendas line up under keys of every length ([H1], [H10]).
+pure func headRow(face: string -> Span, a: Advice, kw: int, w: int) -> [Span] = {
   let narrow = w < wordsWidth()
   [tx(" "), face(a.emotion), tx(" "), sp(Strong, padText("${roleName(a.role)}${if a.heir then " ★" else ""}", if narrow then 11 else 12)),
-   sp(Warn, "→ "), keycap(a.key), tx("  "), sp(Note, a.icon), tx(" "), sp(Dim, padText(agendaWord(a), if narrow then 13 else 15))]
+   sp(Warn, "→ "), keycap(a.key), tx(padText("", 2 + kw - strLength(a.key))), sp(Note, a.icon), tx(" "), sp(Dim, padText(agendaWord(a), if narrow then 13 else 15))]
   ++ (if narrow then chipIcons(a) else map(\c. sp(Good, " ${costWord(c)}"), a.named) ++ map(\c. sp(Dim, " ~${costWord(c)}~"), a.omitted))
 }
 
@@ -51,11 +52,13 @@ pure func chipIcons(a: Advice) -> [Span] =
 
 pure func wordsRow(a: Advice) -> [Span] = [tx("       "), sp(Note, "“${a.words}”")]
 
+pure func keyWidth(c: Counsel) -> int = foldl(\m k. if strLength(k) > m then strLength(k) else m, 0, c.card.keys)
+
 -- The strip for a counsel: its heading, then each advisor (with their words when `words`).
 export pure func counselRows(c: Counsel, face: string -> Span, w: int, words: bool) -> [[Span]] =
   if c.advice == [] then []
   else [[sp(Title, "COUNSEL"), sp(Dim, " · who backs what"), sp(Dim, if words then "" else "   C the words")]]
-    ++ flatMap(\a. [headRow(face, a, w)] ++ (if words then [wordsRow(a)] else []), c.advice)
+    ++ flatMap(\a. [headRow(face, a, keyWidth(c), w)] ++ (if words then [wordsRow(a)] else []), c.advice)
 
 -- The strip a screen shows now, if any. open: the lens look or survey whose card is open ("" none);
 -- picked: the destination picked (0 none, -1 home); asked: C pressed on this card.

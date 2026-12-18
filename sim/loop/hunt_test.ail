@@ -13,14 +13,14 @@ import stapledons/sim/loop/actions (refreshOptions)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/record (Input, input, inputLine, replay, replayDigest, headerLine, decodeRun, encodeRun, replayRun)
 import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
-import stapledons/sim/loop/screens (defaultProfile)
+import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Plans, Chart)
 import stapledons/sim/loop/tui (Ui, Outcome, initialUi, onKey, frame)
-import stapledons/sim/loop/draw (Span, lineText, lineCells)
+import stapledons/sim/loop/draw (Span, lineText, lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Input as KeyInput, Character)
 import pkg/sunholo/observe/microlens (lensMassSun)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale, dot)
 import std/list (map, filter, foldl, length, range, all, any, find, last, take, nth)
-import std/string (formatFixed, join, contains, toLower)
+import std/string (formatFixed, join, contains, toLower, lines)
 import std/math (sqrt, intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -200,8 +200,9 @@ export pure func checkWatchCardBound(seed: int) -> bool = {
       let bound = map(\o. o.key, h.options) == ["H1", "H5", "H10"]
         && all(\o. match find(\a. a.key == o.key, acts) { Some(a) => a.cost.shipYears == o.shipYears && a.cost.earthYears == o.earthYears && a.cost.massKg == o.massKg, None => false }, h.options)
         && all(\o. all(\i. nthF(o.lo, i) < nthF(o.hi, i), range(0, 3)) && o.chanceLo < o.chanceHi && o.depthLy > 0.0, h.options);
-      let txt = join("\n", textOf(watchCard(v, h, "H5", 60)));
-      let fits = all(\l. lineCells(l) <= 60, watchCard(v, h, "H5", 60)) && all(\l. lineCells(l) <= 80, watchCard(v, h, "H10", 80));
+      let txt = join("\n", textOf(watchCard(v, h, "H5", false, faceGlyph, 60)));
+      -- as drawn: the counsel's words under the card wrap to the screen like every line
+      let fits = all(\l. cells(l) <= 60, lines(frame(defaultProfile(), keysUi(v, ["O"]), v, 60, 0))) && all(\l. cells(l) <= 80, lines(frame(defaultProfile(), keysUi(v, ["O", "3"]), v, 80, 0)));
       bound && fits && contains(txt, "WATCH FOR DARK LENSES") && contains(txt, "THE SHIP'S FORECAST") && contains(txt, "finds will narrow it")
         && contains(txt, "chance of at least one within 100 ly") && not contains(toLower(txt), "recommend")
         && (keysOut(v, ["O"])).ui.lens == "H5" && (keysOut(v, ["O", "1"])).ui.lens == "H1" && (keysOut(v, ["O", "3"])).ui.lens == "H10"
@@ -221,7 +222,7 @@ pure func withFound(s: GameState, h: LoneHole, offLy: float) -> GameState = {
   let u = unit(p);
   let side = unit({ x: 0.0 - u.y, y: u.x, z: 0.0 });
   let f = { id: "dl1", index: 1, name: "Dark lens 1", pos: add(p, scale(offLy, side)), from: sol(), dir: u, distanceLy: norm(p), thetaEMas: 1.0, parallaxMas: 1.0,
-    massSun: h.massSun * 1.1, massErr: h.massSun * 0.3, confirmedEarthYears: s.t, records: 3, located: false, reached: false };
+    massSun: h.massSun * 1.1, massErr: h.massSun * 0.3, confirmedEarthYears: s.t, records: 3, located: false, reached: false, distRel: 0.1 };
   refreshOptions({ s | knowledge: { s.knowledge | hunt: { s.knowledge.hunt | found: [f] } } })
 }
 
@@ -260,6 +261,41 @@ export pure func checkFoundHoleDestination(seed: int) -> bool = match nearestLon
   }
 }
 
+-- A found hole's distance carries its range (Mark, 2026-12-18): from the fit's own error (records
+-- only, D-68), the View's nearLy < distanceLy < farLy, two standard deviations of the parallax; the
+-- card's head shows "N ly (a–b)" with the line that a single sighting places it roughly, the chart row
+-- its range; once the ship has seen it where it is, the range closes.
+pure func oneSighting(s: GameState, h: LoneHole, rel: float) -> GameState = {
+  let s1 = withFound(s, h, 0.0);
+  let p = loneHoleAt(h, s.t);
+  refreshOptions({ s1 | knowledge: { s1.knowledge | hunt: { s1.knowledge.hunt | found: map(\f. { f | records: 1, pos: p, distanceLy: norm(p), distRel: rel }, s1.knowledge.hunt.found) } } })
+}
+
+export pure func checkFoundHoleRange(seed: int) -> bool = match nearestLone(seed) {
+  None => false,
+  Some(h) => {
+    let s0 = oneSighting(newGame(seed, quiet()), h, 0.15);
+    let v0 = observe(s0);
+    let d = norm(loneHoleAt(h, s0.t));
+    let ranged = match v0.hunt {
+      Some(hv) => (match hv.found {
+        [f] => f.nearLy < f.distanceLy && f.distanceLy < f.farLy && absF(f.nearLy - d / 1.3) < 0.001 && absF(f.farLy - d / 0.7) < 0.001,
+        _ => false }),
+      None => false
+    };
+    match find(\o. o.world == "dl1", s0.options) {
+      None => false,
+      Some(o) => {
+        let card = frame(defaultProfile(), { initialUi() | screen: Plans, selected: o.index }, v0, 80, 0);
+        let chart = frame(defaultProfile(), { initialUi() | screen: Chart, selected: o.index }, v0, 80, 0);
+        let s1 = flyTo(s0, "dl1");
+        let closed = match (observe(s1)).hunt { Some(hv) => all(\f. f.nearLy == f.farLy, hv.found), None => false };
+        ranged && contains(card, " ly (") && contains(card, "a single sighting places it roughly") && contains(chart, "range ") && closed
+      }
+    }
+  }
+}
+
 export pure func destinationProbe(seed: int) -> string = match nearestLone(seed) {
   None => "no lone hole within 60 ly",
   Some(h) => {
@@ -278,7 +314,8 @@ export pure func huntVm(_u: int) -> string =
     ("holeHuntReplays", checkHoleHuntReplays(7)),
     ("darkLensRecords", checkDarkLensRecords(7) && checkDarkLensRecords(11)),
     ("watchCardBound", checkWatchCardBound(7)),
-    ("foundHoleDestination", checkFoundHoleDestination(7))
+    ("foundHoleDestination", checkFoundHoleDestination(7)),
+    ("foundHoleRange", checkFoundHoleRange(7))
   ])
 
 -- ------------------------------------------------------------------ captures (for review)
@@ -317,4 +354,24 @@ export pure func chartCaptures(seed: int) -> string = {
   join("\n", ["=== Chart after H10 at Sol, 80x40", frame(defaultProfile(), keysUi(v1, ["m"]), v1, 80, 40),
     "=== Voyage lens after H10 at Sol, 80 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 80, 70),
     "=== Voyage lens after H10 at Sol, 60 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 60, 70)])
+}
+
+-- The watch card O opens in a new game with the crew's counsel under it, and a found hole's card and
+-- chart row after a single sighting, at 80 and 60 columns (make loop-search-captures; for review).
+export pure func searchCaptures(seed: int) -> string = {
+  let v0 = observe(newGame(seed, defaultSetup()));
+  let found = match nearestLone(seed) { Some(h) => oneSighting(newGame(seed, defaultSetup()), h, 0.15), None => newGame(seed, defaultSetup()) };
+  let v1 = observe(found);
+  let idx = match find(\o. o.world == "dl1", found.options) { Some(o) => o.index, None => 0 };
+  let watched = press(newGame(seed, quiet()), "H10");
+  let v2 = observe(watched);
+  let realIdx = match find(\o. o.kind == "darklens", watched.options) { Some(o) => o.index, None => 0 };
+  join("\n", ["=== watch card with counsel, 80 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 80, 0),
+    "=== watch card with counsel, 60 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 60, 0),
+    "=== found hole's card (one sighting), 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 80, 0),
+    "=== found hole's card (one sighting), 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 60, 0),
+    "=== found hole on the chart, 80 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 80, 0),
+    "=== found hole on the chart, 60 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 60, 0),
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 80, 0),
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 60, 0)])
 }

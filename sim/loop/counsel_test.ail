@@ -10,11 +10,11 @@ import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, legal, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/record (decodeRun, headerLine)
-import stapledons/sim/loop/life (founders)
+import stapledons/sim/loop/life (founders, captainMilestones)
 import stapledons/sim/loop/truth (secretPhrases)
 import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
 import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
-  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers)
+  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers, claimOf, claimWords, claimSubjects, captainMilestoneAges, isWatchKey)
 import stapledons/sim/loop/heed (counselBefore, heedLife, heedTrustBy)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
 import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
@@ -140,7 +140,8 @@ pure func checkCounselBands(seed: int) -> bool = {
         -- low trust: high Agreeableness (medic 80, counselor 80) still names the cost to their own cause
         && all(\a. not any(\x. x != "ship", a.named), [get(low)("medic")]) && (get(low)("pilot")).named == [] && (get(low)("engineer")).named == []
         && all(\a. a.trust == "none" && a.candour == "upside" && a.confidence == "over", none.advice)
-        && all(\a. contains(a.words, "for certain"), low.advice) && not any(\a. contains(a.words, "for certain"), high.advice)
+        && all(\a. contains(a.words, claimWords(a.agenda, claimOf(h, card, a.key), true)), low.advice)
+        && not any(\a. contains(a.words, claimWords(a.agenda, claimOf(h, card, a.key), true)), high.advice)
         -- omitted costs are the costs of the pick not named: nothing is hidden from the strip
         && all(\a. length(a.named) + length(a.omitted) == length((get(high)(a.role)).named) || a.key != (get(high)(a.role)).key, low.advice)
     }
@@ -264,6 +265,60 @@ pure func checkCounselLeak(seed: int) -> bool = {
     && planted != "" && (match accept(ask, planted, secrets) { Ok(_) => false, Err(_) => true })
 }
 
+-- ------------------------------------------------------------------ the watch (R3-LOOP-SEARCH H3 + H9)
+
+-- The watch for dark lenses is a search card: its keys are the watch presets, every advisor backs one,
+-- the strip shows by itself under the watch card (once, at 60 and 80 columns), the engineer is for it
+-- (no drive mass), the claim is the forecast's chance of a hole, and the medic's pick is the shortest.
+pure func checkCounselWatch(seed: int) -> bool = {
+  let v = observe(newGame(seed, defaultSetup()))
+  match cardFor(v, "H5") {
+    None => false,
+    Some(card) => {
+      let c = counselOn(v, card)
+      let eng = find(\a. a.role == "engineer", c.advice)
+      let medic = find(\a. a.role == "medic", c.advice)
+      let f80 = frameAt(uiAt(Plans, "H5", 0, false), v, 80)
+      let f60 = frameAt(uiAt(Plans, "H5", 0, false), v, 60)
+      card.kind == "watch" && card.search && all(isWatchKey, card.keys) && length(card.keys) == 3
+        && (match searchCardFor(v, "H10") { Some(x) => x.id == "watch", None => false })
+        && length(c.advice) >= 5 && all(\a. any(\k. k == a.key, card.keys), c.advice)
+        && (match claimOf(v, card, "H5") { Some(cl) => cl.subject == "hole", None => false })
+        && (match eng { Some(a) => contains(a.words, "drive mass"), None => false })
+        && (match medic { Some(a) => a.key == "H1", None => false })
+        && countOf(f80, "COUNSEL · who backs what") == 1 && countOf(f60, "COUNSEL · who backs what") == 1
+        && contains(f80, "WATCH FOR DARK LENSES") && all(\a. contains(f80, "→ [${a.key}]"), c.advice)
+        && all(\l. cells(l) <= 80, lines(f80)) && all(\l. cells(l) <= 60, lines(f60))
+    }
+  }
+}
+
+pure func countOf(t: string, x: string) -> int = length(filter(\l. contains(l, x), lines(t)))
+
+-- Each voice says how sure they are in their own words (Mark, 2026-12-18): for every claim kind and
+-- confidence band, and for the over-confident and the no-claim lines, no two voices share a clause;
+-- and on the cards a voyage meets, at every trust band, no two advisors on one card speak the same
+-- confidence clause.
+pure func clausesOf(agenda: string) -> [string] =
+  [claimWords(agenda, None, false), claimWords(agenda, None, true)] ++
+  flatMap(\sub. map(\p. claimWords(agenda, Some({ subject: sub, p: p }), false), [0.05, 0.2, 0.5, 0.9]) ++ [claimWords(agenda, Some({ subject: sub, p: 0.5 }), true)], claimSubjects())
+
+pure func distinctAll(xs: [string]) -> bool = match xs { [] => true, x :: rest => not any(\y. y == x, rest) && distinctAll(rest) }
+
+pure func cardClauses(v: View, card: CounselCard) -> [string] =
+  map(\a. claimWords(a.agenda, claimOf(v, card, a.key), a.confidence == "over"), (counselOn(v, card)).advice)
+
+pure func checkCounselVoicesDiffer(seed: int) -> bool = {
+  let perSlot = map(\i. map(\ag. match drop(i, clausesOf(ag)) { x :: _ => x, [] => "" }, agendaIds()), range(0, length(clausesOf("near"))))
+  let static = all(distinctAll, perSlot) && all(\ag. all(\l. not hasDigit(l), clausesOf(ag)), agendaIds())
+  let views = [observe(newGame(seed, defaultSetup())), observe(atHole(seed)), observe(press(atHole(seed), "G2"))]
+  let onCards = all(\v0. all(\t. { let v = allTrust(v0, t); all(\card. distinctAll(cardClauses(v, card)), cardsNow(v)) }, [90, 60, 30, 10]), views)
+  static && onCards
+}
+
+-- The medic's milestones are the captain's portrait ages (life.captainMilestones).
+pure func checkCounselMilestones() -> bool = captainMilestoneAges() == captainMilestones()
+
 -- ------------------------------------------------------------------ entries
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -283,7 +338,10 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselMix", checkCounselMix()),
   ("counselWords", checkCounselWords(7)),
   ("counselStrip", checkCounselStrip(7)),
-  ("counselLeak", checkCounselLeak(7) && checkCounselLeak(11))
+  ("counselLeak", checkCounselLeak(7) && checkCounselLeak(11)),
+  ("counselWatch", checkCounselWatch(7)),
+  ("counselVoicesDiffer", checkCounselVoicesDiffer(7)),
+  ("counselMilestones", checkCounselMilestones())
 ], "counsel-ok", "counsel-BAD")
 
 test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
@@ -297,6 +355,9 @@ test "counselVersioned: new games play counsel; old headers replay without it" {
 test "counselMix: the departments' personalities are the founders'" { checkCounselMix() }
 test "counselLeak (H13, D-68): no line the crew speaks over a voyage carries the truth or a digit; a planted one is refused" { checkCounselLeak(7) && checkCounselLeak(11) }
 test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }
+test "counselWatch (H3 + H9): the watch is a search card; the strip shows once under it; the engineer is for it" { checkCounselWatch(7) }
+test "counselVoicesDiffer: no two advisors on one card speak the same confidence clause" { checkCounselVoicesDiffer(7) }
+test "counselMilestones: the medic's milestones are the captain's portrait ages" { checkCounselMilestones() }
 test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
 
 pure func showAdvice(a: Advice) -> string = "${a.role} ${a.trust} -> ${a.key} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"

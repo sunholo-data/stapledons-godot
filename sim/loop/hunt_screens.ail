@@ -4,9 +4,10 @@ module stapledons/sim/loop/hunt_screens
 -- loop-search-and-advisors.md §A2, §A4, the mock-up Mark approved on 2026-12-18): the watch card O
 -- opens, and the coverage map in the voyage lens (V). Data only from the View (HuntView, CoverageView:
 -- the ship's own records and forecast, never the truth, D-68). Its own module, apart from screens.ail,
--- so the counsel strip (H9, another branch) joins the card at one marked place.
+-- so the counsel strip (H9, H14: advice.stripFor) joins the card at one marked place.
 
 import ./types (View, Action, HuntView, WatchOptView, CoverageView, FoundHoleView, WatchView, VoyageView, SweepView)
+import ./advice (stripFor)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Span, sp, tx, padText, padTextLeft, thousands, fixed, roundInt, keycap)
 import std/list (map, filter, flatMap, foldl, range, length, find, any, take, nth, sortBy)
 import std/string (join, repeat, startsWith, chars)
@@ -74,8 +75,10 @@ pure func forecastRows(h: HuntView, o: WatchOptView, w: int) -> [[Span]] = {
 pure func pct(x: float) -> string = fixed(100.0 * x, 0)
 
 -- The card (D-21): what a watch does, every preset with both clocks and its mass, then the ship's own
--- forecast for the open one with its range, before the key. Never "recommended" (§A2).
-export pure func watchCard(v: View, h: HuntView, k: string, w: int) -> [[Span]] = match find(\o. o.key == k, h.options) {
+-- forecast for the open one with its range, before the key. Never "recommended" (§A2): the crew's
+-- counsel follows, by itself (a search card, §B6). asked: C pressed (the words at any width); face: the
+-- screens' face glyph for an emotion.
+export pure func watchCard(v: View, h: HuntView, k: string, asked: bool, face: string -> Span, w: int) -> [[Span]] = match find(\o. o.key == k, h.options) {
   None => [],
   Some(o) => {
     let ruleW = minInt(60, maxInt(20, w - 2))
@@ -94,15 +97,15 @@ export pure func watchCard(v: View, h: HuntView, k: string, w: int) -> [[Span]] 
        else [[sp(Dim, " the range is how many holes there might be;")], [sp(Dim, " finds will narrow it")]]) ++
     (if h.baseYears > 0.0 then [[sp(Dim, " already watched from here: ${clockY(h.baseYears)}; only the new years count")]] else []) ++
     (if h.records > 0 then [[sp(Dim, " records so far: ${show(h.records)} stars moved · ${show(length(h.found))} holes found · ${show(h.open)} not yet sure")]] else []) ++
-    counselStrip(v, h, k, w) ++
+    counselStrip(v, k, asked, face, w) ++
     [[],
      [tx(" "), keycap("1"), keycap("2"), keycap("3"), sp(Dim, " H1 H5 H10  "), keycap("y"), sp(Bad, " watch: clocks move  "), keycap("x"), tx(" back out")]]
   }
 }
 
--- The counsel strip (R3-LOOP-SEARCH H9, built on loop/counsel): who backs which preset, joined here.
--- Empty on this branch.
-pure func counselStrip(v: View, h: HuntView, k: string, w: int) -> [[Span]] = []
+-- The counsel strip (R3-LOOP-SEARCH H9, H14): who backs which preset (counsel.cardFor's "watch" card,
+-- agendas over H1, H5, H10 from the card's own clocks, mass and forecast), joined here.
+export pure func counselStrip(v: View, k: string, asked: bool, face: string -> Span, w: int) -> [[Span]] = stripFor(v, k, 0, asked, face, w)
 
 -- ------------------------------------------------------------------ the coverage map (§A4, H6)
 

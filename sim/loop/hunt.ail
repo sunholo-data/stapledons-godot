@@ -62,8 +62,11 @@ export type DarkLensRec = { watch: int, epoch: float, from: Vec3, dir: Vec3, shi
 -- distance from where it was watched, the fitted ring, parallax and mass (massErr at two standard
 -- deviations), when it was confirmed, how many records it rests on, and whether the ship has been
 -- near it (located: seen where it is, so the ship can fly to it) or there (reached: weighed by its own pull).
+-- distRel: the fitted parallax's relative error (one standard deviation, from the records' own errors):
+-- the distance along the direction is distanceLy within 1 / (1 ± 2 distRel) at two (distanceRangeLy).
 export type FoundHole = { id: string, index: int, name: string, pos: Vec3, from: Vec3, dir: Vec3, distanceLy: float,
-  thetaEMas: float, parallaxMas: float, massSun: float, massErr: float, confirmedEarthYears: float, records: int, located: bool, reached: bool }
+  thetaEMas: float, parallaxMas: float, massSun: float, massErr: float, confirmedEarthYears: float, records: int, located: bool, reached: bool,
+  distRel: float }
 
 export type Hunt = { watches: [Watch], records: [DarkLensRec], found: [FoundHole] }
 
@@ -180,7 +183,8 @@ pure func foundOf(c: Candidate, n: int, t: float) -> FoundHole = {
   let m = lensMassSun(f.theta, px);
   let u = scale(1.0 / norm(c.dir), c.dir);
   { id: "dl${show(n)}", index: n, name: "Dark lens ${show(n)}", pos: add(c.from, scale(dLy, u)), from: c.from, dir: u, distanceLy: dLy,
-    thetaEMas: f.theta, parallaxMas: px, massSun: m, massErr: 2.0 * m * sqrt(5.0) * f.rel, confirmedEarthYears: t, records: length(c.recs), located: false, reached: false }
+    thetaEMas: f.theta, parallaxMas: px, massSun: m, massErr: 2.0 * m * sqrt(5.0) * f.rel, confirmedEarthYears: t, records: length(c.recs), located: false, reached: false,
+    distRel: f.rel }
 }
 
 pure func known(fs: [FoundHole], g: FoundHole) -> bool =
@@ -197,6 +201,28 @@ export pure func confirmAt(h: Hunt, t: float) -> (Hunt, [FoundHole]) = {
 }
 
 export pure func foundById(h: Hunt, id: string) -> Option[FoundHole] = find(\f. f.id == id, h.found)
+
+-- How near and how far from p a found hole may be (ly), from the records only (D-68): along its fitted
+-- direction from where it was watched, the fitted distance within the parallax's error at two standard
+-- deviations (1 / (1 + 2 distRel) to 1 / (1 - 2 distRel) of it; past half the parallax's error is
+-- unbounded, held at ten times the fit, Design). Once the ship has seen it (located) or weighed it
+-- (reached) the place is the place: both ends are its distance.
+export pure func distanceRangeLy(f: FoundHole, p: Vec3) -> (float, float) =
+  if f.located || f.reached then { let d = norm(sub(f.pos, p)); (d, d) }
+  else {
+    let k = 2.0 * f.distRel;
+    let near = f.distanceLy / (1.0 + k);
+    let far = if k < 0.9 then f.distanceLy / (1.0 - k) else 10.0 * f.distanceLy;
+    let a = add(f.from, scale(near, f.dir));
+    let b = add(f.from, scale(far, f.dir));
+    let ab = sub(b, a);
+    let len2 = dot(ab, ab);
+    let tt = if len2 <= 0.0 then 0.0 else dot(sub(p, a), ab) / len2;
+    let tc = if tt < 0.0 then 0.0 else if tt > 1.0 then 1.0 else tt;
+    let da = norm(sub(a, p));
+    let db = norm(sub(b, p));
+    (norm(sub(add(a, scale(tc, ab)), p)), if da > db then da else db)
+  }
 
 -- The ship reached a found hole and found it at `pos`, `massSun` by its pull (truth.locateLoneHole).
 export pure func reachedAt(h: Hunt, id: string, pos: Vec3, massSun: float) -> Hunt =

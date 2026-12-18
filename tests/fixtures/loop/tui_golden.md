@@ -148,7 +148,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 4 · key `2`
@@ -192,7 +192,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 5 · key `1`
@@ -236,7 +236,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 6 · key `2`
@@ -280,7 +280,7 @@ reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 7 · key `9`
@@ -323,7 +323,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 8 · key `9`
@@ -366,7 +366,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
+ ↑↓ stars  ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                      
 ```
 
 ## 9 · key `c` · step `9c`
@@ -431,7 +431,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 10 · key `p` · step `9p`
@@ -496,7 +496,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 11 · key `s` · step `9s`
@@ -561,7 +561,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 14 · note: short hop, the light is fresh
@@ -627,7 +627,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 15 · key `y` · step `y` · time passes
@@ -659,7 +659,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
+ ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                                
 ```
 
 ## 15 · after the crossing
@@ -702,7 +702,7 @@ decision Stopover Triage
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
+ ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                                
 ```
 
 ## 16 · key `i`
@@ -745,7 +745,7 @@ decision Stopover Triage
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
+ ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                                
 ```
 
 ## 17 · key `2` · step `2` · time passes
@@ -883,7 +883,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens  [G] survey             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 20 · key `s` · step `hs`
@@ -941,7 +941,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
 
 ## 21 · key `r`
@@ -967,7 +967,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
+ ✉ ASK     [v] Archive                              ←→ k V C Esc n q                                
 ```
 
 ## 22 · key `l`
@@ -1006,7 +1006,7 @@ recent   ship y │ Earth y │ what
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
+ ✉ ASK     [v] Archive                              ←→ k V C Esc n q                                
 ```
 
 ## 23 · key `j`
@@ -1024,7 +1024,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
+ ✉ ASK     [v] Archive                              ←→ k V C Esc n q                                
 ```
 
 ## 24 · key `?`
@@ -1104,7 +1104,7 @@ colours
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
+ ✉ ASK     [v] Archive                              ←→ k V C Esc n q                                
 ```
 
 ## 25 · key `y` · step `y` · time passes
@@ -1130,7 +1130,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
            [2] Keep the Watch Roster                                                                
- ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
+ ←→ panels  k finds  V voyage  C counsel  Esc Bridge  n note  q quit                                
 ```
 
 ## 25 · after the crossing
@@ -1177,7 +1177,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
            [2] Keep the Watch Roster                                                                
- ←→ panels  k finds  V voyage  n note  q quit                                                       
+ ←→ panels  k finds  V voyage  C counsel  n note  q quit                                            
 ```
 
 ## 26 · key `1` · step `1` · time passes
@@ -1438,7 +1438,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ◆ DECIDE  [1] Encourage Families                   ✉ ASK     [v] Archive                           
            [2] Hold the Charter's Rate                                                              
            [3] Restrict Births                                                                      
- ←→ panels  k finds  V voyage  n note  q quit                                                       
+ ←→ panels  k finds  V voyage  C counsel  n note  q quit                                            
 ```
 
 ## 32 · key <esc>
@@ -1493,7 +1493,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ◆ DECIDE  [1] Encourage Families                   ✉ ASK     [v] Archive                           
            [2] Hold the Charter's Rate                                                              
            [3] Restrict Births                                                                      
- ←→ panels  k finds  V voyage  n note  q quit                                                       
+ ←→ panels  k finds  V voyage  C counsel  n note  q quit                                            
 ```
 
 ## 33 · key `2` · step `2` · time passes

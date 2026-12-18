@@ -594,9 +594,11 @@ export type VoyageView = { stops: [StopView], sweeps: [SweepView], looks: [LookV
 
 -- A found lone hole as the ship knows it (hunt.FoundHole): where the light places it, or where the ship
 -- saw it (located) or weighed it (reached); the mass with its error at two standard deviations (0 once
--- weighed) and its band; how many passages it rests on.
+-- weighed) and its band; how many passages it rests on. nearLy, farLy: how near and how far from the
+-- ship it may be, from the fit's own error (hunt.distanceRangeLy, two standard deviations); both its
+-- distance once the ship has seen it where it is.
 export type FoundHoleView = { id: string, name: string, x: float, y: float, z: float, distanceLy: float, massSun: float, massErr: float, band: string,
-  records: int, located: bool, reached: bool }
+  records: int, located: bool, reached: bool, nearLy: float, farLy: float }
 
 -- A watch the ship kept, for the coverage map: where from, how long it ran, the depth it reached for a
 -- hole like the forecast's (the distance at one expected passage), both clocks at its start, its records.

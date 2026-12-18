@@ -408,18 +408,19 @@ which universe this was
                                                                                                     
 COUNSEL · who backs what                                                                            
  (-_-) Pilot       → [2gf]  ⌖ short legs      crew years Earth years                                
-       “Nearest first, Captain. Life there: near certain. It does cost Earth's time. I won't pretend
-         otherwise.”                                                                                
+       “Nearest first, Captain. Life on that world: as sure as a plotted course. It does cost       
+         Earth's time. I won't pretend otherwise.”                                                  
  (^_^) Medic       → [2gf]  ♥ crew years      crew years Earth years                                
-       “Spare the crew's years. Life there: near certain. It does cost the crew's years. I won't    
-         pretend otherwise.”                                                                        
+       “Spare the crew's years. Something living there: as near certain as I'll ever say. It does   
+         cost the crew's years. I won't pretend otherwise.”                                         
  (°_°) Engineer    → [2gs]  ⚙ mass            crew years Earth years                                
-       “It keeps the mass in hand. There's life there, for certain. It costs us no mass. It does    
-         cost the crew's years and Earth's time.”                                                   
+       “It keeps the mass in hand. Life at the target: bolted down, Captain. It costs us no mass. It
+         does cost the crew's years and Earth's time.”                                              
  (>_<) Analyst     → [2gf]  ✦ finds a year    ~crew years~ ~Earth years~                            
-       “Most found per year of ours. There's life there, for certain.”                              
- (;_;) Counselor   → [2g]  ☁ calm            ~crew years~ ~Earth years~                             
-       “Nobody aboard minds much which. There's life there, for certain. It costs us no goodwill.”  
+       “Most found per year of ours. Life at that world: the records leave no doubt.”               
+ (;_;) Counselor   → [2g]   ☁ calm            ~crew years~ ~Earth years~                            
+       “Nobody aboard minds much which. Something alive there: I can feel it, Captain. It costs us  
+         no goodwill.”                                                                              
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
    star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
