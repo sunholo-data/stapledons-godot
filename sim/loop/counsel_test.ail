@@ -16,8 +16,12 @@ import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
 import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated,
   mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers)
 import stapledons/sim/loop/heed (counselBefore, heedLife, heedTrustBy)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
+import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
+import stapledons/sim/loop/draw (cells)
+import pkg/sunholo/terminal_ui/events (Input, Character)
 import std/list (map, filter, flatMap, foldl, find, any, all, length, range, take, drop)
-import std/string (join, startsWith, contains)
+import std/string (join, startsWith, contains, lines, substring)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -234,7 +238,8 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselHeed", checkCounselHeed(7)),
   ("counselVersioned", checkCounselVersioned(7)),
   ("counselMix", checkCounselMix()),
-  ("counselWords", checkCounselWords(7))
+  ("counselWords", checkCounselWords(7)),
+  ("counselStrip", checkCounselStrip(7))
 ], "counsel-ok", "counsel-BAD")
 
 test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
@@ -245,6 +250,7 @@ test "counselTwinTruth (AC-H11): twin truths give the same counsel and the same 
 test "counselHeed (OQ-H10): taking and passing over counsel on a search card moves trust a third of a card's rate" { checkCounselHeed(7) }
 test "counselVersioned: new games play counsel; old headers replay without it" { checkCounselVersioned(7) }
 test "counselMix: the departments' personalities are the founders'" { checkCounselMix() }
+test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }
 test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
 
 pure func showAdvice(a: Advice) -> string = "${a.role} ${a.trust} -> ${a.key} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"
@@ -260,3 +266,58 @@ export pure func counselDemo(seed: int) -> string = {
   join("\n", map(\c. showCard(v0, c), take(3, cardsNow(v0))) ++ map(\c. showCard(h, c), filter(\c. c.search, cardsNow(h))))
 }
 
+-- ------------------------------------------------------------------ H14: the strip on real cards
+
+pure func uiAt(s: ScreenId, lens: string, sel: int, asked: bool) -> UiView =
+  { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: lens, chart: defaultQuery(), counsel: asked }
+
+pure func frameAt(u: UiView, v: View, w: int) -> string = frameText(render(defaultProfile(), u, v, w, 0))
+
+pure func allTrust(v: View, t: int) -> View = withTrust(v, [("pilot", t), ("medic", t), ("engineer", t), ("analyst", t), ("counselor", t)])
+
+-- The counsel strip at a width on three real cards, at high and at low trust: the hole's sweep (a
+-- search card, by itself), a crew card that paused a sweep (a search card), and a destination's
+-- burns from Sol (on C). For Mark's look (make loop-counsel-screens), never a gate.
+export pure func counselScreens(w: int) -> string = {
+  let h = atHole(7)
+  let vh = observe(h)
+  let paused = observe(press(h, "G2"))
+  let sol = observe(newGame(7, defaultSetup()))
+  let shots = [("the hole's sweep card (G, search: by itself)", uiAt(Plans, "G1", 0, false), vh),
+    ("a crew card that paused the sweep (search: by itself)", uiAt(Bridge, "", 0, false), paused),
+    ("a destination's burns from Sol (C pressed)", uiAt(Plans, "", 1, true), sol)]
+  join("\n", flatMap(\x. match x { (title, u, v) => [
+    "=== ${title} · ${show(w)} columns · trust high", frameAt(u, allTrust(v, 85), w),
+    "=== ${title} · ${show(w)} columns · trust low", frameAt(u, allTrust(v, 30), w)] }, shots))
+}
+
+-- AC-H16: the strip by itself on a search card, at 60, 80 and 160 columns: a row per advisor with
+-- the arrow to their key and their agenda's icon, nothing wider than the screen, the words at 80 and
+-- wider and behind C at 60; on a destination's card only on C. C is a UI key: no step, no input to
+-- the kernel, and the next step closes it.
+pure func stripRowsOk(f: string, c: Counsel, w: int, words: bool) -> bool =
+  contains(f, "COUNSEL · who backs what") && all(\a. contains(f, "→ [${a.key}]") && contains(f, a.icon), c.advice)
+    && all(\l. cells(l) <= w, lines(f)) && (contains(f, "“${take1(c)}") == words)
+
+pure func take1(c: Counsel) -> string = match c.advice { a :: _ => substring(a.words, 0, 12), [] => "" }
+
+pure func checkCounselStrip(seed: int) -> bool = {
+  let h = observe(atHole(seed))
+  let sol = observe(newGame(seed, defaultSetup()))
+  match (cardFor(h, "G1"), destinationCard(sol, 1)) {
+    (Some(sweep), Some(dest)) => {
+      let cs = counselOn(h, sweep)
+      let cd = counselOn(sol, dest)
+      all(\w. stripRowsOk(frameAt(uiAt(Plans, "G1", 0, false), h, w), cs, w, w >= 72), [60, 80, 160])
+        && stripRowsOk(frameAt(uiAt(Plans, "G1", 0, true), h, 60), cs, 60, true)
+        && not contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "COUNSEL")
+        && all(\w. stripRowsOk(frameAt(uiAt(Plans, "", 1, true), sol, w), cd, w, true), [60, 80, 160])
+        && (match onKey(initialUiOn(Plans, 1), sol, Input(Character("C"))) { o => o.act == None && o.ui.counsel && contains(frameAt(uiView(o.ui), sol, 80), "COUNSEL") })
+        && contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "C counsel")
+        && not (afterStep({ initialUi() | counsel: true }, sol, "wait", [])).counsel
+    },
+    _ => false
+  }
+}
+
+pure func initialUiOn(s: ScreenId, sel: int) -> Ui = { initialUi() | screen: s, selected: sel }

@@ -604,7 +604,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery() }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery(), counsel: false }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 

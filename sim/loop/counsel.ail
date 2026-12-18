@@ -39,7 +39,7 @@ module stapledons/sim/loop/counsel
 
 import ./types (View, Action, Cost, CrewView, FaceView, CohortView, CandidateView, ProfileView, DecisionView, OptionView, VoiceAsk, VoiceField)
 import std/list (map, filter, flatMap, foldl, find, any, all, length, take, drop, enumerate, sortBy, filterMap, reverse)
-import std/string (join, startsWith, endsWith, contains, words, replace, stringToInt, split, substring, length as strLength, formatFixed)
+import std/string (join, startsWith, endsWith, contains, words, replace, stringToInt, stringToFloat, split, substring, length as strLength, formatFixed)
 import std/option (Option, Some, None)
 import std/math (floatToInt, intToFloat, floor)
 
@@ -300,9 +300,32 @@ pure func findsOf(v: View, card: CounselCard, a: Action) -> float =
   else if card.kind == "survey" then a.cost.shipYears
   else foldl(\acc b. acc + archiveOfBadge(b), 0.0, a.reasons)
 
+-- A card that paused the hole's sweep (D-209): answering it resumes the sweep, so every option but
+-- "stop the sweep here" carries the rest of the sweep, as the stop option's own badge states it
+-- ("leaves 99% unswept: 56.1 ship y and 13282 kg not spent"), and its finds (Design: one unit).
+type Rest = { years: float, kg: float }
+
+pure func floatBefore(ws: [string], word: string) -> float =
+  foldl(\acc iw. match iw { (i, w) => if w == word && i > 0 then (match stringToFloat(digitsOnly(at(ws, i - 1))) { Some(x) => x, None => acc }) else acc }, 0.0, enumerate(ws))
+
+pure func restOfSweep(v: View) -> Option[Rest] = match find(\a. (a.kind == "choose") && startsWith(a.choice, "stop_sweep:"), v.actions) {
+  None => None,
+  Some(a) => match find(\b. startsWith(b, "leaves "), a.reasons) {
+    Some(b) => { let ws = words(b); Some({ years: floatBefore(ws, "ship"), kg: floatBefore(ws, "kg") + 0.001 * floatBefore(ws, "g") }) },
+    None => Some({ years: 0.0, kg: 0.0 })
+  }
+}
+
+pure func withRest(v: View, card: CounselCard, a: Action, m: Merit) -> Merit =
+  if card.kind != "decision" || not card.search || startsWith(a.choice, "stop_sweep:") then m
+  else match restOfSweep(v) {
+    Some(r) => { m | ship: m.ship + r.years, earth: m.earth + r.years, mass: m.mass + r.kg, finds: m.finds + 1.0 },
+    None => m
+  }
+
 export pure func meritOf(v: View, card: CounselCard, k: string) -> Merit = match actionOf(v, k) {
   None => { key: k, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] },
-  Some(a) => {
+  Some(a) => withRest(v, card, a, {
     let ds = deptsIn(v)
     let depts = foldl(\acc b. match deptOfBadge(ds, b) { Some((d, n)) => addTo(acc, d, n), None => acc }, [], a.reasons)
     let light = match a.cost.lightAgeOnArrivalYears { Some(l) => l, None => 0.0 }
@@ -314,7 +337,7 @@ export pure func meritOf(v: View, card: CounselCard, k: string) -> Merit = match
       stocks: foldl(\acc b. acc + stockOfBadge(b), 0, a.reasons),
       depts: depts
     }
-  }
+  })
 }
 
 pure func deptMove(m: Merit, d: string) -> int = foldl(\acc x. match x { (k, n) => if k == d then acc + n else acc }, 0, m.depts)
@@ -464,11 +487,24 @@ pure func pitch(agenda: string, c: CrewView, card: CounselCard) -> string = matc
 }
 
 -- Candid: the costs, named. Argued from the upside: only that their own cause is spared, when it is.
-pure func costClause(agenda: string, costs: [string], named: [string], candid: bool) -> string =
-  if candid then (if named == [] then "It costs us little." else "It costs ${listWords(map(costSpoken, named))}. I won't pretend otherwise.")
+-- Candid: the cost to their own cause first, plainly; if their cause is spared, the cost it does
+-- carry. From the upside: only that their own cause is spared, when it is.
+pure func costClause(agenda: string, costs: [string], named: [string], candid: bool) -> string = {
+  let own = ownCost(agenda)
+  let spared = own != "" && not any(\x. x == own, costs)
+  let others = filter(\x. x != own, named)
+  if candid then (if named == [] then "It costs us little."
+    else if any(\x. x == own, named) then "It does cost ${costSpoken(own)}. I won't pretend otherwise."
+    else if spared then "${costNone(own)} It does cost ${listWords(map(costSpoken, others))}."
+    else "It costs ${listWords(map(costSpoken, named))}. I won't pretend otherwise.")
   else if named != [] then "It costs ${listWords(map(costSpoken, named))}, but it's worth it."
-  else if ownCost(agenda) != "" && not any(\x. x == ownCost(agenda), costs) then "Costs us no ${costSpoken(ownCost(agenda))}."
+  else if spared then costNone(own)
   else ""
+}
+
+pure func costNone(c: string) -> string = match c {
+  "ship" => "It costs the crew no years.", "earth" => "It costs Earth no time.", "mass" => "It costs us no mass.", "people" => "It costs us no goodwill.", _ => ""
+}
 
 pure func listWords(xs: [string]) -> string = match reverse(xs) {
   [] => "",

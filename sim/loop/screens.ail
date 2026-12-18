@@ -13,6 +13,7 @@ module stapledons/sim/loop/screens
 import ./types (Interest, byInterestIn, isInterestRank, namedStar, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
+import ./advice (stripFor, counselHere)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -40,7 +41,7 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --             replay compares byte for byte whatever build replays it)
 --   lens      the lens look whose card is open (its kernel key; "" none)
 --   chart     the chart's query (loop-real-chart M5): its lens, sort, filters, search and the find picked
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, lens: string, chart: ChartQuery }
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, lens: string, chart: ChartQuery, counsel: bool }
 
 -- The chart as a window onto a query (loop-real-chart M5, D-200: "the chart can list every find").
 -- UI state only: every key that changes it is a recorded key (D-7), never an input to step.
@@ -314,8 +315,16 @@ pure func navKeys(u: UiView, v: View, screen: ScreenId) -> [(string, string)] =
   (if screen == Chart && findsLens(u.chart) then (if chartCount(v, u.chart) > 0 then [("↑↓", "finds")] else [])
    else if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
   [("←→", "panels")] ++ (if screen == Chart && findsLens(u.chart) then [] else [("k", "finds")]) ++
+  (if counselHere(v, openCard(u, v), pickedFor(u, screen)) then [("C", if u.counsel then "counsel off" else "counsel")] else []) ++
   (if screen == Bridge || screen == Chronicle then [] else [("Esc", "Bridge")]) ++
   [("n", "note"), ("q", "quit")]
+
+-- D-217 (H14): the counsel strip under the card a screen shows (advice.stripFor): by itself on a
+-- search card, on C on any other. The card: an open lens look or survey, else the decision, else the
+-- plan, else (on the Chart and Plans) the destination picked.
+pure func openCard(u: UiView, v: View) -> string = if lensOpen(u, v) then u.lens else ""
+pure func pickedFor(u: UiView, screen: ScreenId) -> int = if screen == Chart || screen == Plans then u.selected else 0
+export pure func counselStrip(u: UiView, v: View, w: int) -> [[Span]] = stripFor(v, openCard(u, v), pickedFor(u, u.screen), u.counsel, faceGlyph, w)
 
 pure func navFull(ks: [(string, string)]) -> [Span] = [sp(Dim, join("  ", map(\kw. match kw { (k, word) => "${k} ${word}" }, ks)))]
 
@@ -569,7 +578,7 @@ export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height:
 -- transcripts have no height limit, so they never see this (loop-test choicesFitSmallTerminal).
 pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Option[[[Span]]] = match s {
   Plans => Some(match v.decision {
-    Some(d) => choiceRows(d, w) ++ actionRows(v, w, false) ++ [[], [sp(Dim, "   ${d.brief}")]],
+    Some(d) => choiceRows(d, w) ++ counselStrip(u, v, w) ++ actionRows(v, w, false) ++ [[], [sp(Dim, "   ${d.brief}")]],
     None => {
       let cs = allCandidates(v)
       let card = match candidateBy(v, u.selected) { Some(c) => cardRows(p, v, c, w), None => [] }
@@ -580,7 +589,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       -- keys (each with its costs on the Bridge), so the compact list keeps every destination instead.
       -- An open lens look's (or deep survey's) card leads: it is the choice being made.
       let lens = if lensOpen(u, v) then lensCardShort(v, u.lens) else []
-      if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else lens ++ card ++ list
+      if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ counselStrip(u, v, w) ++ card ++ restRows ++ list else lens ++ counselStrip(u, v, w) ++ card ++ list
     }
   }),
   Chart => if findsLens(u.chart) then None else match candidateBy(v, u.selected) {
@@ -1071,7 +1080,7 @@ pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w, v.crew.on)
   let right = needLines(if v.crew.on then { v.needs | crewNeedLabel: "" } else v.needs)
   let now = nowLines(v, w)
-  spokenLines(v) ++ (if now == [] then [] else now ++ [[]]) ++
+  spokenLines(v) ++ (if now == [] then [] else now ++ counselStrip(u, v, w) ++ [[]]) ++
   holeLine(v, w) ++ mindsLine(v.galaxy, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
   (if v.crew.on then crewLines(v.crew, w) ++ [[]] else []) ++
@@ -1153,7 +1162,7 @@ pure func destinationsScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> 
   let list = [listHeader(p, live, lw)] ++ flatMap(\c. [candidateRow(p, live, c, u.selected, lw)] ++ lensedRows(c), take(13, cs)) ++ findsLine(v, minInt(13, length(cs)))
   let hint = if live then "press a star's number for its reason card: ship years, Earth years, mass, light on arrival"
     else if length(cs) == 0 then "no destinations while a decision waits" else "↑↓ look at a star: costs as of now, recalculated after the survey · choose the survey first (the action bar)"
-  let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, hint)]] }
+  let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ counselStrip(u, v, w), None => [[sp(Dim, hint)]] }
   (if besidePlot then beside(plotLines, cw + 8, 2, list) else plotLines ++ [[]] ++ list) ++ [[]] ++ card
 }
 
@@ -1629,7 +1638,7 @@ pure func decisionCard(v: View, d: DecisionView, w: int) -> [[Span]] =
   flatMap(\o. optionRows(o, w) ++ [[sp(Dim, "       ${o.summary}")]], d.options)
 
 pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = match v.decision {
-  Some(d) => decisionCard(v, d, w) ++ [[]] ++ otherActions(v, w),
+  Some(d) => decisionCard(v, d, w) ++ counselStrip(u, v, w) ++ [[]] ++ otherActions(v, w),
   None => {
     let cs = allCandidates(v)
     let plan = match v.plan {
@@ -1638,7 +1647,7 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
     }
     let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ (if lensOpen(u, v) then [] else lensRows(v, c, w)) ++ [[]], None => [] }
     let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, v, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
-    (if lensOpen(u, v) then lensCard(v, u.lens) else []) ++ plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
+    (if lensOpen(u, v) then lensCard(v, u.lens) else []) ++ plan ++ counselStrip(u, v, w) ++ card ++ others ++ [[]] ++ otherActions(v, w)
   }
 }
 
@@ -1906,7 +1915,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery() }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery(), counsel: false }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++
