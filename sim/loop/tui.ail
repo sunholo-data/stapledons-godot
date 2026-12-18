@@ -9,6 +9,7 @@ module stapledons/sim/loop/tui
 -- when it is in View.actions, i.e. legal(s). Notes are UI data; they go into the run record
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
+import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
   ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand)
@@ -155,14 +156,25 @@ pure func pickSurvey(u: Ui, v: View) -> Outcome = {
   else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Plans })
 }
 
+-- R3-LOOP-SEARCH: O opens the watch card (hunt_screens.watchCard) on its default preset (a paused
+-- watch going on, else H5); 1 to 3 switch H1, H5, H10 while it is open; y (or Enter) takes it, x backs out.
+pure func pickWatch(u: Ui, v: View) -> Outcome = {
+  let k = watchDefault(v)
+  if k == "" then say(u, "no watch now: only at rest, in a game with the hunt for dark lenses")
+  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Plans })
+}
+
 -- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
 -- D-201: on a card with speeds, 1 2 3 switch speed, and f and s too (fast, slow), so a look's
 -- kernel key typed as a line (`3gf`, `Gs`: the step mode's offers) opens the card on that speed.
 pure func takeLens(u: Ui, v: View) -> Outcome =
-  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else "that lens look is not open now")
+  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else if isWatchCardKey(u.lens) then "that watch is not open now" else "that lens look is not open now")
 
 pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "y" then takeLens(u, v)
+  else if isWatchCardKey(u.lens) && (k == "1" || k == "2" || k == "3") then
+    (if legalKey(v, watchKeyOfDigit(k)) then stay({ u | lens: watchKeyOfDigit(k), message: "" }) else say(u, "that watch is not open now"))
+  else if isWatchCardKey(u.lens) && k == "x" then say(dropLens(u), "watch dropped: nothing moved")
   else if isSweepKey(u.lens) && (k == "1" || k == "2" || k == "3") then
     (if legalKey(v, "G${k}") then stay({ u | lens: "G${k}", message: "" }) else say(u, "preset G${k} is not open now: not enough free mass, or that sweep is done"))
   else if hopSpeedsShown(v, u.lens) != [] && (k == "1" || k == "2" || k == "3" || k == "f" || k == "s") then {
@@ -300,6 +312,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "p" => pickProfile(u, v, k),
       "g" => pickLens(u, v),
       "G" => pickSurvey(u, v),
+      "O" => pickWatch(u, v),
       "y" => say(u, "nothing to commit: choose a plan first"),
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),

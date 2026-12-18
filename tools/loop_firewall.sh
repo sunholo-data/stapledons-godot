@@ -28,6 +28,11 @@
 #      ship's knowledge (sim/loop/knowledge.ail) is held to R1-R3, and neither it nor the modules
 #      that put chances on the chart (actions.ail) or into the View (view.ail) name the universe's
 #      own prior or preset (presetOfTruth, priorBeliefOf, priorVec, universeOf, wParams).
+#   R8 (R3-LOOP-SEARCH, D-217) the lone holes are the truth's: the hunt's ship-side records
+#      (sim/loop/hunt.ail) are held to R1-R3, and no module but truth.ail and the kernel's step
+#      (which asks the truth what a watch saw and where a found hole is) names the hidden population
+#      (loneHole, LoneHole, loneHolesWithin, loneDensity, watchPassages, locateLoneHole, holePassages);
+#      tests are exempt (they probe the truth on purpose).
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
 #
@@ -38,7 +43,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -63,7 +68,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens tui session picture media scope catalogue"
+  allowed="types record draw screens hunt_screens tui session picture media scope catalogue"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -76,6 +81,8 @@ r5() {
 }
 re_universe='presetOfTruth|priorBeliefOf|priorVec|universeOf|wParams'
 r7() { hits=$(code "$1" | grep -E "$re_universe") && { echo "$1: takes chances from the hidden universe (R7): $hits"; return 1; }; return 0; }
+re_lone='loneHole|LoneHole|loneHolesWithin|loneDensity|watchPassages|locateLoneHole|holePassages'
+r8() { hits=$(code "$1" | grep -E "$re_lone") && { echo "$1: names the hidden lone-hole population (R8): $hits"; return 1; }; return 0; }
 r6() { hits=$(code "$1" | grep -E '^[[:space:]]*import[[:space:]]+stapledons/sim/') && { echo "$1: the agent harness imports sim/ (R6): $hits"; return 1; }; return 0; }
 
 client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; return $rc; }
@@ -97,6 +104,13 @@ catalogue="sim/loop/catalogue.ail"
 [ -f "$catalogue" ] || { echo "loop-firewall: FAIL $catalogue is missing"; fail=1; }
 client "$catalogue" || fail=1
 for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
+hunt="sim/loop/hunt.ail"
+[ -f "$hunt" ] || { echo "loop-firewall: FAIL $hunt is missing"; fail=1; }
+client "$hunt" || fail=1
+for f in sim/loop/*.ail; do
+  case "$f" in sim/loop/truth.ail|sim/loop/step.ail|*_test.ail) continue ;; esac
+  r8 "$f" || fail=1
+done
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 for f in sim/loop/*.ail; do
   [ "$f" = sim/loop/truth.ail ] && continue
@@ -145,8 +159,16 @@ control "knowledge.ail reading the universe's prior" r7 "$scratch/firewall-knowl
 control "knowledge.ail importing the truth" r1 "$scratch/firewall-knowledge-truth.ail"
 { cat "$catalogue"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-catalogue-truth.ail"
 control "catalogue.ail (a client may import it) importing the truth" r1 "$scratch/firewall-catalogue-truth.ail"
+{ cat "$hunt"; printf '%s\n' 'import stapledons/sim/loop/truth (watchPassages)'; } > "$scratch/firewall-hunt-truth.ail"
+control "hunt.ail importing the truth" r1 "$scratch/firewall-hunt-truth.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let n = length(loneHolesWithin(s.seed, s.pos, 100.0, s.t))'; } > "$scratch/firewall-view-lone.ail"
+control "view.ail counting the hidden lone holes" r8 "$scratch/firewall-view-lone.ail"
+{ cat sim/loop/actions.ail; printf '%s\n' '  let d = loneDensityPc3(s.seed)'; } > "$scratch/firewall-actions-lone.ail"
+control "actions.ail forecasting with the true density" r8 "$scratch/firewall-actions-lone.ail"
+{ cat sim/loop/hunt_screens.ail; printf '%s\n' 'import ./hunt (Hunt)'; } > "$scratch/firewall-huntscreens-kernel.ail"
+control "hunt_screens.ail importing the kernel's hunt" r5 "$scratch/firewall-huntscreens-kernel.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); $n controls caught)"

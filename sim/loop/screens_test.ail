@@ -91,7 +91,8 @@ export pure func baseView() -> View = {
   biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
   hole: None,
   finds: [],
-  voyage: None
+  voyage: None,
+  hunt: None
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -712,7 +713,8 @@ pure func voyageFixture() -> VoyageView = {
   looks: [{ world: "w7", name: "Barnard's Star · HZ world", lens: "the hole", lensAt: "hole", snr: 12.4, radio: true, shipYears: 3.1, earthYears: 22.0, placed: true, x: 0.0 - 0.1, y: 5.9, z: 0.5 },
           { world: "w9", name: "Alpha Centauri B · HZ world", lens: "the hole", lensAt: "hole", snr: 0.0, radio: false, shipYears: 3.3, earthYears: 22.4, placed: true, x: 3.0, y: 0.0 - 2.9, z: 0.0 - 0.1 }],
   studyYears: 2.0,
-  finds: 2000
+  finds: 2000,
+  coverage: None
 }
 
 pure func visitedFind(f: FindView) -> FindView =

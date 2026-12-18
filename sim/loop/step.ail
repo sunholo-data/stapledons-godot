@@ -23,7 +23,8 @@ import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, ca
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy)
 import stapledons/sim/reach (imagingRadiusLy)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases, watchPassages, locateLoneHole)
+import stapledons/sim/loop/hunt (Hunt, Watch, WatchPreset, FoundHole, watchPresetOf, startWatch, watchedPart, endWatch, confirmAt, reachedAt, locatedAt, foundById, openWatch, massBand)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnAllWith, SweepEvidence, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
@@ -534,7 +535,40 @@ pure func arriveAtHole(s: GameState, leg: Leg) -> (GameState, [Event]) {
 }
 
 pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) =
-  if leg.option.kind == "hole" then arriveAtHole(s, leg) else arriveAtWorld(s, leg)
+  if leg.option.kind == "hole" then arriveAtHole(s, leg) else if leg.option.kind == "darklens" then arriveAtDarkLens(s, leg) else arriveAtWorld(s, leg)
+
+-- At a found hole (R3-LOOP-SEARCH H4): the leg was priced to where the light placed it (hunt.FoundHole:
+-- the fitted direction and parallax). Close by, the ship sees the hole's ring and where it truly is
+-- (truth.locateLoneHole). Within a tenth of a light-year, or once located by an earlier approach (the
+-- ship then tracks it), the ship is there: it weighs the hole by its pull and rests at it, a sweep
+-- site (G1-G3 with its own mass). Further off, the ship stops where the light placed it, the hole now
+-- located, and the chart offers the rest of the way as a leg of its own. No world: no hindsight, no survey.
+pure func arriveAtDarkLens(s: GameState, leg: Leg) -> (GameState, [Event]) = {
+  let o = leg.option;
+  let h = s.knowledge.hunt;
+  let legs = markArrived(s.legs);
+  match foundById(h, o.world) {
+    None => (s, []),
+    Some(f) => match locateLoneHole(s.seed, f.from, f.dir, f.distanceLy, s.t) {
+      None => {
+        let s1 = refreshOptions({ s | pos: o.pos, at: "${f.id}-near", atName: "where the light placed ${f.name}", legs: legs, phase: Docked });
+        let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
+        (s2, [eventNow(s1, "arrival", "Nothing where the light placed ${f.name}", "No ring, no bent stars: the fit was wrong.")] ++ evs)
+      },
+      Some((p, m)) => if f.located || norm(sub(p, o.pos)) <= 0.1 then {
+          let s1 = refreshOptions({ s | pos: p, at: f.id, atName: f.name, legs: legs, phase: Docked, knowledge: { s.knowledge | hunt: reachedAt(h, f.id, p, m) } });
+          let arrived = eventNow(s1, "arrival", "Arrival at ${f.name}", "Nothing at all, then a ring of bent starlight. Its pull weighs it: ${formatFixed(m, 1)} suns (the watch's fit said ${formatFixed(f.massSun, 1)} ± ${formatFixed(f.massErr, 1)}).");
+          let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
+          (s2, [arrived] ++ evs)
+        } else {
+          let s1 = refreshOptions({ s | pos: o.pos, at: "${f.id}-near", atName: "where the light placed ${f.name}", legs: legs, phase: Docked, knowledge: { s.knowledge | hunt: locatedAt(h, f.id, p) } });
+          let seen = eventNow(s1, "arrival", "${f.name} is ${formatFixed(norm(sub(p, o.pos)), 1)} ly further on", "Where the light placed it there is nothing; close by its ring shows where it is. The rest of the way is a leg of its own.");
+          let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
+          (s2, [seen] ++ evs)
+        }
+    }
+  }
+}
 
 pure func arriveAtWorld(s: GameState, leg: Leg) -> (GameState, [Event]) {
   let o = leg.option;
@@ -718,6 +752,7 @@ pure func answer(s: GameState, f: Flight, d: Dilemma, a: Action) -> Result[(Game
 -- card's own: its stop option names the sweep (pausedSweepOf), so the state holds nothing more.
 pure func answerCouncil(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Event]), Refusal] =
   if isStopSweep(a.choice) then Ok(stopSweep(s, d))
+  else if isStopWatch(a.choice) then Ok(stopWatch(s, d))
   else match applyDilemmaChoice(s.ledger, d, a.choice) {
     Err(e) => Err({ key: a.key, reason: e }),
     Ok(l2) => {
@@ -725,7 +760,10 @@ pure func answerCouncil(s: GameState, d: Dilemma, a: Action) -> Result[(GameStat
       let ae = eventNow(s1, "answer", a.label, match findOptionIn(d, a.choice) { Some(o) => o.summary, None => "" });
       match pausedSweepOf(d) {
         Some(pr) => { let (s2, evs) = sweepRun(s1, pr, "", true); Ok((s2, [ae] ++ evs)) },
-        None => Ok((s1, [ae]))
+        None => match pausedWatchOf(d) {
+          Some(wp) => { let (s2, evs) = watchRun(s1, wp, "", true); Ok((s2, [ae] ++ evs)) },
+          None => Ok((s1, [ae]))
+        }
       }
     }
   }
@@ -1210,6 +1248,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else if a.kind == "chart" then chartStep(s, a.target)
+  else if a.kind == "holewatch" then Ok(match watchPresetOf(a.key) { Some(pr) => watchRun(s, pr, a.label, false), None => (s, []) })
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
 -- loop-real-chart M5 (Setup.chartFinds): a find goes on the chart. No clock moves and nothing is
@@ -1271,7 +1310,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens" || kind == "deepsurvey"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens" || kind == "deepsurvey" || kind == "holewatch"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);
@@ -1393,3 +1432,77 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
 
 -- step by Action: only the key is used; the kernel applies its own copy of the action.
 export pure func step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] = stepKey(s, a.key)
+
+-- ------------------------------------------------------------------ the watch (R3-LOOP-SEARCH H3)
+
+-- A watch for lone holes (actions.watchActions, hunt.ail): a rest of its years (both clocks, the crew's
+-- years and cards, news, the ship basks and looks around as at a wait), no drive mass spent. Over the
+-- years actually watched the truth gives every passage over five sigma (truth.watchPassages, from where
+-- the ship rests, after the years already watched there); they become the hunt's records, and every
+-- candidate they confirm a found hole (hunt.confirmAt), a destination on the chart. A crew card pauses
+-- it, as it pauses a sweep (D-209): the card gains "Stop the watch here", and answering it any other
+-- way goes on for the years left. The stop option names the preset; the hunt's open watch holds the rest.
+export pure func stopWatchId() -> string = "stop_watch"
+
+export pure func isStopWatch(id: string) -> bool = startsWith(id, "${stopWatchId()}:")
+
+export pure func pausedWatchOf(d: Dilemma) -> Option[WatchPreset] =
+  match find(\o. isStopWatch(o.id), d.options) {
+    Some(o) => watchPresetOf(substring(o.id, strLength(stopWatchId()) + 1, strLength(o.id))),
+    None => None
+  }
+
+pure func watchMarkTitle(left: float, d: float) -> string = "watch · ${formatFixed(nonNegY(left - d), 1)} y to go"
+
+pure func passagesWord(n: int) -> string = if n == 1 then "one star moved" else "${show(n)} stars moved"
+
+export pure func watchRun(s: GameState, pr: WatchPreset, label: string, resumed: bool) -> (GameState, [Event]) = {
+  let h0 = s.knowledge.hunt;
+  let (h1, w) = match openWatch(h0, s.pos, pr.key) {
+    Some(x) => (h0, x),
+    None => startWatch(h0, pr.key, s.at, s.pos, pr.years, s.t, s.tau)
+  };
+  let left = w.years - w.done;
+  let le = if resumed then eventNow(s, "watch", "The watch resumes · ${formatFixed(left, 1)} y to go", "")
+    else eventNow(s, "watch", label, "The ship holds still and measures where the stars are. A crew card pauses the watch; answering the card goes on.");
+  let s0 = { s | knowledge: { s.knowledge | hunt: h1 } };
+  let (s1r, revsR, over) = advanceRestAs(s0, left, \d. watchMarkTitle(left, d));
+  let (s1, revs) = basked(s0, s1r, revsR);
+  let ran = nonNegY(s1.tau - s0.tau);
+  let recs = map(\r. { r | watch: w.index }, watchPassages(s.seed, w.from, s0.t, ran, w.base + w.done, w.index * 64 + w.parts));
+  let (h3, fresh) = confirmAt(watchedPart(h1, w, ran, recs), s1.t);
+  let s2 = refreshOptions({ s1 | knowledge: { s1.knowledge | hunt: h3 } });
+  let rec = if length(recs) == 0 then [eventNow(s2, "dark_lens", "The watch saw no star move", "${formatFixed(ran, 1)} years of positions: no shift passed five times its precision.")]
+    else [eventNow(s2, "dark_lens", "The watch: ${passagesWord(length(recs))}", "Each moved more than five times its precision: something dark passed in front of it.")];
+  let found = map(\f. eventNow(s2, "dark_lens", "${f.name}: a lone black hole", "About ${formatFixed(f.distanceLy, 0)} ly away, ${formatFixed(f.massSun, 1)} ± ${formatFixed(f.massErr, 1)} suns (${massBand(f.massSun)}), from ${show(f.records)} passages. On the chart as a destination."), fresh);
+  if over then (s2, [le] ++ beforeFirst(revs, ["ending"], match rec { e :: _ => e, [] => le }) ++ found)
+  else {
+    let (s3, oevs) = lookAround(settled(s2), restLookS(ran), ran * julianYearS(), true);
+    let done = w.done + ran >= w.years - 0.000001;
+    match s3.phase {
+      Council(d) => if done then (s3, [le] ++ revs ++ rec ++ found ++ oevs)
+        else ({ s3 | phase: Council({ d | options: d.options ++ [stopWatchOption(s3, pr, w.years - w.done - ran)] }) },
+          [le] ++ revs ++ rec ++ found ++ oevs ++ [eventNow(s3, "watch", "Watch paused · ${formatFixed(w.years - w.done - ran, 1)} y to go", "Answer the card and the watch goes on; or stop it there.")]),
+      _ => (s3, [le] ++ revs ++ rec ++ found ++ oevs ++ [eventNow(s3, "watch", "The watch is done", "${formatFixed(w.done + ran, 1)} years watched from here.")])
+    }
+  }
+}
+
+pure func stopWatchOption(s: GameState, pr: WatchPreset, left: float) -> DilemmaOption = {
+  id: "${stopWatchId()}:${pr.key}",
+  label: "Stop the watch here (${formatFixed(left, 1)} y left)",
+  summary: "The watch ends where it stands; what it recorded is kept.",
+  badges: ["keeps every record so far", "leaves ${formatFixed(left, 1)} years unwatched: no mass is saved, only time",
+    "${pr.key} starts a new watch later", "the card still waits for its answer"],
+  effect: noEffect()
+}
+
+pure func stopWatch(s: GameState, d: Dilemma) -> (GameState, [Event]) = {
+  let h = s.knowledge.hunt;
+  let h2 = match pausedWatchOf(d) {
+    Some(pr) => match openWatch(h, s.pos, pr.key) { Some(w) => endWatch(h, w.index), None => h },
+    None => h
+  };
+  let s1 = { s | knowledge: { s.knowledge | hunt: h2 }, phase: Council({ d | options: filter(\o. not isStopWatch(o.id), d.options) }) };
+  (s1, [eventNow(s1, "watch", "The watch stops here", "What it recorded is kept.")])
+}

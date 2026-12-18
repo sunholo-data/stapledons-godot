@@ -1,6 +1,6 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-16T19:20:12.283548Z",
+  "generated_at": "2026-12-18T17:36:52.830677Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
     {
@@ -99,7 +99,7 @@
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:93c5b9748ce12465fee99045c2fe73cc4848a5079b3d086ccb7bb9aa04a29e01",
+      "content_hash": "sha256:c33c4a1e9e168b89b04b6fc1d3b78bcdc0539079b74897983e29d884db489c2d",
       "effects": [
         "IO"
       ],
@@ -108,24 +108,27 @@
         "sunholo/observe/belief",
         "sunholo/observe/constants",
         "sunholo/observe/encounter",
+        "sunholo/observe/flash",
+        "sunholo/observe/imaging",
         "sunholo/observe/ladder",
         "sunholo/observe/lens",
         "sunholo/observe/lightcone",
         "sunholo/observe/link",
+        "sunholo/observe/microlens",
         "sunholo/observe/photon",
         "sunholo/observe/seti",
         "sunholo/observe/survey",
         "sunholo/observe/techno",
         "sunholo/observe/wasteheat"
       ],
-      "interface_hash": "sha256:32ab7d9d8137114d23aaf170110e5515548c35c76edb0fae6cfb4316b5e10a79",
+      "interface_hash": "sha256:939905cca19e2cc0cd0fbcd763166991378bf578f3f672deb076c65bb28800af",
       "name": "sunholo/observe",
       "source": "registry",
-      "version": "0.8.0"
+      "version": "0.11.0"
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:5a712bcf58663932225ffa4031154cbb011c19d1e393b01cff25f81192e45ed8",
+      "content_hash": "sha256:83b4f9da591867c85ad4785099c3defd0ea1e96def3fbf20c429e40583c8dea2",
       "effects": [
         "IO"
       ],
@@ -133,6 +136,7 @@
         "sunholo/relativity/blackbody",
         "sunholo/relativity/blackbody_photometry",
         "sunholo/relativity/blackbody_photometry_table",
+        "sunholo/relativity/bubble",
         "sunholo/relativity/dust",
         "sunholo/relativity/geodesic",
         "sunholo/relativity/hyper",
@@ -155,10 +159,10 @@
         "sunholo/relativity/photometry_table",
         "sunholo/relativity/schwarzschild"
       ],
-      "interface_hash": "sha256:99addf8f8d5a4771dacf4b8a2f0e0400fe440589acfb5c7b8e55f2926258e18c",
+      "interface_hash": "sha256:46eb612d515e98f8fd73819c126e69940f5ae736ee3e470cbd6c9d05e6f0b447",
       "name": "sunholo/relativity",
       "source": "registry",
-      "version": "0.14.1"
+      "version": "0.15.0"
     },
     {
       "ailang": ">=0.52.0",

@@ -6,7 +6,7 @@ LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
 # AILANG as a command that works after `cd sim`: a path (runtime/bin/ailang) made absolute, a bare
 # command name on PATH (CI's `ailang`) left alone.
 LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
-LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
+LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok loop/hunt_test:huntVm:hunt-ok
 
 # D-186 (Mark, 2026-12-16): "the whole idea was quick iteration ... then when we push to git we can
 # run the checks". loop-test and loop-parity take 40+ minutes and several at once froze his live game,
@@ -113,6 +113,12 @@ test: loop-test loop-parity loop-firewall loop-replay-test
 # kernel check passes on the strict bytecode VM (loopVm, about 25 s; the interpreter takes minutes).
 # The full play gates (package check, the interpreter run and VM = interpreter parity, goldens,
 # replay, step and agent runs) follow in the background before the merge to main.
+.PHONY: loop-hunt-test
+loop-hunt-test: ## R3-LOOP-SEARCH (D-217): the hunt for lone holes' named checks on the strict VM (about 40 s; in loop-parity on GitHub)
+	@mkdir -p .godot/tmp
+	@$(LOOP_RUN) --bytecode --strict-bytecode --entry huntVm --args-json 0 sim/loop/hunt_test.ail > .godot/tmp/loop-hunt-vm.log 2>&1; test "$$(tail -1 .godot/tmp/loop-hunt-vm.log)" = "hunt-ok" || { grep -v ' ok$$' .godot/tmp/loop-hunt-vm.log | tail -20; echo "loop-hunt-test: FAIL"; exit 1; }
+	@echo "loop-hunt-test: ok ($$(grep -c ' ok$$' .godot/tmp/loop-hunt-vm.log) named checks on the strict VM)"
+
 .PHONY: play-quick
 play-quick: ## D-186: the under-a-minute check before a change reaches Mark's next game
 	@mkdir -p .godot/tmp; ls sim/loop/*.ail sim/tools/loop_play.ail | xargs -P 6 -n 1 $(AILANG) check > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }

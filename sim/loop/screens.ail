@@ -13,6 +13,7 @@ module stapledons/sim/loop/screens
 import ./types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, VoyageView, StopView, SweepView, LookView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
+import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault, watchCard, coverageLines)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans, brailleChar)
@@ -109,11 +110,11 @@ pure func profileShort(kind: string) -> string = match kind {
 }
 
 pure func kindGlyph(kind: string) -> Span = match kind {
-  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), _ => sp(Dim, "·")
+  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), "darklens" => sp(Warn, "◉"), _ => sp(Dim, "·")
 }
 
 pure func kindWord(kind: string) -> string = match kind {
-  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", _ => kind
+  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", "darklens" => "lone black hole", _ => kind
 }
 
 pure func sureTone(sure: string) -> Tone = match sure { "strong" => Good, "hint" => Warn, _ => Dim }
@@ -327,7 +328,7 @@ pure func navShort(ks: [(string, string)]) -> [Span] = [sp(Dim, join(" ", map(\k
 -- here, and any new way of looking: a kind this table does not name is a look), resting, listening,
 -- building, a decision's and a survey's options, the end, the Archive. Each has its colour.
 pure func groupOfKind(kind: string) -> string = match kind {
-  "plan" => "GO", "home" => "GO", "hole" => "GO", "commit" => "GO", "cancel" => "GO",
+  "plan" => "GO", "home" => "GO", "hole" => "GO", "holewatch" => "REST", "commit" => "GO", "cancel" => "GO",
   "wait" => "REST", "stare" => "LISTEN", "build" => "BUILD", "ask" => "ASK",
   "choose" => "DECIDE", "survey" => "SURVEY", "end" => "END",
   _ => "LOOK"
@@ -580,7 +581,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       -- Docked, the rests (wait, stare), the end and the radiators are in the action bar with their
       -- keys (each with its costs on the Bridge), so the compact list keeps every destination instead.
       -- An open lens look's (or deep survey's) card leads: it is the choice being made.
-      let lens = if lensOpen(u, v) then lensCardShort(v, u.lens) else []
+      let lens = if lensOpen(u, v) then openCard(v, u.lens, w, true) else []
       if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else lens ++ card ++ list
     }
   }),
@@ -887,12 +888,17 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel does not step before. While the card is open the bar offers exactly those two.
 export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
 
-pure func lensCardItems(u: UiView, v: View) -> [HomeItem] =
+pure func lensCardItems(u: UiView, v: View) -> [HomeItem] = if isWatchCardKey(u.lens) then watchCardItems(u, v) else
   map(\n. { let a = speedName(v, hopKey(hopBase(u.lens), n)); { key: show(n), label: "speed: ${a}", short: a, group: "LOOK", action: "" } },
     filter(\n. hopKey(hopBase(u.lens), n) != u.lens && legalHere(v, hopKey(hopBase(u.lens), n)), hopSpeedsShown(v, u.lens))) ++
   (if isSweepKey(u.lens) then map(\a. { key: substring(a.key, 1, 2), label: "preset ${a.key}", short: "preset ${a.key}", group: "LOOK", action: "" }, filter(\a. a.kind == "deepsurvey" && a.key != u.lens, v.actions)) else []) ++
   [{ key: "y", label: if startsWith(u.lens, "G") then "take the deep survey (final)" else "take the lens look (final)", short: "take it (final)", group: "LOOK", action: "" },
    { key: "x", label: "back out", short: "back out", group: "LOOK", action: "" }]
+
+pure func watchCardItems(u: UiView, v: View) -> [HomeItem] =
+  map(\a. { key: if a.key == "H1" then "1" else if a.key == "H5" then "2" else "3", label: "watch ${a.key}", short: a.key, group: "REST", action: "" }, filter(\a. a.kind == "holewatch" && a.key != u.lens, v.actions)) ++
+  [{ key: "y", label: "start the watch (the clocks move)", short: "watch", group: "REST", action: "" },
+   { key: "x", label: "back out", short: "back out", group: "REST", action: "" }]
 
 -- A hole sweep's preset key: G1, G2, G3 (D-196).
 export pure func isSweepKey(k: string) -> bool = k == "G1" || k == "G2" || k == "G3"
@@ -960,6 +966,12 @@ pure func lensCardHead(v: View, a: Action, k: string) -> [[Span]] =
 
 pure func lensCardKeys() -> [Span] = [tx("   "), keycap("y"), sp(Bad, " take it: final, the clocks move  "), keycap("x"), tx(" back out")]
 
+-- The open card: the watch's (R3-LOOP-SEARCH, hunt_screens.watchCard), else the lens look's or the
+-- deep survey's, short on a short terminal.
+pure func openCard(v: View, k: string, w: int, short: bool) -> [[Span]] =
+  if isWatchCardKey(k) then (match v.hunt { Some(h) => watchCard(v, h, k, w) ++ [[]], None => [] })
+  else if short then lensCardShort(v, k) else lensCard(v, k)
+
 -- A short terminal (compactBody): the card leads with the choice, its keys, then its reasons.
 pure func lensCardShort(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, v.actions) {
   None => [],
@@ -972,8 +984,8 @@ pure func lensCardShort(v: View, k: string) -> [[Span]] = match find(\a. a.key =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", short: "commit (final)", group: "GO", action: "y" }, { key: "x", label: "cancel the plan", short: "cancel", group: "GO", action: "x" }])
-  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart", v.actions))
-  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ surveyItems(v) ++ rest
+  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart" && a.kind != "holewatch", v.actions))
+  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ surveyItems(v) ++ rest ++ watchItems(v)
 }
 
 -- D-196: one short [G] survey in the LOOK group; the card G opens shows the tour or, at the hole,
@@ -995,6 +1007,16 @@ pure func surveyItems(v: View) -> [HomeItem] = {
     None => [],
     Some(a) => if isContinuing(a) then [{ key: "G", label: "continue the sweep${substring(a.label, 18, length(chars(a.label)))}", short: "continue sweep", group: "LOOK", action: k }]
       else [{ key: "G", label: "deep survey", short: "survey", group: "LOOK", action: k }]
+  }
+}
+
+-- R3-LOOP-SEARCH: one [O] watch in the REST group (a watch is a rest: both clocks run, the ship basks;
+-- and LOOK has no room left at 80 columns); the card O opens shows every preset (1 to 3 switch).
+pure func watchItems(v: View) -> [HomeItem] = {
+  let k = watchDefault(v)
+  if k == "" then [] else match find(\a. a.key == k, v.actions) {
+    None => [],
+    Some(a) => [{ key: "O", label: if startsWith(a.label, "Continue the watch") then "continue the watch" else "watch for dark lenses", short: "watch", group: "REST", action: k }]
   }
 }
 
@@ -1105,14 +1127,17 @@ pure func pointTone(c: CandidateView) -> Tone =
   if c.kind == "techno" || c.techNow >= 0.05 then Warn else if c.kind == "bio" then Good else Plain
 
 pure func chartPoints(v: View, selected: int) -> [Point] =
-  map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, filter(\c. c.kind != "hole", v.candidates))
+  map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, filter(\c. not darkKind(c.kind), v.candidates))
+
+-- A destination with no world: the rogue hole, or a lone hole the watches found (R3-LOOP-SEARCH).
+pure func darkKind(k: string) -> bool = k == "hole" || k == "darklens"
 
 pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then x else m, floorV, xs)
 
 pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 then 10.0 else if x <= 20.0 then 20.0 else if x <= 25.0 then 25.0 else if x <= 50.0 then 50.0 else if x <= 100.0 then 100.0 else if x <= 200.0 then 200.0 else if x <= 500.0 then 500.0 else 1000.0 * (1.0 + absFloat(x / 1000.0))
 
 pure func lifeCell(c: CandidateView) -> [Span] =
-  if c.kind == "home" || c.kind == "hole" then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
+  if c.kind == "home" || darkKind(c.kind) then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
   else [sp(Good, padTextLeft(chanceShort(c.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(c.techNow), 10))]
 
 -- Narrow screens (a phone, about 60 columns): tables drop a column or take two rows a line so
@@ -1162,7 +1187,7 @@ pure func destinationsScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> 
   -- stacked over the list (a narrow screen), the plot takes the screen's width
   let cw = if besidePlot then cw0 else maxInt(22, minInt(44, w - 12))
   let plotLines = chartXY(visits ++ chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
-    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])] ++
+    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else []) ++ (if any(\c. c.kind == "darklens", v.candidates) then [sp(Warn, "  ◉ found hole")] else [])] ++
     (if visits == [] then [] else [[sp(Good, "  ◎ visited: life as found")]])
   let live = starKeysLive(v)
   let lw = if besidePlot then minInt(66, w - cw - 10) else w
@@ -1509,7 +1534,8 @@ pure func skyShare(f: float) -> string = if f > 0.0 && f < 0.095 then "${fixed(1
 
 pure func countWord(n: int, one: string, many: string) -> string = if n == 1 then "1 ${one}" else "${thousands(n)} ${many}"
 
-pure func whereFrom(at: string) -> string = if at == "hole" then "the hole" else at
+-- R3-LOOP-SEARCH: a found hole's id is dl<n>, its name "Dark lens <n>" (hunt.foundOf).
+pure func whereFrom(at: string) -> string = if at == "hole" then "the hole" else if startsWith(at, "dl") then "Dark lens ${substring(at, 2, length(chars(at)))}" else at
 
 pure func voyageSummary(vg: VoyageView) -> [Span] = {
   let sweeps = if length(vg.sweeps) == 0 then ["no sweep yet"] else map(\w. "swept ${skyShare(w.done)} of the sky to ${thousands(roundInt(w.radiusLy))} ly from ${whereFrom(w.lensAt)}", vg.sweeps)
@@ -1670,7 +1696,7 @@ pure func stopRow(i: int, st: StopView) -> VRow = {
 }
 
 pure func sweepRow(i: int, w: SweepView) -> VRow = {
-  let from = if w.lensAt == "hole" then "the hole (then ${fixed(sqrt(w.x * w.x + w.y * w.y + w.z * w.z), 1)} ly from Sol)" else w.lensAt
+  let from = if w.lensAt == "hole" then "the hole (then ${fixed(sqrt(w.x * w.x + w.y * w.y + w.z * w.z), 1)} ly from Sol)" else whereFrom(w.lensAt)
   { t: w.earthYears, ord: 1, seq: i, tau: w.shipYears,
     text: [[tx("   "), sp(Good, "⊙"), sp(Strong, " sweep to ${thousands(roundInt(w.radiusLy))} ly"), sp(Dim, " from ${from}: "), tx("${skyShare(w.done)} of the sky")],
            [tx("     "), sp(Dim, "${thousands(roundInt(w.stars))} stars read · ${countWord(w.kept, "world", "worlds")} kept · ${thousands(roundInt(w.living))} living counted")]] }
@@ -1715,6 +1741,7 @@ pure func voyageScreen(v: View, vg: VoyageView, w: int, h: int) -> [[Span]] = {
     map(\iw. match iw { (i, x) => sweepRow(i, x) }, enumerate(vg.sweeps)) ++ map(\il. match il { (i, x) => lookRow(i, x) }, enumerate(vg.looks)))
   [voyageSummary(vg), []] ++
   (if w - mapsW >= 40 then beside(maps, mapsW, 3, [[]] ++ wrapAll(legend, w - mapsW - 3)) else maps ++ [[]] ++ legend) ++ [[]] ++
+  (match vg.coverage { Some(c) => wrapAll(coverageLines(vg, c, w), w) ++ [[]], None => [] }) ++
   [[sp(Ship, padTextLeft("ship y", 7)), sp(Dim, " │ "), sp(Earth, padTextLeft("Earth y", 7)), sp(Dim, " │ "), sp(Title, "the route, the sweeps and the lens looks")]] ++
   flatMap(\r. vrowLines(r, w), rows ++ [nowRow(v)])
 }
@@ -1784,7 +1811,7 @@ pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
   [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
 
-pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = if c.kind == "hole" then holeCard(p, v, c, w) else {
+pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = if c.kind == "hole" then holeCard(p, v, c, w) else if c.kind == "darklens" then darkLensCard(p, v, c, w) else {
   let head = reasonHead(p, v, c)
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
@@ -1836,6 +1863,21 @@ pure func holeCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
   holeFacts(v) ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++
   [[sp(Dim, "   priced to where it will be: it closes on the Sun as you fly")]]
 
+-- A lone hole the watches found (R3-LOOP-SEARCH H4): where the light places it, its mass as fitted
+-- (± two standard deviations) or as weighed on arrival, the passages it rests on; the leg's burns.
+pure func darkLensCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
+  let facts = match v.hunt {
+    None => [],
+    Some(h) => match find(\f. f.id == c.world, h.found) {
+      None => [],
+      Some(f) => [[sp(Dim, "   dark, "), tx(if f.reached then "${fixed(f.massSun, 1)} suns, weighed" else "${fixed(f.massSun, 1)} ± ${fixed(f.massErr, 1)} suns (${f.band})"), sp(Dim, ", no light: a lens of its own")],
+        [sp(Dim, "   found by ${show(f.records)} stars it moved; ${if f.located then "seen where it is" else "placed by the light: on arrival the ship finds it by its ring"}")]]
+    }
+  }
+  [[sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${fixed(c.distanceLy, 1)} ly")]] ++
+  facts ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles)
+}
+
 pure func holeFacts(v: View) -> [[Span]] = match v.hole {
   None => [],
   Some(h) => [[sp(Dim, "   dark, "), tx("${fixed(h.massSun, 0)} suns"), sp(Dim, ", spinning, no corona: "), sp(Good, "the strongest lens in reach")],
@@ -1881,8 +1923,9 @@ pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
 
 -- The deep survey (D-196) is listed once, its default preset without its reasons: G opens its card.
 pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
-  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart", v.actions), w, withReasons)
+  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart" && a.kind != "holewatch", v.actions), w, withReasons)
   ++ actionRowsOf(filter(\a. a.kind == "deepsurvey" && a.key == surveyDefault(v), v.actions), w, false)
+  ++ actionRowsOf(filter(\a. a.kind == "holewatch" && a.key == watchDefault(v), v.actions), w, false)
 
 -- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons (D-201:
 -- the speed g opens on; its card lists the others).
@@ -1902,8 +1945,8 @@ pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
     let why = if a.reasons == [] || not withReasons then [] else [sp(Dim, "  ${join("; ", a.reasons)}")]
     let tone = if a.kind == "commit" then Bad else Strong
-    if narrow(w) then [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
-    else [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
+    if narrow(w) then [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else if a.kind == "holewatch" then "O" else a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
+    else [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else if a.kind == "holewatch" then "O" else a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
   }, acts)
 
 -- Who raises a crew card, and their words: the face first, then the name, then what they say.
@@ -1926,7 +1969,7 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
     }
     let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ (if lensOpen(u, v) then [] else lensRows(v, c, w)) ++ [[]], None => [] }
     let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, v, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
-    (if lensOpen(u, v) then lensCard(v, u.lens) else []) ++ plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
+    (if lensOpen(u, v) then openCard(v, u.lens, w, false) else []) ++ plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
   }
 }
 
@@ -2224,7 +2267,7 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 -- One destination on the Plans list with the standard cruise's costs (the card shows all three) and,
 -- where the row has room (plansMinds), the chance of minds in the ship's belief now: the chart ranks
 -- its destinations by it (types.interestBefore), so the reason for the order is on the row (D-21).
-pure func mindsText(c: CandidateView) -> string = if c.kind == "home" || c.kind == "hole" then "—" else chanceShort(c.techNow)
+pure func mindsText(c: CandidateView) -> string = if c.kind == "home" || darkKind(c.kind) then "—" else chanceShort(c.techNow)
 
 pure func plansMinds(p: Profile, v: View, w: int) -> bool = isInterestRank(v.destRank) && not plansNarrow(w) && (if (plansProfile(p, w)).lightAge then 99 else 89) <= w
 
@@ -2258,7 +2301,7 @@ pure func plansRowsOf(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]]
   if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c, plansMinds(p, v, w))] else {
     let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(c.name)]
     let mindsSpan = [sp(Warn, "  minds ${mindsText(c)}")]
-    let mindsOn = isInterestRank(v.destRank) && c.kind != "home" && c.kind != "hole"
+    let mindsOn = isInterestRank(v.destRank) && c.kind != "home" && not darkKind(c.kind)
     match find(\pr. pr.kind == "standard_cruise", c.profiles) {
       None => [head ++ (if mindsOn && lineCells(head ++ mindsSpan) <= w then mindsSpan else [])],
       Some(pr) => {

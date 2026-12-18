@@ -1,0 +1,230 @@
+module stapledons/sim/loop/hunt
+
+-- R3-LOOP-SEARCH H2-H4 (design_docs/planned/r3/loop-search-and-advisors.md §A3; ledger D-217): the
+-- ship's side of the hunt for lone black holes. Pure; the ship's own records only. The holes
+-- themselves (where they are, how heavy, which stars they pass) are hidden truth in
+-- sim/loop/truth.ail, which alone draws them; this module never imports it (`make loop-firewall`).
+--
+-- The watch (keys H1, H5, H10): the ship holds still and measures star positions for 1, 5 or 10
+-- years. A lone hole passing near a background star shifts it by theta_E^2 / theta (observe
+-- microlens, OB-237); every star whose shift, or its change over the watch, passes five times its
+-- position precision is a `dark_lens` record (truth.watchPassages). A record holds what the light
+-- showed: the epoch, the direction, the shift, the star's precision, and that passage's own fit of
+-- the ring (theta_E), the lens's parallax and its proper motion, each with its relative error
+-- (1 / the passage's S/N; Design, a first estimate). Never the hole's mass.
+--
+--   candidate     the records from one place (within 1 ly) whose directions agree within 0.5 degrees
+--   confirmed     two passages, or a year of watching from there after the first (the lens's own
+--                 parallax needs a year of baseline)
+--   the fit       theta_E and the parallax as inverse-variance means; the mass theta_E^2 /
+--                 (kappa pi_rel) (OB-241), its error at two standard deviations; where it is, along
+--                 the direction at the parallax's distance
+--   a found hole  a confirmed candidate not within 10 % of its distance (2 ly at least) of one found
+--                 already: a destination (actions.foundHoleOptions) and, once reached, a sweep site
+--
+-- The forecast on the watch card (D-21, every number from here): the ship's prior on the lone-hole
+-- density is the literature's range, 6.7e-5 (Murchikova & Sahu 2025) to 1.6e-4 per pc^3 (Wagg et al.
+-- 2026); for a hole like the first one weighed (7 solar masses at 50 km/s, Sahu et al. 2022; Design:
+-- one hole stands for the population), the expected finds within 50, 100 and 300 ly are the
+-- population integral of 1 - exp(-dN), dN the passages this watch adds to the years already watched
+-- from here (observe microlens.passagesAt over Gaia's bands, OB-239). The range is the two densities.
+
+import pkg/sunholo/observe/microlens (StarBand, gaiaBands, passagesAt, passageDepthPc, lensMassSun)
+import pkg/sunholo/observe/constants (parsecM, lightYearM, pi)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale, dot)
+import std/list (map, filter, foldl, length, any, find, range, nthOr)
+import std/math (exp, sqrt, intToFloat, acos)
+import std/option (Option, Some, None)
+
+-- ------------------------------------------------------------------ the records
+
+export type WatchPreset = { key: string, years: float, name: string }
+
+export pure func watchPresets() -> [WatchPreset] = [
+  { key: "H1", years: 1.0, name: "1 year" },
+  { key: "H5", years: 5.0, name: "5 years" },
+  { key: "H10", years: 10.0, name: "10 years" }
+]
+
+export pure func isWatchKey(k: string) -> bool = any(\p. p.key == k, watchPresets())
+export pure func watchPresetOf(k: string) -> Option[WatchPreset] = find(\p. p.key == k, watchPresets())
+
+-- A watch the ship kept: where (at: the place's id, from: its position), when it began (both clocks),
+-- how long it was to run and how long it ran (a card can stop it), and the years already watched from
+-- there before it (base: the baseline it adds to).
+-- parts: how many parts it has run (a card's pause splits it); each part's passages are drawn apart.
+export type Watch = { index: int, key: string, at: string, from: Vec3, years: float, done: float, t0: float, tau0: float, base: float, parts: int }
+
+export type DarkLensRec = { watch: int, epoch: float, from: Vec3, dir: Vec3, shiftMas: float, sigmaMas: float, snr: float,
+  thetaEMas: float, parallaxMas: float, muMasYr: float, relErr: float }
+
+-- A found hole: id "dl<n>", its number and name, where the light places it (pos, ly), the direction and
+-- distance from where it was watched, the fitted ring, parallax and mass (massErr at two standard
+-- deviations), when it was confirmed, how many records it rests on, and whether the ship has been
+-- near it (located: seen where it is, so the ship can fly to it) or there (reached: weighed by its own pull).
+export type FoundHole = { id: string, index: int, name: string, pos: Vec3, from: Vec3, dir: Vec3, distanceLy: float,
+  thetaEMas: float, parallaxMas: float, massSun: float, massErr: float, confirmedEarthYears: float, records: int, located: bool, reached: bool }
+
+export type Hunt = { watches: [Watch], records: [DarkLensRec], found: [FoundHole] }
+
+export pure func emptyHunt() -> Hunt = { watches: [], records: [], found: [] }
+
+-- ------------------------------------------------------------------ constants (Design unless sourced)
+
+-- Five times the precision (constants.snrHint): the threshold of a record.
+export pure func passageSigmas() -> float = 5.0
+-- The ship's precision: Gaia's as flown (OQ-H2, the pure option; observe microlens.gaiaBands).
+export pure func shipBands() -> [StarBand] = gaiaBands()
+-- The forecast's hole: 7 solar masses at 50 km/s (OGLE-2011-BLG-0462, Sahu et al. 2022). Design.
+export pure func forecastMassSun() -> float = 7.0
+export pure func forecastSpeedKmS() -> float = 50.0
+-- The ship's prior on the density of lone holes (per pc^3): the literature's range (OQ-H1).
+export pure func densityLowPc3() -> float = 0.000067
+export pure func densityHighPc3() -> float = 0.00016
+-- One place: watches within a light-year of each other share their baseline. Records agree within
+-- half a degree (a near hole moves a few arcseconds a year). Design.
+export pure func samePlaceLy() -> float = 1.0
+export pure func sameDirRad() -> float = 0.5 * pi() / 180.0
+
+export pure func lyPerPc() -> float = parsecM() / lightYearM()
+
+-- ------------------------------------------------------------------ baselines
+
+pure func near(a: Vec3, b: Vec3) -> bool = norm(sub(a, b)) <= samePlaceLy()
+
+-- The years already watched from near p.
+export pure func baselineAt(h: Hunt, p: Vec3) -> float = foldl(\acc w. if near(w.from, p) then acc + w.done else acc, 0.0, h.watches)
+
+-- The Earth year the latest watch from near p ended (0 if none).
+pure func lastWatchEnd(h: Hunt, p: Vec3) -> float = foldl(\acc w. if near(w.from, p) && w.t0 + w.done > acc then w.t0 + w.done else acc, 0.0, h.watches)
+
+-- ------------------------------------------------------------------ the forecast (D-21)
+
+pure func addedPassages(dPc: float, base: float, years: float) -> float = {
+  let m = forecastMassSun();
+  let v = forecastSpeedKmS();
+  let k = passageSigmas();
+  passagesAt(m, v, dPc, base + years, k, shipBands()) - (if base > 0.0 then passagesAt(m, v, dPc, base, k, shipBands()) else 0.0)
+}
+
+-- Expected finds within maxLy per unit density (per pc^3): midpoint rule over 60 shells.
+pure func findsPerDensity(maxLy: float, base: float, years: float) -> float = {
+  let maxPc = maxLy / lyPerPc();
+  let dD = maxPc / 60.0;
+  foldl(\acc i. {
+    let d = (intToFloat(i) + 0.5) * dD;
+    acc + 4.0 * pi() * d * d * dD * (1.0 - exp(0.0 - addedPassages(d, base, years)))
+  }, 0.0, range(0, 60))
+}
+
+-- The ship's forecast for a watch of `years` from a place already watched for `base` years: expected
+-- finds within 50, 100 and 300 ly at the two ends of its prior (lo, hi), and the chance of at least
+-- one within 100 ly (Poisson) at each end.
+export type Forecast = { years: float, base: float, radiiLy: [float], lo: [float], hi: [float], chanceLo: float, chanceHi: float, depthLy: float }
+
+export pure func forecastRadiiLy() -> [float] = [50.0, 100.0, 300.0]
+
+export pure func forecastFor(h: Hunt, p: Vec3, years: float) -> Forecast = {
+  let base = baselineAt(h, p);
+  let per = map(\r. findsPerDensity(r, base, years), forecastRadiiLy());
+  let lo = map(\x. x * densityLowPc3(), per);
+  let hi = map(\x. x * densityHighPc3(), per);
+  let at100 = nthOr(per, 1, 0.0);
+  { years: years, base: base, radiiLy: forecastRadiiLy(), lo: lo, hi: hi,
+    chanceLo: 1.0 - exp(0.0 - at100 * densityLowPc3()), chanceHi: 1.0 - exp(0.0 - at100 * densityHighPc3()),
+    depthLy: watchDepthLy(base + years) }
+}
+
+-- How deep a watch of `years` (in all, from one place) has looked: the distance at which a hole like
+-- the forecast's expects one passage (observe microlens.passageDepthPc).
+export pure func watchDepthLy(years: float) -> float =
+  if years <= 0.0 then 0.0
+  else passageDepthPc(forecastMassSun(), forecastSpeedKmS(), years, passageSigmas(), shipBands(), 1.0) * lyPerPc()
+
+-- ------------------------------------------------------------------ candidates and the fit
+
+export type Candidate = { from: Vec3, dir: Vec3, recs: [DarkLensRec], confirmed: bool }
+
+pure func angle(a: Vec3, b: Vec3) -> float = {
+  let c = dot(a, b) / (norm(a) * norm(b));
+  acos(if c > 1.0 then 1.0 else if c < 0.0 - 1.0 then 0.0 - 1.0 else c)
+}
+
+pure func sameLens(c: Candidate, r: DarkLensRec) -> bool = near(c.from, r.from) && angle(c.dir, r.dir) <= sameDirRad()
+
+pure func addRec(cs: [Candidate], r: DarkLensRec) -> [Candidate] =
+  if any(\c. sameLens(c, r), cs) then map(\c. if sameLens(c, r) then { c | recs: c.recs ++ [r] } else c, cs)
+  else cs ++ [{ from: r.from, dir: r.dir, recs: [r], confirmed: false }]
+
+pure func firstEpoch(rs: [DarkLensRec]) -> float = foldl(\acc r. if r.epoch < acc then r.epoch else acc, 1.0e300, rs)
+
+-- The candidates in the records, oldest first; each confirmed by a second passage or a year of
+-- watching from its place after its first.
+export pure func candidatesOf(h: Hunt) -> [Candidate] =
+  map(\c. { c | confirmed: length(c.recs) >= 2 || lastWatchEnd(h, c.from) - firstEpoch(c.recs) >= 1.0 }, foldl(addRec, [], h.records))
+
+type Fit = { theta: float, parallax: float, rel: float }
+
+pure func fitOf(rs: [DarkLensRec]) -> Fit = {
+  let w = foldl(\acc r. acc + 1.0 / (r.relErr * r.relErr), 0.0, rs);
+  let th = foldl(\acc r. acc + r.thetaEMas / (r.relErr * r.relErr), 0.0, rs) / w;
+  let px = foldl(\acc r. acc + r.parallaxMas / (r.relErr * r.relErr), 0.0, rs) / w;
+  { theta: th, parallax: px, rel: 1.0 / sqrt(w) }
+}
+
+-- A confirmed candidate as a found hole (number n, confirmed at Earth year t).
+pure func foundOf(c: Candidate, n: int, t: float) -> FoundHole = {
+  let f = fitOf(c.recs);
+  let px = if f.parallax > 0.001 then f.parallax else 0.001;
+  let dLy = 1000.0 / px * lyPerPc();
+  let m = lensMassSun(f.theta, px);
+  let u = scale(1.0 / norm(c.dir), c.dir);
+  { id: "dl${show(n)}", index: n, name: "Dark lens ${show(n)}", pos: add(c.from, scale(dLy, u)), from: c.from, dir: u, distanceLy: dLy,
+    thetaEMas: f.theta, parallaxMas: px, massSun: m, massErr: 2.0 * m * sqrt(5.0) * f.rel, confirmedEarthYears: t, records: length(c.recs), located: false, reached: false }
+}
+
+pure func known(fs: [FoundHole], g: FoundHole) -> bool =
+  any(\f. { let tol = if 0.1 * f.distanceLy > 2.0 then 0.1 * f.distanceLy else 2.0; norm(sub(f.pos, g.pos)) <= tol }, fs)
+
+-- The hunt with every confirmed candidate not found yet added to the found holes (at Earth year t),
+-- and the new ones.
+export pure func confirmAt(h: Hunt, t: float) -> (Hunt, [FoundHole]) = {
+  let fresh = foldl(\acc c. if not c.confirmed then acc else {
+      let g = foundOf(c, length(h.found) + length(acc) + 1, t);
+      if known(h.found ++ acc, g) then acc else acc ++ [g]
+    }, [], candidatesOf(h));
+  ({ h | found: h.found ++ fresh }, fresh)
+}
+
+export pure func foundById(h: Hunt, id: string) -> Option[FoundHole] = find(\f. f.id == id, h.found)
+
+-- The ship reached a found hole and found it at `pos`, `massSun` by its pull (truth.locateLoneHole).
+export pure func reachedAt(h: Hunt, id: string, pos: Vec3, massSun: float) -> Hunt =
+  { h | found: map(\f. if f.id == id then { f | pos: pos, massSun: massSun, massErr: 0.0, located: true, reached: true } else f, h.found) }
+
+-- The ship came where the light placed it and saw the hole elsewhere (its ring, close by): now located.
+export pure func locatedAt(h: Hunt, id: string, pos: Vec3) -> Hunt =
+  { h | found: map(\f. if f.id == id then { f | pos: pos, located: true } else f, h.found) }
+
+-- A new watch from p under preset key (its baseline the years already watched there), and the hunt with it.
+export pure func startWatch(h: Hunt, key: string, at: string, p: Vec3, years: float, t: float, tau: float) -> (Hunt, Watch) = {
+  let w = { index: length(h.watches) + 1, key: key, at: at, from: p, years: years, done: 0.0, t0: t, tau0: tau, base: baselineAt(h, p), parts: 0 };
+  ({ h | watches: h.watches ++ [w] }, w)
+}
+
+-- A part of watch w ran `years` and recorded recs: the watch's years and parts, the records.
+export pure func watchedPart(h: Hunt, w: Watch, years: float, recs: [DarkLensRec]) -> Hunt =
+  { h | watches: map(\x. if x.index == w.index then { x | done: x.done + years, parts: x.parts + 1 } else x, h.watches), records: h.records ++ recs }
+
+-- The watch ends where it stands (a card's "stop the watch here"): its years become what it ran.
+export pure func endWatch(h: Hunt, index: int) -> Hunt =
+  { h | watches: map(\x. if x.index == index then { x | years: x.done } else x, h.watches) }
+
+-- The mass band a chart row shows (◉ and its band).
+export pure func massBand(m: float) -> string =
+  if m < 5.0 then "under 5 suns" else if m < 10.0 then "5-10 suns" else if m < 20.0 then "10-20 suns" else "over 20 suns"
+
+-- The watch the ship is keeping from p under `key` that a card stopped part-way, if any (the last
+-- watch from there, with years left).
+export pure func openWatch(h: Hunt, p: Vec3, key: string) -> Option[Watch] =
+  foldl(\acc w. if near(w.from, p) && w.key == key && w.done < w.years then Some(w) else acc, None, h.watches)

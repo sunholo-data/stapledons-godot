@@ -31,9 +31,9 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -66,9 +66,9 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -101,9 +101,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
@@ -146,7 +146,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -190,7 +190,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 2  [G] survey                
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -234,7 +234,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -278,7 +278,7 @@ reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 12  [G] survey               
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -321,7 +321,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 9  [G] survey                
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -364,7 +364,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 9  [G] survey                
            [p] push                                                                                 
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
  ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
@@ -424,12 +424,13 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
+   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -488,12 +489,13 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
+   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -552,12 +554,13 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
+   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -616,13 +619,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
    [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
+   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 9  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -763,9 +767,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ←→ k V Esc n q                                             
+ ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ✉ ASK     [v] Archive                    ←→ k V Esc n q                                            
 ```
 
 ## 17 · after the crossing
@@ -801,9 +805,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ←→ k V n q                                                 
+ ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ✉ ASK     [v] Archive                    ←→ k V n q                                                
 ```
 
 ## 18 · key `m`
@@ -836,9 +840,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ↑↓ ←→ k V Esc n q                                          
+ ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ✉ ASK     [v] Archive                    ↑↓ ←→ k V Esc n q                                         
 ```
 
 ## 19 · key `h`
@@ -878,7 +882,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens  [G] survey             
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -930,12 +934,13 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 1.1 AU   
      from Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                           
    [G] Deep survey through Alph 0.89 ship y  0.90 Earth y  4 kg                                     
+   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
@@ -961,7 +966,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
@@ -1000,7 +1005,7 @@ recent   ship y │ Earth y │ what
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
@@ -1018,7 +1023,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
@@ -1044,6 +1049,7 @@ open now   the action bar's keys, in full
    [d] Listen a day · ☀ +0.06 g  LISTEN                                                             
    [a] Listen 30 days · ☀ +0.002 kg  LISTEN                                                         
    [v] Ask the Archive  ASK                                                                         
+   [O] watch for dark lenses  REST                                                                  
                                                                                                     
 ◎ minds  the ship's estimate within 3,000 ly, 20.9 million habitable worlds; life: 98% of an unseen 
   habitable world                                                                                   
@@ -1097,7 +1103,7 @@ colours
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
- ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
@@ -1198,9 +1204,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
@@ -1241,9 +1247,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -1285,9 +1291,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -1329,9 +1335,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -1549,9 +1555,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
@@ -1593,9 +1599,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
- ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
+ ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
+ ■ END     [e] at Sol                     ✉ ASK     [v] Archive                                     
  ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
