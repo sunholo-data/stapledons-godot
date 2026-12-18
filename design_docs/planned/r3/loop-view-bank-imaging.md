@@ -4,7 +4,7 @@
 **Release:** R3, loop lab. Headless package work (charter queue row LL-4).
 **Version.** The parent names `sunholo/observe` 0.9.0. Mission iteration 182 published 0.9.0 with the contact design's `flash` rows (OB-233..OB-235), so these rows ship as **0.10.0**, built on `feat/observe-0.9.0-strike-flash` (ailang-packages #244). Wherever an extracted passage below says 0.9.0, read 0.10.0.
 **Scope:** pure functions and their check rows in `sunholo/observe`: OB-218..OB-223 (§2.2, the module `imaging`), OB-224..OB-228 (§2.5, §2.6: light-curve photometry and kernel, ground resolution, pixel scale, orbit drag) and OB-229..OB-232 (§2.6.8: the float, the de-orbit, holding against wind, resolution at the float). Tests first, CHANGELOG, `[release] kind`, `ailang pkg quality` with no gates, publish (standing approval for sunholo packages). **Out of scope:** the sim pin (the parent's AC2: an attended PR against `play/loop-lab`), every kernel, screen, key and replay rule (parent M3 onward).
-**Depends on:** AILANG v1.0.0; `sunholo/observe` 0.9.0 (published); `sunholo/relativity` 0.14.1 (observe's pin) or 0.15.0 (published, adds `bubble`).
+**Depends on:** AILANG v1.0.0; `sunholo/observe` 0.9.0 (published, branch head `9f872ba`); **`sunholo/relativity` 0.15.0** (published; observe's pin moves from 0.14.1 to 0.15.0 for `bubble.floatDensity` and `bubble.windForce`, see the Conflict surface) [C184].
 
 ## Game vision alignment
 
@@ -71,13 +71,15 @@ From Toth & Turyshev 2021 ("Image recovery with the solar gravitational lens", P
 
 | Proposed row | Check value | Against |
 |---|---|---|
-| OB-218 `discResolutionElements(R, d, λ, D)` = (2R/d)/(1.22 λ/D) | Earth, 4 ly, 10 m, 0.55 µm: 0.005018; 1 AU: 1,270.8; 1,024 px at 1.2410 AU | geometry |
+| OB-218 `discResolutionElements(R, d, λ, D)` = (2R/d)/(1.22 λ/D) | Earth, 4 ly, 10 m, 0.55 µm: **0.005024** [C184: was 0.005018; R = `earthRadiusM` 6,378,100 m, ly = `lightYearM` 9.4607304725808 × 10¹⁵ m]; 1 AU: 1,270.8; 1,024 px at 1.2410 AU | geometry |
 | OB-219 `deconvolutionPenalty(D_img, n, d)` = 0.891 D_img/(n² d) | n = 1,024 fully sampled: 8.70 × 10⁻⁴ (= 0.891/1024) | Toth & Turyshev 2021 Eq. 18 |
 | OB-220 `lensImageTimeS(n, D_img, S, d, snrR)` | 30 pc, 1 m, 650 AU, 128 × 128, SNR_R 3.5: **0.78 years** (the paper: "~0.85 years"; R 6,378.1 km gives D_img 1,340 m against their 1,300 m) | §III, Fig. 4 |
 | OB-220, second check | 30 pc, 2 m, 650 AU, 512 × 512 at SNR_C 50: **1.69 years** (the paper: "~1.7 years") | §III, Fig. 5 |
-| OB-221 `lensImagePixels(T, D_img, S, d, snrR)` with the sampling cap | the Sun, 603.9 AU, 10 m, 90 d, S/N 5: 1,054 (4 ly), 361 (20 ly), 122 (100 ly) | this doc §2.2 |
+| OB-221 `lensImagePixels(T, D_img, S, d, snrR)` with the sampling cap: a **continuous** resolution estimate n = min(D_img/d, n_SNR(T)), not rounded and not clamped [C184] | the Sun, 603.9 AU, 10 m, 90 d, S/N 5: 1,054 (4 ly), 361 (20 ly), 122 (100 ly) | this doc §2.2 |
 | OB-222 the hole hovering at 603.9 AU, the same look | 3,045 / 609 / 122 (sampling-limited); hover Δv 1.264 m/s over 90 d | `blurPhotonRate`, `hoverAccelMs2` |
-| OB-223 the hole as built, top of the fall | image diameter 5.42 m at 100 ly: 0.54 of a 10 m sample, so 1 px | OB-200 |
+| OB-223 the hole as built, top of the fall [C184] | two separate assertions: (a) the sampling ratio D_img/d = **0.5422** (image diameter 2 × `imageRadiusM` 2.711 m = 5.422 m at 100 ly, inside a 10 m sample), so OB-221 returns 0.5422, not 1; (b) the look is classified **unresolved: a whole-disc spectrum** (`imagingClass` returns `WholeDisc`), using the existing OB-200 machinery (`darkLensPhotonRate`, `darkLensSnrPerRootS`), with no resolved image | OB-200 |
+
+**Sub-aperture images and the boundaries [C184].** OB-221 stays continuous. A new `imagingClass(T, D_img, d)` returns `WholeDisc` when D_img/d < 1 (an unresolved whole-disc spectrum, read with the OB-200 functions) or when T = 0, and `Resolved(n)` otherwise. No pixel is awarded by clamping: zero integration time earns no picture. Boundary tests: T = 0; D_img/d just below 1 (0.999), exactly 1, and just above (1.001).
 
 These values were computed by an independent Python spike (oracle role, scratch only, untracked). They are re-derived in AILANG in the package's tests in M2, published with `ailang publish` (standing approval), and pinned by the sim: CLAUDE.md gate 3.
 
@@ -182,24 +184,24 @@ These IDs were checked free on 2026-12-17. The highest in use is still this doc'
 The values come from the same scratch spike (oracle role, untracked). They join OB-218..OB-228 in `sunholo/observe` 0.9.0 (M2).
 
 
-## Build-time corrections owed (controller, mission iteration 184) [C184]
+## Conflict surface and settled decisions [C184]
 
-These were found by the controller's own scratch spike (`/tmp`, stdlib, untracked) before the quorum. They do not change the design; the build must settle each one and record its answer here, as iteration 182 did for the landing rows ([I182]).
+Settled after the split doc's quorum (round 1, 2026-12-18; Astra and Gemini 4 Neon rejected with concrete fixes, GLM 5.4 and Kimi K3.1 unreachable). The fixes below are the reviewers' own, applied under gate 2's narrow-refinement carve-out.
 
-1. **OB-229's altitude lies above the US Standard Atmosphere 1976's layer model.** The float density 2.387 × 10⁻⁷ kg/m³ reproduces exactly (1 kg over (4/3)π(100 m)³). Its altitude, "104.9 km", is a log-interpolation between the 1976 tables at 100 and 110 km (the spike gives 104.87 km from the doc's two densities). `sunholo/relativity` 0.15.0's `bubble.standardDensity1976` is defined only for 0–86 km (`requires zM <= 86000.0`). The build must either implement the 1976 model's 86–1,000 km part (its published tables; the layers above 86 km are not barometric), or state the interpolation as the row's definition. OB-228's densities at 400 km (2.803 × 10⁻¹²) and 1,000 km (3.561 × 10⁻¹⁵) have the same source question.
-2. **Two formulas already exist in `sunholo/relativity` 0.15.0:** OB-229's float density is `bubble.floatDensity(mEff, r)`, and OB-231's drag ρ w² πR² is `bubble.windForce(rho, w, r)` (C_d 2). The package rule (CLAUDE.md gate 3) is one copy of the maths. Either bump observe's relativity pin to 0.15.0 and call them, or say why observe keeps its own (and test that the two agree).
-3. **OB-218's 4 ly value** reads 0.005024 with R 6,378.1 km, ly 9.4607 × 10¹⁵ m, 10 m and 0.55 µm, against the row's 0.005018 (a 0.1 % gap, visible at 4 s.f.). The 1 AU value (1,270.8) and the 1,024 px range (1.2410 AU) reproduce. Settle which constant differs.
-4. **OB-232's element count**: 2.7 m over the row's own 4.654 cm is 58.0, not 57.81. The diffraction term 7.037 mm reproduces at 104.87 km, not at 105 km (7.046 mm); the row should name the altitude it uses, and the count must follow whatever OB-229's altitude becomes under item 1.
-5. **OB-230** reproduces 241.3 m/s from 1,000 km with R 6,378.1 km and GM 3.986004418 × 10¹⁴ to a 105 km perigee; from 400 km the spike gives 85.77 against the row's 85.81. Both depend on the float altitude (item 1) and the planet radius used; state them.
+1. **Reuse, not a second copy (CLAUDE.md gate 3).** observe's relativity pin moves to **0.15.0**. OB-229's float density is `bubble.floatDensity(mEff, r)`. The drag in OB-228 (at the orbital speed v) and OB-231 (at the wind speed w) is `bubble.windForce(rho, w, r)` (ρ w² πR², C_d 2). observe adds only the photon-drive wrappers: the mass rate F/c and the beam power F c. A test asserts the wrappers call the relativity functions (the same value bit for bit).
+2. **Densities above 86 km are an explicit pure input.** `bubble.standardDensity1976` is defined for 0–86 km only. OB-228 and OB-231 take ρ as a parameter; the check rows pass the US Standard Atmosphere 1976 table values (400 km 2.803 × 10⁻¹², 1,000 km 3.561 × 10⁻¹⁵, 100 km 5.604 × 10⁻⁷, 110 km 9.708 × 10⁻⁸ kg/m³). These four are the controller's reading of the 1976 table, **not opened this iteration**: the build opens the published table (NOAA/NASA/USAF, *U.S. Standard Atmosphere, 1976*, Table I) if the network allows and records it, or keeps the row marked "not opened".
+3. **OB-229's altitude is defined as a log-linear interpolation** between the 1976 table anchors at 100 and 110 km: h = 100 km + 10 km × ln(ρ₁₀₀/ρ)/ln(ρ₁₀₀/ρ₁₁₀). For 1 kg in a 100 m bubble (ρ = 2.387 × 10⁻⁷ kg/m³) that is **104.87 km**. It is a game definition above the layer model, stated as such, not the 1976 model's own altitude function.
+4. **Values at that altitude, locked to 4 s.f.:** R = `earthRadiusM` 6,378.1 km and GM⊕ = 3.986004418 × 10¹⁴ m³/s² (stated; observe has no Earth GM, so the row passes it). OB-230 from 1,000 km: **241.3 m/s**, 8.049 × 10⁻⁷ kg; from 400 km: **85.81 m/s**, 2.862 × 10⁻⁷ kg (both reproduce at a 104.87 km perigee). OB-232 at 104.87 km: diffraction **7.037 mm**, with 4.6 cm air **4.654 cm**, so a 2.7 m creature is **58.02** elements True [was 57.81] and **383.7** at the diffraction limit [was 382.3].
+5. **OB-218** is 0.005024 at 4 ly (above). OB-219, OB-220, OB-222, OB-224..OB-228 and OB-231 are unchanged.
 
 ## Acceptance criteria
 
 | # | Criterion | Command |
 |---|---|---|
-| AC1 | OB-218..OB-223 hold to 4 significant figures in AILANG, VM = interpreter, and the package passes its quality gate | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
+| AC1 | OB-218..OB-223 hold to 4 significant figures in AILANG, VM = interpreter, and the package passes its quality gate; [C184] OB-218 asserts 0.005024; OB-223 asserts the 0.5422 ratio and `WholeDisc` separately; `imagingClass` has boundary tests at T = 0 and D_img/d = 0.999, 1 and 1.001 | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
 | AC17 | OB-224..OB-228 hold to 4 significant figures, VM = interpreter: OB-224 S/N in 1 h 67.89 (4 ly) and 12.17 (20 ly), turns to S/N 50 0.5425 and 16.88; OB-225 FWHM 76.84° (57°), 67.20° (77°), 60.00° (90°); OB-226 2.684 and 6.710 cm, combined with 4.6 cm 5.326 and 8.135 cm; OB-227 976.6 m, 9.766 m, 9.766 cm at 1,024 px; OB-228 1.492 × 10⁻³ kg a day at 400 km, 1.742 × 10⁻⁶ at 1,000 km | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
-| AC27 | OB-229..OB-232 hold to 4 significant figures (float density 2.387 × 10⁻⁷ kg/m³; de-orbit 241.3 m/s and 8.049 × 10⁻⁷ kg from 1,000 km; holding against 50 m/s 5.404 × 10⁻³ kg a day; at the float 4.654 cm True and 57.81 elements) | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
-| AC-I1 [C184] | Every [C184] item above has a recorded answer in this doc, with the check value the package asserts | `grep -c '\[C184\]' design_docs/planned/r3/loop-view-bank-imaging.md` and reading §"Build-time corrections owed" |
+| AC27 | OB-229..OB-232 hold to 4 significant figures [C184] (float density 2.387 × 10⁻⁷ kg/m³ via `bubble.floatDensity`; float altitude 104.87 km by the stated interpolation; de-orbit 241.3 m/s and 8.049 × 10⁻⁷ kg from 1,000 km, 85.81 m/s from 400 km; holding against 50 m/s 5.404 × 10⁻³ kg a day via `bubble.windForce`; at the float 7.037 mm, 4.654 cm, 58.02 elements True and 383.7 at the diffraction limit) | `cd packages/observe && ailang test && ailang pkg quality` (ailang-packages) |
+| AC-I1 [C184] | The reuse is real: observe's `ailang.toml` pins relativity 0.15.0, and a test asserts OB-229 and OB-231 equal `bubble.floatDensity` and `bubble.windForce` bit for bit | `grep relativity packages/observe/ailang.toml`; the named test in `imaging_test.ail` |
 | AC-I2 | The full observe suite has no new failures against the 0.9.0 base; VM = interpreter on every new test file (`--strict-bytecode`) | `cd packages/observe && ailang test --package . && ailang test --strict-bytecode <each new test file>` (ailang-packages) |
 
 ## Milestone
@@ -207,23 +209,27 @@ These were found by the controller's own scratch spike (`/tmp`, stdlib, untracke
 ## Sub-milestones and estimates
 
 | M | What | LOC | Time | Depends on |
-| **M2** | `sunholo/observe` 0.9.0 `imaging`: OB-218..OB-223, and the extension's OB-224..OB-232, with tests and CHANGELOG, `ailang pkg quality`, publish; the sim pins it (AC1, AC2, AC17, AC27) | 300–420 | 90 min | none |
+| **M2** | `sunholo/observe` **0.10.0** `imaging` [C184]: OB-218..OB-223, and the extension's OB-224..OB-232, with tests and CHANGELOG, `ailang pkg quality`, publish (AC1, AC17, AC27, AC-I1, AC-I2); the sim pin (parent AC2) is out of scope, an attended PR | 300–420 | 90 min | none |
 
 ## Verification log
 
 | # | What was checked | How |
 |---|---|---|
 |---|---|---|
-| V1 | The §0 timeline | `stat -f "%SB \| %Sm" -t %H:%M:%S` on the run's `.voices` files, `data/raw/media` and `data/raw/pictures` in the play clone (read-only), 2026-12-16 |
-| V2 | The code paths behind `via: none` | `sim/tools/loop_play.ail` `resolvePicture`, `paint`, `pollPicture`, `waitBaked`, `paintPolls`; `sim/loop/session.ail` `paintRefusal`, `picJson`; `tools/loop_voices.sh`'s baker loop; at `ee659bd0` |
+| V4 | OB-197/198 reproduced (1.2385, 31.674 per root second) before use | spike against `observe` 0.6.0 `coronaLimitedSnrPerRootS` |
+| V5 | Eq. 18 and Eq. 20, Fig. 4 (128 × 128, ~0.85 y) and Fig. 5 (512 × 512, 2 m, ~1.7 y) | Toth & Turyshev 2021, arXiv:2012.05477v2, pp. 7–10, opened 2026-12-16 |
 | V16 | OB-224..OB-228 values and the §2.5 and §2.6 tables | Python spike (oracle role, scratch only, untracked), which first reproduced OB-3 (1.157 × 10⁻¹⁰), OB-10 (2.215 × 10⁻³ s⁻¹) and OB-15 (20.68 h) with the reference instrument and zodi; densities from the US Standard Atmosphere 1976 (not opened) |
 | V17 | The highest OB id in use is OB-217 | `observe` 0.8.0 source and tests (`belief_test.ail` OB-214..OB-217, `survey_test.ail` OB-210..OB-213) in the registry cache; stapledons-design main `b5efb7a` `physics/observation.md` (to OB-150); `git grep` in this repo, 2026-12-17 |
+| V25 | [Q184] The Sun's hold is the 10-minute floor: the hold is the longest reading that fits 90 days, at least `lensSettleYears`; night lights are not read through the Sun's corona; a crew card cuts the integration to the time held | `sim/loop/lens.ail:20-27` (header), `:83-84` (`lensSettleYears`, `lensMaxHoldYears`), `:99-105` (`holdFor`); `sim/loop/loop_test.ail:1704-1723` `checkLensLook` asserts "10 min on the line" and "night lights would take 202 days: not read" for seed 7's world 4.3 ly away; `sim/loop/CONTRACT.md:285` (crew card). About 750 days at 8.3 ly is 202 × (8.3/4.3)², assuming the reading time scales as distance squared (not run) |
+| V27 | [Q184] The recomputed lens pixel counts | awk, scratch, nothing written to the repo: D_img = 2R z/z₀ with R 6,378.1 km and z 603.9 AU; S = 31.674 per root second at 30 pc (OB-197/198, V4), taken ∝ 1/z₀; n_SNR = (T · 0.891² D_img² S² / (5² · 10²))^(1/6); n = min(D_img/10 m, n_SNR). It reproduces §2.2's 90-day row exactly: 1,054.5 / 360.6 / 123.3 against the caps 3,045.3 / 609.1 / 121.8. At 8.3 ly: D_img 14,676 m, cap 1,467.6; 90 days (7,776,000 s): n_SNR 648.2, 19.7 km/px; 10 minutes (600 s): n_SNR 133.7, 95.4 km/px (= 648.2 / 12,960^(1/6) = 648.2 / 4.847). The 10-minute row: 4 ly 217.6 (58.6 km/px), 20 ly 74.4 (171.4), 100 ly 25.4 (501.3). km/px = 12,756.2 km / n. The S ∝ 1/z₀ scaling is inferred from the table's n ∝ d^(−2/3) and was not read in the package source |
 | V-I1 [C184] | relativity 0.15.0's `standardDensity1976` stops at 86 km; `floatDensity` and `windForce` exist | `git show origin/main:packages/relativity/bubble.ail` (ailang-packages), lines 36, 60–67, 207 |
 | V-I2 [C184] | observe 0.9.0 pins relativity 0.14.1; the 0.9.0 branch head is `9f872ba` | `packages/observe/ailang.toml` line 28 on `feat/observe-0.9.0-strike-flash` |
-| V-I3 [C184] | OB-218, OB-219, OB-229, OB-230, OB-231, OB-232 re-derived | controller spike, stdlib Python in `/tmp`, untracked (mission iteration 184) |
+| V-I3 [C184] | OB-218, OB-219, OB-229, OB-230, OB-231, OB-232 re-derived; OB-230 reproduces at a 104.87 km perigee (241.29, 85.81 m/s) | controller spike, stdlib Python in `/tmp`, untracked (mission iteration 184) |
+| V-I4 [C184] | observe 0.9.0 at `9f872ba`: OB-218..OB-232 are free (the highest OB id in the source and tests is OB-235, `flash`); `earthRadiusM` = 6,378,100 m (`constants.ail:45`); `lightYearM` is the Julian light-year 9.4607304725808 × 10¹⁵ m (`constants.ail:30`); OB-200's `darkLensPhotonRate`, `darkLensSnrPerRootS` and `imageRadiusM` (2.711 m at the top of the fall, `lens_test.ail:195-201`); `coronaLimitedSnrPerRootS` (`lens.ail:418`), `blurPhotonRate` (`lens.ail:440`), `imageRadiusM` (`lens.ail:478`), `hoverAccelMs2` (`survey.ail:217`). the census band is the sim telescope's `censusBand` field (`sim/evidence.ail:238`), not an observe function | `grep -rn 'OB-2[1-3][0-9]'` and `grep -n 'export pure func'` in `packages/observe` on branch `feat/observe-0.9.0-strike-flash` |
 
 ## Change log
 
 | Date | Change |
 |---|---|
 | 2026-12-18 | Split from loop-view-bank.md (mission iteration 184) after two blocked quorum rounds whose objections all sat outside M2. Version moved to 0.10.0 (0.9.0 went to `flash`). [C184] build-time corrections added from the controller's spike. |
+| 2026-12-18 | Split-doc quorum round 1 BLOCKED (Astra: OB-221 vs OB-223 for a sub-aperture image; Gemini 4 Neon: dependency, reuse and the 86–1,000 km densities left to build time, and contradicted values still in AC1/AC27; GLM 5.4 and Kimi K3.1 unreachable). Their proposed fixes applied verbatim under the narrow-refinement carve-out: relativity 0.15.0 and reuse; ρ as an input above 86 km; the stated 104.87 km interpolation; OB-218 0.005024; OB-232 58.02 and 383.7; OB-221 continuous with `imagingClass` and boundary tests; OB-223 split into two assertions; V-I4 checks observe 0.9.0 at `9f872ba`. [C184] |
