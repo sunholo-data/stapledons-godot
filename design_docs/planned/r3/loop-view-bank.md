@@ -838,7 +838,7 @@ Every row names its command. None of these is run before approval.
 |---|---|---|---|---|
 | **M0** | Census: extend `sim/tools/loop_pictures.ail` with traits and record keys; the hit-rate curve over 200 seeds (a finding, not a gate) | 150–250 | 60 min | none |
 | **M1** | The paint protocol (fixes §0): in flight without blocking; keys go to the game; late adoption at each tick and at session start; reasons on every `none`; `make views-adopt`; fetch the shared corpus when empty | 250–350 | 90 min | none; can land first |
-| **M2** | `sunholo/observe` 0.9.0 `imaging`: OB-218..OB-223, and the extension's OB-224..OB-232, with tests and CHANGELOG, `ailang pkg quality`, publish; the sim pins it (AC1, AC2, AC17, AC27) | 300–420 | 90 min | none |
+| **M2** | [Split 2026-12-18 to loop-view-bank-imaging.md, observe 0.10.0] `sunholo/observe` 0.9.0 `imaging`: OB-218..OB-223, and the extension's OB-224..OB-232, with tests and CHANGELOG, `ailang pkg quality`, publish; the sim pins it (AC1, AC2, AC17, AC27) | 300–420 | 90 min | none |
 | **M3** | `sim/loop/viewbank.ail`: rungs, record keys, view keys, best rung, light-age captions; [Q184] `holdYears` on `LensLook` and `LensedView`, and the lens view's pixels from it (§2.2.2); `loop-test` checks AC4 to AC7 | 300–400 | 90 min | M2 |
 | **M4** | `tools/view_derive.gd`: downsample, SGL blur, seeded noise, band luminance, approach frames; bakes; `deriveStable` | 200–300 | 75 min | M3 |
 | **M5** | The survey rung: `tools/view_survey.sh` (proper motion to epoch in AILANG, hips2fits, pins, credits); licences in the index; `verify-licences` | 200–300 | 75 min | M3 |
@@ -897,6 +897,15 @@ Order: M1 first (the bug costs money today), then M0 and M2 in parallel, then M3
 - This document. Only the check values (§2.2) are proposed now. Nothing is built until Mark approves.
 - On approval: the nine milestones above, a sprint plan (`sprint-planner`), and the package rows in `sunholo/observe` 0.9.0.
 - 2026-12-17 extension (approved): milestones M9 to M12 and rows OB-224..OB-228 in the same 0.9.0 release. The landing is a pointer only (§7).
+
+## Open quorum objections (round 2, mission iteration 184)
+
+Round 2 (2026-12-18, after the [Q184] revision) BLOCKED. GLM 5.4 and Kimi K3.1 were unreachable, so Gemini 4 Neon sat as reserve beside Astra. Both objections sit outside M2, which is split out to [loop-view-bank-imaging.md](loop-view-bank-imaging.md) (`sunholo/observe` 0.10.0, queue row LL-4). M3 onward cannot start until these are answered. Verbatim:
+
+- **codex:gpt-6.3-astra:** "§4 rule 6 claims input-only replay reproduces every view key, but §3.8 makes zoom keys depend on the parent blob's SHA256 and a crop computed from its decoded pixels. Neither is determined by the simulation View. Superseding a parent master changes the zoom key for an identical input replay."
+- **gemini-4-neon:** "§2.6.7, M10, and AC26 violate Minimal Frozen Core and directly contradict the doc's own Decision Quality claim ('The bank is presentation, so it adds no new choice', repeated in OQ17) and AC12 ('Pictures and views off: the inputs, screens and run file are byte-identical to before'). Injecting a mandatory recorded interactive altitude picker (1/2/3/y after Orbital Survey) with real ship fuel expenditure (up to 45 g at 400 km; ~25 mg plus 5.4 g/day at the 105 km float) and an undefined run-file header field ('a run without the card's header field replays at 1,000 km') mutates the core simulation loop, yet §6 (Building blocks) omits every core module it touches (step.ail, state.ail, record.ail, actions.ail, CONTRACT.md, and OB-229..OB-232), specifies neither the header field nor the input encoding, and provides no conflict-surface analysis against surveyDilemma, stopoverDilemma, or play-replay."
+
+Artifacts: `loop-view-bank-2026-12-18T00-42-15Z.json` (round 1), `loop-view-bank-2026-12-18T00-55-33Z.json` (round 2).
 
 ## Verification log
 
