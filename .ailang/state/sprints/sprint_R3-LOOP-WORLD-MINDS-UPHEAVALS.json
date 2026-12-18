@@ -368,5 +368,14 @@
   ],
   "executor": "agy:gemini-4-neon-high (iteration 185, one run, success=true)",
   "controller_verification": "Outside any sandbox on pinned v1.0.0: test --package . 192/192 on interpreter and --strict-bytecode; upheaval_test 34/34 both; check --package . 29 files; check -strict-bytecode history.ail and upheaval_test.ail clean; lock --check current; pkg quality no gates; oracle --check 33/33 (exp guard min 6.5e-10 > 1e-12); make python-guard ok with negative control rc 2; AC-U4 probe 311,423 B and smoke 17 lines/1,638 B byte-identical to registry 0.6.0; history.ail loses only 2 import lines; 4 controller mutation drills killed (float upper bound -> UH-5 tiny positive, UH-9(d) tiny; span 2^20 -> UH-1, UH-2 span, UH-2 clamp, UH-12; clamp U -> UH-9(f) x2; merge(kept, base) -> UH-8 tie).",
-  "publish": "pending: controller, after the independent evaluation (AC-U8)"
+  "publish": "published: sunholo/worlds 0.7.0 on 2026-12-18 by the controller (ailang-publish, standing package-publish approval); pkg quality no gates, attested 195/0, smoke passed; tarball sha256:bcd89f2751bf7b8f6946a8e2dfaff85ce666c4dc18ea08882a4a4f3184a434d1; ailang pkg info lists v0.7.0; ailang-packages PR #248 (base worlds/star-age, stacked on #235)",
+  "evaluation": {
+    "round": 1,
+    "evaluator": "Agent tool, sonnet (generator != judge)",
+    "score": 91,
+    "passed": true,
+    "file": ".ailang/state/evaluations/eval_R3-LOOP-WORLD-MINDS-UPHEAVALS_round_1.json",
+    "survivors_fixed": "controller added UH-2b slot tie, UH-12b end clip, UH-13b injected fields in package commit 380246b; each reproduced mutant (insertTie, injectedOrigin, injectedOriginOnly, endClip) now fails exactly its new row; both engines 37/37, package 195/195",
+    "not_fixed": "ensures clauses are not evaluated by ailang test (documented: only `run --verify-contracts`, interpreter only); recorded in AGENT.md, not reported upstream"
+  }
 }
