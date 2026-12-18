@@ -39,6 +39,7 @@ import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Mic
 import pkg/sunholo/worlds/occurrence (FGK, MDwarf, etaEarth)
 import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
+import pkg/sunholo/observe/lightcone (seenAt)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (ReachStar, imagingRadiusLy, radioRadiusLy, reachRadiusLy)
 import stapledons/sim/data/stars (destinationStars)
@@ -565,17 +566,45 @@ export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Ta
 pure func beaconBuilders(tr: Truth, site: BeaconSite, ts: [Target]) -> [Target] =
   ts ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, ts), tr.farPool)
 
+-- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1):
+-- heard-now gate stars beyond imgR within radR (populated with radR and tr.wParams, C188),
+-- plus known worlds in (imgR, radR], deduplicated, minus world ids already in ts0 (Q188).
+-- Empty when Measured.radio is None (M1 rules and embedded stay byte-identical).
+export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> [Target] =
+  match tr.measured {
+    None => [],
+    Some(m) => match m.radio {
+      None => [],
+      Some(gate) => {
+        let heardRows = map(\gs. gs.row, filter(\gs. {
+          let d = norm(sub(gs.row.pos, pos));
+          d > imgR && d <= radR && {
+            let tEm = seenAt(t, pos, gs.row.pos);
+            any(\sp. match sp { (techT, endT) => tEm >= techT && tEm < endT }, gs.spans)
+          }
+        }, gate.stars));
+        let heard = if length(heardRows) == 0 then [] else populated(seed, tr.wParams, tr.preset.dial, heardRows, pos, radR);
+        let knownBand = filter(\w. { let d = norm(sub(w.pos, pos)); d > imgR && d <= radR }, tr.known);
+        let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+        filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ knownBand))
+      }
+    }
+  }
+
 export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
   cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], beacons: bool) -> RestScan {
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
+  let radioOnly = radioOnlyTargets(tr1, seed, pos, t, imagingRadiusLy(), radioR, ts0);
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
+  let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
+  let tsAll = ts0 ++ radioOnly;
   let site = beaconSiteAt(tr, pos, t, ts0);
-  let builders = if beacons && site.living then beaconBuilders(tr, site, ts0) else ts0;
+  let builders = if beacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll;
   let b = if beacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
   let ts = builders;
-  let r = { records: r0.records ++ b.records, newCands: r0.newCands ++ b.newCands };
+  let r = { records: r0.records ++ rR.records ++ b.records, newCands: r0.newCands ++ rR.newCands ++ b.newCands };
   let worlds = uniq(map(\o. o.world, r.records));
   let fresh = byWorld(r.records);
   let led = byWorld(ledger);
