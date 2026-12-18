@@ -151,7 +151,14 @@ export pure func chartVm(_u: int) -> string =
     ("replayOnCatalogue", checkReplayOnCatalogue(7)),
     ("namesAndAges", checkNamesAndAges()),
     ("truthStars", checkTruthStars(7)),
-    ("sweepGate", checkSweepGate())
+    ("sweepGate", checkSweepGate()),
+    ("RG-1", checkRg1()),
+    ("RG-2", checkRg2()),
+    ("RG-3", checkRg3()),
+    ("RG-4", checkRg4()),
+    ("RG-7", checkRg7()),
+    ("RG-8", checkRg8()),
+    ("RG-9", checkRg9())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -325,6 +332,48 @@ pure func checkRg7() -> bool = {
   }
 }
 
+pure func checkRg8() -> bool = {
+  let c = fixture();
+  let tr1 = newTruthIn(7, defaultSetup(), c);
+  let radioNone = match tr1.measured {
+    Some(m) => match m.radio { None => true, Some(_) => false },
+    None => false
+  };
+  match (catalogueAs(c, measuredId()), catalogueAs(c, radioId())) {
+    (Ok(cat1), Ok(cat2)) => {
+      let tr2 = newTruthIn(7, defaultSetup(), cat2);
+      let radioSome = match tr2.measured {
+        Some(m) => match m.radio { Some(_) => true, None => false },
+        None => false
+      };
+      let run1 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, stars: measuredId(), inputs: [] };
+      let run2 = { run1 | stars: radioId() };
+      let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
+      let replayOk = match replayRunIn(run1, cat1) {
+        Ok(rp) => replayDigest(rp) == directDigest,
+        Err(_) => false
+      };
+      let refuse12 = match replayRunIn(run1, cat2) {
+        Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-2",
+        Ok(_) => false
+      };
+      let refuse21 = match replayRunIn(run2, cat1) {
+        Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc",
+        Ok(_) => false
+      };
+      radioNone && radioSome && replayOk && refuse12 && refuse21
+    },
+    _ => false
+  }
+}
+
+pure func checkRg9() -> bool = {
+  let trE = newTruth(7, defaultSetup());
+  let noMeasured = match trE.measured { None => true, Some(_) => false };
+  let hasInner = any(\seed. any(\t. norm(t.pos) <= 326.1563777, (newTruth(seed, defaultSetup())).farPool), range(1, 41));
+  checkEmbeddedUnchanged(7) && noMeasured && hasInner
+}
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
@@ -336,3 +385,5 @@ test "RG-2 no minds means no gate entries" { checkRg2() }
 test "RG-3 hand-computed dense gate and spans" { checkRg3() }
 test "RG-4 exact mindsPossible ids and populated spans" { checkRg4() }
 test "RG-7 far-pool edge and embedded control" { checkRg7() }
+test "RG-8 M1 rules still replay" { checkRg8() }
+test "RG-9 embedded and goldens unchanged" { checkRg9() }
