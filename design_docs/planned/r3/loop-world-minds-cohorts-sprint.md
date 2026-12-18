@@ -86,7 +86,7 @@ Runtime rule: measure DW-3 per backend. If needed to keep it under 60 s, drop on
 
 ## M1.4 · Prove parity/additivity and prepare, but do not publish, 0.8.0
 
-Add DW-13's backend sentinel and new `drift_probe_test.ail` with entry `driftProbe` plus DW-16. The probe imports only 0.7.0 exports and prints the six-fixture composition at the design's days; expected reference is 25 lines, 73,025 bytes. Run it in P and a fresh scratch copy of the published 0.7.0 registry tree, never writing to the cache, then compare nonempty raw stdout with `cmp`.
+Add DW-13's backend sentinel and new `drift_probe_test.ail` with entry `driftProbe` plus DW-16. The probe imports only 0.7.0 exports and prints the six-fixture composition at the design's days; expected reference is 25 lines (measured on the shipped probe: 26,250 bytes; the design prototype's draft printed 73,025). Run it in P and a fresh scratch copy of the published 0.7.0 registry tree, never writing to the cache, then compare nonempty raw stdout with `cmp`.
 
 | Named test | Design assertion | Single mutation that must fail it |
 |---|---|---|
