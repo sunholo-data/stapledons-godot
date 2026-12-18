@@ -14,6 +14,9 @@ module stapledons/sim/loop/types
 -- finder and core returned, copied, never recomputed or summed.
 
 import std/option (Option, Some, None)
+import std/string (compare, startsWith)
+import std/list (map, sortBy)
+import std/math (round, floatToInt, floor)
 
 export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 
@@ -67,6 +70,30 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  the chart (key `@<world id>`, kind `chart`; no clock moves), where it is priced as a
 --                  destination like the chart's own (step.chartStep). A run recorded before it has no
 --                  "chart_finds" in its header (false) and is offered no such key, as played
+--   destRank       Mark, 2026-12-17 ("sort the list of destinations be interesting? obviously chances
+--                  of minds etc top"): how the chart ranks the worlds it offers as keys 1..n.
+--                  "interest2" (D-214, new games since; header "dest_rank":"interest2"): interestBeforeIn,
+--                  the minds odds in factor-of-two bands, nearest first within a band, named stars first
+--                  within a 5-ly step. "interest" (games begun before D-214): interestBefore, a heard
+--                  technosignature first, then the ship's chance of minds now, then of life now, then
+--                  nearest. "kind": minds, life, the habitable zone, each nearest first, the order every
+--                  run recorded before it has (no "dest_rank" in its header) and replays with, as played
+--   sweepCards     D-209 (Mark, 2026-12-17): true, the hole's sweep is a general scan (it reads life
+--                  as well as makers: makers' worlds and the living worlds within 100 ly go on the
+--                  chart, every living world is counted, all teach the estimate), a crew card
+--                  pauses it (answering resumes it; the card offers to stop it there), its progress
+--                  is shown, and the captain's ageing raises crew cards (life.captainCard). A run
+--                  recorded before D-209 has no "sweep_cards" in its header (false) and replays with
+--                  the D-196 sweep (gases only, stopped by a card) and no ageing cards, as played
+--   voyageView     Mark, 2026-12-17 ("when we visit a planet and see its reality, does the star chart etc
+--                  update so we know e.g minds % go to 0 when we know there isn't - and we get an icon
+--                  saying we visited? I guess we need a way to track the ships route over time"): true,
+--                  a world the ship arrived at shows what the arrival found (FindView.found: life,
+--                  minds, a visited mark) instead of the light's estimate, the interest order puts a
+--                  world where minds were found first and one where none were seen after every
+--                  unvisited world (Interest.visit), and the chart has a voyage lens (View.voyage: the
+--                  route, the sweeps and the lens looks). A run recorded before it has no
+--                  "voyage_view" in its header (false) and replays with none of it, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -97,6 +124,9 @@ export type Setup = {
   surveyRules: int,
   hopSpeeds: bool,
   chartFinds: bool,
+  destRank: string,
+  sweepCards: bool,
+  voyageView: bool,
   opening: string,
   difficulty: string,
   stars: string
@@ -116,6 +146,9 @@ export pure func defaultSetup() -> Setup = {
   surveyRules: 2,
   hopSpeeds: true,
   chartFinds: true,
+  destRank: "interest2",
+  sweepCards: true,
+  voyageView: true,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -154,10 +187,151 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   surveyRules: 2,
   hopSpeeds: true,
   chartFinds: true,
+  destRank: "interest2",
+  sweepCards: true,
+  voyageView: true,
   opening: "hole",
   difficulty: d,
   stars: "embedded"
 }
+
+-- ------------------------------------------------------------------ the interest order
+
+-- A chance as the rows show it (draw.chance, chanceShort; formatting only, the number is the View's):
+-- 1 % and above a whole percentage (percentShown), under 1 % "1 in N" with N to two significant
+-- figures (oneInShown), under one in a million "<1 in a million", and only an exact zero "0%".
+export pure func percentShown(f: float) -> int = floatToInt(round(f * 100.0))
+
+pure func sig2(n: float) -> int = if n < 100.0 then floatToInt(round(n)) else 10 * sig2(n / 10.0)
+
+export pure func oneInShown(f: float) -> int = sig2(1.0 / f)
+
+pure func chanceTier(f: float) -> int = if f <= 0.0 then 0 else if f < 0.000001 then 1 else if f < 0.01 then 2 else 3
+
+-- A chance as shown, as one integer pair that orders the way the rows read: the tier (0 an exact
+-- zero, 1 under one in a million, 2 "1 in N", 3 a percentage), then within it larger is higher
+-- (the percentage, or minus N).
+type Shown = { tier: int, v: int }
+
+pure func shownOf(f: float) -> Shown = {
+  let t = chanceTier(f);
+  { tier: t, v: if t == 3 then percentShown(f) else if t == 2 then 0 - oneInShown(f) else 0 }
+}
+
+pure func shownCmp(a: Shown, b: Shown) -> int = if a.tier != b.tier then b.tier - a.tier else b.v - a.v
+
+-- Negative when a shows the higher chance, 0 when both read the same.
+export pure func shownHigher(a: float, b: float) -> int = shownCmp(shownOf(a), shownOf(b))
+
+-- Mark, 2026-12-17: "sort the list of destinations be interesting? obviously chances of minds etc top".
+-- One order for the chart's destinations (actions.refreshOptions, Setup.destRank "interest") and the
+-- finds list (screens, K "most interesting"; view.findsOf), from the ship's own records only (D-68):
+--   1. a heard technosignature or leakage first (kind "techno");
+--   2. the chance of minds in the ship's belief now, highest first;
+--   3. the chance of life in the ship's belief now, highest first;
+--   4. nearest the ship first; 5. the world id.
+-- The chances are compared as the rows show them (shownHigher): two worlds that read "1 in 12k" tie,
+-- and the nearer comes first, never one whose belief differs in a digit no row shows. The rounding is
+-- fixed integer arithmetic on the belief's own floats (the same on the strict VM and the
+-- interpreter); no weight or sum, so no tie depends on evaluation order. byInterest sorts a list
+-- with each key computed once (a finds list holds hundreds of worlds and is drawn every frame).
+-- visit (Setup.voyageView): what arriving found, ahead of every other key: 1 minds were found there
+-- (first of all), 0 not arrived at (every world in a run recorded before it), -1 arrived and no
+-- minds seen (after every world not arrived at). See visitOf.
+export type Interest = { techno: bool, minds: float, life: float, ly: float, world: string, named: bool, visit: int }
+
+-- The visit key of a world from what its arrival found (FoundView.minds; None: not arrived, or a run
+-- recorded before Setup.voyageView).
+export pure func visitOf(f: Option[FoundView]) -> int = match f { Some(x) => if x.minds == "found" then 1 else 0 - 1, None => 0 }
+
+type InterestKey = { visit: int, techno: bool, minds: Shown, life: Shown, ly: float, world: string }
+
+pure func keyOf(i: Interest) -> InterestKey = { visit: i.visit, techno: i.techno, minds: shownOf(i.minds), life: shownOf(i.life), ly: i.ly, world: i.world }
+
+pure func keyBefore(a: InterestKey, b: InterestKey) -> int = {
+  let m = shownCmp(a.minds, b.minds);
+  let l = shownCmp(a.life, b.life);
+  if a.visit != b.visit then b.visit - a.visit
+  else if a.techno && not b.techno then 0 - 1
+  else if b.techno && not a.techno then 1
+  else if m != 0 then m
+  else if l != 0 then l
+  else if a.ly < b.ly then 0 - 1
+  else if a.ly > b.ly then 1
+  else compare(a.world, b.world)
+}
+
+export pure func interestBefore(a: Interest, b: Interest) -> int = keyBefore(keyOf(a), keyOf(b))
+
+export pure func byInterest(of: (t) -> Interest, xs: [t]) -> [t] =
+  map(\p. p.x, sortBy(\p q. keyBefore(p.k, q.k), map(\x. { k: keyOf(of(x)), x: x }, xs)))
+
+-- D-214 (Mark, 2026-12-17: "yes on the interest order"; Alpha Centauri B, 4.3 ly at "1 in 15k", sat at
+-- #23 behind far stars a digit likelier). destRank "interest2", the order of every game begun since;
+-- a run recorded with "interest" keeps interestBefore above and replays as played:
+--   1. a heard technosignature or leakage first;
+--   2. the chance of minds by band, highest first: factor-of-two bands of the figure the row shows,
+--      "1 in N" banded at 10,000 x 2^k ([5k,10k), [10k,20k), [20k,40k), ...), a percentage at
+--      1, 2, 4, ... 64 %; under one in a million one band, an exact zero another (bandOf);
+--   3. within a band, nearest first in 5-ly steps (stepLy), and within a step the named stars (a
+--      common name, not a catalogue number: namedStar) before the rest, then nearest;
+--   4. the chance of life as shown; 5. the world id.
+-- All integer arithmetic on the displayed figures (oneInShown, percentShown) and one floor of the
+-- distance, so the strict VM and the interpreter agree and no tie depends on evaluation order.
+export pure func isInterestRank(rank: string) -> bool = rank == "interest" || rank == "interest2"
+
+-- A world or star name that is a catalogue number rather than a name (catalogue.starNameIn: a star
+-- without a common name is called by its catalogue id).
+export pure func namedStar(name: string) -> bool =
+  not (startsWith(name, "Gaia DR") || startsWith(name, "CNS5") || startsWith(name, "HIP "))
+
+export pure func stepLy() -> float = 5.0
+
+-- k with N in [10,000 x 2^k, 10,000 x 2^(k+1)): below 10,000 k is negative.
+pure func oneInBand(n: int) -> int = if n >= 10000 then upBand(n, 10000, 0) else downBand(n, 2, 1)
+
+pure func upBand(n: int, e: int, k: int) -> int = if n >= 2 * e then upBand(n, 2 * e, k + 1) else k
+
+pure func downBand(n: int, m: int, j: int) -> int = if n * m >= 10000 then 0 - j else downBand(n, 2 * m, j + 1)
+
+-- k with p in [2^k, 2^(k+1)) %, from 1 %.
+pure func pctBand(p: int) -> int = pctUp(p, 2, 0)
+
+pure func pctUp(p: int, e: int, k: int) -> int = if p >= e then pctUp(p, 2 * e, k + 1) else k
+
+-- One integer per band, larger is likelier: tier first, then the band within it.
+pure func bandOf(sh: Shown) -> int =
+  if sh.tier == 3 then 300 + pctBand(sh.v)
+  else if sh.tier == 2 then 200 + 50 - oneInBand(0 - sh.v)
+  else 100 * sh.tier
+
+type BandKey = { visit: int, techno: bool, minds: int, step: int, named: bool, ly: float, life: Shown, world: string }
+
+pure func bandKeyOf(i: Interest) -> BandKey =
+  { visit: i.visit, techno: i.techno, minds: bandOf(shownOf(i.minds)), step: floatToInt(floor(i.ly / stepLy())), named: i.named, ly: i.ly, life: shownOf(i.life), world: i.world }
+
+pure func bandBefore(a: BandKey, b: BandKey) -> int = {
+  let l = shownCmp(a.life, b.life);
+  if a.visit != b.visit then b.visit - a.visit
+  else if a.techno && not b.techno then 0 - 1
+  else if b.techno && not a.techno then 1
+  else if a.minds != b.minds then b.minds - a.minds
+  else if a.step != b.step then a.step - b.step
+  else if a.named && not b.named then 0 - 1
+  else if b.named && not a.named then 1
+  else if a.ly < b.ly then 0 - 1
+  else if a.ly > b.ly then 1
+  else if l != 0 then l
+  else compare(a.world, b.world)
+}
+
+-- The order a game's destRank names: "interest2" the banded order, anything else interestBefore.
+export pure func interestBeforeIn(rank: string, a: Interest, b: Interest) -> int =
+  if rank == "interest2" then bandBefore(bandKeyOf(a), bandKeyOf(b)) else interestBefore(a, b)
+
+export pure func byInterestIn(rank: string, of: (t) -> Interest, xs: [t]) -> [t] =
+  if rank == "interest2" then map(\p. p.x, sortBy(\p q. bandBefore(p.k, q.k), map(\x. { k: bandKeyOf(of(x)), x: x }, xs)))
+  else byInterest(of, xs)
 
 -- ------------------------------------------------------------------ actions
 
@@ -330,8 +504,9 @@ export type CandidateView = {
 }
 
 -- One world the ship has found (loop-real-chart M5, D-200: "the chart can list every find"): every
--- world it holds a belief about, from its own records, never the truth (D-68). In the kernel's order:
--- minds, life, then the habitable zone (kind), each by distance from the ship, then by id.
+-- world it holds a belief about, from its own records, never the truth (D-68). In the chart's order
+-- (Setup.destRank): interestBefore; or, in a run recorded before it, minds, life, then the habitable
+-- zone (kind), each by distance from the ship, then by id.
 --   world, host, name   the world's id, its host star's catalogue id, its readable name
 --   kind      "techno" | "bio" | "hz" (as CandidateView.kind); sure: "strong" | "hint" | "none"
 --   host class  "FGK" | "M" (the host's observable class)
@@ -342,6 +517,8 @@ export type CandidateView = {
 --   distanceLy  from the ship now; fromSolLy: from Sol; lightAgeYears: how old its newest light is
 --   livingNow, techNow  the chances of life and of minds in the ship's belief now
 --   chart     its key on the chart (CandidateView.index), 0 when it is not on the chart
+--   found     what the ship's arrival found there (Setup.voyageView), None when it has not arrived
+--             there or in a run recorded before it
 export type FindView = {
   world: string,
   host: string,
@@ -356,8 +533,41 @@ export type FindView = {
   lightAgeYears: float,
   livingNow: float,
   techNow: float,
-  chart: int
+  chart: int,
+  found: Option[FoundView]
 }
+
+-- What the ship's arrival found at a world (Setup.voyageView; Mark, 2026-12-17: "when we visit a
+-- planet and see its reality, does the star chart etc update"), from its own arrival record
+-- (HindsightView: the state close-range imaging and spectra showed in orbit, D-68), never more:
+--   life     "found" (a living biosphere: microbes, complex life, minds, or the life that persists
+--            among remnants) | "none" (none seen: a sterile world, or one ended in ecocide)
+--   minds    "found" (minds seen, with technology or without) | "gone" (only their end was seen:
+--            ruins, an ecocide, a departure) | "none" (no minds and no sign of any seen)
+--   label, title  the arrival report's words (HindsightView.actualLabel, outcomeTitle)
+--   earthYears    the Earth year of the arrival
+export type FoundView = { life: string, minds: string, label: string, title: string, earthYears: float }
+
+-- The voyage so far (Setup.voyageView; Mark, 2026-12-17: "I guess we need a way to track the ships
+-- route over time to get an idea on what we have surveyed or not"), from the ship's own records only
+-- (D-68): its legs, its arrival reports, its sweeps and its lens looks. Positions are the ship's
+-- (x, y, z in ly from Sol, the catalogue's frame).
+--   stops   every place the ship has been, in order, with the clocks on arrival: the opening
+--           ("emergence" at the hole, "thrown" to Sol, or "start" at Sol), then each arrival
+--           ("hole", "home" at Sol, "world" with its FoundView), then the leg under way, if any
+--           ("bound": its clocks are the leg's planned arrival)
+--   sweeps  each deep sweep: where it was taken from (the hole as it was when the sweep began), its
+--           reach (ly), the share of the sky swept (in longitude about the hole), how many stars it
+--           read, how many worlds it kept and how many living worlds it counted, and when it began
+--   looks   each lens look or deep-survey look: the world looked at, through which lens, from where
+--           (lensAt: the host id or "hole"), the best S/N reached (0: too faint), whether radio was
+--           focused too, when, and where the world is (its place, if the ship knows it)
+--   studyYears  the years spent studying life from orbit
+--   finds   how many worlds the ship holds a belief about and knows the place of (View.finds)
+export type StopView = { kind: string, world: string, name: string, x: float, y: float, z: float, shipYears: float, earthYears: float, found: Option[FoundView] }
+export type SweepView = { lensAt: string, x: float, y: float, z: float, radiusLy: float, done: float, stars: float, kept: int, living: float, shipYears: float, earthYears: float }
+export type LookView = { world: string, name: string, lens: string, lensAt: string, snr: float, radio: bool, shipYears: float, earthYears: float, placed: bool, x: float, y: float, z: float }
+export type VoyageView = { stops: [StopView], sweeps: [SweepView], looks: [LookView], studyYears: float, finds: int }
 
 -- A lens look the ship took at a world (loop-lab §1.6), from the ship's own log of its looks:
 -- when it was done (Earth year), through which lens (lens: "the Sun", a star's name or "the hole";
@@ -668,9 +878,13 @@ export type HoleView = {
   earthConfirmed: bool
 }
 
+-- destRank: how this game's chart ranks its destinations (Setup.destRank): "interest" (new games)
+-- or "kind" (a run recorded before the interest order). Clients show the chances the order reads.
+-- voyage: the voyage so far (VoyageView) when Setup.voyageView; None in a run recorded before it.
 export type View = {
   kernel: string,
   setupId: string,
+  destRank: string,
   seed: int,
   phase: string,
   clocks: Clocks,
@@ -692,5 +906,6 @@ export type View = {
   spoken: Option[SpokenView],
   biology: BiologyView,
   hole: Option[HoleView],
-  finds: [FindView]
+  finds: [FindView],
+  voyage: Option[VoyageView]
 }

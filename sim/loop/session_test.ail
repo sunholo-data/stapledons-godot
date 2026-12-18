@@ -17,7 +17,7 @@ import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoIn
 
 -- tests/fixtures/loop/tui_script.txt
 export pure func script() -> [string] =
-  ["b", "m", "1", "2", "12", "1", "1c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "2", "b", "t", "e", "b", "l", "q"]
+  ["b", "m", "1", "2", "12", "9", "9c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "2", "b", "t", "e", "b", "l", "q"]
 
 -- One typed line, as line mode feeds it: its keys, then the digit boundary.
 pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)

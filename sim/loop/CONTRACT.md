@@ -47,6 +47,9 @@ game imports allow-listed; each rule has a control that must trip it.
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
 | `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
 | `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
+| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` (every setup since D-214): the banded interest order; `interest` (games begun before D-214): the first interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
+| `voyageView` | bool | Mark, 2026-12-17: a world the ship arrived at shows what arriving found (`FindView.found`) in place of the light's odds, the interest order ranks it by that (see "What arriving found"), and the View carries the voyage (`View.voyage`, see "The voyage"). On in every setup; the run header records it as `"voyage_view":true`, and a header without it (every run before) replays with none of it |
+| `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every setup; the run header records it as `"sweep_cards":true`, and a header without it (every run before D-209) replays with the D-196 sweep and no ageing cards |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -284,7 +287,7 @@ A crew card that stops the rest early cuts the integration to the time held on t
 **The ship's log of its looks** (Mark, 2026-12-15: three looks at one star before he knew what `g`
 did). Every look that finishes adds a `state.LensLook` to `GameState.lensLooks`: the world, where
 the ship rested (`lensAt`: the star's host id, or `hole`), the lens by name (`the Sun`, the star's
-name, `the hole`), the Earth year it was done, the best S/N of the look's own lensed records of the
+name, `the hole`), the Earth year it was done (and the ship's, `shipYears`, for the voyage lens), the best S/N of the look's own lensed records of the
 world (0: too faint to read), the lens's gain over the Sun's, and whether radio was focused (a dark
 lens). It is the ship's own record, never the truth. The View carries it per world as
 `CandidateView.lensed`, and a look's card (`reasons`) opens with it:
@@ -354,15 +357,44 @@ as a world, but is counted (below). CFC-11 is weighed by its own belief row (obs
 ShortLivedGas, D-200), CF4 by IndustrialGas. The light read at each star left it when the sweep passed
 that star (the sweep goes round the sky in longitude about the hole, `truth.sweepAt`).
 `GameState.sweeps` ([`SweepDone`] `{lensAt, radiusLy, done, checked, found}`) records how much of each sweep is
-done, the stars it has checked and the worlds it kept. Since D-200 those absences teach the galaxy
+done, the stars it has checked and the worlds it kept, and (for the voyage lens) where the ship was and
+its two clocks when the sweep began (`from`, `shipYears`, `earthYears`; a continued sweep keeps them). Since D-200 those absences teach the galaxy
 estimate (`knowledge.learnAll`: each star with no gas weighs 1 − η · the IndustrialGas row against
 each universe's state shares, η = 0.2; each find its own records); `galaxy.worldsLearned` still
 counts worlds only; a crew card stops a sweep part-way (its share of the mass is charged), and the key later
 costs only the rest; a wider sweep's progress covers a narrower one. Events: `deep_survey` at the
 start and at the end ("The sweep is done" or "The sweep stops", with what it found).
 
+*D-209* (Mark, 2026-12-17; `Setup.sweepCards`, every new game). The sweep is a general scan, minds
+first: it reads every sign its settle reads (oxygen or oxygen with methane, a red edge, CF4, CFC-11;
+never the planet alone, never radio). Every world showing makers' gases is a find with all its
+records (its technosignatures join the radio ledger, as before); a living world is a find when it is
+within `truth.sweepLifeChartLy` of the hole (100 ly, Design), and every living world read is counted
+by the signs it showed (`SweepDone.signs`). Where life is common that is thousands (seed 7, select:
+13,423 living worlds within 300 ly, 537 of them within 100 ly), more than a chart or a step can carry
+as beliefs, so the rest are counted, not charted. Over the measured catalogue every star whose worlds
+can ever hold life is populated (`lab_source.lifePossible`); beyond the catalogue's edge the far field
+holds only makers, so a sweep's living worlds are the catalogue's (326 ly of Sol). The galaxy estimate
+learns from all of it (`SweepEvidence.general`, `signs`, `kept`): each makers' find by its own records,
+each counted living world by η · (its signs' rows shown, the others' absent, no gas), a null among the
+stars whose life it could read (the measured catalogue's, `SweepDone.lifeChecked`) by 1 − η · (1 − Π over
+the signs of (1 − row)), and a null beyond the catalogue's edge, where the disc model draws only makers,
+by the gas row alone (D-200's reading; `SweepEvidence.signNulls`, `nulls`); the gas row faded as D-201; the
+charted sweep worlds are not also learned as census worlds. A crew card **pauses** the sweep: the ship is
+at the card (`decision`) and the card gets one more option, last, id `stop_sweep:<key>` (the preset it
+paused, e.g. `stop_sweep:G2`; `step.pausedSweepOf` reads it back, so the pause lives in the card and the
+state holds nothing more), "Stop the sweep here (N% swept)", whose badges say what it keeps and leaves.
+Answering the card any other way resumes the sweep at once for the share left, at the cost left (the
+same step; it may pause again at the next card). Taking `stop_sweep:<key>` ends the sweep there and leaves
+the card waiting without that option; the stopped sweep is then offered as `G<n>` labelled "Continue
+the sweep (98% left, 55.6 y)". Its events are kind `sweep` (the start, "Sweep paused · 2% · 55.6 y to
+go", "The sweep resumes · …", "The sweep stops here", "The sweep is done", "The sweep ends at N%"),
+each with its result line: the share swept and the finds by kind, minds (makers' gases) first, then
+life, for the part and for the whole sweep. Its yearly marks read "sweep 12% · 49.8 y to go". The
+length and the cost are D-196's (D-209 item 3: not rebalanced). Checked by `loop-test sweepGeneral`.
+
 **In the TUI.** The bar shows one `[G] survey` in the ◉ LOOK group (its key opens the default: `G` at a
-star, `G2` at the hole), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
+star, `G2` at the hole; D-209: a stopped sweep first, as `[G] continue the sweep (98% left, 55.6 y)`), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
 reasons, every preset's costs, and at the hole `[1][2][3] preset (now G2)`; `1` to `3` switch
 preset, `y` or Enter takes it, `x` or Esc backs out. On the Chart a world with technosignature
 records carries `◆ makers? candidate · CF4, CFC-11` (or `confirmed`) under its row.
@@ -408,6 +440,23 @@ passes the Sun") and `ChronicleView.fate` (Option[`FateView`]) says what became 
 (the hidden pass distance, revealed), `kick` (Earth's velocity change over its orbital speed,
 observe encounter.earthKickFraction), `chaotic` (a pass within 3 AU) and `lines`. Every ending of
 canon's opening reveals the fate (`atN` false: the pass came after the voyage).
+
+## The captain's years (D-209)
+
+Canon: 100 years is the captain's lifespan, the captain's death ends the run, and the ship chooses
+a successor the captain's legacy shapes (stapledons-design design-decisions 2025-12-06 and
+2026-10-04; premise-and-loop). With `Setup.sweepCards` and ship life on, the captain's age raises
+crew cards (`life.captainCard`, every number Design), before the state's and the library's cards and
+after the mutiny warning and the birth council:
+
+| Card | When | Speaker | Options |
+|---|---|---|---|
+| The captain turns 50 / 70 / 90 | the year step the age is reached (the portrait's stages), once each | the counselor | a feast in the Commons (all +, garden −4 %), a testament for the Archive (archive and founders +, Archive trust +4 %), mark it on watch and work on (engineering and navigation +, habitation −, counselor −5) |
+| Who comes after the captain | from 60, again 20 years on while no one is named | the counselor | name the pilot and train them (navigation +, engineering and maintenance −), train a ship-born apprentice (ship-born +, navigation's and engineering's founders −; D-213), leave it to the ship's vote (all +, counselor −5) |
+| The captain's sight / memory / heart | from 75, every 8 years (sight until 83, memory until 91, then the heart) | the medic | build the captain's care into the infirmary (400 kg of free mass, infirmary +, medic +5), let the Archive keep the captain's watch (navigation −, Archive trust +4 %), tell no one and carry on (all −, medic −10) |
+
+Each option's badges say what it does before the key (D-21). None moves a clock or the end age. A
+named successor is kept (`Life.successor`), and when the captain dies the ending's text names them.
 
 ## Endings (limits)
 
@@ -487,6 +536,7 @@ offline line, undamaged.
 | Field | Type | Meaning |
 |---|---|---|
 | `kernel`, `setupId`, `seed` | | Identity of the run |
+| `destRank` | string | How the chart ranks its destinations (`Setup.destRank`): `interest` or `kind`. JSON `dest_rank`. A client shows the chances the order reads: the TUI's Plans rows add the chance of minds when it is `interest` |
 | `phase` | string | See Phases |
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown`, `radiatorK`, `hotRadiatorsAt`, `baskKgPerYear`, `baskedKg` (see "Basking") |
@@ -506,6 +556,7 @@ offline line, undamaged.
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`, `mindsTrail` (`mindsExpected` after each change of the estimate, oldest first, the prior's first; JSON `minds_trail`). From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's `◎ minds` line, whose sparkline is `mindsTrail` |
 | `finds` | [`FindView`] | loop-real-chart M5: every world the ship holds a belief about and knows the place of (see "The finds and the chart"); JSON `finds`, left out when empty |
+| `voyage` | Option[`VoyageView`] | `Setup.voyageView`: the route, the sweeps and the lens looks so far (see "The voyage"); JSON `voyage`, left out when None |
 | `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
 
 `DecisionView.speaker`: Option[`SpeakerView`] (`role`, `name`, `emotion`, `words`): who raised a
@@ -546,8 +597,9 @@ Mark, 2026-12-17 (D-200): *"the chart can list every find with the chart UI"*. A
 at the hole finds hundreds of worlds; the chart's twelve destinations cannot show them.
 
 **`View.finds`** (`view.findsOf`) lists every belief the ship holds whose position it knows, from its
-own records only (D-68). They are ordered minds, then life, then the habitable zone, each nearest
-first, then by id. Each is a `FindView`:
+own records only (D-68). They are in the chart's own order (`Setup.destRank`): the interest order, or
+in a run recorded before it, minds, then life, then the habitable zone, each nearest first, then by id.
+Each is a `FindView`:
 
 | Field | Meaning |
 |---|---|
@@ -560,9 +612,78 @@ first, then by id. Each is a `FindView`:
 | `lightAgeYears` | How old the newest light from it is now (Earth years) |
 | `livingNow`, `techNow` | The ship's chances of life and of minds now |
 | `chart` | Its key on the chart (`CandidateView.index`), or 0 when it is not a destination |
+| `found` | Option[`FoundView`]: what the ship's arrival found there (`Setup.voyageView`; see "What arriving found"); None where it has not arrived, and in a run recorded before it |
 
 JSON: `world host name kind sure host_class via signals distance_ly from_sol_ly light_age_years
-living_now tech_now chart`.
+living_now tech_now chart`, and `found` (`life minds label title earth_years`) when there is one.
+
+**What arriving found** (`Setup.voyageView`; Mark, 2026-12-17: *"when we visit a planet and see its
+reality, does the star chart etc update so we know e.g minds % go to 0 when we know there isn't - and
+we get an icon saying we visited?"*). `FindView.found` is read from the ship's own arrival report
+(`HindsightView.actualState`, what close-range imaging and spectra showed in orbit; D-68: nothing
+more), `view.foundOf`:
+
+| Field | Values |
+|---|---|
+| `life` | `found`: a living biosphere was seen (microbes, complex life, minds with or without technology, the life among remnants, the world the departed left); `none`: none seen (sterile, or ended in ecocide) |
+| `minds` | `found`: minds were seen (pre-technological or technological); `gone`: only their end was seen (ruins, an ecocide, a departure); `none`: none seen |
+| `label`, `title` | The report's words (`actualLabel`, `outcomeTitle`) |
+| `earthYears` | The Earth year of the arrival |
+
+"None seen", not 0 %: the column says what the ship saw, not a probability. The TUI shows it in the
+row's life and minds columns (`✓ found` / `none seen`; `◆ found` / `gone` / `none seen`), marks the row
+`◎ visited`, counts the visited on the strip (`◎ visit`), draws them on the destinations' plot (`◎`,
+at 100 % where life was found), and a picked visited find shows both, labelled: *what arriving found*
+and *the light says now* (the ship's estimate from the world's light, unchanged). The ship's galaxy
+estimate already learns from arrivals (`GalaxyView.arrivalsLearned`) and is unchanged.
+
+**The voyage** (`View.voyage`, `VoyageView`; Mark, 2026-12-17: *"I guess we need a way to track the
+ships route over time to get an idea on what we have surveyed or not"*), from the ship's records
+only: its legs, its arrival reports, the hole's record, its sweeps and lens looks, the places of the
+worlds it knows. Positions in ly from Sol, the catalogue's frame.
+
+| Field | Meaning |
+|---|---|
+| `stops` | [`StopView`] in order: the opening (`emergence` at the hole and `thrown` to Sol, or `start` at Sol), each arrival (`hole`, `home`, `world` with its `found`), then a leg under way (`bound`, at its planned arrival). Each with `world`, `name`, `x y z`, `shipYears`, `earthYears` on arrival (the leg's clocks plus any hold answered in flight, which the report's Earth year shows) |
+| `sweeps` | [`SweepView`]: `lensAt`, where it began (`x y z`: the hole as it was then), `radiusLy`, `done` (share of the sky, in longitude about the hole), `stars` read, `kept` worlds, `living` worlds counted, and when it began (`shipYears`, `earthYears`) |
+| `looks` | [`LookView`]: each lens look and deep-survey look: `world`, `name`, `lens`, `lensAt`, `snr` (0: too faint), `radio`, both clocks, and the world's place (`placed`, `x y z`) |
+| `studyYears` | Years spent studying life from orbit |
+| `finds` | How many finds (`View.finds`) |
+
+JSON `voyage`: `stops` (`kind world name x y z ship_years earth_years found?`), `sweeps` (`lens_at x y z
+radius_ly done stars kept living ship_years earth_years`), `looks` (`world name lens lens_at snr radio
+ship_years earth_years placed x y z`), `study_years`, `finds`.
+
+**The interest order** (Mark, 2026-12-17: *"sort the list of destinations be interesting? obviously
+chances of minds etc top"*; `types.interestBefore`), one order for the chart's destinations
+(`actions.refreshOptions` takes the first `maxCandidates`) and the finds list (`K`, *most interesting*).
+With `Setup.voyageView` one key comes before all the rest (`Interest.visit`, in both orders below): a
+world where arriving found minds first, then every world not arrived at, then the worlds where none
+were seen. A destination is never a visited world, so it changes only the finds list.
+
+1. a heard technosignature or leakage first (`kind` `techno`);
+2. the chance of minds in the ship's belief now (`techNow`), highest first;
+3. the chance of life in the ship's belief now (`livingNow`), highest first;
+4. nearest the ship first; 5. the world id.
+
+Only the ship's beliefs (D-68), the same numbers the rows show (life %, minds as *1 in N*), compared
+exactly: no weight, no sum, nothing that depends on evaluation order, so the strict VM and the
+interpreter give the same list.
+
+**D-214, the banded order** (`destRank` `interest2`, every game begun since; `types.interestBeforeIn`).
+A game whose header says `interest` keeps the order above and replays as played.
+
+1. a heard technosignature or leakage first;
+2. the chance of minds **by band**, highest first: factor-of-two bands of the figure the row shows
+   (*1 in N* banded at 10,000 × 2^k: [5k, 10k), [10k, 20k), [20k, 40k), …; a percentage at 1, 2, 4,
+   … 64 %; under one in a million one band; an exact zero another);
+3. within a band, nearest first in **5-ly steps**; within a step the **named** stars (a common name,
+   `types.namedStar`) before catalogue numbers (`Gaia DR3 …`, `CNS5 …`, `HIP …`), then nearest;
+4. the chance of life as shown; 5. the world id.
+
+All integer arithmetic on the displayed figures and one floor of the distance. Seed 7 at Sol on the
+real sky: Mu Cassiopeiae (1 in 8.9k) still leads; Alpha Centauri B (4.3 ly, 1 in 15k) leads the
+next band instead of sitting at #23 behind far stars a digit likelier.
 
 **`@<world>`** (kind `chart`, when `Setup.chartFinds`) puts a find on the chart while docked or with a
 plan. One legal action stands for every find: its `key` is `@`, and `step` takes `@` followed by a
@@ -578,7 +699,11 @@ covers the ranked twelve only. `GameState.charted` holds the list.
 **In the TUI the chart is a window onto a query** (`screens.ChartQuery`, UI state only: every key is
 recorded in the key log, D-7, and none reaches `step` but `@`). The lens bar heads the Chart:
 `destinations` (the chart's own keys `1`..`n`, as before), `every find`, `heard` (radio and
-technosignatures), `lens & sweep`, `arrived`, each with its count. A finds lens shows the query line
+technosignatures), `lens & sweep`, `arrived`, each with its count, and, with `Setup.voyageView`,
+`voyage` (its stops' count): a summary of what has been searched, two top-down braille maps (the
+route at true scale, the stops numbered as the table, the worlds looked at by lens `◉`, the ship `▶`;
+the reach, Sol at the centre on a √ scale, each sweep's circle dense where it has swept and dotted
+where not), then every stop, sweep and lens look in Earth's order with both clocks. A finds lens shows the query line
 (order, kind, host, distance, search, rows left of all), a √-distance strip binned by count (one row
 each for minds, life and HZ; a digit per column, `+` past nine, `·` none; the scale in light-years
 under it), then one row per find: its number, the kind's glyph (◆ minds, ● life, ○ HZ, the chart's
@@ -620,7 +745,8 @@ pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
 | `e` | at Sol | End the voyage |
 | `v` | at rest | Ask the Archive (type the question, Enter) |
 | `k` | anywhere | Open the Chart on its finds (`every find`); on the Chart, the next lens |
-| `K` | Chart | Order the finds: kind, nearest, newest light |
+| `V` | anywhere (`Setup.voyageView`) | The Chart's voyage lens; on it, back to the destinations |
+| `K` | Chart | Order the finds: most interesting (the interest order, a new game's default), kind, nearest, newest light |
 | `F` | Chart | Kind: all, minds, life, HZ |
 | `H` | Chart | Host star: all, FGK, M |
 | `D` | Chart | Within: all, 20, 59, 100 ly, beyond 100 ly |
@@ -643,8 +769,13 @@ NDJSON. Line 1 is the header, then one line per input:
 
 A header with `"life":true` was played with ship life; a header without it replays without, so a
 run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
-(loop-lab §1.6; `loop-test beaconsOffReplays`) and `"chart_finds":true` (loop-real-chart M5: without
-it no `@` key is offered; `loop-test chartFinds`).
+(loop-lab §1.6; `loop-test beaconsOffReplays`), `"chart_finds":true` (loop-real-chart M5: without
+it no `@` key is offered; `loop-test chartFinds`), `"dest_rank":"interest"` (without it the chart
+ranks its destinations by kind, then nearest, and the finds list opens on *kind*; `loop-test destRank`),
+`"sweep_cards":true` (D-209: without it the hole's sweep is D-196's and the captain's years raise
+no cards; `loop-test sweepGeneral`, `captainCards`), and `"voyage_view":true` (without it no `found`,
+no voyage lens, `V` does nothing and the interest order is as before; `make play-replay` on a run from
+before it).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and

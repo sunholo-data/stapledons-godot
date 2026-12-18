@@ -26,7 +26,7 @@ import ./rng (keyed, unit53, idHash)
 import pkg/sunholo/worlds/baseline (Factor, Prior, LogUniform, Fixed, baseline, quantileOf)
 import pkg/sunholo/worlds/dial (Dial, Params, applyDial, zeroDial, luckDex)
 import pkg/sunholo/worlds/disc (Disc, starsWithin, aliveWithin)
-import pkg/sunholo/worlds/history (History, historyOf)
+import pkg/sunholo/worlds/history (History, historyOf, Sterile)
 import pkg/sunholo/worlds/occurrence (StarClass, FGK, MDwarf)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown, ageQuantileYr, habitableYr, paramsAt)
 import pkg/sunholo/worlds/epoch_statistics (traceCappedMean)
@@ -341,6 +341,14 @@ pure func populateRowWithParams(seed: int, p: Params, obsIdx: Map[string, [Obser
 export pure func mindsPossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool {
   let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
   any(\u. match (historyOf(pa, true, u)).mind { Some(_) => true, None => false }, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
+}
+
+-- Whether any world of this star can ever hold life (D-209: the hole's sweep as a general scan keeps
+-- living worlds too): the same keyed draws as mindsPossible, the gate the biosphere's. A star it
+-- refuses has no living world at any time, so nothing there can show a biosignature or its makers.
+export pure func lifePossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool {
+  let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
+  any(\u. (historyOf(pa, true, u)).biosphere != Sterile, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
 }
 
 pure func coreTargetsInBall(c: CoreData, seed: int, p: Params, obs: Vec3, radiusLy: float) -> [Target] {

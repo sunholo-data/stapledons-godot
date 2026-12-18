@@ -6,7 +6,7 @@ module stapledons/sim/loop/actions
 -- and finder.candidate). legal(s) lists the actions legal now; every cost is copied from those
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
-import stapledons/sim/loop/types (Action, Cost, noCost)
+import stapledons/sim/loop/types (Action, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
 import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin, chartedMax)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
@@ -113,6 +113,22 @@ pure func seenBefore(a: Seen, b: Seen) -> int {
   else compare(a.wb.world, b.wb.world)
 }
 
+-- Mark, 2026-12-17 (Setup.destRank "interest"): the chart offers the most interesting worlds first
+-- (types.interestBefore: a heard technosignature, then the chance of minds now, then of life now,
+-- then nearest), the chances being the ship's belief now, as the list shows them
+-- (CandidateView.livingNow, techNow). Each key is computed once per world (types.byInterestIn).
+-- D-214 ("interest2"): the odds in bands, then nearest, named stars first (types.interestBeforeIn).
+-- visit 0: a destination is never a world the ship arrived at (eligible), so arrival never reorders it.
+pure func interestOf(s: GameState, rank: string, x: Seen) -> Interest = {
+  let b = toWorldsBelief(x.wb.p);
+  { techno: x.wb.kind == "techno", minds: techProbOf(b), life: livingProbOf(b), ly: x.dist, world: x.wb.world,
+    named: rank == "interest2" && namedStar(worldNameIn(s.stars, x.wb.world)), visit: 0 }
+}
+
+pure func rankSeen(s: GameState, rank: string, seen: [Seen]) -> [Seen] =
+  if isInterestRank(rank) then byInterestIn(rank, \x. interestOf(s, rank, x), seen)
+  else sortBy(seenBefore, seen)
+
 -- D-187: the chances at arrival are the ship's, never the hidden universe's. strategy_decisions
 -- prices a profile (its costs, affordability, cruise) and predicts with the preset it is given;
 -- the kernel gives it a fixed preset that no prediction shown comes from, and replaces the
@@ -184,7 +200,7 @@ export pure func refreshOptions(s: GameState) -> GameState {
     Some(wp) => if eligible(s, wb, wp) then [{ wb: wb, wp: wp, dist: norm(sub(wp.pos, s.pos)) }] else [],
     None => []
   }, s.beliefs);
-  let ranked = take(s.setup.maxCandidates, sortBy(seenBefore, seen));
+  let ranked = take(s.setup.maxCandidates, rankSeen(s, s.setup.destRank, seen));
   let extra = flatMap(\w. if any(\x. x.wb.world == w, ranked) then [] else match find(\x. x.wb.world == w, seen) { Some(x) => [x], None => [] }, s.charted);
   let chosen = ranked ++ extra;
   let hole = holeOption(s);
@@ -1000,19 +1016,25 @@ export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
   ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)${measuredWords(p.stars)}",
    "hover ${formatFixed(holeRadiusM(p.dl) / auM(), 1)} AU from the hole on each star's focal line; hops of ${formatFixed(p.hopAu, 3)} AU at ${formatFixed(p.preset.beta, 3)} c, ${thousandsText(p.tourAu)} AU in all (nearest neighbour, estimated)",
    "each star: 10 min to settle (Design); its habitable zone found and its gases read in under a second (no corona)",
-   "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
+   if s.setup.sweepCards then "a general scan, minds first: keeps every world showing makers' gases (CF4, CFC-11) and the living worlds (oxygen, a red edge) within 100 ly; counts every living world it reads; night lights and radio need a single look (g)"
+   else "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
+  ++ (if s.setup.sweepCards then ["a crew card pauses the sweep: answering it goes on; the card also offers to stop the sweep there"] else [])
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
   ++ ["a find is a candidate: a single look (g) at it confirms"]
+
+pure func leftPct(x: float) -> string = if x > 0.0 && x < 0.095 then "${formatFixed(100.0 * x, 1)}%" else "${formatFixed(100.0 * x, 0)}%"
 
 pure func measuredWords(c: CatalogueStars) -> string =
   if c.measured <= 0.0 then "" else if c.measured >= c.fgk then "; every one measured by Gaia and the older surveys"
   else "; ${thousandsText(c.measured)} measured by Gaia and the older surveys, the rest beyond 326 ly from the disc model"
 
+-- D-209: a sweep stopped part-way is offered as itself, going on: "Continue the sweep (98% left, 55.6 y)".
 pure func sweepAction(s: GameState, p: SweepPlan) -> Action = {
   key: p.preset.key,
   kind: "deepsurvey",
-  label: "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
+  label: if s.setup.sweepCards && p.done > 0.0 && any(\w. w.lensAt == s.at && w.radiusLy == p.preset.radiusLy && w.done > 0.0, s.sweeps) then "Continue the sweep (${leftPct(1.0 - p.done)} left, ${formatFixed(p.cost.shipYears, 1)} y)"
+    else "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
   target: holeId(),
   choice: "",
   cost: p.cost,

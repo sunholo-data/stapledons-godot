@@ -1,0 +1,101 @@
+module stapledons/sim/tools/hole_picture
+
+-- make hole-picture (loop-lab §1.7; Mark, 2026-12-17: "we didnt get a image for the rougue black
+-- hole ... everyone will need it"): add the rogue hole's rendered picture to the picture corpus.
+-- tools/hole_picture_render.gd renders it (Godot headless, CPU, float64 Kerr) and writes its
+-- manifest; this checks the manifest against the kernel's hole (mass and spin, sim/loop/hole.ail),
+-- the PNG against the sha256 the renderer recorded, and that every physics check passed, then
+-- copies the PNG into <dir>/blobs/<sha256>.png and appends its index line to <dir>/local.ndjson
+-- (the player's own corpus) under the key the loop asks for (picture.holeConds: the sha256 of
+-- the conditions' canonical text). make pictures-publish then shares it like any picture: the
+-- secret guard, the public bucket, data/pictures/index.ndjson and SHA256SUMS.
+--
+-- The key is the conditions', so a render whose bytes change (another Godot, another sky) cannot
+-- replace the shared picture under the same key: it is refused while the shared index holds that
+-- key with another sha256. A deliberate new picture bumps picture.holeSchema.
+import stapledons/sim/loop/hole (holeMassSun, holeSpin)
+import stapledons/sim/loop/picture (holeConds, holeModelConds, holeCanonical)
+import std/io (println, eprintln, exit)
+import std/fs (readFile, fileExists, appendFile, mkdirAll, readFileBase64, writeFileBytes)
+import std/bytes (fromBase64)
+import std/crypto (sha256Hex, sha256Bytes)
+import std/json (Json, decode, encode, get, getString, getNumber, jo, kv, js, jb, jnum)
+import std/list (filter, length, any)
+import std/string (lines, substring, formatFixed)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+-- view: "true" (the 10 m telescope's picture, hole_telescope_true.*) or "model" (the ship's model
+-- without the telescope's blur, Processed, hole_model_processed.*: make hole-model). Each goes in
+-- under its own key (picture.holeConds, picture.holeModelConds).
+export type Args = { dir: string, render: string, view: string }
+
+pure func modeOf(view: string) -> string = if view == "model" then "Processed" else "True"
+pure func stemOf(view: string) -> string = if view == "model" then "hole_model_processed" else "hole_telescope_true"
+
+pure func sharedIndex() -> string = "data/pictures/index.ndjson"
+
+pure func numAt(j: Json, obj: string, k: string) -> Option[float] = match get(j, obj) { Some(o) => getNumber(o, k), None => None }
+pure func strOr(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
+
+-- The index lines (shared or local) that hold this key, and their sha256s.
+pure func shasFor(text: string, key: string) -> [string] =
+  filter(\s. s != "", map0(\l. match decode(l) { Ok(j) => if getString(j, "key") == Some(key) then strOr(j, "sha256") else "", Err(_) => "" }, lines(text)))
+pure func map0(f: (string) -> string, xs: [string]) -> [string] = match xs { [] => [], x :: rest => f(x) :: map0(f, rest) }
+
+-- What is wrong with the manifest, or "" when it may go into the corpus.
+pure func refusal(j: Json, sha: string, view: string) -> string =
+  if getNumber(j, "failures") != Some(0.0) then "a physics check failed (see its checks)"
+  else if view != "true" && view != "model" then "view ${view} is neither true nor model"
+  else if getString(j, "mode") != Some(modeOf(view)) then "not a ${modeOf(view)} render"
+  else if numAt(j, "hole", "mass_msun") != Some(holeMassSun()) then "rendered for another mass than the kernel's hole (${formatFixed(holeMassSun(), 1)} suns)"
+  else if numAt(j, "hole", "spin") != Some(holeSpin()) then "rendered for another spin than the kernel's hole (${formatFixed(holeSpin(), 2)})"
+  else if strOr(j, "sha256") != sha then "the PNG's sha256 is not the one its renderer recorded"
+  else ""
+
+func fail(why: string) -> () ! {IO} = {
+  eprintln("hole-picture: ${why}");
+  exit(1)
+}
+
+export func main(a: Args) -> () ! {IO, FS} = {
+  let manifest = "${a.render}/${stemOf(a.view)}.json"
+  if not fileExists(manifest) then fail("${manifest} missing: run tools/hole_picture_render.gd first") else match decode(readFile(manifest)) {
+    Err(_) => fail("${manifest} is not JSON"),
+    Ok(j) => {
+      let png = "${a.render}/${strOr(j, "png")}"
+      match readFileBase64(png) {
+        Err(_) => fail("${png} cannot be read"),
+        Ok(b64) => match fromBase64(b64) {
+          None => fail("${png} cannot be read"),
+          Some(data) => {
+            let sha = sha256Bytes(data)
+            let why = refusal(j, sha, a.view)
+            let canonical = holeCanonical(if a.view == "model" then holeModelConds(holeMassSun(), holeSpin()) else holeConds(holeMassSun(), holeSpin()))
+            let key = sha256Hex(canonical)
+            let shared = if fileExists(sharedIndex()) then shasFor(readFile(sharedIndex()), key) else []
+            let localPath = "${a.dir}/local.ndjson"
+            let mine = if fileExists(localPath) then shasFor(readFile(localPath), key) else []
+            if why != "" then fail(why)
+            else if any(\s. s != sha, shared) then fail("the shared corpus already holds key ${substring(key, 0, 16)} with another picture; bump picture.holeSchema to replace it")
+            else {
+              mkdirAll("${a.dir}/blobs")
+              writeFileBytes("${a.dir}/blobs/${sha}.png", data)
+              if length(shared) > 0 || length(mine) > 0 then println("hole-picture: key ${substring(key, 0, 16)} already indexed (png ${substring(sha, 0, 16)}); the blob is in ${a.dir}/blobs")
+              else {
+                appendFile(localPath, "${encode(jo([kv("key", js(key)), kv("canonical", js(canonical)), kv("sha256", js(sha)), kv("ext", js("png")),
+                  kv("source", js("godot-render")), kv("tool", js("tools/hole_picture_render.gd")), kv("args", js(formatFixed(match getNumber(j, "size") { Some(n) => n, None => 0.0 }, 0))),
+                  kv("renderer", js(strOr(j, "renderer"))), kv("mode", js(modeOf(a.view))),
+                  kv("mass_msun", jnum(holeMassSun())), kv("spin", jnum(holeSpin())),
+                  kv("r_au", jnum(match numAt(j, "observer", "r_au") { Some(x) => x, None => 0.0 })),
+                  kv("frame_arcsec", jnum(match numAt(j, "camera", "frame_arcsec") { Some(x) => x, None => 0.0 })),
+                  kv("generated", jb(false))]))}\n")
+                println("hole-picture: key ${substring(key, 0, 16)} png ${substring(sha, 0, 16)} added to ${localPath}; make pictures-publish shares it")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

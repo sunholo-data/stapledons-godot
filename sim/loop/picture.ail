@@ -25,10 +25,10 @@ module stapledons/sim/loop/picture
 --
 -- A client module: it imports only the contract's types and std (make loop-firewall), and it is
 -- pure and strict-bytecode clean.
-import ./types (HindsightView, WorldLookView)
+import ./types (HindsightView, WorldLookView, View)
 import std/crypto (sha256Hex)
 import std/list (map, filter, foldl, length, any)
-import std/string (join, substring, length as strLength, split, startsWith)
+import std/string (join, substring, length as strLength, split, startsWith, formatFixed)
 import std/option (Option, Some, None)
 
 -- /2 (2026-12-14): the first live picture drew Earth itself (Africa, Europe, city lights on a world
@@ -336,3 +336,72 @@ export pure func nearestOf(want: [Cond], es: [CorpusEntry]) -> Option[CorpusEntr
       }
     }
   }, None, es)
+
+-- ------------------------------------------------------------------ the rogue black hole (§1.7)
+
+-- Mark, 2026-12-17 ("we didnt get a image for the rougue black hole ... everyone will need it"):
+-- the hole's picture is never painted. It is rendered from the physics (make hole-picture:
+-- tools/hole_picture_render.gd, the float64 Kerr ray tracer of R2-KERR, True), shipped in the
+-- shared corpus like any picture and keyed the same way, by the sha256 of its conditions'
+-- canonical text. It has its own schema, so it never stands in for a world (condsOfCanonical
+-- refuses it) and no world stands in for it. The conditions: what the hole is, from the ship's
+-- records (mass, spin), and how it is seen (from the observing radius on the Sun's side, through
+-- the 10 m telescope, True). A hole of another mass or spin has another key and shows no picture
+-- until one is rendered for it.
+export pure func holeSchema() -> string = "hole-picture/1"
+export pure func holeWorld() -> string = "hole"
+export pure func isHolePicture(p: PictureRef) -> bool = p.world == holeWorld()
+
+export pure func holeConds(massSun: float, spin: float) -> [Cond] = [
+  { name: "subject", value: "rogue-black-hole" },
+  { name: "mass", value: formatFixed(massSun, 1) },
+  { name: "spin", value: formatFixed(spin, 2) },
+  { name: "from", value: "observing-radius" },
+  { name: "facing", value: "sun-side" },
+  { name: "camera", value: "telescope-10m" },
+  { name: "mode", value: "true" }
+]
+export pure func holeCanonical(cs: [Cond]) -> string = join("|", holeSchema() :: map(\c. "${c.name}=${c.value}", cs))
+
+-- What the picture shows, in plain words, with what the ship knows of the hole. The render is
+-- from the observing radius of a 10-sun hole (sim/loop/lens.ail holeRadiusM: 2.69 AU), the only
+-- hole the key names, and its frame is 0.36 arcsec across.
+export pure func holeCaption(massSun: float, fromSunLy: float) -> string =
+  "the black disc is the hole's shadow · the light around it is the whole sky, bent around the hole · ${formatFixed(massSun, 0)} suns, seen from 2.7 AU · through the 10 m telescope, 0.36 arcsec across · ${formatFixed(fromSunLy, 1)} ly from the Sun"
+
+-- The hole's picture as the ship knows it (View.hole), or None in a run without the hole.
+export pure func holePictureOf(v: View) -> Option[PictureRef] = match v.hole {
+  None => None,
+  Some(h) => {
+    let cs = holeConds(h.massSun, h.spin)
+    Some({ key: sha256Hex(holeCanonical(cs)), conds: cs, prompt: "", caption: holeCaption(h.massSun, h.distanceFromSolLy), world: holeWorld(), name: h.name, tArrive: v.clocks.earthYears })
+  }
+}
+
+-- The ship's model of the hole (Mark, 2026-12-17: "the black hole picture I see on the desktop is
+-- very low res"): the same hole, place, sky and frame, rendered without the telescope's blur
+-- (make hole-model: tools/hole_picture_render.gd view model, 1024 pixels, Processed). It is a
+-- second picture with its own key; the True picture stays the one the ship records and shows, and
+-- the companion page offers the model beside it (a tap switches). Same schema, so the key differs
+-- only by its camera and mode.
+export pure func holeModelConds(massSun: float, spin: float) -> [Cond] =
+  map(\c. if c.name == "camera" then { c | value: "model" } else if c.name == "mode" then { c | value: "processed" } else c, holeConds(massSun, spin))
+export pure func holeModelCaption(massSun: float, fromSunLy: float) -> string =
+  "the ship's model of what is there, sharper than any telescope here can see · the black disc is the shadow, flattened on one side by the hole's spin · the thin bright ring at its edge is light that went round the hole · close to the edge the sky behind is drawn out into arcs · ${formatFixed(massSun, 0)} suns, seen from 2.7 AU, 0.36 arcsec across · ${formatFixed(fromSunLy, 1)} ly from the Sun"
+export pure func holeModelLabel() -> string = "the ship's model, rendered from the physics without the telescope's blur (Processed)"
+-- The model of the hole the ship knows, or None in a run without the hole. Never recorded: the
+-- run records the True picture only, so a game with the model and one without replay alike.
+export pure func holeModelOf(v: View) -> Option[PictureRef] = match v.hole {
+  None => None,
+  Some(h) => {
+    let cs = holeModelConds(h.massSun, h.spin)
+    Some({ key: sha256Hex(holeCanonical(cs)), conds: cs, prompt: "", caption: holeModelCaption(h.massSun, h.distanceFromSolLy), world: holeWorld(), name: h.name, tArrive: v.clocks.earthYears })
+  }
+}
+
+-- Where a picture was taken and what made it, for the transcript and the screens.
+export pure func pictureWhere(p: PictureRef) -> string = if isHolePicture(p) then "through the telescope" else "from orbit"
+export pure func pictureMade(p: PictureRef) -> string = if isHolePicture(p) then "rendered from the physics (True)" else "a generated image"
+-- The companion page's label for the hole's picture (canon living-worlds.md acceptance 5 labels a
+-- generated picture; this one is not generated).
+export pure func holeLabel() -> string = "rendered from the physics, not painted (True): the 10 m telescope, 2.7 AU from the hole"

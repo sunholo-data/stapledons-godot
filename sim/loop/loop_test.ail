@@ -6,14 +6,15 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/types (Interest, visitOf, interestBefore, interestBeforeIn, namedStar, shownHigher, FindView, WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
 import stapledons/sim/loop/look (tidalLockGyr)
-import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket)
+import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture, holeModelConds, holeModelOf)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
-import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
+import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma,
+  newLifeWith, captainCardAt, captainCatalogue, answerCard, successorLine, badgesFor)
 import stapledons/sim/loop/state (GameState, loopParams, Phase, Council)
-import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma)
+import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma, stopSweepId, isStopSweep, pausedSweepOf)
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorldPhrases)
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
@@ -46,9 +47,9 @@ import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, 
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
-  pictureLine, pictureOfLine, picturesWanted)
-import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
-import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4)
+  pictureLine, pictureOfLine, picturesWanted, pictureSubject)
+import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
+import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
 import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
@@ -69,9 +70,14 @@ import std/math (absFloat, ceil, floatToInt, floor, intToFloat, sqrt)
 
 -- The clocks' own mechanics without the people aboard (L2 checks the people on their own): a
 -- wait or a leg runs to its end unless a limit stops it.
-pure func quietSetup() -> Setup = { defaultSetup() | life: false }
+-- The scenario checks were written on the chart's order before the interest order (Setup.destRank
+-- "kind": seed 7's 1 is Alpha Centauri A at 4.3 ly, its 2 Lalande 21185). They test other rules, so
+-- they keep that chart; destRank tests the interest order every new game has.
+pure func kindChart() -> Setup = { defaultSetup() | destRank: "kind" }
 
-pure func testSetup() -> Setup = { defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
+pure func quietSetup() -> Setup = { kindChart() | life: false }
+
+pure func testSetup() -> Setup = { kindChart() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
 
 pure func phaseOf(s: GameState) -> string = (observe(s)).phase
 
@@ -155,7 +161,7 @@ pure func checkCostsBound(s0: GameState) -> bool {
   checkCostsBoundAt(s0) && commitOk && flown
 }
 
-test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, defaultSetup())) }
+test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, kindChart())) }
 
 -- ------------------------------------------------------------------ L0b: skipStops (AC5)
 
@@ -647,7 +653,7 @@ pure func lastIndex(v: View) -> int = foldl(\m c. if c.index > m then c.index el
 pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let small = \st. \s. \sel. framed(st, s, sel, w, h);
   let fitsFrame = \ls. length(ls) <= h;
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let v0 = observe(s0);
   -- docked at Sol: the Plans list (every destination with its cruise costs, the waits and the end)
   let plans0 = small(s0)(Plans)(0);
@@ -701,12 +707,12 @@ pure func withNotes(ks: [string]) -> [Input] =
   map(\k. if k == "y" then noted(k, "committing; how old is that light?") else input(k), ks)
 
 pure func checkReplayIdentical(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let (live, keys) = driveSettled(s0, twoLegIntents());
-  let plain = replay(seed, defaultSetup(), map(input, keys));
-  let notedRun = replay(seed, defaultSetup(), withNotes(keys));
-  let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, inputs: withNotes(keys) };
+  let plain = replay(seed, kindChart(), map(input, keys));
+  let notedRun = replay(seed, kindChart(), withNotes(keys));
+  let again = replay(seed, kindChart(), map(input, keys));
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "kind", sweepCards: true, voyageView: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1085,6 +1091,34 @@ pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k
 
 pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
 
+-- Setup.voyageView (Mark, 2026-12-17): after an arrival the world's find carries what arriving found,
+-- from its own report (life, minds, the report's label and Earth year), the voyage's last stop is that
+-- world with the same, after the opening's stop at Sol; a game without it (a run recorded before) has
+-- neither, and its View's JSON names neither.
+pure func arrivedWith(seed: int, setup: Setup) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, setup, "default"), ["1py"])
+
+pure func checkVoyageView(seed: int) -> bool = {
+  let on = observe((arrivedWith(seed, defaultSetup())).st)
+  let off = observe((arrivedWith(seed, { defaultSetup() | voyageView: false })).st)
+  match (on.hindsight, on.voyage) {
+    (Some(h), Some(vg)) => {
+      let minds = if h.actualState == "pretech" || h.actualState == "technological" then "found" else if h.actualState == "remnant" || h.actualState == "ecocide" || h.actualState == "transcended" then "gone" else "none"
+      let life = if h.actualState == "sterile" || h.actualState == "ecocide" then "none" else "found"
+      let ok = \fo. match fo { Some(x) => x.minds == minds && x.life == life && x.label == h.actualLabel && x.earthYears == h.tArrive, None => false }
+      let mine = filter(\f. f.world == h.world, on.finds)
+      let lastStop = drop(length(vg.stops) - 1, vg.stops)
+      length(mine) == 1 && all(\f. ok(f.found) && f.via == "arrived", mine)
+        && (match lastStop { [st] => st.kind == "world" && st.world == h.world && st.earthYears == h.tArrive && ok(st.found), _ => false })
+        && (match vg.stops { st :: _ => st.kind == "start" && st.world == "Sol" && st.earthYears == 0.0, [] => false })
+        && length(filter(\f. match f.found { Some(_) => true, None => false }, on.finds)) == 1
+        && (match off.voyage { Some(_) => false, None => true }) && all(\f. match f.found { Some(_) => false, None => true }, off.finds)
+        && contains(encodeView(on), "\"voyage\":") && not contains(encodeView(off), "\"voyage\":") && not contains(encodeView(off), "\"found\":")
+    },
+    _ => false
+  }
+}
+test "voyageView: an arrival's find and the voyage's last stop carry what arriving found; a game without it has neither" { checkVoyageView(7) && checkVoyageView(11) }
+
 -- An arrival at a living world reports its biosphere: a few plain lines, none wider than 48
 -- columns, each shown whole on the report from 48 to 160 columns; every trait labelled Known or
 -- Speculation with a source; the key is the world's own draw (truth.biosphereAt at arrival). A
@@ -1237,7 +1271,7 @@ pure func stripShown(st: GameState, w: int, h: int) -> bool {
 pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
 
 pure func checkStatusStrip(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let planned = press(s0, "1s");
   let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
   let (ss, _) = driveSettled(s0, ["1s", "y"]);
@@ -1479,7 +1513,7 @@ pure func checkBirthsCostMass(seed: int) -> bool {
 -- year's births under the same policy fall when the people are soured (strain and lost trust in
 -- the captain, crew_core 0.7.0 yearsToTrusting) and rise when they are settled, never above the
 -- policy's rate; the View and the birth council's card say what the mood lets through.
-pure func moodBind(lift: bool) -> Bind = { lift: if lift then ["all"] else [], liftBy: if lift then 1000 else 0, sour: if lift then [] else ["all"], sourBy: if lift then 0 else 400, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "" }
+pure func moodBind(lift: bool) -> Bind = { lift: if lift then ["all"] else [], liftBy: if lift then 1000 else 0, sour: if lift then [] else ["all"], sourBy: if lift then 0 else 400, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "", massKg: 0.0, successor: "" }
 
 pure func checkBirthsFollowMood(seed: int) -> bool {
   let l0 = newLife(seed, true);
@@ -1510,7 +1544,7 @@ pure func checkStateCards(seed: int) -> bool {
   let led = (newGame(seed, defaultSetup())).ledger;
   let ctx = \g. \fl. \news. { seed: seed, tau: 3.0, t: 3.0 * g, gamma: g, inFlight: fl, ledger: led, newsYears: news };
   -- (restricting births sours trust fast, crew_core's tension: the warning has come already, a year ago)
-  let restricted = { l0 | warned: true, warnedAt: 2, pop: applyBind(l0.pop, { lift: [], liftBy: 0, sour: [], sourBy: 0, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "restrict" }, "t:r") };
+  let restricted = { l0 | warned: true, warnedAt: 2, pop: applyBind(l0.pop, { lift: [], liftBy: 0, sour: [], sourBy: 0, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "restrict", massKg: 0.0, successor: "" }, "t:r") };
   let bereaved = { l0 | founderLosses: 1, lostFounder: "Ada Founder" };
   let grieved = (yearTick(l0, ctx(1.0)(false)(36.0), 3)).life;
   let vigil = (yearTick(bereaved, ctx(1.0)(false)(1.0), 3)).card;
@@ -1743,7 +1777,7 @@ test "deepSurvey: G tours every chart world through the Sun's lens; its card sho
 -- ly sweep raises a card part-way: the sweep stops there, its share is recorded, and G2 later costs
 -- only the rest.
 pure func checkHoleSurvey(seed: int) -> bool {
-  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  let (q1, _) = driveSettled(newGame(seed, { holeSetup("standard") | sweepCards: false }), ["1s", "y"]);
   let gs = filter(\a. a.kind == "deepsurvey", legal(q1));
   let quiet = match find(\a. a.key == "G1", gs) {
     None => false,
@@ -1760,7 +1794,7 @@ pure func checkHoleSurvey(seed: int) -> bool {
         && all(\pp. any(\b. b.world == pp.world && technoStatus(b.records) == "candidate", q2.beliefs), drop(length(q1.positions), q2.positions))
     }
   };
-  let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true }), ["1s", "y"]);
+  let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true, sweepCards: false }), ["1s", "y"]);
   let full = match find(\a. a.key == "G2", legal(l1)) { Some(a) => a.cost.shipYears, None => 0.0 };
   let lived = match stepKey(l1, "G2") {
     Err(_) => false,
@@ -1869,7 +1903,7 @@ test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at p
 -- same absences rule out the galaxies full of dead civilisations far less hard than the constant
 -- row did (surveyRules 1, departure 19), and the estimate falls less.
 pure func checkSweepNulls(seed: int) -> bool {
-  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  let (q1, _) = driveSettled(newGame(seed, { holeSetup("standard") | sweepCards: false }), ["1s", "y"]);
   let before = (galaxyOf(q1.knowledge)).mindsExpected;
   let d200 = { q1 | setup: { q1.setup | surveyRules: 1 } };
   let old = { q1 | setup: { q1.setup | surveyRules: 0 } };
@@ -1885,6 +1919,99 @@ pure func checkSweepNulls(seed: int) -> bool {
 }
 
 test "sweepNulls (D-200, D-201): a sweep's absences lower the ship's minds estimate, less once the remnants' gas fades; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+
+-- D-209 (Mark, 2026-12-17): the hole's sweep is a general scan, a crew card pauses it, and the
+-- captain ages on cards. Without crew life G1 runs to the end and keeps every world the D-196 sweep
+-- kept and more (life as well as makers), each showing a sign (a detected record that is not the
+-- planet); its record's checked stars and kept worlds teach the estimate, which moves. With life,
+-- G2 pauses at the first card: the card ends with "Stop the sweep here", a "sweep" event says how far
+-- it went and what it found by kind, and answering the card resumes it (further done, fewer years
+-- left). Every living world read is counted by its signs (at least the living worlds charted). Taking the stop option instead leaves the card waiting without it; once answered the ship
+-- is docked and G2 is offered as "Continue the sweep (… left, … y)" at the cost of the rest.
+pure func isSignRec(o: Observation) -> bool = o.detected && o.quantity != QPlanet && o.instrument != (dShipSuite()).receiver.id
+
+pure func sweepDoneOf(s: GameState) -> float = foldl(\m w. if w.done > m then w.done else m, 0.0, s.sweeps)
+
+pure func checkSweepGeneral(seed: int) -> bool {
+  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  let old = { q1 | setup: { q1.setup | sweepCards: false } };
+  let quiet = match (stepKey(q1, "G1"), stepKey(old, "G1")) {
+    (Ok((n1, evs)), Ok((o1, _))) => {
+      let kept = drop(length(q1.positions), n1.positions);
+      let keptOld = drop(length(q1.positions), o1.positions);
+      all(\pp. any(\b. b.world == pp.world && any(isSignRec, b.records), n1.beliefs), kept)
+        && all(\pp. any(\x. x.world == pp.world, kept), keptOld) && length(kept) >= length(keptOld)
+        && (match n1.sweeps { [w] => w.done == 1.0 && all(\pp. any(\x. x == pp.world, w.found), kept) && all(\x. any(\pp. pp.world == x, n1.positions), w.found)
+          && foldl(\acc x. match x { (_, n) => acc + n }, 0.0, w.signs) >= intToFloat(length(filter(\pp. not any(\o. o.world == pp.world && o.detected && isTechnoQ(o.quantity), n1.radioLedger), kept))), _ => false })
+        && any(\e. e.kind == "sweep" && e.title == "The sweep is done" && contains(e.text, "of the sky swept: minds "), evs)
+        && (match n1.phase { Council(_) => false, _ => true })
+    },
+    _ => false
+  };
+  let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true }), ["1s", "y"]);
+  let full = match find(\a. a.key == "G2", legal(l1)) { Some(a) => a.cost.shipYears, None => 0.0 };
+  let paused = match stepKey(l1, "G2") {
+    Err(_) => false,
+    Ok((l2, evs2)) => {
+      let d2 = sweepDoneOf(l2);
+      let opts = match l2.phase { Council(d) => d.options, _ => [] };
+      let stopKey = show(length(opts));
+      let lastIsStop = match last(opts) { Some(o) => o.id == "${stopSweepId()}:G2" && isStopSweep(o.id) && o.badges != [], None => false };
+      let resumed = match stepKey(l2, "1") {
+        Ok((l3, evs3)) => sweepDoneOf(l3) > d2 && any(\e. e.kind == "sweep" && startsWith(e.title, "The sweep resumes"), evs3),
+        Err(_) => false
+      };
+      let stopped = match stepKey(l2, stopKey) {
+        Ok((l4, evs4)) => (match l4.phase { Council(d) => not any(\o. isStopSweep(o.id), d.options) && (match pausedSweepOf(d) { Some(_) => false, None => true }), _ => false })
+          && any(\e. e.kind == "sweep" && e.title == "The sweep stops here", evs4)
+          && (match stepKey(l4, "1") {
+            Ok((l5, _)) => sweepDoneOf(l5) == d2 && (match l5.phase { Council(_) => false, _ => true })
+              && (match find(\a. a.key == "G2", legal(l5)) { Some(g) => startsWith(g.label, "Continue the sweep (") && near(g.cost.shipYears, (1.0 - d2) * full, 0.001), None => false }),
+            Err(_) => false
+          }),
+        Err(_) => false
+      };
+      (match l2.phase { Council(d) => (match pausedSweepOf(d) { Some(pr) => pr.key == "G2", None => false }), _ => false }) && d2 > 0.0 && d2 < 1.0 && lastIsStop
+        && any(\e. e.kind == "sweep" && startsWith(e.title, "Sweep paused · ") && contains(e.text, "of the sky swept: minds "), evs2)
+        && resumed && stopped
+    }
+  };
+  quiet && paused
+}
+
+test "sweepGeneral (D-209): the hole's sweep keeps every world showing a sign; a crew card pauses it, answering resumes it, the card's last option stops it and G continues it" { checkSweepGeneral(7) }
+
+-- D-209: the captain's years raise crew cards (Design ages): a milestone at 50, 70 and 90, the
+-- successor from 60 (again 20 years on if no one is named), health from 75 every 8 years. Every option
+-- says what it does (no "changes nothing now"); building the captain's care spends free mass and
+-- says so; naming a successor is kept and the ending says who; training an apprentice sours only
+-- navigation's and engineering's founders (D-213). Runs recorded before D-209 have none.
+pure func checkCaptainCards(seed: int) -> bool {
+  let l = newLifeWith(seed, true, true, 30.0);
+  let seenAt = \lv id y. { lv | seen: filter(\x. x.id != id, lv.seen) ++ [{ id: id, year: y }] };
+  let idAt = \lv y. match captainCardAt(lv, y) { Some(c) => c.id, None => "" };
+  let l50 = seenAt(l, "captain_age_50", 20);
+  let named = answerCard({ l50 | card: captainCardAt(l50, 30) }, "name_pilot");
+  let ctx = { seed: seed, tau: 45.0, t: 45.0, gamma: 1.0, inFlight: false, ledger: (newGame(seed, defaultSetup())).ledger, newsYears: 40.0 };
+  let health = match captainCardAt(seenAt(named, "captain_age_70", 40), 45) { Some(c) => c, None => birthCouncil() };
+  let d = dilemmaOf(named, ctx, health);
+  -- D-213: the apprentice sours only the founders it passes over (navigation's, engineering's)
+  let heir = match captainCardAt(l50, 30) { Some(c) => dilemmaOf(l50, ctx, c), None => d };
+  let apprentice = match find(\o. o.id == "train_apprentice", heir.options) { Some(o) => o.badges, None => [] };
+  let soured = filter(\b. contains(b, " -") && not startsWith(b, "names the successor"), apprentice);
+  let later = seenAt(seenAt(seenAt(l50, "captain_successor", 30), "captain_age_70", 40), "captain_health", 45);
+  idAt(l, 19) == "" && idAt(l, 20) == "captain_age_50" && idAt(l50, 30) == "captain_successor" && idAt(l50, 40) == "captain_age_70"
+    && idAt(named, 30) == "" && idAt(later, 49) == "" && idAt(later, 50) == "captain_successor" && idAt(seenAt(later, "captain_successor", 50), 53) == "captain_health"
+    && health.id == "captain_health" && health.title == "The captain's sight"
+    && contains(named.successor, ", the pilot") && successorLine(named) != "" && successorLine(l) == ""
+    && all(\c. all(\o. not any(\b. b == "changes nothing now", badgesFor(named, ctx, c, o)), c.options), captainCatalogue())
+    && any(\o. o.effect.massKgDelta == 0.0 - 400.0 && any(\b. b == "400 kg of free mass", o.badges), d.options)
+    && soured != [] && all(\b. startsWith(b, "navigation ") || startsWith(b, "engineering "), soured)
+    && idAt(newLife(seed, true), 20) == ""
+    && not (newGame(seed, { defaultSetup() | sweepCards: false })).life.ageing && (newGame(seed, defaultSetup())).life.ageing
+}
+
+test "captainCards (D-209): the captain's ages raise milestone, successor and health cards, each option bound and shown; a named successor is in the ending; old runs have none" { checkCaptainCards(7) }
 
 -- D-201 (Mark, 2026-12-16; loop-lab §1.6 departure 19): every universe of the ship's literature
 -- reads the long-lived gas row faded under its own prior on the time since the end (observe 0.8.0
@@ -2380,6 +2507,43 @@ pure func checkPictureReasons(seed: int) -> bool {
 
 test "pictureReasons: every none says why (pending, timeout, skipped, cap, no_corpus or the refusal); old lines read back unchanged; answers are matched by key; a key log gives back its wanted pictures" { checkPictureReasons(126) }
 
+-- The rogue hole's picture (loop-lab §1.7; Mark, 2026-12-17: "we didnt get a image for the rougue
+-- black hole"): an arrival at the hole wants its rendered picture, keyed by its conditions (the
+-- ship's mass and spin, the observing radius, the telescope, True) under its own schema, so it
+-- never stands in for a world; no prompt (it is never painted); a caption in plain words with the
+-- mass and the distance from the Sun. It is recorded as a world's is (the shell's record: the
+-- inputs are those with pictures off, the key log replays to the same run file), shown while the
+-- ship is at the hole, with its transcript line saying how it was made. The hole is found on the
+-- chart by its kind, not its key, so the chart's order may change.
+pure func checkHolePicture(seed: int) -> bool {
+  let s0 = withPictures(start(seed, canonSetup("standard"), "default"), true);
+  let k = match filter(\c. c.kind == "hole", s0.v.candidates) { c :: _ => show(c.index), [] => "0" };
+  let arrived = feedLine(s0, "${k}sy");
+  match wantedPicture(arrived) {
+    None => false,
+    Some(p) => {
+      let cs = holeConds(10.0, 0.9);
+      let shown = answerPicture(arrived, { at: 0, key: "", sha256: "ab", via: "corpus", shownKey: p.key, world: "", note: "", why: "", late: false });
+      let off = feedLine(start(seed, canonSetup("standard"), "default"), "${k}sy");
+      let replayed = feedLog(withPictures(start(seed, canonSetup("standard"), "default"), true), lines(keysText(shown)));
+      arrived.v.ship.at == "hole" && isHolePicture(p) && p.prompt == "" &&
+      holeCanonical(cs) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true" &&
+      holeCanonical(holeModelConds(10.0, 0.9)) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=model|mode=processed" &&
+      (match holeModelOf(arrived.v) { Some(m) => m.key == sha256Hex(holeCanonical(holeModelConds(10.0, 0.9))) && m.key != p.key && isHolePicture(m) && contains(m.caption, "sharper than any telescope") && contains(m.caption, "ly from the Sun"), None => false }) &&
+      holeModelOf(off.v) == holeModelOf(arrived.v) &&
+      p.key == sha256Hex(holeCanonical(cs)) && strLen(p.key) == 64 && condsOfCanonical(holeCanonical(cs)) == None &&
+      contains(p.caption, "shadow") && contains(p.caption, "10 suns") && contains(p.caption, "ly from the Sun") &&
+      (match pictureNow(shown) { Some(r) => r.world == "hole" && r.sha256 == "ab" && r.via == "corpus", None => false }) &&
+      (match pictureSubject(shown) { Some(t) => t.hole && t.name == p.name, None => false }) &&
+      any(\l. contains(l, "▣ picture of ${p.name} through the telescope") && contains(l, "rendered from the physics (True)"), shown.md) &&
+      runText(replayed) == runText(shown) && transcript(replayed) == transcript(shown) &&
+      filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(shown))) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(off)))
+    }
+  }
+}
+
+test "holePicture: an arrival at the rogue hole wants its rendered picture, keyed by its conditions under its own schema, and knows its model's key (camera model, mode processed); recorded and replayed like a world's; inputs as with pictures off" { checkHolePicture(7) }
+
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
 -- ------------------------------------------------------------------ loop-real-chart M5: a find on the chart
@@ -2409,7 +2573,7 @@ pure func checkChartFinds(seed: int) -> bool {
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
         let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, inputs: map(input, ks) };
+          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, destRank: s0.setup.destRank, sweepCards: s0.setup.sweepCards, voyageView: s0.setup.voyageView, inputs: map(input, ks) };
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
           && s1.t == s0.t && s1.tau == s0.tau && show(s1.ledger) == show(s0.ledger)
           && (match opt { Some(c) => c.index > length(v0.candidates) && any(\a. a.key == "${show(c.index)}s", v1.actions), None => false })
@@ -2428,10 +2592,81 @@ pure func checkChartFinds(seed: int) -> bool {
   }
 }
 
+-- ------------------------------------------------------------------ the interest order (Setup.destRank)
+
+-- Mark, 2026-12-17: "sort the list of destinations be interesting? obviously chances of minds etc top".
+-- A new game's chart offers the twelve most interesting worlds the ship knows (types.interestBefore:
+-- a heard technosignature, then the chance of minds now, then of life now, then nearest), in that
+-- order, and no find left off it is more interesting than the last offered; View.finds is in the same
+-- order. A run recorded before it (no "dest_rank" in its header) decodes to "kind" and replays with
+-- the chart by kind then nearest, as played. The chances compared are the ones the list shows.
+pure func interestOfCand(c: CandidateView) -> Interest = { techno: c.kind == "techno", minds: c.techNow, life: c.livingNow, ly: c.distanceLy, world: c.world, named: namedStar(c.name), visit: 0 }
+pure func interestOfFindV(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name), visit: visitOf(f.found) }
+
+pure func ix(minds: float, ly: float, named: bool, world: string) -> Interest = { techno: false, minds: minds, life: 0.99, ly: ly, world: world, named: named, visit: 0 }
+
+pure func inOrder(before: (Interest, Interest) -> int, xs: [Interest]) -> bool = match xs {
+  a :: rest => (match rest { b :: _ => before(a, b) < 0 && inOrder(before, rest), [] => true }),
+  [] => true
+}
+
+pure func kindRankT(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
+
+pure func byKindThenNearest(cs: [CandidateView]) -> bool = match cs {
+  a :: rest => (match rest { b :: _ => (kindRankT(a.kind) < kindRankT(b.kind) || (a.kind == b.kind && a.distanceLy <= b.distanceLy)) && byKindThenNearest(rest), [] => true }),
+  [] => true
+}
+
+pure func checkDestRank(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let v1 = observe(newGame(seed, { defaultSetup() | destRank: "interest" }));
+  let banded = \a b. interestBeforeIn("interest2", a, b);
+  let old = newGame(seed, { defaultSetup() | destRank: "kind" });
+  let v0 = observe(s0);
+  let vOld = observe(old);
+  let offered = map(interestOfCand, v0.candidates);
+  let offIds = map(\c. c.world, v0.candidates);
+  let leftOff = filter(\f. f.distanceLy >= 0.5 && f.via != "arrived" && not any(\w. w == f.world, offIds), v0.finds);
+  let lastOk = match last(offered) { Some(z) => all(\f. banded(z, interestOfFindV(f)) < 0, leftOff), None => false };
+  let oldRun = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
+    hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: s0.setup.chartFinds, destRank: "kind", sweepCards: s0.setup.sweepCards, voyageView: s0.setup.voyageView, inputs: [] };
+  -- chances compare as the rows show them: "1 in 12k" and 1/12,300 (shown "1 in 12k") tie, so the nearer leads
+  let shown = shownHigher(1.0 / 12000.0, 1.0 / 12300.0) == 0 && shownHigher(1.0 / 12000.0, 1.0 / 13000.0) < 0 && shownHigher(0.004, 0.5) > 0
+    && shownHigher(0.995, 0.996) == 0 && shownHigher(0.0, 0.0000001) > 0 && shownHigher(0.0000001, 0.0000005) == 0
+    && interestBefore(ix(1.0 / 12300.0, 6.0, false, "b"), ix(1.0 / 12000.0, 19.0, false, "a")) < 0
+    && interestBefore(ix(1.0 / 13000.0, 6.0, false, "b"), ix(1.0 / 12000.0, 19.0, false, "a")) > 0
+    && interestBefore({ techno: true, minds: 0.0, life: 0.0, ly: 90.0, world: "z", named: false, visit: 0 }, ix(0.5, 4.0, false, "a")) < 0;
+  -- D-214 ("interest2"): bands of a factor of two in the shown odds, then 5-ly steps, named first in a step
+  let bands = banded(ix(1.0 / 15000.0, 4.3, true, "acen"), ix(1.0 / 12000.0, 40.0, false, "far")) < 0
+    && interestBefore(ix(1.0 / 15000.0, 4.3, true, "acen"), ix(1.0 / 12000.0, 40.0, false, "far")) > 0
+    && banded(ix(1.0 / 8900.0, 25.0, true, "mucas"), ix(1.0 / 15000.0, 4.3, true, "acen")) < 0
+    && banded(ix(1.0 / 10000.0, 30.0, false, "x"), ix(1.0 / 19000.0, 2.0, false, "y")) > 0
+    && banded(ix(1.0 / 9000.0, 30.0, false, "x"), ix(1.0 / 10000.0, 2.0, false, "y")) < 0
+    && banded(ix(1.0 / 15000.0, 8.0, true, "b"), ix(1.0 / 15000.0, 7.0, false, "a")) < 0
+    && banded(ix(1.0 / 15000.0, 11.0, true, "b"), ix(1.0 / 15000.0, 9.0, false, "a")) > 0
+    && banded(ix(0.40, 30.0, false, "x"), ix(0.30, 2.0, false, "y")) < 0
+    && banded(ix(0.40, 30.0, false, "x"), ix(0.33, 2.0, false, "y")) > 0
+    && banded(ix(0.01, 30.0, false, "x"), ix(0.009, 2.0, false, "y")) < 0
+    && banded({ techno: true, minds: 0.0, life: 0.0, ly: 90.0, world: "z", named: false, visit: 0 }, ix(0.5, 4.0, true, "a")) < 0
+    && namedStar("Alpha Centauri B · HZ world") && not namedStar("Gaia DR3 4472832130942575872 · HZ world") && not namedStar("HIP 12345")
+    && s0.setup.destRank == "interest2";
+  shown && bands && length(v0.candidates) == s0.setup.maxCandidates && inOrder(banded, offered) && lastOk
+    && inOrder(banded, map(interestOfFindV, v0.finds))
+    && inOrder(interestBefore, map(interestOfCand, v1.candidates)) && inOrder(interestBefore, map(interestOfFindV, v1.finds))
+    && byKindThenNearest(vOld.candidates) && length(vOld.candidates) == old.setup.maxCandidates
+    && contains(headerLine(seed, s0.setup), "\"dest_rank\":\"interest2\"") && not contains(headerLine(seed, old.setup), "dest_rank")
+    && (match decodeRun(headerLine(seed, old.setup)) { Ok(r) => r.destRank == "kind", Err(_) => false })
+    && (match decodeRun(headerLine(seed, s0.setup)) { Ok(r) => r.destRank == "interest2", Err(_) => false })
+    && (match decodeRun(headerLine(seed, { defaultSetup() | destRank: "interest" })) { Ok(r) => r.destRank == "interest", Err(_) => false })
+    && (match decodeRun(encodeRun(oldRun)) { Ok(r) => (match replayRun(r) { Ok(rp) => show(rp.state.options) == show(old.options) && show(observe(rp.state)) == show(vOld), Err(_) => false }), Err(_) => false })
+}
+
+test "destRank (Mark, 2026-12-17; D-214): a new game's chart offers the most interesting worlds first (a heard technosignature, then the minds odds in factor-of-two bands, nearest and named first within one); a game begun with the first interest order keeps it; a run recorded before replays by kind then nearest" { checkDestRank(7) && checkDestRank(11) }
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
-    ("costsBound", checkCostsBound(s7)),
+    ("costsBound", checkCostsBound(newGame(7, kindChart()))),
     ("skipStops", checkSkipStops(7)),
     ("commitFinal", checkCommitFinal(7)),
     ("refusedUnchanged", checkRefusedUnchanged(s7)),
@@ -2453,7 +2688,10 @@ export pure func loopVm(_u: int) -> string {
     ("shortLegsPhysics", checkShortLegsPhysics(7)),
     ("hopSpeeds", checkHopSpeeds(7)),
     ("chartFinds", checkChartFinds(7) && checkChartFinds(11)),
+    ("destRank", checkDestRank(7) && checkDestRank(11)),
     ("sweepNulls", checkSweepNulls(7)),
+    ("sweepGeneral", checkSweepGeneral(7)),
+    ("captainCards", checkCaptainCards(7)),
     ("gasFade", checkGasFade()),
     ("shortLivedGas", checkShortLivedGas()),
     ("ribbonStable", checkRibbonStable()),
@@ -2514,6 +2752,7 @@ export pure func loopVm(_u: int) -> string {
     ("pictureDaylight", checkPictureDaylight()),
     ("pictureLateAdopt", checkPictureLateAdopt(126)),
     ("pictureReasons", checkPictureReasons(126)),
+    ("holePicture", checkHolePicture(7)),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
     ("holeLensPhysics", checkHoleLensPhysics()),
@@ -2523,7 +2762,8 @@ export pure func loopVm(_u: int) -> string {
     ("mediaDriveCents", checkMediaDriveCents()),
     ("mediaWorldSignal", checkMediaWorldSignal()),
     ("mediaCuesOfSteps", checkMediaCuesOfSteps(126)),
-    ("mediaOffSameScreens", checkMediaOffSameScreens(126) && checkMediaOffSameScreens(7))
+    ("mediaOffSameScreens", checkMediaOffSameScreens(126) && checkMediaOffSameScreens(7)),
+    ("voyageView", checkVoyageView(7) && checkVoyageView(11))
   ], "loop-ok", "loop-BAD")
 }
 
@@ -2551,7 +2791,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, destRank: "interest", sweepCards: false, voyageView: false, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,
@@ -2718,7 +2958,10 @@ pure func checkMediaOscBytes() -> bool = {
   oscText("{}", false) == "\u{1B}]7690;{}\u{07}" &&
   oscText("{}", true) == "\u{1B}Ptmux;\u{1B}\u{1B}]7690;{}\u{07}\u{1B}\\" &&
   not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{1B}") &&
-  not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{07}")
+  not contains(pictureJson("A\u{1B}B", "c\u{07}", "l", "0123456789abcdef0123", "x.web.jpg"), "\u{07}") &&
+  pictureJsonViews("H", [{ view: "True", caption: "t", label: "lt", key: "0123456789abcdef0123", src: "a.web.jpg" }, { view: "Model", caption: "m\u{1B}", label: "lm", key: "fedcba9876543210ff", src: "b.web.jpg" }]) ==
+    "{\"v\":1,\"kind\":\"picture\",\"key\":\"0123456789abcdef\",\"name\":\"H\",\"caption\":\"t\",\"label\":\"lt\",\"src\":\"a.web.jpg\",\"views\":[{\"view\":\"True\",\"key\":\"0123456789abcdef\",\"caption\":\"t\",\"label\":\"lt\",\"src\":\"a.web.jpg\"},{\"view\":\"Model\",\"key\":\"fedcba9876543210\",\"caption\":\"m\\u001b\",\"label\":\"lm\",\"src\":\"b.web.jpg\"}]}" &&
+  pictureJsonViews("H", []) == ""
 }
 
 test "mediaOscBytes: a cue's OSC 7690 sequence byte for byte, plain and in tmux's passthrough; no control byte inside a payload" { checkMediaOscBytes() }
@@ -2905,7 +3148,7 @@ pure func checkStudyDiminishes(seed: int) -> bool = {
 -- A study is a rest (D-190): with the people aboard it stops at a card like a wait, keeps what it
 -- learned in the time actually studied, and replays byte for byte.
 pure func checkStudyIsARest(seed: int) -> bool = {
-  let (s1, keys) = driveSettled(newGame(seed, defaultSetup()), ["2s", "y", "1"]);
+  let (s1, keys) = driveSettled(newGame(seed, kindChart()), ["2s", "y", "1"]);
   match stepKey(s1, "Z") {
     Err(_) => false,
     Ok((s2, evs)) => {
@@ -2916,7 +3159,7 @@ pure func checkStudyIsARest(seed: int) -> bool = {
             let g0 = studyGain(s1, h, rested);
             s2.ledger.waterReserve == g0.water1 && s2.ledger.gardenYield == g0.garden1
           }, None => false })
-        && (match (replay(seed, defaultSetup(), map(input, keys ++ ["Z"])), replay(seed, defaultSetup(), map(input, keys ++ ["Z"]))) {
+        && (match (replay(seed, kindChart(), map(input, keys ++ ["Z"])), replay(seed, kindChart(), map(input, keys ++ ["Z"]))) {
           (r1, r2) => length(r1.refusals) == 0 && r1.state.lessons == s2.lessons && r1.state.ledger.freeMassKg == s2.ledger.freeMassKg
             && encodeView(observe(r1.state)) == encodeView(observe(r2.state)) && encodeView(observe(r1.state)) == encodeView(observe(s2))
         })

@@ -25,6 +25,7 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
+import std/clock (now)
 import std/fs (writeFile, readFile, readFileRaw, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile, listDir, isDir)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex, sha256Bytes)
@@ -38,7 +39,7 @@ import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
-import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
+import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse, legacyDestRank)
 import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, measuredCatalogue)
@@ -46,11 +47,13 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
-  inFlight, adoptLate, forgetPainting, pictureIn, pictureWhy, landedFor, picturesWanted,
-  withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues)
-import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, pictureOf, canonical as canonicalText)
-import stapledons/sim/loop/media (CueRef, oscText, cueJson, pictureJson)
-import stapledons/sim/loop/screens (ScreenId, Hindsight)
+  inFlight, adoptLate, forgetPainting, pictureIn, pictureWhy, landedFor, picturesWanted, pictureSubject,
+  withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues, Busy, busyFor)
+import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
+import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
+import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge)
+import stapledons/sim/loop/draw (cells, clip)
+import stapledons/sim/loop/scope (viewMessage)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -184,7 +187,9 @@ func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: P
   match exactOf(p.key, here) {
     Some(e) => { rec: { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world, note: "", why: "", late: false }, key: None },
     None => {
-      let painted = match session {
+      -- The rogue hole's picture is rendered from the physics (make hole-picture), never painted,
+      -- and nothing stands in for it: missing, it waits for make pictures-assets.
+      let painted = if isHolePicture(p) then { res: Err("not_fetched"), key: None } else match session {
         Some(h) => if ctx.args.voices == "" then { res: Err("skipped"), key: None }
           else if any(\q. q.key == p.key, inFlight(s)) then { res: Err("pending"), key: None }
           else if paintedCount(s) >= paintCap() then { res: Err("cap"), key: None }
@@ -196,7 +201,7 @@ func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: P
         Err(code) => {
           let why = pictureWhy(code, length(here) == 0)
           let note = paintRefusal(why)
-          { rec: match nearestOf(p.conds, here) {
+          { rec: match (if isHolePicture(p) then None else nearestOf(p.conds, here)) {
               Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world, note: note, why: why, late: false },
               None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world, note: note, why: why, late: false }
             }, key: painted.key }
@@ -338,23 +343,54 @@ func bakeMissing(ctx: Ctx, s: Session) -> bool ! {FS} =
   }
 
 -- The baked art for the picture shown now, if the terminal can take it and it is baked
--- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on the Hindsight panel only.
+-- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on the Hindsight panel, or at the
+-- rogue hole (no world, so no report) on the Bridge, where the ship comes home after the arrival.
 pure func artRows() -> int = 13
+pure func artScreen(s: Session) -> bool = s.ui.screen == Hindsight || (s.ui.screen == Bridge && (match pictureSubject(s) { Some(t) => t.hole, None => false }))
 
 -- The words beside the half-block art: where, what, how it came (labelled generated, canon
--- living-worlds.md acceptance 5).
-pure func artLabels(s: Session) -> [string] = match (view(s).hindsight, pictureNow(s)) {
-  (Some(h), Some(r)) => {
-    let cap = match pictureOf(h) { Some(p) => split(p.caption, " · "), None => [] }
-    ["", "  ${h.name}", "  from orbit, at arrival", ""] ++ map(\c. "  ${c}", cap) ++
-      ["", if r.via == "nearest" then "  a similar world's picture," else "  a generated picture", if r.via == "nearest" then "  not this world (generated)" else "  key ${substring(r.key, 0, 8)}"]
+-- living-worlds.md acceptance 5), wrapped to the columns the art leaves (Mark, 2026-12-17: at 60
+-- columns the hole's caption spilled onto the rows below). The roomiest layout that fits the art's
+-- rows is used; the tighter ones drop the spacing and the repeated "where", and the last is cut.
+pure func artCols() -> int = 24
+pure func artLabels(s: Session, cols: int) -> [string] = match (pictureSubject(s), pictureNow(s)) {
+  (Some(t), Some(r)) => {
+    let cap = if t.caption == "" then [] else split(t.caption, " · ")
+    let key = "key ${substring(r.key, 0, 8)}"
+    let made = "rendered from the physics (True)"
+    let layouts = if t.hole then [["", t.name, "through the telescope", ""] ++ cap ++ ["", made, key], ["", t.name] ++ cap ++ [made, key], [t.name] ++ cap ++ [made]]
+      else {
+        let how = if r.via == "nearest" then ["a similar world's picture,", "not this world (generated)"] else ["a generated picture", key]
+        [["", t.name, "from orbit, at arrival", ""] ++ cap ++ [""] ++ how, ["", t.name] ++ cap ++ how, [t.name] ++ cap ++ how]
+      }
+    fitLabels(layouts, cols - artCols() - 3, artRows() - 1)
   },
   _ => []
+}
+-- The first layout whose lines, wrapped at `width` cells and indented two, fit in `n` rows; else
+-- the last, cut to `n`.
+pure func fitLabels(layouts: [[string]], width: int, n: int) -> [string] = match layouts {
+  [] => [],
+  l :: rest => {
+    let ls = flatMap(\t. if t == "" then [""] else map(\w. "  ${w}", wrapCells(t, width)), l)
+    if length(ls) <= n || rest == [] then take(n, ls) else fitLabels(rest, width, n)
+  }
+}
+-- Greedy word wrap at `width` terminal cells; a word wider than the line is clipped.
+pure func wrapCells(text: string, width: int) -> [string] = {
+  let (done, cur) = foldl(\acc wd. {
+    let (ls, line) = acc;
+    let w = clip(wd, width);
+    if line == "" then (ls, w)
+    else if cells(line) + 1 + cells(w) <= width then (ls, "${line} ${w}")
+    else (line :: ls, w)
+  }, ([], ""), split(text, " "));
+  reverse(if cur == "" then done else cur :: done)
 }
 pure func besideArt(art: [string], labels: [string]) -> [string] =
   map(\ix. { let (i, a) = ix; match drop(i, labels) { l :: _ => "${a}\u{1B}[2m${l}\u{1B}[0m", [] => a } }, enumerate(art))
 func artNow(ctx: Ctx, s: Session, rows: int) -> Option[string] ! {FS} =
-  if ctx.args.pictures == "" || ctx.args.graphics == "off" || rows < 30 || s.ui.screen != Hindsight then None
+  if ctx.args.pictures == "" || ctx.args.graphics == "off" || rows < 30 || not artScreen(s) then None
   else match pictureNow(s) {
     None => None,
     Some(r) => if r.sha256 == "" then None else {
@@ -431,22 +467,37 @@ pure func takeWhile(p: (CueRef) -> bool, xs: [CueRef]) -> [CueRef] = match xs { 
 
 -- The picture shown now, sent to the page (Godot's 512-pixel bake, <sha256>.web.jpg).
 -- Sending publishes the file into mediaDir; it is not sent until the bake has written it.
+-- At the hole the page also gets the ship's model (the corpus's 1024-pixel Processed picture,
+-- when this machine holds it and its bake): a tap on the picture switches between the two. The
+-- model is the page's only; the run records the True picture alone.
 func sendPicture(ctx: Ctx, s: Session) -> () ! {IO, FS} =
-  if not mediaSends(ctx) || ctx.args.pictures == "" then () else match (view(s).hindsight, pictureNow(s)) {
-    (Some(h), Some(r)) => if r.sha256 == "" then () else {
+  if not mediaSends(ctx) || ctx.args.pictures == "" then () else match (pictureSubject(s), pictureNow(s)) {
+    (Some(t), Some(r)) => if r.sha256 == "" then () else {
       let name = "${r.sha256}.web.jpg"
       if publish(ctx.args.mediaDir, "${ctx.args.pictures}/baked/${name}", name) then {
-        let cap = match pictureOf(h) { Some(p) => p.caption, None => "" }
-        emitOsc(ctx, pictureJson(h.name, cap, if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival", r.key, name))
+        if t.hole then emitOsc(ctx, pictureJsonViews(t.name, [{ view: "True", caption: t.caption, label: holeLabel(), key: r.key, src: name }] ++ modelView(ctx, s)))
+        else emitOsc(ctx, pictureJson(t.name, t.caption, if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival", r.key, name))
       } else ()
     },
     _ => ()
   }
 
+-- The hole's model for the page, published into mediaDir, or none (not in the corpus here, or not baked).
+func modelView(ctx: Ctx, s: Session) -> [PictureView] ! {FS} = match holeModelOf(s.v) {
+  None => [],
+  Some(m) => match exactOf(m.key, corpusHere(ctx.args.pictures)) {
+    None => [],
+    Some(e) => {
+      let name = "${e.sha256}.web.jpg"
+      if publish(ctx.args.mediaDir, "${ctx.args.pictures}/baked/${name}", name) then [{ view: "Model", caption: m.caption, label: holeModelLabel(), key: m.key, src: name }] else []
+    }
+  }
+}
+
 -- A picture is pending while it is shown but not yet published to the page: the bake was slower
 -- than waitBaked. The published file is the record that it was sent, so no state is kept.
 func picturePending(ctx: Ctx, s: Session) -> bool ! {FS} =
-  if not mediaSends(ctx) || ctx.args.pictures == "" then false else match (view(s).hindsight, pictureNow(s)) {
+  if not mediaSends(ctx) || ctx.args.pictures == "" then false else match (pictureSubject(s), pictureNow(s)) {
     (Some(_), Some(r)) => r.sha256 != "" && not fileExists("${ctx.args.mediaDir}/${r.sha256}.web.jpg"),
     _ => false
   }
@@ -543,9 +594,9 @@ pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile
   Some(text) => match decodeRun(text) {
     Ok(r) => {
       let h = match setupFor(r.setupId) { Some(x) => x, None => s };
-      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds }
+      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank, sweepCards: r.sweepCards, voyageView: r.voyageView }
     },
-    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false }
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false, chartFinds: false, destRank: legacyDestRank(), sweepCards: false, voyageView: false }
   }
 }
 
@@ -578,11 +629,12 @@ func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
       -- keeps the caption line; nothing here reaches the run).
       let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows(), s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J\n"))
-      print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s)))))
+      print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s, cols)))))
       fr.last
     }
   }
   sendBar(ctx, s, last)
+  sendScope(ctx, s)
   flush()
 }
 
@@ -598,11 +650,19 @@ func panelRows(ctx: Ctx, s: Session, rows: int) -> int ! {FS} = match artNow(ctx
 func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO, FS} =
   if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last, gameName(ctx.base), pictureWait(ctx, s)))
 
--- The world whose picture is on its way (painted or baked, not yet on the page), or "": the page
--- shows the telescope focusing on it meanwhile (Mark, 2026-12-17: "when loading the planet picture
--- can we have some kind of loading ... focusing telescope or something?").
-func pictureWait(ctx: Ctx, s: Session) -> string ! {FS} = match view(s).hindsight {
-  Some(h) => if picturePending(ctx, s) || landingOn(ctx, s) then h.name else "",
+-- View bank rung 2 (Mark, 2026-12-17: "if we are looking through telescope at barnards, we see what
+-- we would see"): with each frame the page gets the world in focus (a star picked on the Chart or
+-- Plans, a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
+-- goes back to where the ship is docked (sim/loop/scope.ail). The page draws only when it changes.
+-- Like the bar, only with media sent: no run, transcript or golden sees it.
+func sendScope(ctx: Ctx, s: Session) -> () ! {IO} =
+  if not mediaSends(ctx) then () else emitOsc(ctx, viewMessage(s.stars, s.ui, view(s)))
+
+-- The world (or the rogue hole) whose picture is on its way (painted or baked, not yet on the
+-- page), or "": the page shows the telescope focusing on it meanwhile (Mark, 2026-12-17: "when
+-- loading the planet picture can we have some kind of loading ... focusing telescope or something?").
+func pictureWait(ctx: Ctx, s: Session) -> string ! {FS} = match pictureSubject(s) {
+  Some(t) => if picturePending(ctx, s) || (landingOn(ctx, s) && not t.hole) then t.name else "",
   None => ""
 }
 
@@ -617,7 +677,7 @@ pure func barJson(s: Session, last: int, game: string, wait: string) -> string =
   encode(jo([kv("v", jint(1)), kv("kind", js("bar")), kv("game", js(game)), kv("waiting", js(wait)), kv("screen", js(screenName(screen))),
     kv("items", ja(map(\it. jo([kv("key", js(it.key)), kv("short", js(it.short)), kv("label", js(it.label)), kv("group", js(if it.group == "" then "nav" else it.group))]), barItems(u, v)))),
     kv("nav", ja(map(\kw. match kw { (k, l) => jo([kv("key", js(k)), kv("label", js(l))]) }, barNav(u, v, screen)))),
-    kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last))]))
+    kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last)), kv("finds", jint(length(v.finds)))]))
 }
 
 -- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
@@ -640,14 +700,17 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
 -- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
 pure func digitWindowMs() -> int = 600
 
-func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
-  if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopP(ctx, session, s, cols, rows, None)
+
+-- pend: the step just taken and its wall-clock time, logged once the next frame is drawn (timing).
+func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
+  if s.ui.quit then s else if isWaiting(s) then nativeLoopP(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows, pend)
   else if wantedPicture(s) != None && not needsRibbon(s) then {
     let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
     sendPicture(ctx, pictured.s)
     -- view-bank M1: a key pressed while the picture was painting goes on to the game.
     match pictured.key {
-      None => nativeLoop(ctx, session, pictured.s, cols, rows),
+      None => nativeLoopP(ctx, session, pictured.s, cols, rows, pend),
       Some(ev) => onEvent(ctx, session, pictured.s, ev, cols, rows)
     }
   }
@@ -656,11 +719,13 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
     let (c2, r2) = playRibbon(ctx, session, driven, 1, cols, rows)
     let settled = settle(driven)
     save(ctx, settled)
-    nativeLoop(ctx, session, settled, c2, r2)
+    nativeLoopP(ctx, session, settled, c2, r2, pend)
   } else {
     -- view-bank M1: each tick adopts a paint that landed late (never mid-number).
     let sent = sendCues(ctx, if digitsPending(s) then s else adoptLanded(ctx, s), false)
+    let t0 = now()
     draw(ctx, sent, cols, rows)
+    logTiming(ctx, pend, now() - t0)
     let got = if digitsPending(sent) then { s: sent, ev: readKey(session, digitWindowMs()) }
       else if idleWork(ctx, sent) then idleWait(ctx, session, sent, picturePolls(), bakeMissing(ctx, sent))
       else { s: sent, ev: readKey(session, 0 - 1) }
@@ -672,7 +737,7 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
   }
 
 -- A key (or resize, or the digit boundary) read by the loop goes to the game.
-func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS} = match e {
+func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
   Sized(c, r) => {
     resend(ctx, sent)
     nativeLoop(ctx, session, sent, c, r)
@@ -685,11 +750,44 @@ func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, col
     nativeLoop(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cols, rows)
   },
   Input(PriorPage) => nativeLoop(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cols, rows),
-  ev => {
-    let next = feed(sent, ev)
-    saveIfChanged(ctx, sent, next)
-    nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
+  ev => match busyFor(sent, ev) {
+    None => {
+      let next = feed(sent, ev)
+      saveIfChanged(ctx, sent, next)
+      nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
+    },
+    Some(b) => {
+      busyLine(b.text, cols, rows)
+      let t0 = now()
+      let next = feed(sent, ev)
+      let ms = now() - t0
+      saveIfChanged(ctx, sent, next)
+      nativeLoopP(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+    }
   }
+}
+
+-- ------------------------------------------------------------------ the busy line and timings
+
+-- Mark, 2026-12-17 ("I push y and still get no response"): before a step runs, its bottom row says
+-- what is being worked out (session.busyFor), so a long step is not taken for a frozen game. Drawn
+-- on the terminal only: the transcript, the run and the replay never see it.
+func busyLine(text: string, cols: int, rows: int) -> () ! {IO} {
+  print(hostText(Native, "\u{1B}[${show(rows)};1H\u{1B}[2K\u{1B}[7m ${clipBusy(text, cols - 2)} \u{1B}[0m"))
+  flush()
+}
+
+pure func clipBusy(t: string, w: int) -> string = if strLength(t) <= w then t else "${substring(t, 0, w - 1)}…"
+
+-- A step's wall-clock times, beside the run (<run>.timing.ndjson): the kernel key, the action's
+-- kind, the step and the frame drawn after it, in ms, and the input's number. The clock is read in
+-- the shell only; nothing of it reaches the session, the run or the kernel (D-7, D-68).
+type Pend = { key: string, kind: string, stepMs: int, input: int }
+
+func logTiming(ctx: Ctx, pend: Option[Pend], renderMs: int) -> () ! {FS} = match pend {
+  None => (),
+  Some(p) => if ctx.args.out == "" then () else
+    appendFile("${ctx.base}.timing.ndjson", "${encode(jo([kv("input", jint(p.input)), kv("key", js(p.key)), kv("kind", js(p.kind)), kv("step_ms", jint(p.stepMs)), kv("render_ms", jint(renderMs))]))}\n")
 }
 
 -- A key that changes the chart's query or picks another find (loop-real-chart M5) turns to the page
@@ -741,7 +839,7 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
 
 -- ------------------------------------------------------------------ entries
 
-export func play(args: Args) -> () ! {IO, FS} {
+export func play(args: Args) -> () ! {IO, FS, Clock} {
   let base = "${args.out}/${args.date}-${show(args.seed)}"
   if args.universe == "" || universeKnown(args.universe) then () else {
     eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
@@ -781,7 +879,7 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     flush()
   }
 
-func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
+func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS, Clock} {
   if args.out == "" then () else mkdirAll(args.out)
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => {
@@ -794,7 +892,7 @@ func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
       loadingNotice(cat)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setupOf(args.setup), args.universe), cat, args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
-      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
+      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS, Clock} {
         match session {
           Some(handle) => nativeLoop(ctx, handle, s0, resolved.dimensions.columns, resolved.dimensions.rows),
           None => lineLoop(ctx, s0, 0)

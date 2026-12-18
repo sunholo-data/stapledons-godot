@@ -44,7 +44,7 @@ import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evi
 import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, BadLightAge, BadTravelTime, Refused)
 import stapledons/sim/loop/types (GalaxyView)
 import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy, hzWorldsPerStar)
-import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, HostFGK, GasFade, GasEpoch, gasFadeOf, noGasFade, cappedLogUniformMeanYr)
+import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, O2, O2CH4, RedEdge, ShortLivedGas, HostFGK, GasFade, GasEpoch, gasFadeOf, noGasFade, cappedLogUniformMeanYr)
 import pkg/sunholo/worlds/ensemble (Node, defaultGrid, priorNodes, mixVectors, reweigh)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/epoch_statistics (stateShares)
@@ -52,10 +52,11 @@ import pkg/sunholo/worlds/propagate (Belief, PredictionError, MixtureGroup, mixt
 import pkg/sunholo/worlds/dial (Params as WorldParams)
 import pkg/sunholo/worlds/age (AgeFactors, AgeEstimate, AgeNormal, AgeRange, AgeUnknown, ageFactors, paramsWith, habitableNodes, oxygenationYr, complexGate)
 import stapledons/sim/loop/stars (loopStarRows, starAgeEstimate, loopIdOrSelf)
-import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, take, drop, reverse)
+import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, take, drop, reverse, range)
 import std/math (log, exp)
-import std/string (split, startsWith, formatFixed)
+import std/string (split, startsWith, endsWith, formatFixed)
 import std/option (Option, Some, None)
+import std/map (fromList, member)
 import std/result (Result, Ok, Err)
 
 -- What one world or one arrival taught, per universe: the log probability of what was seen.
@@ -428,23 +429,65 @@ pure func fadedMarginals(ss: [[float]], fades: [GasFade], wb: WorldBelief) -> [f
 -- star, universe.hzWorldsPerStar; the gases read in under a second, so a gas there is read), and a
 -- find adds its own records' marginal. Its finds are not also learned one by one (that would count
 -- them twice, and alone they are chosen by what they show).
-export type SweepEvidence = { id: string, nulls: float, finds: [WorldBelief] }
+-- general (D-209, Setup.sweepCards): the sweep kept every world showing any sign it reads (oxygen,
+-- a red edge, CF4, CFC-11), so a null is a star where none showed: per state 1 - eta (1 - the product
+-- of each sign's absence), the belief model's own rows read as independent, as it reads them (signsRow).
+-- signs: every living world the sweep read and the signs it showed (truth Sweep.signs: oxygen "o2",
+-- "o2ch4" or "", then "|edge" or "|") with its count; each such star weighs eta dot(s_u, the row of
+-- those signs shown and the rest absent, no gas), the same certain reading as a null (signsLik).
+-- `finds` are then only the worlds showing makers, each weighed by its own records.
+-- kept: every world the sweep put on the chart (none of them is also learned as a census world).
+-- signNulls (D-209): stars whose life the sweep could read that showed nothing at all, each weighed
+-- 1 − η · (1 − Π over the signs of (1 − row)); `nulls` are then the stars beyond, that could show only
+-- makers' gases and did not (D-200's reading).
+export type SweepEvidence = { id: string, nulls: float, signNulls: float, finds: [WorldBelief], general: bool, signs: [(string, float)], kept: [string] }
 
 pure func gasRow() -> [float] = likelihoodRow(IndustrialGas, HostFGK)
+
+-- The rows a general sweep's signs read (the belief model's, at an FGK host), built once per learning.
+type SignRows = { o2: [float], o2ch4: [float], edge: [float], short: [float] }
+pure func signRows() -> SignRows =
+  { o2: likelihoodRow(O2, HostFGK), o2ch4: likelihoodRow(O2CH4, HostFGK), edge: likelihoodRow(RedEdge, HostFGK), short: likelihoodRow(ShortLivedGas, HostFGK) }
+
+-- Per state, the chance an FGK world shows at least one sign a general sweep reads, its long-lived gas
+-- row being `gas` (constant or faded). Night lights are not in it: a sweep's settle never reads them.
+pure func signsRow(r: SignRows, gas: [float]) -> [float] =
+  map(\i. 1.0 - (1.0 - nthOr(r.o2, i, 0.0)) * (1.0 - nthOr(r.edge, i, 0.0)) * (1.0 - nthOr(gas, i, 0.0)) * (1.0 - nthOr(r.short, i, 0.0)), range(0, 8))
+
+-- Per state, the chance an FGK world shows exactly a living world's signs `key` and no gas.
+pure func signsOf(r: SignRows, key: string, gas: [float]) -> [float] = {
+  let ox = \i. if startsWith(key, "o2ch4|") then nthOr(r.o2ch4, i, 0.0) else if startsWith(key, "o2|") then nthOr(r.o2, i, 0.0) else 1.0 - nthOr(r.o2, i, 0.0);
+  let ed = \i. if endsWith(key, "|edge") then nthOr(r.edge, i, 0.0) else 1.0 - nthOr(r.edge, i, 0.0);
+  map(\i. ox(i) * ed(i) * (1.0 - nthOr(gas, i, 0.0)) * (1.0 - nthOr(r.short, i, 0.0)), range(0, 8))
+}
+
+-- Per universe, log P(the living worlds' signs): each key's count times log(eta dot(s_u, its row));
+-- `gases` is each universe's gas row.
+pure func signsLik(e: SweepEvidence, r: SignRows, ss: [[float]], gases: [[float]]) -> [float] =
+  zipWith(\s gas. foldl(\a kn. match kn { (key, n) => a + n * logOf(hzWorldsPerStar() * dot(s, signsOf(r, key, gas))) }, 0.0, e.signs), ss, gases)
+
+-- Per universe, log P(signNulls stars showed nothing), every sign read (D-209).
+pure func signNullLik(e: SweepEvidence, r: SignRows, ss: [[float]], gases: [[float]]) -> [float] =
+  if e.signNulls > 0.0 then zipWith(\s gas. e.signNulls * logOf(1.0 - hzWorldsPerStar() * dot(s, signsRow(r, gas))), ss, gases) else map(\s. 0.0, ss)
 
 -- Before D-201 (fading false: runs recorded with surveyRules 1) every universe read the constant
 -- row; from D-201 each reads its own faded row (above), for the absences and the finds alike.
 pure func sweepLearned(k: Knowledge, e: SweepEvidence, fading: bool) -> Learned = {
   let eta = hzWorldsPerStar();
+  let r = signRows();
   if fading then {
     let fades = fadesOf(map(\n. n.params, k.nodes), k.shares);
+    let gases = map(\f. likelihoodRowFaded(IndustrialGas, HostFGK, f), fades);
     let findLik = foldl(\acc wb. addAll(acc, fadedMarginals(k.shares, fades, wb)), map(\s. 0.0, k.shares), e.finds);
-    let nullLik = zipWith(\s f. e.nulls * logOf(1.0 - eta * dot(s, likelihoodRowFaded(IndustrialGas, HostFGK, f))), k.shares, fades);
-    { world: "sweep:${e.id}", logLik: addAll(nullLik, findLik), groups: [] }
+    let nullLik = zipWith(\s gas. e.nulls * logOf(1.0 - eta * dot(s, gas)), k.shares, gases);
+    let lifeLik = addAll(signNullLik(e, r, k.shares, gases), if e.signs == [] then map(\s. 0.0, k.shares) else signsLik(e, r, k.shares, gases));
+    { world: "sweep:${e.id}", logLik: addAll(addAll(nullLik, findLik), lifeLik), groups: [] }
   } else {
-    let row = gasRow();
+    let g = gasRow();
+    let row = g;
     let findLik = foldl(\acc wb. addAll(acc, map(\s. logOf(dot(s, evidenceOf(wb.hostClass, wb.records))), k.shares)), map(\s. 0.0, k.shares), e.finds);
-    { world: "sweep:${e.id}", logLik: addAll(map(\s. e.nulls * logOf(1.0 - eta * dot(s, row)), k.shares), findLik), groups: [] }
+    let lifeLik = addAll(signNullLik(e, r, k.shares, map(\s. g, k.shares)), if e.signs == [] then map(\s. 0.0, k.shares) else signsLik(e, r, k.shares, map(\s. g, k.shares)));
+    { world: "sweep:${e.id}", logLik: addAll(addAll(map(\s. e.nulls * logOf(1.0 - eta * dot(s, row)), k.shares), findLik), lifeLik), groups: [] }
   }
 }
 
@@ -462,8 +505,9 @@ export pure func learnAll(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepE
 -- world fades with the time since its end, in every universe's weighing (above).
 export pure func learnAllWith(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence], fading: bool) -> Knowledge {
   let k = classesFor(k0, map(\wb. wb.host, beliefs));
-  let swept = flatMap(\e. map(\wb. wb.world, e.finds), sweeps);
-  let fair = filter(\wb. fairWorld(wb) && not arrivedWorld(k, wb.world) && not any(\w. w == wb.world, swept), beliefs);
+  -- the sweeps' finds as a set: a general sweep (D-209) keeps thousands
+  let swept = fromList(flatMap(\e. map(\wb. (wb.world, true), e.finds) ++ map(\w. (w, true), e.kept), sweeps));
+  let fair = filter(\wb. fairWorld(wb) && not arrivedWorld(k, wb.world) && not member(swept, wb.world), beliefs);
   let bare = map(\wb. { world: wb.world, logLik: censusMarginals(k, wb, fading), groups: [] }, fair);
   let sw = map(\e. sweepLearned(k, e, fading), sweeps);
   if k.fresh && sameLearned(bare ++ sw, k.learned) then k

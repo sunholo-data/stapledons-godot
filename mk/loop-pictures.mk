@@ -22,6 +22,48 @@ pictures-bake: ## D-193: bake every world picture in PICTURES_DIR without a bake
 pictures-publish: ## D-193 maintainers (gcloud): share the pictures painted here: secret scan, upload to the public bucket, add to the index and pins
 	@sh tools/picture_assets.sh publish $(PICTURES_DIR)
 
+# The rogue black hole's picture (loop-lab §1.7; Mark, 2026-12-17: "we didnt get a image for the
+# rougue black hole ... everyone will need it"). Rendered, never painted: one float64 Kerr ray per
+# pixel on the CPU (tools/hole_picture_render.gd, Godot headless, worker threads; about 10 minutes
+# on the Studio's shared cores), the real sky behind it (the pinned NOIRLab panorama with its stars), the 10 m
+# telescope's blur, True. sim/tools/hole_picture.ail checks the render against the kernel's hole
+# and adds it to PICTURES_DIR's own corpus under the key the loop asks for; make pictures-publish
+# shares it. The PNG is deterministic, so a maintainer's render reproduces the shared blob.
+HOLE_PICTURE_OUT ?= $(SCRATCH)/hole-picture
+HOLE_PICTURE_SIZE ?= 512
+# About 10 min measured at 512 px on 4 threads; allow 1 hour ceiling for shared-host load.
+HOLE_PICTURE_TIMEOUT_S ?= 3600
+SKY_RAW := data/raw/background
+.PHONY: hole-picture
+hole-picture: ## loop-lab §1.7: render the rogue black hole as the 10 m telescope sees it from the observing radius (CPU float64 Kerr, True; HOLE_PICTURE_THREADS, default 4) and add it to PICTURES_DIR's corpus
+	@sh tools/sky_assets.sh fetch inputs 'noirlab_10k\.tif$$' >/dev/null
+	@if [ ! -f $(SKY_RAW)/noirlab_10k.png ] || [ $(SKY_RAW)/noirlab_10k.tif -nt $(SKY_RAW)/noirlab_10k.png ]; then sips -s format png $(SKY_RAW)/noirlab_10k.tif --out $(SKY_RAW)/noirlab_10k.png >/dev/null; fi
+	@mkdir -p $(HOLE_PICTURE_OUT)
+	@$(SCRIPT_GATE) hole-picture $(HOLE_PICTURE_OUT)/render.log $(HOLE_PICTURE_TIMEOUT_S) '^hole-picture: 1 frame, [1-9][0-9]* checks, 0 failures$$' -- nice -n 20 $(GODOT) --headless --path . --script tools/hole_picture_render.gd -- $(abspath $(HOLE_PICTURE_OUT)) $(HOLE_PICTURE_SIZE)
+	@grep '^hole-picture:' $(HOLE_PICTURE_OUT)/render.log | grep -v ' rows (' || true
+	@$(LOOP_RUN) --caps IO,FS --entry main --args-json '{"dir":"$(PICTURES_DIR)","render":"$(HOLE_PICTURE_OUT)","view":"true"}' sim/tools/hole_picture.ail
+	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
+
+# The ship's model of the same hole (Mark, 2026-12-17: "the black hole picture I see on the desktop
+# is very low res"): the same geometry, sky and frame without the telescope's blur, Processed, at
+# 1024 pixels (about two rays a pixel, more on the shadow's edge: 2.1 million rays, 65 minutes on
+# 14 of the Studio's threads; on the default 4 (HOLE_PICTURE_THREADS) some hours, at nice 20 so a
+# game on the Studio stays smooth). Its own key (picture.holeModelConds); the companion page offers it
+# beside the True picture, a tap switching between them. make pictures-publish shares it.
+HOLE_MODEL_OUT ?= $(SCRATCH)/hole-model
+HOLE_MODEL_SIZE ?= 1024
+# Hours on the default 4 threads at 1024 px; allow 8 hours ceiling.
+HOLE_MODEL_TIMEOUT_S ?= 28800
+.PHONY: hole-model
+hole-model: ## loop-lab §1.7: render the ship's model of the rogue hole (no telescope blur, Processed, 1024 px; hours on the default 4 threads) and add it to PICTURES_DIR's corpus
+	@sh tools/sky_assets.sh fetch inputs 'noirlab_10k\.tif$$' >/dev/null
+	@if [ ! -f $(SKY_RAW)/noirlab_10k.png ] || [ $(SKY_RAW)/noirlab_10k.tif -nt $(SKY_RAW)/noirlab_10k.png ]; then sips -s format png $(SKY_RAW)/noirlab_10k.tif --out $(SKY_RAW)/noirlab_10k.png >/dev/null; fi
+	@mkdir -p $(HOLE_MODEL_OUT)
+	@$(SCRIPT_GATE) hole-model $(HOLE_MODEL_OUT)/render.log $(HOLE_MODEL_TIMEOUT_S) '^hole-picture: 1 frame, [1-9][0-9]* checks, 0 failures$$' -- nice -n 20 $(GODOT) --headless --path . --script tools/hole_picture_render.gd -- $(abspath $(HOLE_MODEL_OUT)) $(HOLE_MODEL_SIZE) 24.0 model
+	@grep '^hole-picture:' $(HOLE_MODEL_OUT)/render.log | grep -v ' rows (' || true
+	@$(LOOP_RUN) --caps IO,FS --entry main --args-json '{"dir":"$(PICTURES_DIR)","render":"$(HOLE_MODEL_OUT)","view":"model"}' sim/tools/hole_picture.ail
+	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
+
 # AC15 for pictures: a scripted game (seed 126, the Sol start: one push to Tau Ceti's HZ world, which
 # has complex life) in plain mode with a fixture corpus: the arrival's picture is the corpus's (exact
 # key), recorded in the run file by key and sha256; its replay reproduces every screen and input

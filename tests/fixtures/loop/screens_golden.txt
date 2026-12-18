@@ -80,12 +80,12 @@ reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 1
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years    mass spent      light on arrival   
- [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y           
- [2]  ● Tau Ceti e                  ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y           
- [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y           
- [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y           
- [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y           
+  by cruise:                        ship years    Earth years   mass spent     light age      minds 
+ [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y        0% 
+ [2]  ● Tau Ceti e                  ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y        0% 
+ [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y       40% 
+ [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y        0% 
+ [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y        0% 
                                                                                                     
    [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
    [e] end the voyage                                                                               
@@ -274,8 +274,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [t] watch tick: off · month · year; with a tick the timeline stops at each tick row until a key  
    [k] the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel:
      the finds)                                                                                     
-   on a finds lens: [K] order (kind · nearest · newest light)  [F] kind  [H] host star  [D] within  
-     [/] search (again: clear it)                                                                   
+   on a finds lens: [K] order (most interesting · kind · nearest · newest light)  [F] kind  [H] host
+     star  [D] within  [/] search (again: clear it)                                                 
    a number or [↑][↓] picks a find; [Enter] opens its card (a find off the chart goes on it first:  
      no clock moves); [PgDn][PgUp] page                                                             
    while time plays out, any key skips to the end of the timeline (Esc, when watching)              
@@ -416,12 +416,12 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years    mass spent      light on arrival   
- [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y           
- [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y           
- [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y           
- [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y           
- [12] ○ Wolf 1061 c                 ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y           
+  by cruise:                        ship years    Earth years   mass spent     light age      minds 
+ [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y        0% 
+ [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y       40% 
+ [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y        0% 
+ [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y        0% 
+ [12] ○ Wolf 1061 c                 ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y        0% 
                                                                                                     
    [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
    [e] end the voyage                                                                               
@@ -439,25 +439,25 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86
    lens & sweep 321  arrived 1                  
- [K] by kind  [F] all kinds  [H] all stars  [D] 
-   all  [/] search   2,000 of 2,000             
+ [K] by most interesting  [F] all kinds  [H] all
+   stars  [D] all  [/] search   2,000 of 2,000  
                                                 
  ◆ minds  ··1·11131122234543334334635864        
  ● life   ·12255565666789+++9+++++++++++        
  ○ HZ     ·3++++++++++++++++++++++++++++        
           0      21      82     186  330 ly (√) 
                                                 
-    #    find                  ly  light y  how 
-    1 ◆ Gaia DR3 22904147    3.2     25.2  ≈    
-    2 ◆ Gaia DR3 23240158    8.0     45.0  ≈    
-▶   3 ◆ Gaia DR3 23576170   12.8     14.8  ≈    
-        ≈ heard by radio · FGK star · 13.8 ly   
+    #    find                 ly     minds  how 
+    1 ◆ Gaia DR3 2424819   22.4       30%  ≈    
+    2 ◆ Gaia DR3 4769836   32.4       30%  ≈    
+▶   3 ◆ Gaia DR3 4937894   56.4       30%  ≈    
+        ≈ heard by radio · FGK star · 57.4 ly   
   ↓ more below: PgDn (A− on the page fits more) 
 ────────────────────────────────────────────────
  ▶ GO    [1-2000] find  [Enter] chart it        
  ◷ REST  [w] 1 y                                
  ■ END   [e] end the voyage                     
- ▦ CHART [k] lens  [K] by kind  [F] all kinds   
+ ▦ CHART [k] lens  [K] by odds  [F] all kinds   
          [H] host  [D] within  [/] search       
  ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit
 === finds 60×30, find 3 picked
@@ -469,27 +469,27 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
    sweep 321  arrived 1                                     
- [K] by kind  [F] all kinds  [H] all stars  [D] all  [/]    
-   search   2,000 of 2,000                                  
+ [K] by most interesting  [F] all kinds  [H] all stars  [D] 
+   all  [/] search   2,000 of 2,000                         
                                                             
  ◆ minds  ····1·1·1211112111233432222332232352336642        
  ● life   ··121243444444355565786788798+9++9++++9+++        
  ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
           0         21         82        186     330 ly (√) 
                                                             
-    #    find                              ly  light y  how 
-    1 ◆ Gaia DR3 229041472 · HZ world    3.2     25.2  ≈    
-    2 ◆ Gaia DR3 232401587 · HZ world    8.0     45.0  ≈    
-▶   3 ◆ Gaia DR3 235761702 · HZ world   12.8     14.8  ≈    
-        ≈ heard by radio · FGK star · 13.8 ly from Sol ·    
-          light 14.8 y old                                  
+    #    find                             ly     minds  how 
+    1 ◆ Gaia DR3 242481932 · HZ worl   22.4       30%  ≈    
+    2 ◆ Gaia DR3 47698368 · HZ world   32.4       30%  ≈    
+▶   3 ◆ Gaia DR3 49378943 · HZ world   56.4       30%  ≈    
+        ≈ heard by radio · FGK star · 57.4 ly from Sol ·    
+          light 99.4 y old                                  
         seen: leakage  ◆ makers? candidate                  
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find  [Enter] chart it                   
  ◷ REST   [w] 1 y                                           
  ■ END    [e] end the voyage                                
- ▦ CHART  [k] lens  [K] by kind  [F] all kinds  [H] host    
+ ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] host    
           [D] within  [/] search    ↑↓ ←→ Esc n q           
 === finds 100×36, nearest first
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
@@ -497,7 +497,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                       
- [K] by nearest  [F] all kinds  [H] all stars  [D] all  [/] search   2,000 of 2,000                 
+ [K] by kind  [F] all kinds  [H] all stars  [D] all  [/] search   2,000 of 2,000                    
                                                                                                     
  ◆ minds  ·······1···1··1·2·2·1·1·11·111·11222222211211112211212121223121224333221                  
  ● life   ····111·1222222223232232223324334244453545453546475656647656777776568785                  
@@ -505,27 +505,27 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
           0                 21                82                186            330 ly (√)           
                                                                                                     
     #    find                                         ly  light y      life     minds  how          
-    1 ○ Gaia DR3 01972 · HZ world                   1.0     23.0       10%        0%  ·             
-    2 ○ Gaia DR3 7932 · HZ world                    1.1     33.1       10%        0%  ·             
-    3 ● Gaia DR3 227711218 · HZ world               1.3     19.3       60%        0%  ·             
-    4 ○ Gaia DR3 22778178 · HZ world                1.4     29.4       10%        0%  ·             
-    5 ○ Gaia DR3 455351504 · HZ world               1.5     5.50       10%        0%  ·             
-    6 ○ Gaia DR3 45542464 · HZ world                1.6     15.6       10%        0%  ·             
-    7 ○ Gliese 1790 b                               1.7     41.7       10%        0%  ·             
-    8 ○ Gliese 750 b                                1.8     1.80       10%        0%  ·             
-    9 ○ Gaia DR3 701579 · HZ world                  2.0     31.0       10%        0%  ·             
-   10 ● Gaia DR3 77539 · HZ world                   2.1     41.1       60%        0%  ⊙             
-   11 ○ Gliese 1865 b                               2.2     17.2       10%        0%  ·             
-   12 ○ Gliese 825 b                                2.3     27.3       10%        0%  ⊙             
-   13 ○ Gaia DR3 456051111 · HZ world               2.5     13.5       10%        0%  ⊙             
-   14 ○ Gaia DR3 4561271 · HZ world                 2.6     23.6       10%        0%  ·             
-   15 ○ Gaia DR3 683691397 · HZ world               2.7     49.7       10%        0%  ⊙             
-   16 ● Gaia DR3 68376357 · HZ world                2.8     9.80       60%        0%  ·             
-   17 ○ Gaia DR3 1401186 · HZ world                 3.0     39.0       10%        0%  ·             
+    1 ◆ Gaia DR3 229041472 · HZ world               3.2     25.2       12%       30%  ≈             
+    2 ◆ Gaia DR3 232401587 · HZ world               8.0     45.0       10%       30%  ≈             
+    3 ◆ Gaia DR3 235761702 · HZ world              12.8     14.8       13%       30%  ≈             
+    4 ◆ Gaia DR3 239121817 · HZ world              17.6     34.6       11%       30%  ≈             
+    5 ◆ Gaia DR3 4669023 · HZ world                18.0     41.0       10%       30%  ≈             
+    6 ◆ Gaia DR3 242481932 · HZ world              22.4     54.4       14%       30%  ≈             
+    7 ◆ Gaia DR3 47026138 · HZ world               22.8     60.8       13%       30%  ≈             
+    8 ◆ Gaia DR3 47362253 · HZ world               27.6     30.6       11%       30%  ⊙             
+    9 ◆ Gaia DR3 47698368 · HZ world               32.4     50.4       14%       30%  ≈             
+   10 ◆ Gaia DR3 48034483 · HZ world               37.2     70.2       12%       30%  ≈             
+   11 ◆ Gaia DR3 48370598 · HZ world               42.0     90.0       10%       30%  ◉             
+   12 ◆ Gaia DR3 48706713 · HZ world               46.8     59.8       13%       30%  ≈             
+   13 ◆ Gaia DR3 49042828 · HZ world               51.6     79.6       11%       30%  ≈             
+   14 ◆ Gaia DR3 49378943 · HZ world               56.4     99.4       14%       30%  ≈             
+   15 ◆ Gaia DR3 497141058 · HZ world              61.2     69.2       12%       30%  ≈             
+   16 ◆ Gaia DR3 500501173 · HZ world              66.0     89.0       10%       30%  ≈             
+   17 ◆ Gaia DR3 479569 · HZ world                 69.5     88.5       10%       30%  ≈             
   ↓ more below: PgDn (A− on the page fits more)                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                             ◷ REST   [w] 1 y                                
- ■ END    [e] end the voyage                        ▦ CHART  [k] lens  [K] by nearest  [F] all kinds
+ ■ END    [e] end the voyage                        ▦ CHART  [k] lens  [K] by kind  [F] all kinds   
                                                              [H] host  [D] within  [/] search       
  ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                                    
 === finds 160, M stars matching “h3”, a find on the chart picked (its card beside)
@@ -534,7 +534,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                                                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                                                                                   
- [K] by kind  [F] all kinds  [H] M stars  [D] all  [/] “h3”   39 of 2,000                                                                                       
+ [K] by most interesting  [F] all kinds  [H] M stars  [D] all  [/] “h3”   39 of 2,000                                                                           
                                                                                                                                                                 
  ◆ minds  ·················································1······················                                                                              
  ● life   ······1················1·············1···················1·······1······                                                                              
@@ -542,54 +542,54 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
           0                 21                82                186            330 ly (√)                                                                       
                                                                                                                                                                 
   #    find                                         ly  light y      life     minds  how                                                                        
-  1 ◆ Gliese 345 b                              156.3    201.3       10%       30%  ≈                                                                           
-  2 ● Gaia DR3 68376357 · HZ world                2.8     9.80       60%        0%  ·                                                                           
-  3 ● Gaia DR3 25067336 · HZ world               34.1     70.1       60%        0%  ·                                                                           
-  4 ● Gliese 315 b                               91.1    106.1       60%        0%  ·                                                                           
-  5 ● Gaia DR3 14896399 · HZ world              213.8    262.8       60%        0%  ·                                                                           
-  6 ● Gaia DR3 41636378 · HZ world              270.8    298.8       60%        0%  ·                                                                           
-  7 ○ Gaia DR3 2298139 · HZ world                 4.3     43.3       10%        0%  ◉                                                                           
-  8 ○ Gaia DR3 68915333 · HZ world               10.5     43.5       10%        0%  ·                                                                           
-  9 ○ Gaia DR3 69454309 · HZ world               18.2     27.2       10%        0%  ·                                                                           
- 10 ○ Gaia DR3 23989384 · HZ world               18.7     52.7       10%        0%  ·                                                                           
- 11 ○ Gliese 360 b                               26.4     36.4       10%        0%  ·                                                                           
- 12 ○ Gaia DR3 25606312 · HZ world               41.8     53.8       10%        0%  ◉                                                                           
- 13 ○ Gaia DR3 50190387 · HZ world               68.0    105.0       10%        0%  ·                                                                           
- 14 ○ Gaia DR3 50729363 · HZ world               75.7     88.7       10%        0%  ⊙                                                                           
- 15 ○ Gaia DR3 51268339 · HZ world               83.4    122.4       10%        0%  ·                                                                           
- 16 ○ Gliese 390 b                               91.6    131.6       10%        0%  ◉                                                                           
- 17 ○ Gaia DR3 6881366 · HZ world                99.3    115.3       10%        0%  ·                                                                           
- 18 ○ Gaia DR3 7420342 · HZ world               107.0    149.0       10%        0%  ·                                                                           
- 19 ○ Gaia DR3 7959318 · HZ world               114.7    132.7       10%        0%  ·                                                                           
- 20 ○ Gaia DR3 32543393 · HZ world              140.9    183.9       10%        0%  ·                                                                           
- 21 ○ Gaia DR3 33082369 · HZ world              148.6    167.6       10%        0%  ·                                                                           
- 22 ○ Gaia DR3 34160321 · HZ world              164.0    185.0       10%        0%  ·                                                                           
- 23 ○ Gaia DR3 58744396 · HZ world              190.2    236.2       10%        0%  ⊙                                                                           
-▶24 ○ Gaia DR3 588143 · HZ world                191.2    194.2       10%        0%  · ▶3    reason card [3] ◆ Gliese 1061 · technosignature · strong · 12.0 ly ·
+  1 ◆ Gliese 345 b                              156.3    201.3       13%       30%  ≈                                                                           
+  2 ● Gaia DR3 25067336 · HZ world               34.1     70.1       60%  1 in 11k  ·                                                                           
+  3 ● Gaia DR3 14896399 · HZ world              213.8    262.8       60%  1 in 11k  ·                                                                           
+  4 ○ Gaia DR3 32543393 · HZ world              140.9    183.9       14%  1 in 11k  ·                                                                           
+  5 ○ Gaia DR3 60361324 · HZ world              213.3    237.3       13%  1 in 11k  ·                                                                           
+  6 ○ Gliese 330 b                              286.2    316.2       12%  1 in 11k  ⊙                                                                           
+  7 ○ Gaia DR3 67837381 · HZ world              320.1    351.1       11%  1 in 11k  ·                                                                           
+  8 ○ Gaia DR3 50190387 · HZ world               68.0    105.0       10%  1 in 11k  ·                                                                           
+  9 ○ Gaia DR3 7420342 · HZ world               107.0    149.0       10%  1 in 11k  ·                                                                           
+ 10 ○ Gaia DR3 4062833 · HZ world               256.4    289.4       14%  1 in 12k  ⊙                                                                           
+ 11 ○ Gaia DR3 2298139 · HZ world                 4.3     43.3       13%  1 in 12k  ◉                                                                           
+ 12 ○ Gaia DR3 25606312 · HZ world               41.8     53.8       13%  1 in 14k  ◉                                                                           
+ 13 ○ Gaia DR3 50729363 · HZ world               75.7     88.7       12%  1 in 14k  ⊙                                                                           
+ 14 ○ Gaia DR3 7959318 · HZ world               114.7    132.7       12%  1 in 14k  ·                                                                           
+ 15 ○ Gaia DR3 33082369 · HZ world              148.6    167.6       11%  1 in 14k  ·                                                                           
+ 16 ○ Gliese 375 b                              221.5    246.5       10%  1 in 14k  ·                                                                           
+ 17 ● Gaia DR3 68376357 · HZ world                2.8     9.80       60%  1 in 15k  ·                                                                           
+ 18 ○ Gaia DR3 43253306 · HZ world              293.9    299.9       14%  1 in 15k  ·                                                                           
+ 19 ○ Gliese 300 b                              221.0    221.0       10%  1 in 15k  ·                                                                           
+▶20 ○ Gaia DR3 588143 · HZ world                191.2    194.2       12%  1 in 17k  · ▶3    reason card [3] ◆ Gliese 1061 · technosignature · strong · 12.0 ly ·
         · imaged at rest · M star · 192.2 ly from Sol · light 194.2 y old                     light 12.0 y old                                                  
         seen: the world itself                                                                 the light says now: life 60%  minds 40%  · seen: leakage         
         [Enter] its card: on the chart as 3 (burns, lens)                                      [3c]  conserve 13.2 ship y  19.2 Earth y  3,000 kg               
- 25 ○ Gaia DR3 59283372 · HZ world              197.9    219.9       10%        0%  ·                 ×1.5 Earth/ship · light 31.2 y old at arrival             
- 26 ○ Gaia DR3 59822348 · HZ world              205.6    253.6       10%        0%  ·          [3s]  cruise   6.00 ship y  14.4 Earth y  7,800 kg               
- 27 ○ Gliese 30 b                               207.1    237.1       10%        0%  ·                 ×2.4 Earth/ship · light 26.4 y old at arrival             
- 28 ○ Gaia DR3 60361324 · HZ world              213.3    237.3       10%        0%  ·          [3p]  push     1.80 ship y  12.2 Earth y  19.8 t                 
- 29 ○ Gliese 300 b                              221.0    221.0       10%        0%  ·                 ×6.8 Earth/ship · light 24.2 y old at arrival  can't      
- 30 ○ Gliese 375 b                              221.5    246.5       10%        0%  ·                   afford                                                  
- 31 ○ Gaia DR3 15974351 · HZ world              229.2    230.2       10%        0%  ◉          at arrival (cruise): alive 55%  minds 10%                        
- 32 ○ Gaia DR3 16513327 · HZ world              236.9    263.9       10%        0%  ·          offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░         
- 33 ○ Gaia DR3 17052303 · HZ world              244.6    247.6       10%        0%  ·                                                                           
- 34 ○ Gaia DR3 4062833 · HZ world               256.4    289.4       10%        0%  ⊙                                                                           
- 35 ○ Gaia DR3 42175354 · HZ world              278.5    282.5       10%        0%  ·                                                                           
- 36 ○ Gliese 330 b                              286.2    316.2       10%        0%  ⊙                                                                           
- 37 ○ Gaia DR3 43253306 · HZ world              293.9    299.9       10%        0%  ·                                                                           
- 38 ○ Gaia DR3 6682936 · HZ world               305.7    341.7       10%        0%  ·                                                                           
- 39 ○ Gaia DR3 67837381 · HZ world              320.1    351.1       10%        0%  ·                                                                           
+ 21 ○ Gaia DR3 51268339 · HZ world               83.4    122.4       14%  1 in 20k  ·                 ×1.5 Earth/ship · light 31.2 y old at arrival             
+ 22 ○ Gaia DR3 58744396 · HZ world              190.2    236.2       12%  1 in 20k  ⊙          [3s]  cruise   6.00 ship y  14.4 Earth y  7,800 kg               
+ 23 ○ Gaia DR3 15974351 · HZ world              229.2    230.2       12%  1 in 20k  ◉                 ×2.4 Earth/ship · light 26.4 y old at arrival             
+ 24 ○ Gaia DR3 68915333 · HZ world               10.5     43.5       10%  1 in 21k  ·          [3p]  push     1.80 ship y  12.2 Earth y  19.8 t                 
+ 25 ○ Gaia DR3 6682936 · HZ world               305.7    341.7       12%  1 in 24k  ·                 ×6.8 Earth/ship · light 24.2 y old at arrival  can't      
+ 26 ○ Gliese 390 b                               91.6    131.6       11%  1 in 30k  ◉                   afford                                                  
+ 27 ○ Gaia DR3 23989384 · HZ world               18.7     52.7       12%  1 in 31k  ·          at arrival (cruise): alive 55%  minds 10%                        
+ 28 ● Gaia DR3 41636378 · HZ world              270.8    298.8       60%  1 in 32k  ·          offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░         
+ 29 ○ Gaia DR3 16513327 · HZ world              236.9    263.9       14%  1 in 32k  ·                                                                           
+ 30 ○ Gaia DR3 59283372 · HZ world              197.9    219.9       14%  1 in 33k  ·                                                                           
+ 31 ○ Gaia DR3 34160321 · HZ world              164.0    185.0       10%  1 in 33k  ·                                                                           
+ 32 ● Gliese 315 b                               91.1    106.1       60%  1 in 34k  ·                                                                           
+ 33 ○ Gaia DR3 69454309 · HZ world               18.2     27.2       12%  1 in 36k  ·                                                                           
+ 34 ○ Gliese 30 b                               207.1    237.1       11%  1 in 42k  ·                                                                           
+ 35 ○ Gaia DR3 6881366 · HZ world                99.3    115.3       13%  1 in 77k  ·                                                                           
+ 36 ○ Gliese 360 b                               26.4     36.4       14%  1 in 83k  ·                                                                           
+ 37 ○ Gaia DR3 17052303 · HZ world              244.6    247.6       11%  1 in 91k  ·                                                                           
+ 38 ○ Gaia DR3 42175354 · HZ world              278.5    282.5       10%  1 in 91k  ·                                                                           
+ 39 ○ Gaia DR3 59822348 · HZ world              205.6    253.6       11% 1 in 100k  ·                                                                           
                                                                                                                                                                 
    a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list                                                                             
 ▣ picture: the sky as the ship sees it                                                                                                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO     [1-39] find  [Enter] its card                                           ◷ REST   [w] 1 y                                                              
- ■ END    [e] end the voyage                                                      ▦ CHART  [k] lens  [K] by kind  [F] all kinds  [H] M  [D] within              
+ ■ END    [e] end the voyage                                                      ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] M  [D] within              
                                                                                            [/] clear “h3”                                                       
  ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                                                                                                
 === finds 80×24, on the page of find 1500 (page 150)
@@ -599,21 +599,243 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge m Chart o Plans f Crew r Timeline i Hindsight l Log j Notes ? Help    
 ────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                            
- 1493 ○ Gaia DR3 60963947 · HZ world   221.9    268.9       10%        0%  ·    
- 1494 ○ Gaia DR3 382621308 · HZ world  222.6    230.6       10%        0%  ·    
- 1495 ○ Gaia DR3 38269268 · HZ world   222.7    240.7       10%        0%  ·    
- 1496 ○ Gaia DR3 610261594 · HZ world  222.8    266.8       10%        0%  ·    
- 1497 ○ Gaia DR3 61033554 · HZ world   222.9    226.9       10%        0%  ·    
- 1498 ○ Gaia DR3 155611669 · HZ world  223.3    242.3       10%        0%  ·    
- 1499 ○ Gaia DR3 15568629 · HZ world   223.4    252.4       10%        0%  ·    
-▶1500 ○ Gliese 915 b                   223.6    238.6       10%        0%  ·    
-        · imaged at rest · M star · 224.6 ly from Sol · light 238.6 y old       
-        seen: the world itself                                                  
+ 1492 ○ Gliese 610 b                   187.8    197.8       13%  1 in 40k  ·    
+ 1493 ○ Gaia DR3 42491133 · HZ world    61.7     94.7       12%  1 in 40k  ⊙    
+ 1494 ○ Gliese 425 b                   139.2    164.2       12%  1 in 40k  ·    
+ 1495 ○ Gaia DR3 38199661 · HZ world   221.7    232.7       12%  1 in 40k  ·    
+ 1496 ○ Gaia DR3 46347948 · HZ world    13.1     61.1       11%  1 in 40k  ·    
+ 1497 ○ Gaia DR3 293721184 · HZ world   95.6    129.6       11%  1 in 40k  ·    
+ 1498 ○ Gliese 1420 b                  178.1    198.1       11%  1 in 40k  ·    
+ 1499 ○ Gaia DR3 63322712 · HZ world   255.6    267.6       11%  1 in 40k  ·    
+▶1500 ○ Gaia DR3 35701943 · HZ world    52.0     95.0       10%  1 in 40k  ·    
+        · imaged at rest · FGK star · 53.0 ly from Sol · light 95.0 y old       
   ↓ more below: PgDn (A− on the page fits more)                                 
 ────────────────────────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                   ◷ REST   [w] 1 y                      
           [Enter] chart it                                                      
- ■ END    [e] end the voyage              ▦ CHART  [k] lens  [K] by kind        
+ ■ END    [e] end the voyage              ▦ CHART  [k] lens  [K] by odds        
                                                    [F] all kinds  [H] host      
                                                    [D] within  [/] search       
  ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                
+=== voyage lens 60×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+ [k]  destinations 6  every find 2,000  heard 86  lens &    
+   sweep 321  arrived 3 ▸voyage 4                           
+                                                            
+voyage swept 60% of the sky to 300 ly from the hole · 2 lens
+  looks · 1 world visited · 2.00 y studying life · 2,000    
+  finds                                                     
+                                                            
+route · 20 ly across     reach · √ ly from Sol              
+    ▶ 3                        ⢀⠠⠐ ⠂⠂⠂⠂⠄⡀                   
+     ⠱⣄                      ⠄⠊          ⠁⠢                 
+      ⠈⠣⡀                  ⡐⠁              ⠈⢢               
+        ⠙⢦                ⡐                  ⢣              
+          ⠑⣄             ⢀⠂       ▶⢤⡀        ⠈⡆             
+           ⠈⠣◉           ⢰          ⠟⠂        ⡇             
+             ⠘⢦          ⠘⡄                  ⢀⠇             
+               ⠑⣄         ⢳⡀                 ⡜              
+              1⣠⠬2 0       ⠳⡄              ⢀⠞               
+                            ⠈⠳⣄          ⣠⠔⠉                
+                 ◉             ⠉⠒⠲⠤⠤⠤⠤⠔⠒⠉                   
+                                                            
+▶ the ship  0 1 2 … stops (the table's numbers)             
+⣀⠤ the route flown  ◉ a world looked at by lens             
+⠒⠒ reach 300 ly from the hole: dense where swept (60%),     
+  dotted where not                                          
+top-down; the route at true scale, the reach with Sol at the
+  centre                                                    
+                                                            
+ ship y │ Earth y │ the route, the sweeps and the lens looks
+   0.00 │       0 │  0 the rogue black hole: the emergence  
+   0.62 │      12 │  1 Sol: thrown home by the hole         
+   1.90 │      17 │  2 the rogue black hole                 
+   1.90 │      17 │    ⊙ sweep to 300 ly from the hole (then
+        │         │      3.5 ly from Sol): 60% of the sky   
+        │         │      46,036 stars read · 538 worlds kept
+        │         │      · 1,234 living counted             
+   3.10 │      22 │    ◉ lens look: Barnard's Star · HZ     
+        │         │      world through the hole · S/N 12 ·  
+        │         │      radio too                          
+   3.30 │      22 │    ◉ lens look: Alpha Centauri B · HZ   
+        │         │      world through the hole · too faint 
+        │         │      to read                            
+   4.74 │      30 │  3 Gaia DR3 3741297293732404352 · HZ    
+        │         │      world  ◎ visited                   
+        │         │    Microbes · life ✓ · minds none seen  
+   4.74 │      30 │  ▶ now: at Gaia DR3 3741297293732404352 
+        │         │      · HZ world                         
+▣ picture: the sky as the ship sees it                      
+────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                                        
+ ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage    ↑↓ ←→ k Esc n q              
+=== voyage lens 100×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k]  destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3 ▸voyage 4             
+                                                                                                    
+voyage swept 60% of the sky to 300 ly from the hole · 2 lens looks · 1 world visited · 2.00 y       
+  studying life · 2,000 finds                                                                       
+                                                                                                    
+route · 20 ly across           reach · √ ly from Sol                                                
+     ▶ 3                               ⢀ ⠄⠄⠐ ⠂⠐⠠ ⡀            ▶ the ship  0 1 2 … stops (the table's
+      ⠓⣄                             ⠄⠐           ⠁⠐⠠           numbers)                            
+       ⠈⠣⡀                         ⠄⠁                ⠈⠠       ⣀⠤ the route flown  ◉ a world looked  
+         ⠙⢤⡀                     ⠠⠁                    ⠘⢆       at by lens                          
+           ⠑⣄                   ⢀⠂                      ⠈⣆    ⠒⠒ reach 300 ly from the hole: dense  
+            ⠈⠢⡀                 ⠄          ▶⡀            ⢸⡀     where swept (60%), dotted where not 
+              ⠈⢦               ⢀⠂           ⠉⣳⡄           ⡇   top-down; the route at true scale, the
+                ⠱◉             ⠸⡄            ⠁            ⡇     reach with Sol at the centre        
+                  ⠳⡀            ⡇                        ⢰⠁                                         
+                   ⠘⢆           ⠸⡄                      ⢀⠏                                          
+                     ⣙2 0        ⠘⡄                    ⢠⠎                                           
+                 1⠚⠉⠉⠁            ⠈⠢⡀                ⢀⠔⠁                                            
+                                    ⠈⠳⢤⡀          ⣀⡠⠖⠁                                              
+                      ◉                ⠈⠉⠒⠒⠦⠤⠤⠤⠒⠒⠉⠁                                                 
+                                                                                                    
+ ship y │ Earth y │ the route, the sweeps and the lens looks                                        
+   0.00 │       0 │  0 the rogue black hole: the emergence                                          
+   0.62 │      12 │  1 Sol: thrown home by the hole                                                 
+   1.90 │      17 │  2 the rogue black hole                                                         
+   1.90 │      17 │    ⊙ sweep to 300 ly from the hole (then 3.5 ly from Sol): 60% of the sky       
+        │         │      46,036 stars read · 538 worlds kept · 1,234 living counted                 
+   3.10 │      22 │    ◉ lens look: Barnard's Star · HZ world through the hole · S/N 12 · radio too 
+   3.30 │      22 │    ◉ lens look: Alpha Centauri B · HZ world through the hole · too faint to read
+   4.74 │      30 │  3 Gaia DR3 3741297293732404352 · HZ world  ◎ visited                           
+        │         │    Microbes · life ✓ · minds none seen                                          
+   4.74 │      30 │  ▶ now: at Gaia DR3 3741297293732404352 · HZ world                              
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ↑↓ ←→ k Esc n q                                            
+=== finds with visited worlds 60×30, the first (minds found) picked
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
+   sweep 321  arrived 3  voyage 4                           
+ [K] by most interesting  [F] all kinds  [H] all stars  [D] 
+   all  [/] search   2,000 of 2,000                         
+                                                            
+ ◆ minds  ····1·1·1211112111233432222332232342336642        
+ ● life   1·121243444444355565786788798+9++9++++9+++        
+ ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
+ ◎ visit  1········1························1·······        
+          0         21         82        186     330 ly (√) 
+                                                            
+    #    find                             ly     minds  how 
+▶   1 ◆ Gaia DR3 4669023 · HZ world    18.0   ◆ found  ◎    
+        ◎ visited · arrived in Earth year 12 · Active       
+          technological minds confirmed                     
+        what arriving found: Technological · life ✓ · minds 
+          ◆ found                                           
+  ↓ more below: PgDn (A− on the page fits more)             
+────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                                     
+ ◷ REST   [w] 1 y                                           
+ ■ END    [e] end the voyage                                
+ ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] host    
+          [D] within  [/] search    ↑↓ ←→ V Esc n q         
+=== destinations with visited worlds on the plot (◎), 100×0
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3  voyage 4             
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤◎                       ◎     [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                              [2]  ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11       [3]  ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                              [10] ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3         [11] ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                              [12] ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                               6 of 2,000 shown · [k] all finds                              
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
+  ◎ visited: life as found                                                                          
+                                                                                                    
+press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ↑↓ ←→ k V Esc n q                                          
+=== finds with visited worlds 60×30, on the page of the docked world (page 125)
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
+ 20.0 t free │ 0.0 ly from Sol │ seed 7                     
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+  ↑ more above: PgUp                                        
+ 1990 ○ Gaia DR3 51604454 · HZ world   88.2        0%  ·    
+ 1991 ○ Gaia DR3 17654926 · HZ world  253.2        0%  ·    
+ 1992 ○ Gaia DR3 258021213 · HZ worl   44.6        0%  ·    
+ 1993 ○ Gaia DR3 59752741 · HZ world  204.6        0%  ◉    
+ 1994 ○ Gaia DR3 42777977 · HZ world  287.1        0%  ·    
+ 1995 ○ Gaia DR3 01972 · HZ world       1.0        0%  ·    
+ 1996 ○ Gaia DR3 509251264 · HZ worl   78.5        0%  ·    
+ 1997 ○ Gliese 1500 b                 161.0        0%  ·    
+ 1998 ○ Gaia DR3 679001028 · HZ worl  321.0        0%  ·    
+ 1999 ● Gaia DR3 6076746 · HZ world   219.1      gone  ◎    
+▶2000 ● Gliese 5 b                      0.0 none seen  ◎    
+        ◎ visited · arrived in Earth year 30 · Living       
+          biosphere confirmed                               
+        what arriving found: Microbes · life ✓ · minds none 
+          seen                                              
+        the light says now: life 11% · minds 1 in 18k (light
+  ↓ more below: PgDn (A− on the page fits more)             
+────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                                     
+ ◷ REST   [w] 1 y                                           
+ ■ END    [e] end the voyage                                
+ ▦ CHART  [k] lens  [K] by odds  [F] all kinds  [H] host    
+          [D] within  [/] search    ↑↓ ←→ V Esc n q         
+=== finds with visited worlds 100×40, on the page of the docked world (page 69)
+ ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
+ ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑ more above: PgUp                                                                                
+ 1993 ○ Gaia DR3 59752741 · HZ world              204.6    245.6       11%        0%  ◉             
+ 1994 ○ Gaia DR3 42777977 · HZ world              287.1    314.1       11%        0%  ·             
+ 1995 ○ Gaia DR3 01972 · HZ world                   1.0     23.0       10%        0%  ·             
+ 1996 ○ Gaia DR3 509251264 · HZ world              78.5     92.5       10%        0%  ·             
+ 1997 ○ Gliese 1500 b                             161.0    161.0       10%        0%  ·             
+ 1998 ○ Gaia DR3 679001028 · HZ world             321.0    349.0       10%        0%  ·             
+ 1999 ● Gaia DR3 6076746 · HZ world               219.1    265.1   ✓ found      gone  ◎ visited     
+▶2000 ● Gliese 5 b                                  0.0    103.6   ✓ found none seen  ◎ visited     
+        ◎ visited · arrived in Earth year 30 · Living biosphere confirmed                           
+        what arriving found: Microbes · life ✓ · minds none seen                                    
+        the light says now: life 11% · minds 1 in 18k (light 103.6 y old; the ship's estimate, not  
+          what it found)                                                                            
+        FGK star · 99.6 ly from Sol                                                                 
+        seen: the world itself                                                                      
+        the ship was there: its report is in Hindsight (i) and the Chronicle                        
+                                                                                                    
+   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list                 
+   ◎ visited: the ship arrived there; its life and minds show what arriving found (✓ found · none   
+     seen · gone: only their end), not the light's odds                                             
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                             ◷ REST   [w] 1 y                                
+ ■ END    [e] end the voyage                        ▦ CHART  [k] lens  [K] by odds  [F] all kinds   
+                                                             [H] host  [D] within  [/] search       
+ ↑↓ finds  ←→ panels  V voyage  Esc Bridge  n note  q quit                                          

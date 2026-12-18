@@ -8,6 +8,16 @@
 # Installed copy: ~/.local/bin/stapledon. Source: tools/play/stapledon.example.
 cd ~/dev/sunholo-data/stapledons-godot-loop-lab || exit 1
 export TERM=${TERM:-xterm-256color}
+# D-211 (Mark, 2026-12-17: "merged in on green ci cd so I play them as they come in"): a NEW game
+# first fast-forwards this clone to origin/play/loop-lab, when it is clean and on that branch.
+# Resuming a running game never pulls. Offline or a failed pull: play what is here.
+if ! /opt/homebrew/bin/tmux has-session -t stapledon 2>/dev/null \
+   && [ "$(git branch --show-current)" = play/loop-lab ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+  before=$(git rev-parse --short HEAD)
+  GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull -q --ff-only origin play/loop-lab 2>/dev/null
+  after=$(git rev-parse --short HEAD)
+  [ "$before" != "$after" ] && echo "Updated the game: $before -> $after ($(git log --oneline $before..$after | wc -l | tr -d ' ') changes)" && sleep 2
+fi
 # Live crew and Archive voices are on by default (cloud keys from the environment, a US$2 ceiling a
 # game); `stapledon VOICES=off` or ...?arg=VOICES=off plays offline. Later make arguments win.
 # D-195: MEDIA=osc sends pictures and sound cues to the companion page (stapledon-web) as private

@@ -7,6 +7,8 @@
 #                                             HTTPS, sha256-checked), then bake them for the terminal
 #   tools/picture_assets.sh bake-missing [dir]  bake every blob without a bake (Godot, tools/picture_bake.gd);
 #                                             a no-op without Godot or with nothing to bake
+#   tools/picture_assets.sh has-all [dir]       exit 0 when every pinned picture's blob is in <dir>/blobs (by
+#                                             name, no hashing: make play fetches only when one is missing)
 #   tools/picture_assets.sh publish [dir]     maintainers (gcloud auth): fold the player's own pictures
 #                                             (<dir>/local.ndjson) into the shared index and pins, scan them
 #                                             for secret values (tools/evidence_secret_guard.sh), then upload
@@ -29,7 +31,7 @@ BASE="${PICTURES_BASE_URL:-https://storage.googleapis.com/$BUCKET}"
 GODOT="${GODOT:-godot}"
 
 # One pinned picture per line: "<sha256> <png|jpg>".
-pins() { [ -f "$SUMS" ] && grep -E '^[0-9a-f]{64}  pictures/[0-9a-f]{64}\.(png|jpg)$' "$SUMS" | sed 's/^\([0-9a-f]*\)  pictures\/[0-9a-f]*\.\(png\|jpg\)$/\1 \2/' || true; }
+pins() { [ -f "$SUMS" ] && grep -E '^[0-9a-f]{64}  pictures/[0-9a-f]{64}\.(png|jpg)$' "$SUMS" | sed -E 's/^([0-9a-f]{64})  pictures\/[0-9a-f]{64}\.(png|jpg)$/\1 \2/' || true; }
 digest() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 verify() {
@@ -42,6 +44,11 @@ verify() {
     bad=$(wc -l < "$tally" | tr -d ' ')
     [ "$bad" -eq 0 ] || { echo "pictures-verify: $bad pictures differ from their pins"; return 1; }
     echo "pictures-verify: the pinned pictures here match $SUMS ($(pins | wc -l | tr -d ' ') pinned)"
+}
+
+has_all() {
+    pins | while read -r sum ext; do [ -f "$DIR/blobs/$sum.$ext" ] || { echo missing; break; }; done | grep -q missing && return 1
+    return 0
 }
 
 bake_missing() {
@@ -120,6 +127,7 @@ case "${1:-}" in
     verify) verify ;;
     fetch) fetch ;;
     bake-missing) bake_missing ;;
+    has-all) has_all ;;
     publish) publish ;;
-    *) echo "usage: $0 verify|fetch|bake-missing|publish [dir]" >&2; exit 2 ;;
+    *) echo "usage: $0 verify|fetch|bake-missing|has-all|publish [dir]" >&2; exit 2 ;;
 esac
