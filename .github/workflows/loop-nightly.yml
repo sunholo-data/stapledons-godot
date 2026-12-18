@@ -9,8 +9,6 @@ name: Loop nightly (engine parity)
 on:
   schedule:
     - cron: '17 2 * * *' # 02:17 UTC, nightly
-  push: # TRIAL ONLY, removed in the next commit: one run before the file reaches main
-    branches: [ci/loop-nightly]
   workflow_dispatch:
     inputs:
       ref:
@@ -28,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LOOP_REF: ${{ inputs.ref || (github.event_name == 'push' && 'ci/loop-fast') || 'play/loop-lab' }} # TRIAL ONLY
+  LOOP_REF: ${{ inputs.ref || 'play/loop-lab' }}
 
 jobs:
   parity:
