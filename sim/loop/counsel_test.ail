@@ -13,7 +13,7 @@ import stapledons/sim/loop/record (decodeRun, headerLine)
 import stapledons/sim/loop/life (founders)
 import stapledons/sim/loop/truth (secretPhrases)
 import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
-import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated,
+import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
   mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers)
 import stapledons/sim/loop/heed (counselBefore, heedLife, heedTrustBy)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
@@ -99,7 +99,26 @@ pure func checkCounselGuard(seed: int) -> bool = {
     && (match adviceBy(counselOn(withTrust(base, [("analyst", 10)]), card), "analyst") { Some(a) => a.key == "2" && not a.guarded, None => false })
 }
 
-pure func dummy() -> Advice = { role: "", name: "", department: "", emotion: "", agenda: "", icon: "", key: "", trust: "", guarded: false, candour: "", confidence: "", named: [], omitted: [], words: "", heir: false }
+-- When the pick departs from the agenda's best because the advisor's own department gains, the words
+-- open with the department's parochial pitch, never the agenda's (the words never contradict the
+-- pick). The made-up card: the analyst (archive) at no trust backs option 2, which lifts the archive;
+-- at high trust the same analyst backs the agenda's pick with the agenda's pitch. The real card: the
+-- crew card that paused the hole's sweep, where the low-trust pilot backs the answer that lifts
+-- navigation and lets the sweep go on.
+pure func checkCounselParochial(seed: int) -> bool = {
+  let base = dominatedCard(observe(newGame(seed, defaultSetup())))
+  let card = match cardFor(base, "1") { Some(c) => c, None => { id: "", kind: "", title: "", keys: [], search: false } }
+  let lowA = match adviceBy(counselOn(withTrust(base, [("analyst", 10)]), card), "analyst") { Some(a) => a, None => dummy() }
+  let highA = match adviceBy(counselOn(withTrust(base, [("analyst", 90)]), card), "analyst") { Some(a) => a, None => dummy() }
+  let paused = observe(press(atHole(seed), "G2"))
+  let pilotLow = match cardFor(paused, "1") { Some(pc) => adviceBy(counselOn(withTrust(paused, [("pilot", 30)]), pc), "pilot"), None => None }
+  lowA.key == "2" && lowA.parochial && startsWith(lowA.words, "The archive would welcome it.") && not contains(lowA.words, "Most found per year")
+    && not highA.parochial && highA.key != "2" && startsWith(highA.words, "Most found per year of ours.")
+    && (match pilotLow { Some(a) => a.key == "1" && a.parochial && startsWith(a.words, "Navigation would welcome it.") && not contains(a.words, "Nearest first"), None => false })
+    && all(\d. not hasDigit(parochialPitch(d)), parochialDepartments())
+}
+
+pure func dummy() -> Advice = { role: "", name: "", department: "", emotion: "", agenda: "", icon: "", key: "", trust: "", guarded: false, candour: "", confidence: "", named: [], omitted: [], words: "", heir: false, parochial: false }
 
 -- §B3's table: candour and confidence by trust band and personality (the founders' mixes).
 pure func checkCounselBands(seed: int) -> bool = {
@@ -255,6 +274,7 @@ pure func verdict(rs: [(string, bool)], good: string, bad: string) -> string =
 export pure func counselVm(_u: int) -> string = verdict([
   ("counselLegal", checkCounselLegal(7)),
   ("counselGuard", checkCounselGuard(7)),
+  ("counselParochial", checkCounselParochial(7)),
   ("counselBands", checkCounselBands(7)),
   ("counselDisagrees", checkCounselDisagrees(7)),
   ("counselTwinTruth", checkCounselTwinTruth(7)),
@@ -268,6 +288,7 @@ export pure func counselVm(_u: int) -> string = verdict([
 
 test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
 test "counselGuard (AC-H10): trusted advisors never back a dominated action; parochial ones may" { checkCounselGuard(7) }
+test "counselParochial: a pick made for the advisor's own people opens with that department's pitch, never the agenda's" { checkCounselParochial(7) }
 test "counselBands (AC-H10, §B3): candour and confidence follow trust and personality" { checkCounselBands(7) }
 test "counselDisagrees (gate 7): the agendas disagree on the sweep" { checkCounselDisagrees(7) }
 test "counselTwinTruth (AC-H11): twin truths give the same counsel and the same heed" { checkCounselTwinTruth(7) }

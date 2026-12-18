@@ -366,6 +366,10 @@ Each advisor picks one legal action key by their agenda, over the B1 forecasts a
 
 Trust uses the crew_core bands: high (70+), fair, low, none (archive-crew-trust's 0–100 scale; the numbers are never shown, only faces and words). Personality comes from the department's OCEAN mix.
 
+As built (H9, `sim/loop/counsel.ail` `trustBand`): high 70+, fair 50+, low 25+, none below. crew_core's own band function puts high at 75+; the counsel keeps 70 as approved here (a new crew's 70 starts high), and the difference is deliberate. The personality tilts are read from the department's mix (Design): the guard holds at low trust when Conscientiousness is 75+, costs are named at low trust when Agreeableness is 75+, and words stay matched at fair trust when Openness is 60+.
+
+Also Design, as built: a named ship-born apprentice speaks with trust 75; a cost is worth a word at 0.05 years or more on a clock or 50 kg or more of free mass (the card shows smaller ones); a crew card that pauses a sweep carries the rest of the sweep, and one find, on every answer but "stop here"; the engineer's reserve is 5 t of free mass. An unguarded advisor who backs a key because their own department gains from it, not the key their agenda would pick, opens with their department's pitch ("Navigation would welcome it."), so the words never contradict the pick.
+
 | Channel | High or fair trust | Low or no trust | Personality tilt |
 |---|---|---|---|
 | **Domination guard** | picks the best action for their currency *among actions no other action beats on every currency* | may pick a dominated action their agenda prefers | high Conscientiousness keeps the guard at fair trust too |
@@ -380,7 +384,7 @@ What trust never changes:
 - Nobody knows the truth (D-68). "Better advice" means non-dominated, candid, shared and calibrated, never right.
 
 Answering moves trust the way cards already do (OQ-H10):
-- Taking an advisor's pick lifts their department slightly. Passing them over sours it slightly, through `applyBind` with small rates.
+- Taking an advisor's pick lifts their department slightly. Passing them over sours it slightly, through `applyBind` with small rates. As built: 40‰ (Design: a third of a card's typical 120‰) and 2 trust points to the advisor, on search cards only; `C` on any other card is the captain's private question and moves nothing.
 - A record that later contradicts their words (hindsight) moves the crew's trust in them, as `archive-crew-trust` moves trust in the Archive.
 
 #### B4. Private readings

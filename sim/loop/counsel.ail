@@ -69,7 +69,8 @@ export type CounselCard = { id: string, kind: string, title: string, keys: [stri
 --   heir                              the captain named them to follow (D-209)
 export type Advice = {
   role: string, name: string, department: string, emotion: string, agenda: string, icon: string, key: string,
-  trust: string, guarded: bool, candour: string, confidence: string, named: [string], omitted: [string], words: string, heir: bool
+  trust: string, guarded: bool, candour: string, confidence: string, named: [string], omitted: [string], words: string, heir: bool,
+  parochial: bool
 } deriving (Eq)
 
 export type Counsel = { card: CounselCard, advice: [Advice] } deriving (Eq)
@@ -441,6 +442,27 @@ pure func pickKey(c: CrewView, freeKg: float, agenda: string, dept: string, guar
   match best(rs) { Some(r) => r.key, None => "" }
 }
 
+-- The key an advisor's agenda alone would back: the best by it among the undominated (the guarded
+-- pick). An unguarded advisor who backs another key, one their own department gains from, is
+-- speaking for their people, and says so (parochialPitch): the words never contradict the pick.
+pure func agendaKey(c: CrewView, freeKg: float, agenda: string, dept: string, ms: [Merit]) -> string = pickKey(c, freeKg, agenda, dept, true, ms)
+
+-- Digit-free, one per department (Design): what an advisor says when their people's gain, not their
+-- agenda, chose the key.
+export pure func parochialPitch(dept: string) -> string = match dept {
+  "engineering" => "Engineering would welcome it.",
+  "hydroponics" => "The gardens would welcome it.",
+  "infirmary" => "The infirmary would welcome it.",
+  "navigation" => "Navigation would welcome it.",
+  "archive" => "The archive would welcome it.",
+  "habitation" => "Habitation would welcome it.",
+  "maintenance" => "Maintenance would welcome it.",
+  "shipborn" => "The ship-born would welcome it.",
+  _ => "My people would welcome it."
+}
+
+export pure func parochialDepartments() -> [string] = ["engineering", "hydroponics", "infirmary", "navigation", "archive", "habitation", "maintenance", "shipborn", ""]
+
 -- The costs a key carries that are worth a word (Design): about three weeks or more on a clock, 50 kg
 -- or more of free mass, any department soured. Below that the card's numbers still show them.
 export pure func materialYears() -> float = 0.05
@@ -512,15 +534,18 @@ pure func listWords(xs: [string]) -> string = match reverse(xs) {
   last :: rest => "${join(", ", reverse(rest))} and ${last}"
 }
 
-export pure func wordsFor(agenda: string, c: CrewView, card: CounselCard, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool) -> string =
-  join(" ", filter(\x. x != "", [pitch(agenda, c, card), claimWords(claim, over), costClause(agenda, costs, named, candid)]))
+-- lead: the advisor's opening, their agenda's pitch or, when their people chose the key, the
+-- parochial one.
+export pure func wordsFor(agenda: string, lead: string, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool) -> string =
+  join(" ", filter(\x. x != "", [lead, claimWords(claim, over), costClause(agenda, costs, named, candid)]))
 
 -- Every offline line the counsel can say, for the voice screen and the corpus (H13).
 export pure func offlineCorpus(c: CrewView) -> [string] = {
   let cards = [{ id: "sweep", kind: "sweep", title: "", keys: [], search: true }, { id: "decision", kind: "decision", title: "", keys: [], search: false }]
   let claims = [None] ++ flatMap(\sub. map(\p. Some({ subject: sub, p: p }), [0.05, 0.2, 0.5, 0.9]), ["reach", "minds", "life"])
   let costSets = [[], ["ship"], ["earth"], ["mass"], ["people"], ["ship", "earth", "mass", "people"]]
-  flatMap(\ag. flatMap(\card. flatMap(\cl. flatMap(\over. flatMap(\costs. flatMap(\named. map(\candid. wordsFor(ag, c, card, cl, over, costs, named, candid), [true, false]), [costs, take(1, costs), []]), costSets), [true, false]), claims), cards), agendaIds())
+  flatMap(\ag. flatMap(\lead. flatMap(\cl. flatMap(\over. flatMap(\costs. flatMap(\named. map(\candid. wordsFor(ag, lead, cl, over, costs, named, candid), [true, false]), [costs, take(1, costs), []]), costSets), [true, false]), claims),
+    map(\card. pitch(ag, c, card), cards) ++ map(parochialPitch, parochialDepartments())), agendaIds())
 }
 
 -- ------------------------------------------------------------------ counsel
@@ -536,12 +561,13 @@ pure func adviceOf(v: View, card: CounselCard, ms: [Merit], f: FaceView) -> Advi
   let candid = candidAt(band)
   let named = if candid then costs else if ownCostAt(band, mix) then filter(\x. x == ownCost(ag.id), costs) else []
   let over = not calibratedAt(band, mix)
+  let parochial = not guarded && k != agendaKey(v.crew, v.ship.freeMassKg, ag.id, f.department, ms) && deptMove(m, f.department) > 0
   {
     role: f.role, name: f.name, department: f.department, emotion: f.emotion, agenda: ag.id, icon: ag.icon, key: k,
     trust: band, guarded: not isDominated(ms, k), candour: if candid then "candid" else "upside", confidence: if over then "over" else "matched",
     named: named, omitted: filter(\x. not any(\y. y == x, named), costs),
-    words: wordsFor(ag.id, v.crew, card, claimOf(v, card, k), over, costs, named, candid),
-    heir: v.crew.heir == f.role
+    words: wordsFor(ag.id, if parochial then parochialPitch(f.department) else pitch(ag.id, v.crew, card), claimOf(v, card, k), over, costs, named, candid),
+    heir: v.crew.heir == f.role, parochial: parochial
   }
 }
 
