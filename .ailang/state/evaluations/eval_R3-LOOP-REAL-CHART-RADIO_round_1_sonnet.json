@@ -1,0 +1,40 @@
+{
+ "sprint_id": "R3-LOOP-REAL-CHART-RADIO", "round": 1, "evaluator": "claude-sonnet-5-5", "generator": "gemini-4-neon",
+ "head": "7de446f5", "score": 80, "pass": true,
+ "categories": {
+  "tests_pass": {"score": 19, "of": 20, "reason": "make loop-chart-test rc=0, 16 passed 0 failed (6m54s) run by me. loop-chart-parity, loop-real-chart, play-quick not re-run by me (UNMEASURED by me; controller claims green)."},
+  "lint_clean": {"score": 8, "of": 10, "reason": "make loop-firewall rc=0 PASS 22 controls (run by me). ailang check not run separately (tests type-check every module)."},
+  "acceptance_criteria": {"score": 24, "of": 30, "reason": "RG-1..RG-9 present and pass; RG-12 and radiocheck reproduced by me (in330=3360 in168=521 in59=29 far=29 farIn326=0). RG-10/AC-R8 (loop-tui-test, goldens) barred locally, UNMEASURED. endT end of the dish window is not covered by any test (finding 1). The real-data gate-equals-mindsPossible check (gateExact) is not in any make gate (finding 2)."},
+  "code_quality": {"score": 12, "of": 15, "reason": "Gate follows section 1: two-stage, foldl and reverse, eta by teff, aged params, spans, curated plus survey exact path, populated(radR, tr.wParams), lookIds filter, builders over tsAll. M1 and embedded stay None, so output is byte-identical (RG-8 and RG-9, loop-firewall green, RadioGate only in truth.ail and chart_test.ail). Minor: a redundant flags check, and RG-4 compares gate and mindsPossible only on fixture quick stars."},
+  "documentation": {"score": 7, "of": 15, "reason": "Design doc header still says 'Status: Planned (design only; nothing built)'. No CHANGELOG entry in the diff. make help text and the loadingNotice were updated. Sprint JSON and plan exist."},
+  "design_fidelity": {"score": 10, "of": 10, "reason": "Matches section 1 to 5 on the points I checked: which stars, radius radR, params, dedup against lookIds, far pool filter at 326.156 ly, versioning by catalogue id, no truth in Catalogue."}
+ },
+ "findings": [
+  {"id": 1, "severity": "important", "file": "sim/loop/chart_test.ail:412 (dense, RG-5/5b/6) and sim/loop/truth.ail radioOnlyTargets", "what": "The end of the heard-now window (tEm < endT) is untested. dense() sets lifetimeYr=1e9, so no span ever ends inside the test times {0,1000,10000}.", "established_by": "Mutation drill: removed '&& tEm < endT' from radioOnlyTargets and ran make loop-chart-test: RG-5, RG-4, RG-3 and the others passed. Only RG-5b and RG-6 failed, from other mutations in the same batch."},
+  {"id": 2, "severity": "important", "file": "mk/loop-chart.mk (loop-real-chart); sim/tools/loop_chart_probe.ail 'gateExact'", "what": "The only real-data proof that the two-stage gate equals mindsPossible over all 302,808 stars (the lossless claim) is the manual probe 'gateExact'. It is in no make target or CI gate, and it covers only seed 7. RG-4 checks only fixture quick stars with synthetic teff/flags.", "established_by": "grep of mk/*.mk. I ran the probe by hand: 'gateExact gate=3361 exact=3361 equal=true' rc=0."},
+  {"id": 3, "severity": "nit", "file": "sim/loop/chart_test.ail:445-454", "what": "The 5.0e11 s stare deviation is justified, not a weakening. The same cases also run at stopLookS with exact equality, and the stare gives the positive distant QLeakage control (distantHits>0). The probe shows tvReachLy is about 1.5 ly at a stop look. Mutations that drop the lookIds filter, the known band, the beacon merge or the far-pool filter, or that swap eta, were all killed. The stare does mean the tests exercise a regime a normal stop look from Sol never reaches.", "established_by": "Reading the tests plus mutation batches 1 and 2."},
+  {"id": 4, "severity": "nit", "file": "sim/loop/truth.ail (quickGateStep flags test)", "what": "The (flags & 1)/(flags & 2) skip is redundant with slotEligible (rowOf marks those stars class Other). Replacing it with 'false' was not killed. It is harmless but untested dead weight.", "established_by": "Mutation drill, survived."},
+  {"id": 5, "severity": "nit", "file": "design_docs/planned/r3/loop-real-chart-radio.md:3; no CHANGELOG", "what": "Doc status stale ('nothing built') and no changelog entry.", "established_by": "git diff --stat."},
+  {"id": 6, "severity": "info", "file": "player-visible effect", "what": "In an ordinary game the feature changes almost nothing a player sees. At the Sol opening with stopLookS, radio heard=0 and records, beliefs and screens equal M1 (controller's probe; the scripted reach-100pc-2 transcript differs only in its header). Hearing needs a long radio stare, or a beacon. The far pool was already empty inside 326 ly at seed 7 (far=29, farIn326=0). Matches the design's own admission."},
+  {"id": 7, "severity": "info", "file": "D-68", "what": "No hidden-truth leak found. The gate is in Truth.measured only and never serialised. The dish list includes known worlds, so silences do not leak the gate. The list is observed with withImaging=false. loop-firewall PASS."}
+ ],
+ "mutation_drills": [
+  {"mutation": "drop lookIds filter in radioOnlyTargets", "killed": true, "by": "RG-5 and RG-6"},
+  {"mutation": "far pool filter 326.156 changed to 1.0", "killed": true, "by": "RG-7"},
+  {"mutation": "swap etaM and etaFgk in the gate", "killed": true, "by": "RG-3 and RG-4"},
+  {"mutation": "beaconBuilders and builders use ts0 instead of tsAll", "killed": true, "by": "RG-5b (batch attribution)"},
+  {"mutation": "knownBand emptied", "killed": true, "by": "RG-6 (batch attribution)"},
+  {"mutation": "remove tEm < endT in radioOnlyTargets", "killed": false, "by": "survived (finding 1)"},
+  {"mutation": "remove stage-1 flags skip", "killed": false, "by": "survived, redundant (finding 4)"}
+ ],
+ "commands": [
+  {"cmd": "make loop-chart-test (clean)", "rc": 0, "out": "16 passed, 0 failed, 6m54s"},
+  {"cmd": "make loop-chart-test (mutation batch 1)", "rc": 2, "out": "5 failed: RG-3, RG-4, RG-5, RG-6, RG-7"},
+  {"cmd": "make loop-chart-test (mutation batch 2)", "rc": 2, "out": "2 failed: RG-5b, RG-6"},
+  {"cmd": "make loop-firewall", "rc": 0, "out": "PASS 22 controls"},
+  {"cmd": "ailang run probe gateExact seed 7 (bytecode)", "rc": 0, "out": "gate=3361 exact=3361 equal=true"},
+  {"cmd": "ailang run probe radiocheck seed 7 (bytecode)", "rc": 0, "out": "in330=3360 in168=521 in59=29 far=29 farIn326=0"}
+ ],
+ "unmeasured": ["make loop-chart-parity (strict VM vs interpreter)", "make loop-real-chart full run and replay", "make loop-chart-probe timings", "make play-quick", "loop-tui-test and goldens (barred)", "gateExact at seeds other than 7", "ailang check on all modules"],
+ "git_state": "truth.ail restored; working tree clean"
+}
