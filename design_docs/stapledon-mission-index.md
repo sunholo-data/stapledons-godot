@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 191 | 2026-12-19 | LL-8 (Real chart M3: star cells beyond 326 ly) LANDED (PR #559 merged into `play/loop-lab` as `ffcb575d`, CI green): on the new catalogue `reach-10... |
 | 190 | 2026-12-19 | LL-7 LANDED: PR #556 merged into `play/loop-lab` (`6ba50159`) on D-218's new fast tier (3/3 jobs green in about 30 min, against about 4 h before) a... |
 | 189 | 2026-12-18 | D-215 actioned: `sunholo/social_dynamics` 0.5.0 PUBLISHED (LL-3/WM0, the group-influence rule) with the D-215 test set (SD-1..SD-8, SD-10..SD-13b, ... |
 | 188 | 2026-12-18 | LL-7 (Real chart M2: radio over the registry) BUILT on PR #556 (not yet merged): `STARS=reach-100pc-2`, now `make play`'s default, gates all 302,80... |

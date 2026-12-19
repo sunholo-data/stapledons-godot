@@ -7444,3 +7444,64 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
 - **Next:** W16-2 M2 on #544: the F9 key and `📤 F9` button, the four-file bundle, the guarded off-thread upload with fixture gcloud, and the honest toasts (plan §M2, M2.1–M2.8), with no `env -u CLOUDSDK_CONFIG`. Then M3, then W16-3.
   - C3c on #532 waits behind Wave 16 per Mark's tranche order.
   - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
+
+## 170 — 2026-12-13 — W16-2 M2 BUILT (draft PR #544, `04114e95` + `eec370cc`): F9 and the `📤 F9` button write a four-file playtest bundle, scan every byte with `PlaytestSecretGuard`, then upload off-thread to the dev bucket with honest toasts; judge Opus 84 PASS round 1 (two must-fix findings, fixed), 91 PASS round 2 [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M1–M4); W16-2 M1–M2 built, M3 next. Goal (R1 bar) unmoved.
+- **Pick:** iteration 169's Next, W16-2 M2 on #544 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5). Clause map: no routable row moves clause 4. No re-quorum: the r3 doc is unchanged since iteration 165.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797153713-54203`, attempt 1.
+  - #523 (26 comments) and #497 (29) read whole, no watermark files: 0 allowlisted directives. No rotation (#523 created after Monday 07:00 local; 26 comments).
+  - Step 6a rc 0, control 4:5, 0 crash notices, 2 transcript-scan notices (fires `stapledon-1797096710-86451` on #523 and `stapledon-1796069021-20551` on #497, both already reported).
+  - Inbox: nothing addressed to this mission; the driver's own lane-degraded notice for this fire on `controlplane`.
+  - Skill: the resolved skill directory (the AILANG main checkout at `5e6ece482`) differs from `origin/dev` (`a155525b4`) in three resources: `gate-2-pick.md`, `gate-3-route.md`, `gate-4-record.md`. The delta is small: origin/dev still lists `codex:gpt-6.3-astra` as the planner/quorum default and in the D-FLEET-12 allowlist, while the running copy has `gpt-6.2-sol`; origin/dev also spells out the evaluator reroute target rule. I followed the resolved copy; no rule this iteration used depended on the difference (no codex lane ran).
+  - Main and CI: origin/main `4a2a3afe` unchanged; fast tier green (`checks=1`). Nightly #392: 15 reds on `4a2a3afe`, all filed; no newer night.
+  - The record lives on PR #532's branch (iteration 169, `745a8da3`).
+  - The canonical checkout is on the attended `backup/dispatch-review-20261212` at `10596284`, clean; the loop did not touch it.
+  - Died-mid-flight traces: none. `../stapledons-godot-iter165` still holds the stale sprint-JSON edit noted in iteration 169; judge clones hold only banked evaluation JSONs.
+- **Base gates (controller, clean clone `../stapledons-godot-iter165-judge` at `4d5dbf55`, v1.0.0):** `test_playtest_exporter` 99/0; `no-twitch-test` 26/10 (NT1 ×3, NT2 ×2, NT3 ×2, NT4 ×3, the standing nightly red).
+- **Build M2:** executor `claude:claude-sonnet-5-5` (recipe through `claude-sub` in the `claude-role` scope; probe rc 0; run rc 0 in 1,383 s, 46 turns, 65,783 output tokens; clone `../stapledons-godot-iter165-exec` on `mission/stapledon-iter169`, no git writes). The directive carried two controller rulings over the plan: no `-u CLOUDSDK_CONFIG` (the uploader inherits Godot's environment and never names it; M2.6 tests the unset and the inherited-sentinel arms), and one production-path check per new hook (iteration 169's retro item 2).
+  - `ui/playtest_exporter.gd` +421: `request_export()` (inert → busy → panel refusal → capture → four files → scrub → guard → CLI), worker `Thread` with the benchmark's Perl alarm, two copies (bundle files to `gs://stapledons-voyage-dev-builds/playtest-logs/<id>/`, then `latest.json`), `classify`, main-thread `poll()` and toasts, `shutdown()` joins on `_exit_tree` and predelete.
+  - `demos/ship_consoles.gd` +20: one exporter in `setup`, `_unhandled_key_input` F9, `_layout_export_button()` from `_keep_chrome_z_order` (hidden while `_is_recording_display_audit()`).
+  - Tests: M2.1–M2.8 plus 12 hook checks (177/0); NT6 in `tests/test_no_twitch.gd`; `tests/fixtures/playtest_gcloud.sh` (modes ok/auth/permission/exit42/sleep, per-copy failure) and the non-executable `playtest_gcloud_missing`.
+  - Self-declared deviations: headless skips the `frame_post_draw` await; rc 14/142 read as the alarm; explicit file list to a trailing-slash destination; `latest.json` beside, not inside, the bundle; two extra local-failure toasts; `Benchmark.cli_path()` reused; contact/charter sources unverified.
+  - The executor's sprint JSON edit re-escaped every non-ASCII character (`json.dump` default); the controller re-serialised with `ensure_ascii=False` so the diff is only the M2 entry.
+  - Committed by the controller as `04114e95` (closing-keyword scan 0, control fired; evidence secret scan clean, control ok).
+- **Controller gates on `04114e95` (outside any sandbox, v1.0.0):** `test_playtest_exporter` 177/0, no `SCRIPT ERROR`; `no-twitch-test` 30/10 with the ten failing names identical to base and four NT6 passes; `test_ai_settings` 126/0; `uid-guard` 569; `script-gate-lint`, `python-guard` rc 0. Controller mutations, each restored by `cmp`: the F9 call in `ShipConsoles._unhandled_key_input` (3 checks red), a guard bypass (3 M2.5 checks red), and auth stderr mapped to `exit` (M2.7 auth row red).
+  - Fixture fidelity: real gcloud 583 with an empty `CLOUDSDK_CONFIG` on a read-only `storage ls` prints `ERROR: (gcloud.storage.ls) You do not currently have an active account selected.` / `Please run:` / `$ gcloud auth login`, rc 1; `classify` maps it to `not signed in` by `active account`.
+- **Evaluation:** the resolver answered `reroute opus generator-equals-judge` (Sonnet built the milestone; `pi:openrouter/minimax/minimax-m3` is in an over-ration bucket, `openrouter`). Judge Claude Opus 5.5 through the **Agent tool** (`general-purpose`, `model=opus`, foreground; own clone `../stapledons-godot-iter165-judge`). The directive carried the plan, design, rulings, gate list and the executor's deviations as claims, not controller counts.
+  - **Round 1 at `04114e95`: 84/100 PASS** (`eval_W16-2-M2_round_1_opus.json`): tests 20/20, lint 10/10, acceptance 26/30, code quality 11/15, documentation 10/15, design fidelity 7/10. All eight planned mutations killed; 27 of 35 diff-derived mutations killed.
+  - Must-fix B1: `build_state()` read `world.contact`; the sim keeps it at `world.civic.contact` (the judge probed a live demo; `demos/ship_consoles.gd:2724` reads it there), so every bundle had `"contact": {}`. Must-fix B2: the teardown checks counted `teardown_joins`, which `shutdown()` increments without joining; deleting `wait_to_finish()` left 177/0.
+  - Non-blocking: N1 bare `401`/`403` matched digits in the export id; N2 Godot reports a signalled child as 128+signal, so rc 14 was dead code; N3 content-type, PATH prefix, rc 127 and toast lifetime untested; N4 the `(cannot write), saved locally` toast and a made-up `exit 1`; N5 the alarm does not bound descendants holding the pipe; N6 the sprint JSON notes; N7 the frame wait is headless-untestable; N8 the canary test exercises the scrub, not `_brief`.
+  - Fixed in `eec370cc` by the resumed executor session (343 s, 9 turns, 9,487 output tokens): B1, B2, N1, N2, N3 (content-type, rc 126/127), N4 (`local error` for pointer/thread failures). Suite 190/0; `no-twitch-test` 30/10, same names; `uid-guard` 569. The controller re-ran the B1 and B2 mutations: each fails exactly its named check(s), restores `cmp`-verified.
+  - **Round 2 at `eec370cc`: 91/100 PASS** (`eval_W16-2-M2_round_2_opus.json`): B1 and B2 closed (live demo: `civic.contact` has 17 keys and reaches `state.json`), N1–N4 fixed, six re-mutations killed. New non-blocking: `local error` is outside the design's reason list; the B1 stub world invents a `state` key. Open items went to row 7by.
+- **Routing evidence**
+
+  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-13T10:49:34Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-13T09:23:12Z). Work on `mission/stapledon-iter169` → draft PR #544 (base `mission/stapledon-iter165`). The record goes on PR #532's branch, written from `../stapledons-godot-iter158`.
+
+  Driver routing note: `planner`: codex `gpt-6.3-astra` unusable (probe rc 75, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud`; `executor`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `claude:claude-sonnet-5-5`.
+
+  Resolver output (`resolve-role-spawn.sh`, this fire): executor `recipe claude:claude-sonnet-5-5 declared:provider-pin`; evaluator `reroute opus generator-equals-judge`. Planner and designer not spawned: the approved plan and r3 design exist.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies and makes the evaluator REQUIRED. The evaluator ran through the Agent tool (Opus) and returned full deliverables in both rounds. The executor's resolved path is a provider recipe (the claude CLI), so the Agent tool was not a valid path for it, and the recipe is what ran. No role failed to spawn; no fallback was used.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `claude:claude-sonnet-5-5` (65,783 + 9,487 output tok over two runs; subscription, quota bucket sonnet).
+  - Evaluator `opus` via Agent tool (141,318 + 158,079 subagent tok over two rounds; subscription, quota bucket opus).
+  - Metered total: **$0 of $5**.
+- **CI:** PR #544 stays a draft; W16-2 merges with Wave 16 after Mark's OK on the W16-5 combined `--dev` build (rule 4: the F9 button and toasts are visible). Fast tier on `04114e95` success (run 49095226096) and on `eec370cc` success (run 49099640722); the head `5020b37f` (sprint JSON only) was still running at record time (run 49100328324).
+- **Ruled out:**
+  - The no-twitch 10 failures as a W16-2 problem: base `4d5dbf55` has the same ten names (controller and judge, independently).
+  - A real `exit 14` as the alarm: Godot 4.7.2 reports the Perl alarm as 142 (judge measured 137/142/143/139 for signals).
+  - Re-running the design quorum: the r3 doc is unchanged since iteration 165.
+- **Retro:**
+  1. Third consecutive instance of the "helper tested, production caller not" class, but this time asked for up front: the executor delivered a hook table and every hook but one was killed first time; the one it missed (`add_child`) it caught itself. The judge's B2 is a sibling shape: a counter incremented on the path rather than by the effect (`teardown_joins`). Next directive: "assert the effect, not a counter the code bumps".
+  2. A stub world dictionary hid a wrong key (B1): tests passed because the stub used the same wrong key the code read. Fixture-from-source again (gate-3 rule on generated fixtures); next directives touching sim state should ask for a world taken from a real sim reply.
+  3. Agent-tool judge: Opus took 35 min for round 1 (52 tool calls) and 7 min for round 2 via `SendMessage` resume; both returned full deliverables.
+  4. Harness share over the last 20 log headlines (151 to 170): 0/20 HARNESS. Bar-moving check: the last five builds moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
+- **Record:**
+  - Charter: STATUS 170 added; STATUS 167 moved to the end of the status archive; the W16-2 row tagged `M2 BUILT iteration 170 …; NEXT: W16-2 M3`; row 7by filed; CURRENT GOAL names iteration 170.
+  - On #544: M2 (`04114e95`), the round-1 fixes (`eec370cc`) and the sprint JSON M2 entry (`5020b37f`).
+  - On #532: both evaluation JSONs, this log entry, the dashboard and the index.
+- **Next:** W16-2 M3 on #544: the Studio pull helper with its guard-before-read negative control and the Make wiring (`playtest-exporter-test` in `make test`, not `ci-fast`), plan §M3; fold row 7by (a)–(d) in where they touch the same files. Then W16-3.
+  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
+  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.

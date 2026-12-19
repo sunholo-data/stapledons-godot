@@ -1,0 +1,53 @@
+{
+  "sprint": "R3-LOOP-REAL-CHART-CELLS",
+  "round": 1,
+  "evaluator": "claude-sonnet-5-5",
+  "score": 88,
+  "pass": true,
+  "blocking": [],
+  "important": [],
+  "breakdown": {
+    "acceptance_criteria_verified": {"score": 38, "max": 40, "note": "AC-C1, C3, C4, C6 and the CC-14 fixtures diff reproduced independently; AC-C2 (loop-chart-parity), AC-C7 (play-quick) and AC-C5 (probe) not run by me (controller owns them)"},
+    "test_quality_non_vacuity": {"score": 22, "max": 25, "note": "7 of 9 fresh mutants killed by named behavioural tests; 2 survivors are equivalent (redundant downstream filters), not coverage gaps in the asserted behaviour"},
+    "design_fidelity_and_D68": {"score": 19, "max": 20, "note": "all four D-68 points hold in code; M1/M2/embedded behind cellsRules or syn1: hosts; existing cells.ail/lab_source.ail exports untouched"},
+    "hygiene_gates": {"score": 9, "max": 15, "note": "loop-firewall fixed without a test exemption; real-data pin in place; deducted for CC-3/CC-4 drills never confirmed by the executor, and parity/play-quick unverified by me"}
+  },
+  "commands": [
+    {"cmd": "make loop-firewall", "exit": 0, "result": "PASS incl. R10 and its two new controls", "seconds": 2},
+    {"cmd": "make reach-cells-vm", "exit": 0, "seconds": 98},
+    {"cmd": "make loop-chart-test (strict VM)", "exit": 0, "result": "33 tests: 33 passed, 0 failed", "seconds": 565, "note": "host load 18-30 (controller parity + my drills); baseline unloaded 154 s for the old 19"},
+    {"cmd": "make loop-real-chart (first run, 2400 s alarm cap)", "exit": 142, "result": "alarm killed it inside the M3 game at ~2400 s under load 30; M1 game, 29 pairs, M2 game, radiocheck 'in330=3360 in168=521 in59=29 far=29 farIn326=0' all passed first", "seconds": 2401},
+    {"cmd": "the make target's M3 game + replay + cellcheck steps, run verbatim via make -n (sh m3.sh)", "exit": 0, "result": "header names reach-100pc-3; catalogue event present; no far:/farbio:/syn1: on screens; replay 6 screens identical; 'cellcheck far=0 farIds=0 pool=6 heardNow=0 ball400=377' exactly equals the pin", "seconds": 564},
+    {"cmd": "cmp of my m1/m2/m3 chart-7.md against the controller's final-tree outputs", "exit": 0, "result": "byte identical (note: controller's final tree, not a 6ba50159 baseline)"},
+    {"cmd": "git diff --exit-code 6ba50159 -- tests/fixtures/loop/", "exit": 0, "result": "no diff"},
+    {"cmd": "not run", "result": "make loop-chart-parity, make play-quick (controller's), make loop-chart-probe, make loop-test/parity/test/golden (forbidden)"}
+  ],
+  "mutation_drills": [
+    {"id": "clip", "mutant": "drop the maxRadiusLy clip (rOrig2 > maxR2) in scanCandidateSlotsNearWith", "killed": true, "by": "CC-3"},
+    {"id": "imgr", "mutant": "heardCells use d <= imgR instead of radR", "killed": true, "by": "CC-6, CC-7, CC-10, CC-13"},
+    {"id": "fgk", "mutant": "filter the dish pool to FGK hosts in withCellPool", "killed": true, "by": "CC-6, CC-13"},
+    {"id": "aged2", "mutant": "drop the aged second hasRareTraceInWindow test in the candidate scan", "killed": true, "by": "CC-4"},
+    {"id": "hook", "mutant": "cellAgedHook returns p (no ageing)", "killed": true, "by": "CC-4 (so the executor's unconfirmed CC-4 drill is now confirmed)"},
+    {"id": "name", "mutant": "starNameIn leaks the full syn1: id", "killed": true, "by": "CC-9"},
+    {"id": "tail", "mutant": "catalogue-event sentence emitted on every catalogue (guard removed)", "killed": true, "by": "CC-9"},
+    {"id": "memo", "mutant": "withCellPool returns the larger-radius memo without filtering to radR", "killed": false, "class": "equivalent", "note": "the only consumer, radioOnlyTargetsWith, re-filters heardCells with d <= radR, so the memo filter is unobservable through any export; the test's own 120->100 check passes either way"},
+    {"id": "sweepfgk", "mutant": "drop the FGK filter on the cell part of sweepTargets", "killed": false, "class": "equivalent", "note": "both callers (sweepCensus, lensSweepWith) re-filter hostClass == HostFGK downstream; the filter is redundant defence-in-depth"}
+  ],
+  "findings": [
+    {"severity": "nit", "text": "Two filters (withCellPool's memo filter, sweepTargets' FGK filter) are unobservable; harmless, but a future refactor that removes the downstream filter would lose the guard silently. CC-13 could assert withCellPool's own output at a smaller radius via an exported probe, or the redundant filter be deleted."},
+    {"severity": "nit", "text": "The scripted reach-100pc-3 game's screens never display a 'far star' name (0 matches), so the CC-9 naming and the no-syn1:-on-screen gate are only trivially exercised end to end; the unit test CC-9 carries the weight."},
+    {"severity": "nit", "text": "R10 scans sim/loop/*.ail minus truth.ail and tests; sim/tools (loop_play, the probe) are outside it. The probe legitimately imports cells; loop_play does not, but no gate pins that."},
+    {"severity": "nit", "text": "loop-chart-test now takes 7 to 9 minutes under load (33 tests), against 154 s for 19; it is in the make test path, so CI time rises."},
+    {"severity": "info", "text": "The executor's earlier CC-3/CC-4 drills were unconfirmed; I confirmed CC-3 (clip) and CC-4 (aged2, hook) kill real mutants."}
+  ],
+  "verdicts": {
+    "CC-1..CC-14": "implemented and asserted by named tests; 33/33 on the strict VM",
+    "D-68 (a) telescope ball layer-blind": "holds: freshBall adds cellTargetsInBallAged over full leaves of both layers; CC-5 compares to the full-leaf count",
+    "D-68 (b) dish list lossless": "holds: heardCells from the candidate pool by Technological at seenAt; known band from tr.known; CC-6 compares records to a full-leaf reference and is killed by FGK and radius mutants",
+    "D-68 (c) no client imports cells (R10)": "holds: git grep hits only truth.ail, chart_test.ail and the sim/tools probe; firewall PASS with the new controls; chart_test no longer imports worlds/history",
+    "D-68 (d) pool refreshed on demand in the consumer [C191]": "holds: radioOnlyTargetsWith computes or reuses the memo and returns the updated Truth; scanAtRest threads tr2",
+    "replay safety": "cellsRules gates farPool, freshBall, lookTargets, sweepTargets, the event sentence; syn1: gates lookOf, hostMassSun, hereStar, sourceOf; radioOnlyTargets keeps its signature; M1/M2 screens and fixtures unchanged",
+    "existing exports": "cells.ail and lab_source.ail changes are append-only; reach-cells-vm rc 0"
+  },
+  "recommendation": "merge on green CI. Condition: the controller's loop-chart-parity and play-quick results (not run by me) must be green; nothing else is outstanding."
+}

@@ -7,67 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 170 — 2026-12-13 — W16-2 M2 BUILT (draft PR #544, `04114e95` + `eec370cc`): F9 and the `📤 F9` button write a four-file playtest bundle, scan every byte with `PlaytestSecretGuard`, then upload off-thread to the dev bucket with honest toasts; judge Opus 84 PASS round 1 (two must-fix findings, fixed), 91 PASS round 2 [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M1–M4); W16-2 M1–M2 built, M3 next. Goal (R1 bar) unmoved.
-- **Pick:** iteration 169's Next, W16-2 M2 on #544 (Mark's attended Wave-16 tranche, `4a2a3afe`, orders W16-1 → W16-5). Clause map: no routable row moves clause 4. No re-quorum: the r3 doc is unchanged since iteration 165.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797153713-54203`, attempt 1.
-  - #523 (26 comments) and #497 (29) read whole, no watermark files: 0 allowlisted directives. No rotation (#523 created after Monday 07:00 local; 26 comments).
-  - Step 6a rc 0, control 4:5, 0 crash notices, 2 transcript-scan notices (fires `stapledon-1797096710-86451` on #523 and `stapledon-1796069021-20551` on #497, both already reported).
-  - Inbox: nothing addressed to this mission; the driver's own lane-degraded notice for this fire on `controlplane`.
-  - Skill: the resolved skill directory (the AILANG main checkout at `5e6ece482`) differs from `origin/dev` (`a155525b4`) in three resources: `gate-2-pick.md`, `gate-3-route.md`, `gate-4-record.md`. The delta is small: origin/dev still lists `codex:gpt-6.3-astra` as the planner/quorum default and in the D-FLEET-12 allowlist, while the running copy has `gpt-6.2-sol`; origin/dev also spells out the evaluator reroute target rule. I followed the resolved copy; no rule this iteration used depended on the difference (no codex lane ran).
-  - Main and CI: origin/main `4a2a3afe` unchanged; fast tier green (`checks=1`). Nightly #392: 15 reds on `4a2a3afe`, all filed; no newer night.
-  - The record lives on PR #532's branch (iteration 169, `745a8da3`).
-  - The canonical checkout is on the attended `backup/dispatch-review-20261212` at `10596284`, clean; the loop did not touch it.
-  - Died-mid-flight traces: none. `../stapledons-godot-iter165` still holds the stale sprint-JSON edit noted in iteration 169; judge clones hold only banked evaluation JSONs.
-- **Base gates (controller, clean clone `../stapledons-godot-iter165-judge` at `4d5dbf55`, v1.0.0):** `test_playtest_exporter` 99/0; `no-twitch-test` 26/10 (NT1 ×3, NT2 ×2, NT3 ×2, NT4 ×3, the standing nightly red).
-- **Build M2:** executor `claude:claude-sonnet-5-5` (recipe through `claude-sub` in the `claude-role` scope; probe rc 0; run rc 0 in 1,383 s, 46 turns, 65,783 output tokens; clone `../stapledons-godot-iter165-exec` on `mission/stapledon-iter169`, no git writes). The directive carried two controller rulings over the plan: no `-u CLOUDSDK_CONFIG` (the uploader inherits Godot's environment and never names it; M2.6 tests the unset and the inherited-sentinel arms), and one production-path check per new hook (iteration 169's retro item 2).
-  - `ui/playtest_exporter.gd` +421: `request_export()` (inert → busy → panel refusal → capture → four files → scrub → guard → CLI), worker `Thread` with the benchmark's Perl alarm, two copies (bundle files to `gs://stapledons-voyage-dev-builds/playtest-logs/<id>/`, then `latest.json`), `classify`, main-thread `poll()` and toasts, `shutdown()` joins on `_exit_tree` and predelete.
-  - `demos/ship_consoles.gd` +20: one exporter in `setup`, `_unhandled_key_input` F9, `_layout_export_button()` from `_keep_chrome_z_order` (hidden while `_is_recording_display_audit()`).
-  - Tests: M2.1–M2.8 plus 12 hook checks (177/0); NT6 in `tests/test_no_twitch.gd`; `tests/fixtures/playtest_gcloud.sh` (modes ok/auth/permission/exit42/sleep, per-copy failure) and the non-executable `playtest_gcloud_missing`.
-  - Self-declared deviations: headless skips the `frame_post_draw` await; rc 14/142 read as the alarm; explicit file list to a trailing-slash destination; `latest.json` beside, not inside, the bundle; two extra local-failure toasts; `Benchmark.cli_path()` reused; contact/charter sources unverified.
-  - The executor's sprint JSON edit re-escaped every non-ASCII character (`json.dump` default); the controller re-serialised with `ensure_ascii=False` so the diff is only the M2 entry.
-  - Committed by the controller as `04114e95` (closing-keyword scan 0, control fired; evidence secret scan clean, control ok).
-- **Controller gates on `04114e95` (outside any sandbox, v1.0.0):** `test_playtest_exporter` 177/0, no `SCRIPT ERROR`; `no-twitch-test` 30/10 with the ten failing names identical to base and four NT6 passes; `test_ai_settings` 126/0; `uid-guard` 569; `script-gate-lint`, `python-guard` rc 0. Controller mutations, each restored by `cmp`: the F9 call in `ShipConsoles._unhandled_key_input` (3 checks red), a guard bypass (3 M2.5 checks red), and auth stderr mapped to `exit` (M2.7 auth row red).
-  - Fixture fidelity: real gcloud 583 with an empty `CLOUDSDK_CONFIG` on a read-only `storage ls` prints `ERROR: (gcloud.storage.ls) You do not currently have an active account selected.` / `Please run:` / `$ gcloud auth login`, rc 1; `classify` maps it to `not signed in` by `active account`.
-- **Evaluation:** the resolver answered `reroute opus generator-equals-judge` (Sonnet built the milestone; `pi:openrouter/minimax/minimax-m3` is in an over-ration bucket, `openrouter`). Judge Claude Opus 5.5 through the **Agent tool** (`general-purpose`, `model=opus`, foreground; own clone `../stapledons-godot-iter165-judge`). The directive carried the plan, design, rulings, gate list and the executor's deviations as claims, not controller counts.
-  - **Round 1 at `04114e95`: 84/100 PASS** (`eval_W16-2-M2_round_1_opus.json`): tests 20/20, lint 10/10, acceptance 26/30, code quality 11/15, documentation 10/15, design fidelity 7/10. All eight planned mutations killed; 27 of 35 diff-derived mutations killed.
-  - Must-fix B1: `build_state()` read `world.contact`; the sim keeps it at `world.civic.contact` (the judge probed a live demo; `demos/ship_consoles.gd:2724` reads it there), so every bundle had `"contact": {}`. Must-fix B2: the teardown checks counted `teardown_joins`, which `shutdown()` increments without joining; deleting `wait_to_finish()` left 177/0.
-  - Non-blocking: N1 bare `401`/`403` matched digits in the export id; N2 Godot reports a signalled child as 128+signal, so rc 14 was dead code; N3 content-type, PATH prefix, rc 127 and toast lifetime untested; N4 the `(cannot write), saved locally` toast and a made-up `exit 1`; N5 the alarm does not bound descendants holding the pipe; N6 the sprint JSON notes; N7 the frame wait is headless-untestable; N8 the canary test exercises the scrub, not `_brief`.
-  - Fixed in `eec370cc` by the resumed executor session (343 s, 9 turns, 9,487 output tokens): B1, B2, N1, N2, N3 (content-type, rc 126/127), N4 (`local error` for pointer/thread failures). Suite 190/0; `no-twitch-test` 30/10, same names; `uid-guard` 569. The controller re-ran the B1 and B2 mutations: each fails exactly its named check(s), restores `cmp`-verified.
-  - **Round 2 at `eec370cc`: 91/100 PASS** (`eval_W16-2-M2_round_2_opus.json`): B1 and B2 closed (live demo: `civic.contact` has 17 keys and reaches `state.json`), N1–N4 fixed, six re-mutations killed. New non-blocking: `local error` is outside the design's reason list; the B1 stub world invents a `state` key. Open items went to row 7by.
-- **Routing evidence**
-
-  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-13T10:49:34Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-13T09:23:12Z). Work on `mission/stapledon-iter169` → draft PR #544 (base `mission/stapledon-iter165`). The record goes on PR #532's branch, written from `../stapledons-godot-iter158`.
-
-  Driver routing note: `planner`: codex `gpt-6.3-astra` unusable (probe rc 75, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud`; `executor`: codex `gpt-6.2-sol` unusable (probe rc 75, over daily ration) → `claude:claude-sonnet-5-5`.
-
-  Resolver output (`resolve-role-spawn.sh`, this fire): executor `recipe claude:claude-sonnet-5-5 declared:provider-pin`; evaluator `reroute opus generator-equals-judge`. Planner and designer not spawned: the approved plan and r3 design exist.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies and makes the evaluator REQUIRED. The evaluator ran through the Agent tool (Opus) and returned full deliverables in both rounds. The executor's resolved path is a provider recipe (the claude CLI), so the Agent tool was not a valid path for it, and the recipe is what ran. No role failed to spawn; no fallback was used.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Executor `claude:claude-sonnet-5-5` (65,783 + 9,487 output tok over two runs; subscription, quota bucket sonnet).
-  - Evaluator `opus` via Agent tool (141,318 + 158,079 subagent tok over two rounds; subscription, quota bucket opus).
-  - Metered total: **$0 of $5**.
-- **CI:** PR #544 stays a draft; W16-2 merges with Wave 16 after Mark's OK on the W16-5 combined `--dev` build (rule 4: the F9 button and toasts are visible). Fast tier on `04114e95` success (run 49095226096) and on `eec370cc` success (run 49099640722); the head `5020b37f` (sprint JSON only) was still running at record time (run 49100328324).
-- **Ruled out:**
-  - The no-twitch 10 failures as a W16-2 problem: base `4d5dbf55` has the same ten names (controller and judge, independently).
-  - A real `exit 14` as the alarm: Godot 4.7.2 reports the Perl alarm as 142 (judge measured 137/142/143/139 for signals).
-  - Re-running the design quorum: the r3 doc is unchanged since iteration 165.
-- **Retro:**
-  1. Third consecutive instance of the "helper tested, production caller not" class, but this time asked for up front: the executor delivered a hook table and every hook but one was killed first time; the one it missed (`add_child`) it caught itself. The judge's B2 is a sibling shape: a counter incremented on the path rather than by the effect (`teardown_joins`). Next directive: "assert the effect, not a counter the code bumps".
-  2. A stub world dictionary hid a wrong key (B1): tests passed because the stub used the same wrong key the code read. Fixture-from-source again (gate-3 rule on generated fixtures); next directives touching sim state should ask for a world taken from a real sim reply.
-  3. Agent-tool judge: Opus took 35 min for round 1 (52 tool calls) and 7 min for round 2 via `SendMessage` resume; both returned full deliverables.
-  4. Harness share over the last 20 log headlines (151 to 170): 0/20 HARNESS. Bar-moving check: the last five builds moved no UNMET clause, and no routable row moves clause 4, so no drift alarm.
-- **Record:**
-  - Charter: STATUS 170 added; STATUS 167 moved to the end of the status archive; the W16-2 row tagged `M2 BUILT iteration 170 …; NEXT: W16-2 M3`; row 7by filed; CURRENT GOAL names iteration 170.
-  - On #544: M2 (`04114e95`), the round-1 fixes (`eec370cc`) and the sprint JSON M2 entry (`5020b37f`).
-  - On #532: both evaluation JSONs, this log entry, the dashboard and the index.
-- **Next:** W16-2 M3 on #544: the Studio pull helper with its guard-before-read negative control and the Make wiring (`playtest-exporter-test` in `make test`, not `ci-fast`), plan §M3; fold row 7by (a)–(d) in where they touch the same files. Then W16-3.
-  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
-  - Mark: a dev-build look at #532 when convenient; the `data/ai/routing.json` plate entry (outside the Wave-16 grant); D-187, D-186, D-185 and D-180 to D-184 unchanged.
-
 ## 171 — 2026-12-13 — W16-2 M3 BUILT, W16-2 complete (draft PR #544, `0a5c7c7c` + `fb2d3ceb`): `make pull-playtest-log` fetches the newest F9 bundle into private staging, runs the unchanged evidence guard with `--require-candidates` over every byte, and only then replaces `.godot/tmp/playtest-latest`; both playtest suites join `make test`; judge Opus 84 PASS round 1 (one must-fix, fixed), 92 PASS round 2 [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 built (M1–M4); W16-2 built (M1–M3). Goal (R1 bar) unmoved.
@@ -1176,3 +1115,89 @@ Append-only. One entry per iteration, newest at the bottom.
   - LL-7b follow-ups: a finite-era RG row (so `tEm < endT` dies) and `gateExact` in a gate.
   - Then the next tranche row: LL-8. D-217's headless H-milestones are to be groomed into the queue.
   - Mark: LL-7 is now in `play/loop-lab`: `make play` defaults to `STARS=reach-100pc-2`, though an ordinary game shows no change yet (the dish hears nothing new at the Sol opening). Lanes still need an attended fix (codex sign-in; Ollama Cloud GLM and Kimi). D-189, D-199, D-188 and the older asks unchanged.
+
+## 191 — 2026-12-19 — LL-8 (Real chart M3: star cells beyond 326 ly) LANDED (PR #559 merged into `play/loop-lab` as `ffcb575d`, CI green): on the new catalogue `reach-100pc-3`, everything past the real 326 ly catalogue comes from the procedural star cells (`syn1:` ids). The far field is gone (`farPool = []`, no `far:`/`farbio:` id anywhere). The telescope's ball is layer-blind over full leaves; the dish's list is lossless (heard worlds from an on-demand aged pool refreshed inside the consumer, known worlds from `tr.known`); cell stars are named `far star <10-hex>`; firewall rule R10 keeps the cells behind truth. M1, M2, embedded and fixtures are byte-identical. Designer Opus, planner Kimi, executor Neon, judge Sonnet 88 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; nothing routable moves it); clause 5 ongoing. The goal has not moved on the R1 bar. This is LL-8, the next unlanded row of Mark's attended 2026-12-17 LL tranche, after LL-7 landed in 190.
+- **Pick:** no allowlisted directive on #547 (31 comments) and no inbox directive, so the queue decided. LL-8 is the next unlanded LL row; the index shows no prior LL-8 work and no collision with open PRs (the attended branch `loop/real-chart` is M1). Ruled out: 190's first **Next**, WM6, because it is not a queued row (it would be self-sourced) and it touches kernel areas outside the LL authorisation. It stays a Next.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797643803-59567` attempt 1. #547 read whole (no watermark files, so a DEGRADED whole read): 0 allowlisted directives, nothing marked. Step 6a: rc 0, control 4:5, 0 crash notices, 1 old transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). The weekly sweep is not due.
+  - Skill: the resolved copy matches ailang `origin/dev` on `SKILL.md` and all 13 resources.
+  - Main `57a29c00`: 5 checks, green. `play/loop-lab` `6ba50159`: 3 checks, green. The nightly rig on main is still red (#392, 15 targets; asks D-181 and D-186), which is not this loop's pick. The record branch #532 was at `c8435585`.
+  - Baselines on `6ba50159` (pinned v1.0.0, load about 20): `loop-chart-test` 19/19 (154 s); `loop-real-chart` rc 0, `radiocheck in330=3360 in168=521 in59=29 far=29 farIn326=0`; `loop-chart-probe` total about 280 s (load 61.5 s, game 54.6 s, 13 candidates).
+- **Design:** designer `claude:claude-opus-5-5` (recipe via `claude-sub` in the `claude-role` scope), producing `design_docs/planned/r3/loop-real-chart-cells.md`: CC-1..CC-17, AC-C1..AC-C8, sub-milestones M3a/M3b/M3c (about 640 LOC), verification rows V1..V33, OQ-C1 (beacons beyond 646 ly) and OQ-C2 (cells-1 synthesis vs decision 3; informational, since Mark's attended LL-8 row authorises it). 79 turns, 1,071 s, 109,645 output tokens.
+  - **Quorum round 1: BLOCKED.**
+    - Absent: GLM and Kimi (Ollama weekly 429), Astra (ration). Neon's verdict was invalid, salvaged as a reject ("Wait").
+    - Fable, recalled as the same-vendor fallback, rejected with five points.
+    - Designer revision [Q191] (22 turns, 158 s): applied fixes 1, 3 and 4. It declined fix 2 with evidence, which the controller verified. Fix 5 was answered by the LL-8 row's authority (V32).
+  - **Quorum round 2: BLOCKED** by Gemini Neon (present), with three concrete fixes that do not dispute the direction.
+    - The controller applied them under the narrow-refinement carve-out [C191] (`d4f930fd`).
+    - The main change is that `radioOnlyTargetsWith(tr, seed, pos, t, imgR, radR, ts0) -> (Truth, [Target])` refreshes the pool memo inside the consumer. `radioOnlyTargets` keeps its signature, and `withCellPool` stays private.
+    - The other change is that `cellRareCandidatesNearWith` clips at `|s| ≤ maxRadiusLy`.
+  - Quorum cost: Neon $0.063 + $0.082.
+- **Plan:** planner `pi:openrouter/moonshotai/kimi-k3.1-pro` (resolver `declared:planner-lane-default-pin`; codex Astra rc 75, Ollama Kimi rc 2), producing `loop-real-chart-cells-sprint.md` plus the sprint JSON with seven slices (M3a.1 55, M3a.2 145, M3b.1 115, M3b.2 110, M3b.3 105, M3c.1 75, M3c.2 35 LOC). 62,323 in / 18,210 out tokens, $0.168, 153 s. Its one question (who measures CC-16's real data) was ruled by the controller: the controller measures and pins it after M3c.
+- **Build:** executor `agy:gemini-4-neon-high` (recipe, `agy-role`), four runs. Each run wrote per-slice snapshots under `.snap/`; the controller rebuilt one commit per slice and byte-compared it to the snapshot.
+  - **Run A (M3a.1, M3a.2): `success:false`.** agy killed it on its 10-minute silence watchdog (85 turns, 1,650 s, 351k/51k tokens, cost_usd 4.34 list-equivalent) while the executor sat in `loop-chart-parity`, whose interpreter half prints nothing for over 10 minutes.
+    - The work had landed. The controller reconstructed M3a.1 (`c99a0eaa`, chart 21/21) and measured M3a.2 (`e4a8dabd`): chart 23/23, `reach-cells-vm` ok on both engines, `loop-chart-parity` `chart-ok (strict VM = interpreter)` in 1,065 s, `play-quick` ok (113 checks, 912 s).
+    - FLAG: this is a lane-shape failure (a long silent gate), not a model failure, so it was not recorded with `mission-lane-dead.sh`. Runs B–D dropped parity and `play-quick` from the executor's list; the controller runs them.
+    - Run A's CC-3/CC-4 mutation drills were unconfirmed; the judge later confirmed both.
+  - **Run B (M3b.1, M3b.2): success,** 80 turns, 2,260 s, 379k/80k tokens, cost_usd 5.43. Chart 29/29; mutants CC-5, 6, 7, 8, 11 and 13 killed. CC-7 found the required known out-of-pool cell world on seeds 1 and 2 with no seed change.
+  - **Run C (M3b.3): success,** 58 turns, 1,793 s, 287k/51k tokens, cost_usd 3.48. Chart 33/33; mutants CC-9, 10, 12 and 14 killed.
+  - **Run D (M3c.1, M3c.2): success,** 47 turns, 914 s, 263k/61k tokens, cost_usd 3.37.
+    - Firewall R10 is in place with two controls; mutant CC-15 (R10 check line removed) was killed.
+    - Run D also found and fixed a real break: M3a.2 had made `chart_test.ail` import `pkg/sunholo/worlds/history (History)` only for a type annotation, which tripped the firewall's "histories only in truth" rule. The controller's M3b.2 verify run had caught the same failure (rc 2). The encoder now takes the `Target`; there is no test exemption.
+    - `radiocheck` keeps RG-12's M2 control by re-tagging the catalogue `radioId()`.
+  - Commits: design `da8c5847`, `921207e8`, `d4f930fd`; plan `bc9dc12f`; slices `c99a0eaa`, `e4a8dabd`, `3dc73999`, `4692ca19`, `c977eaac`, `b82ca93e`, `7346f958`; controller pin `fda41ee5`.
+- **Controller gates on the final tree** (pinned v1.0.0, clone `../stapledons-godot-iter191-verify`):
+  - `loop-firewall` PASS (1 s).
+  - `reach-cells-vm` ok (29 s).
+  - `loop-real-chart` (979 s): the M1 and M2 games are unchanged, `radiocheck` is exact, and the reach-100pc-3 game names its catalogue, opens with the catalogue event, shows no `far:`/`farbio:`/`syn1:` and replays identically. Measured `cellcheck far=0 farIds=0 pool=6 heardNow=0 ball400=377` (the design expected pool ≤ 8 and ball400 = 377 from V18), pinned in `fda41ee5`.
+  - `loop-chart-parity`: `chart-ok (strict VM = interpreter)`, all 33 named rows ok. The interpreter half took about 72 min under load. My 3,600 s alarm killed `make` (rc 142) but not the orphaned shell, which finished the `cmp` and printed the ok line. The verdict stands; the rc is the instrument's.
+  - `play-quick` ok (113 named checks, 1,367 s).
+  - Fixtures: `git diff --exit-code 6ba50159 -- tests/fixtures/loop/` is empty.
+  - Not run: `loop-chart-probe` (AC-C5, a measurement, not a gate). It is left for the next fire on a quieter host; the judge did not run it either.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`. Agent tool, `model=sonnet`, foreground, its own clone `../stapledons-godot-iter191-judge`; 3,841 s, 112,019 tokens, 76 tool uses. **88/100 PASS, 0 blocking, 0 important** (`.ailang/state/evaluations/eval_R3-LOOP-REAL-CHART-CELLS_round_1_sonnet.json`).
+  - Its own runs: chart 33/33 on the strict VM (565 s at load 18–30), `reach-cells-vm` ok, firewall PASS, fixtures empty. Its `loop-real-chart` hit its own 2,400 s alarm inside the M3 game after passing M1, M2 and `radiocheck`; it then ran the recipe's M3 steps verbatim (rc 0, 564 s), including the exact pinned `cellcheck`. Its M1/M2/M3 `chart-7.md` files are byte-identical to the controller's.
+  - D-68 holds on all four points: a layer-blind ball, a lossless dish list, no client importing cells (R10), and an on-demand refresh inside the consumer.
+  - Mutation drills: 9 run, 7 killed: the maxRadiusLy clip (CC-3), `imgR` in heardCells, an FGK filter on the dish pool, the aged second test (CC-4), `cellAgedHook` returning `p` (CC-4), a `syn1:` leak in `starNameIn` (CC-9) and the sentence guard (CC-9). The two survivors are equivalent: the memo is unfiltered to radR, and the sweep's FGK filter is repeated downstream.
+  - Nits: R10 does not scan `sim/tools`; the M3 scripted game never shows a "far star" name (only CC-9 covers naming); `loop-chart-test` is slower; the two redundant filters would lose their guard silently.
+- **Publish / merge:** **#559 merged** under D-211/D-218: rebased on the current `play/loop-lab` `6ba50159`; `check-runs` on head `fda41ee5` 3/3 success (run 50449535113: fast tier 18 min, rest of ci-loop 21 min, loop-test 22 min); `play-quick` ok; judge PASS. A merge commit, `--match-head-commit`, never `--auto`, gave `ffcb575d` at 05:56:30Z. The PR body and every commit message were secret-scanned (clean, hits 0, control ok); no closing keywords.
+- **Routing evidence**
+
+  base=57a29c0089d3f9f240e7db535ecb3d2fa092936e (gate 1 at 2026-12-19T01:31:19Z). Work in `../stapledons-godot-iter191` on `mission/stapledon-iter191-ll8` (from `play/loop-lab` `6ba50159`) → PR #559 against `play/loop-lab`. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Resolver output this fire:
+  - designer `recipe claude:claude-opus-5-5 declared:provider-pin`
+  - planner `recipe pi:openrouter/moonshotai/kimi-k3.1-pro declared:planner-lane-default-pin`
+  - executor `recipe agy:gemini-4-neon-high declared:provider-pin`
+  - evaluator `agent-tool sonnet declared:alias-pin`
+
+  The operator asked for every role to go as the routing table specifies, and made the evaluator REQUIRED. Every role ran as resolved. The only failure was executor run A (agy's silence watchdog); runs B–D ran on the same lane with the long gates removed. The evaluator ran as required.
+
+  Per-role cost:
+  - Controller `claude:claude-opus-5-5` (tokens not reported; subscription).
+  - Designer `claude:claude-opus-5-5` (109,645 + 15,078 output tokens; subscription).
+  - Quorum: Neon $0.145 over two rounds (metered).
+  - Planner `pi:openrouter/moonshotai/kimi-k3.1-pro` (62,323 in / 18,210 out tokens; $0.168 metered).
+  - Executor `agy:gemini-4-neon-high` (four runs, 1,280k in / 243k out tokens; cost_usd 16.62 list-price equivalent; subscription bucket google at about 28 % of the week, pace line about 57 %).
+  - Evaluator Agent `sonnet` (112,019 tokens; bucket anthropic).
+  - Metered total: **about $0.31 of $5**.
+- **CI:** PR head `fda41ee5`: run 50449535113, 3/3 success (about 22 min). Gate 3b on the merge commit `ffcb575d` (push run 50451525227, SHA-pinned poll, 60-minute cap): **completed success**: fast tier 18.5 min, loop-test 25.4 min, rest of ci-loop 25.7 min (last job done 06:22:24Z). LL-8 has LANDED. The nightly engine-parity run (D-218) covers `play/loop-lab` tonight.
+- **Ruled out:**
+  - A local `make loop-test`, `make loop-parity`, `make test` or `make golden`: D-218 and the merge rules; the nightly on `play/loop-lab` covers engine parity.
+  - A test exemption in `tools/loop_firewall.sh` for `chart_test.ail`'s history import: it would weaken D-68's rule. The import was removed instead.
+  - Recording run A as a dead lane: the work landed and verified; it was a gate-shape problem.
+  - Reading rc 142 as a parity failure: the ok line is printed only after `cmp` passes.
+- **Retro:**
+  1. Lanes: agy's 10-minute silence watchdog and this repo's long silent gates (`loop-chart-parity`'s interpreter half, `play-quick`) do not mix. Keep them on the controller's list in executor directives from the start, not after a failure.
+  2. Instruments: a perl alarm on `make` kills only `make`, so a child can finish and print after the alarm. Read the gate's own verdict line and the files' mtimes before believing the rc in either direction. Under load 15–30, set 5,400 s for parity.
+  3. Firewall: a test file is still a client under D-68. A type-only import of `History` tripped the rule, and the controller's per-slice firewall run caught it two slices before the final tree. Run `loop-firewall` (1 s) at every slice boundary.
+  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 191; STATUS 188 moved to the end of the status archive; CURRENT GOAL names iteration 191. No new ask.
+  - On #532: this entry (log entry 170 moved to the archive to keep 20), the evaluation JSON, the dashboard and the index.
+- **Next:**
+  - LL-8 follow-ups from the judge (one small row): R10 over `sim/tools`; a scripted M3 game that meets a far star so the name reaches a screen; AC-C5's probe measurement (`loop-chart-probe`, RSS for `game` and `cells1000`) on a quieter host.
+  - WM6 (`drift` → `driftWith` in the sim) and LL-7b (a finite-era RG row; `gateExact` in a gate), as in 190.
+  - Then the next LL tranche row, LL-9.
+  - Mark: once merged, `make play` defaults to `STARS=reach-100pc-3` (`STARS=reach-100pc-2` is still available). The opening looks the same at a normal stop (the dish hears no cell world now: `heardNow=0`); cell stars appear as `far star <hex>` when the telescope's ball reaches past 326 ly. OQ-C1 and OQ-C2 are informational. The lanes still need an attended fix (codex sign-in and ration; Ollama Cloud's weekly limit took out GLM and Kimi in quorum).
