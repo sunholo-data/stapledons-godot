@@ -11,7 +11,7 @@ module stapledons/sim/lab_source
 --
 -- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response. All file I/O lives
 -- in tool shells.
-import ./cells (CellStar, re3RadiusLy, cellFullLeaf, cellFullLeafWith, cellStarById, cellRareCandidatesInShell, cellRareCandidatesNearWith)
+import ./cells (CellStar, re3RadiusLy, cellFullLeaf, cellFullLeafWith, cellStarById, cellRareCandidatesInShell, cellRareCandidatesNearWith, cellRareCandidatesNearShellWith)
 import ./reach (ReachRegistry, ReachStar, RareHit, RadioEntry, imagingRadiusLy, radioRadiusLy, reachRadiusLy, leafCoord,
   starById, starsInBall, imagingQuery, radioQuery, radioQueryRows, prepareRadioEntries, radioQueryPrepared)
 import ./worlds_catalogue (rowOf)
@@ -732,6 +732,10 @@ export pure func cellTargetsInBallAged(seed: int, p: Params, maxRadiusLy: float,
 -- Aged rare candidate-layer worlds within `radiusLy` of `center`, clipped to the RE3 (3,000 ly) boundary.
 export pure func cellCandidatesNearAged(seed: int, p: Params, center: Vec3, radiusLy: float) -> [Target] =
   cellRareCandidatesNearWith(seed, p, cellAgedHook(seed, p), center, radiusLy, re3RadiusLy())
+
+-- Aged rare candidate-layer worlds in the shell (innerLy, radiusLy] about `center`, clipped to the RE3 (3,000 ly) boundary.
+export pure func cellCandidatesShellAged(seed: int, p: Params, center: Vec3, innerLy: float, radiusLy: float) -> [Target] =
+  cellRareCandidatesNearShellWith(seed, p, cellAgedHook(seed, p), center, innerLy, radiusLy, re3RadiusLy())
 
 -- Query all targets observable from `obs`:
 --   - direct-imaging ball within `imgRadiusLy` (default 59 ly, OB-24)

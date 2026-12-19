@@ -14,7 +14,7 @@ import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farR
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
-import stapledons/sim/lab_source (mindsPossible, lifePossible, mindsPossibleWith, lifePossibleWith, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
+import stapledons/sim/lab_source (mindsPossible, lifePossible, mindsPossibleWith, lifePossibleWith, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellCandidatesShellAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
 import stapledons/sim/census (observedIdentity, observedFor)
 import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
@@ -278,7 +278,8 @@ export pure func chartVm(_u: int) -> string =
     ("EX-15-parsers", checkEx15Parsers()),
     ("EX-3-game", checkEx3Game()),
     ("EX-9-opening", checkEx9Opening()),
-    ("EX-11", checkEx11())
+    ("EX-11", checkEx11()),
+    ("DR-6a", checkDr6a())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2488,3 +2489,26 @@ export pure func checkEx11() -> bool =
 test "EX-3 old rules unchanged (game part)" { checkEx3Game() }
 test "EX-9 names (opening part)" { checkEx9Opening() }
 test "EX-11 replay" { checkEx11() }
+
+-- ------------------------------------------------------------------ R3-LOOP-DISH-PHYSICS-REACH (D1a)
+
+export pure func checkDr6a() -> bool = {
+  let p = (universeFor(7, "select")).params;
+  let sol = origin();
+  let s1 = cellCandidatesShellAged(7, p, sol, 326.1563777, 700.0);
+  let s2 = cellCandidatesShellAged(7, p, sol, 700.0, 1000.0);
+  let combined = sortBy(\a b. compare(a.world, b.world), s1 ++ s2);
+  let fresh = cellCandidatesNearAged(7, p, sol, 1000.0);
+  let eqFresh = eqStringsTail(map(encodeRareTargetCc, combined), map(encodeRareTargetCc, fresh));
+  let emptyEdge = length(cellCandidatesShellAged(7, p, sol, 1000.0, 1000.0)) == 0;
+  let pd = cdense(p);
+  let d1 = cellCandidatesShellAged(7, pd, sol, 326.1563777, 410.0);
+  let d2 = cellCandidatesShellAged(7, pd, sol, 410.0, 450.0);
+  let dComb = sortBy(\a b. compare(a.world, b.world), d1 ++ d2);
+  let dFresh = cellCandidatesNearAged(7, pd, sol, 450.0);
+  let denseEq = length(d1) > 0 && length(d2) > 0
+    && eqStringsTail(map(encodeRareTargetCc, dComb), map(encodeRareTargetCc, dFresh));
+  eqFresh && length(fresh) == 21 && emptyEdge && denseEq
+}
+
+test "DR-6a shellSlicesEqualFresh" { checkDr6a() }
