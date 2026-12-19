@@ -17,54 +17,100 @@ import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDesti
 import stapledons/sim/worlds_registry (catalogueRows)
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
+import stapledons/sim/exoplanets_snapshot (snapshotFromJson)
+import stapledons/sim/census (observedIdentity, observedIndex)
+import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import pkg/sunholo/worlds/occurrence (FGK)
 import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, starTeffK, hostName, loopIdOrSelf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/crypto (sha256Hex)
 import std/json (decode, getArray, getString)
-import std/list (map, filter, flatMap, length, range)
+import std/list (map, filter, flatMap, length, range, sortBy)
 import std/math (floatToInt, round)
 import std/map (fromList, lookup, empty as emptyMap)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (startsWith, split)
+import std/string (startsWith, split, compare)
 
 export pure func embeddedId() -> string = "embedded"
 export pure func measuredId() -> string = "reach-100pc"
 export pure func radioId() -> string = "reach-100pc-2"
 export pure func cellsId() -> string = "reach-100pc-3"
+export pure func planetsId() -> string = "reach-100pc-4"
 
 -- The catalogues a run header may name.
-export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId() || id == radioId() || id == cellsId()
+export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId() || id == radioId() || id == cellsId() || id == planetsId()
 
--- Whether the catalogue runs the M2 radio-gate rules (reach-100pc-2 and reach-100pc-3).
-export pure func radioRules(c: Catalogue) -> bool = c.id == radioId() || c.id == cellsId()
+-- Whether the catalogue runs the M2 radio-gate rules (reach-100pc-2, -3, -4).
+export pure func radioRules(c: Catalogue) -> bool = c.id == radioId() || c.id == cellsId() || c.id == planetsId()
 
--- Whether the catalogue runs the M3 seeded-cells rules (reach-100pc-3).
-export pure func cellsRules(c: Catalogue) -> bool = c.id == cellsId()
+-- Whether the catalogue runs the M3 seeded-cells rules (reach-100pc-3, -4).
+export pure func cellsRules(c: Catalogue) -> bool = c.id == cellsId() || c.id == planetsId()
 
--- The same measured stars under another measured catalogue id; refuses embedded.
+-- Whether the catalogue runs the M4 measured-exoplanets rules (reach-100pc-4).
+export pure func planetsRules(c: Catalogue) -> bool = c.id == planetsId()
+
+-- The same measured stars under another measured catalogue id; refuses embedded, refuses -4 without
+-- planets, and clears the planet fields on re-tag to any earlier id.
 export pure func catalogueAs(c: Catalogue, id: string) -> Result[Catalogue, string] =
   if not isMeasured(c) then Err("cannot re-tag the embedded catalogue")
   else if id == embeddedId() || not catalogueKnown(id) then Err("cannot tag a measured catalogue as ${id}")
-  else Ok({ c | id: id })
+  else if id == planetsId() then
+    if length(c.planetList) == 0 then Err("cannot tag a catalogue without planets as ${id}")
+    else Ok({ c | id: id })
+  else Ok({ c | id: id, planets: emptyMap(), planetList: [], planetNames: emptyMap(), planetsVersion: "" })
 
 -- nav: the 25 pc tier (stars.json); reg: the registry beyond it (None in a fixture); names: the
--- common names by catalogue id.
+-- common names by catalogue id; planets/planetList/planetNames/planetsVersion: the pinned measured
+-- exoplanets snapshot (empty on earlier catalogue ids).
 export type Catalogue = {
   id: string,
   reg: Option[ReachRegistry],
   nav: [ReachStar],
   navById: Map[string, ReachStar],
-  names: Map[string, string]
+  names: Map[string, string],
+  planets: Map[string, [ObservedPlanet]],
+  planetList: [ObservedPlanet],
+  planetNames: Map[string, string],
+  planetsVersion: string
 }
 
-export pure func embedded() -> Catalogue = { id: embeddedId(), reg: None, nav: [], navById: emptyMap(), names: emptyMap() }
+export pure func embedded() -> Catalogue = {
+  id: embeddedId(), reg: None, nav: [], navById: emptyMap(), names: emptyMap(),
+  planets: emptyMap(), planetList: [], planetNames: emptyMap(), planetsVersion: ""
+}
 
 export pure func isMeasured(c: Catalogue) -> bool = c.id != embeddedId()
 
-export pure func measuredOf(nav: [ReachStar], reg: Option[ReachRegistry], names: [(string, string)]) -> Catalogue =
-  { id: measuredId(), reg: reg, nav: nav, navById: fromList(map(\s. (s.id, s), nav)), names: fromList(names) }
+export pure func measuredOf(nav: [ReachStar], reg: Option[ReachRegistry], names: [(string, string)]) -> Catalogue = {
+  id: measuredId(), reg: reg, nav: nav, navById: fromList(map(\s. (s.id, s), nav)), names: fromList(names),
+  planets: emptyMap(), planetList: [], planetNames: emptyMap(), planetsVersion: ""
+}
+
+pure func expectedPlanetsVersion() -> string = "exoplanets-2026.11"
+pure func expectedPlanetsSha256() -> string = "ce6345482ca387dd6a8fca73d909d25b78c3ce24eea5efab1afdbda279ea335b"
+
+pure func hasHost(c: Catalogue, p: ObservedPlanet) -> bool = {
+  let hid = observedIdentity(p);
+  hid != "" && match starOf(c, hid) { Some(_) => true, None => false }
+}
+
+-- Attaches the pinned exoplanet snapshot (data/planets/exoplanets.json) matched to stars.json,
+-- keeping only planets whose host is in the catalogue, and tags the catalogue as reach-100pc-4.
+export pure func withPlanets(c: Catalogue, exoJson: string, starsJson: string) -> Result[Catalogue, string] =
+  if not isMeasured(c) then Err("cannot attach planets to the embedded catalogue")
+  else match snapshotFromJson(exoJson) {
+    None => Err("exoplanets snapshot did not decode"),
+    Some(snap) =>
+      if snap.version != expectedPlanetsVersion() then Err("exoplanets snapshot version ${snap.version}, expected ${expectedPlanetsVersion()}")
+      else if snap.sha256 != expectedPlanetsSha256() then Err("exoplanets snapshot sha256 mismatch")
+      else if snap.registrySha256 != sha256Hex(starsJson) then Err("exoplanets snapshot registrySha256 does not match stars.json")
+      else {
+        let kept = sortBy(\a b. compare(observedIdentity(a), observedIdentity(b)), filter(\p. hasHost(c, p), snap.planets));
+        Ok({ c | id: planetsId(), planets: observedIndex(kept), planetList: kept, planetNames: fromList(map(\p. (p.id, p.name), kept)), planetsVersion: snap.version })
+      }
+  }
 
 -- stars.json's rows as the registry's stars (every one a destination), as sim/ship.ail reads them.
 export pure func navStarsOf(starsJson: string) -> [ReachStar] =

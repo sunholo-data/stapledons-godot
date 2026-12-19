@@ -9,12 +9,14 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, arrivalReport, biosphereAt)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
-import std/json (encode, jo, kv, js, jnum, jb, jn)
+import stapledons/sim/census (observedIdentity)
+import std/crypto (sha256Hex)
+import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
 import stapledons/sim/loop/state (GameState, origin)
 import stapledons/sim/loop/knowledge (literature, fairWorld)
@@ -24,7 +26,7 @@ import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (range, nthOr, map, filter, flatMap, foldl, length, any, all, find, sortBy, take)
-import std/map (fromList, member, insert)
+import std/map (fromList, member, insert, size as mapSize)
 import std/math (intToFloat, log10)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/celestial/habitability (hzFluxes)
@@ -252,7 +254,9 @@ export pure func chartVm(_u: int) -> string =
     ("CC-14", checkCc14()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
-    ("scopeFocus", checkScopeFocus(7))
+    ("scopeFocus", checkScopeFocus(7)),
+    ("EX-1", checkEx1()),
+    ("EX-2", checkEx2())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -787,7 +791,7 @@ pure func checkCc1() -> bool = {
     && catalogueKnown(measuredId())
     && catalogueKnown(radioId())
     && catalogueKnown(cellsId())
-    && not catalogueKnown("reach-100pc-4")
+    && not catalogueKnown("reach-100pc-99")
     && not cellsRules(embedded())
     && not cellsRules(c)
     && not radioRules(embedded())
@@ -1660,3 +1664,144 @@ test "CC-14 embedded control" { checkCc14() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4a)
+
+pure func exPinVersion() -> string = "exoplanets-2026.11"
+pure func exPinSha256() -> string = "ce6345482ca387dd6a8fca73d909d25b78c3ce24eea5efab1afdbda279ea335b"
+pure func fixtureStarsText() -> string = "{\"stars\":[]}"
+
+pure func fxField(k: string, v: float) -> Json =
+  jo([kv("key", js(k)), kv("value", jnum(v)), kv("provenance", js("measured")), kv("note", js(k)), kv("citation", js("fixture"))])
+
+pure func fxPlanet(id: string, name: string, host: string, hostId: string, distPc: float, status: string, massKind: string, spec: string, fs: [(string, float)]) -> Json =
+  jo([
+    kv("id", js(id)), kv("name", js(name)), kv("host", js(host)),
+    kv("hostId", js(hostId)), kv("archiveHostId", js(hostId)),
+    kv("inRegistry", jb(true)), kv("matchMethod", js("curated")),
+    kv("distancePc", jnum(distPc)), kv("status", js(status)),
+    kv("source", js("fixture")), kv("massKind", js(massKind)),
+    kv("hostSpectralType", js(spec)), kv("reference", js("fixture")),
+    kv("fields", ja(map(\kf. match kf { (k, v) => fxField(k, v) }, fs))),
+    kv("archiveFields", ja([]))
+  ])
+
+pure func fixturePlanetJsons() -> [Json] = [
+  fxPlanet("proxima-b", "Proxima Centauri b", "proxima", "Gaia DR3 5853498713190525696", 1.3019705024282653, "confirmed", "curated; see individual fields", "",
+    [("period_d", 11.18465), ("a_au", 0.04848), ("e", 0.0), ("msini_earth", 1.055), ("radius_earth", 1.0232)]),
+  fxPlanet("proxima-c", "Proxima Centauri c", "proxima", "Gaia DR3 5853498713190525696", 1.3019705024282653, "candidate", "curated; see individual fields", "",
+    [("period_d", 1928.0), ("a_au", 1.489), ("e", 0.0), ("msini_earth", 5.8), ("radius_earth", 2.2758)]),
+  fxPlanet("proxima-d", "Proxima Centauri d", "proxima", "Gaia DR3 5853498713190525696", 1.3019705024282653, "confirmed", "curated; see individual fields", "",
+    [("period_d", 5.12338), ("a_au", 0.02881), ("e", 0.0), ("msini_earth", 0.26), ("radius_earth", 0.6922)]),
+  fxPlanet("trappist-1b", "TRAPPIST-1 b", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 1.510826), ("a_au", 0.01154), ("radius_earth", 1.116), ("mass_earth", 1.374)]),
+  fxPlanet("trappist-1c", "TRAPPIST-1 c", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 2.421937), ("a_au", 0.0158), ("radius_earth", 1.097), ("mass_earth", 1.308)]),
+  fxPlanet("trappist-1d", "TRAPPIST-1 d", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 4.049219), ("a_au", 0.02227), ("radius_earth", 0.788), ("mass_earth", 0.388)]),
+  fxPlanet("trappist-1e", "TRAPPIST-1 e", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 6.101013), ("a_au", 0.02925), ("radius_earth", 0.92), ("mass_earth", 0.692)]),
+  fxPlanet("trappist-1f", "TRAPPIST-1 f", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 9.20754), ("a_au", 0.03849), ("radius_earth", 1.045), ("mass_earth", 1.039)]),
+  fxPlanet("trappist-1g", "TRAPPIST-1 g", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 12.352446), ("a_au", 0.04683), ("radius_earth", 1.129), ("mass_earth", 1.321)]),
+  fxPlanet("trappist-1h", "TRAPPIST-1 h", "trappist-1", "Gaia DR3 2635476908753563008", 12.454128971312041, "confirmed", "Mass", "M8 V",
+    [("period_d", 18.772866), ("a_au", 0.06189), ("radius_earth", 0.755), ("mass_earth", 0.326)]),
+  fxPlanet("nasa-ps:Teegarden's Star b", "Teegarden's Star b", "Teegarden's Star", "Gaia DR3 35227046884571776", 3.83078, "confirmed", "Msini", "",
+    [("period_d", 4.90634), ("a_au", 0.0259), ("e", 0.03), ("msini_earth", 1.16), ("best_mass_earth", 1.16), ("insolation_earth", 1.08), ("equilibrium_k", 277.0), ("host_teff_k", 3034.0), ("host_radius_sun", 0.12), ("host_mass_sun", 0.097), ("host_log_luminosity_sun", 0.0 - 3.14146)]),
+  fxPlanet("fixture:tauceti-hz", "Tau Ceti fixture HZ", "Tau Ceti", "Gaia DR3 2452378776434477184", 3.65, "confirmed", "Mass", "",
+    [("period_d", 290.0), ("a_au", 0.8), ("radius_earth", 1.0), ("mass_earth", 1.0)]),
+  fxPlanet("nasa-ps:Stray 1 b", "Stray 1 b", "Stray 1", "Gaia DR3 9999999999999999999", 15.0, "confirmed", "Mass", "",
+    [("period_d", 10.0), ("a_au", 0.08), ("radius_earth", 1.2), ("mass_earth", 1.5)])
+]
+
+pure func fxSnapshotJson(ver: string, sha: string, regSha: string, ps: [Json]) -> string =
+  encode(jo([
+    kv("version", js(ver)),
+    kv("snapshotSha256", js(sha)),
+    kv("registrySha256", js(regSha)),
+    kv("planetCount", jint(length(ps))),
+    kv("planets", ja(ps))
+  ]))
+
+pure func fixturePlanetsJson() -> string =
+  fxSnapshotJson(exPinVersion(), exPinSha256(), sha256Hex(fixtureStarsText()), fixturePlanetJsons())
+
+pure func c4Res() -> Result[Catalogue, string] =
+  withPlanets(fixture(), fixturePlanetsJson(), fixtureStarsText())
+
+pure func isSortedStrings(xs: [string]) -> bool = match xs {
+  a :: b :: rest => compare(a, b) <= 0 && isSortedStrings(b :: rest),
+  _ => true
+}
+
+export pure func checkEx1() -> bool =
+  match (catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId()), c4Res()) {
+    (Ok(c2), Ok(c3), Ok(c4)) => {
+      let c1 = fixture();
+      let emb = embedded();
+      let idsOk = planetsId() == "reach-100pc-4"
+        && catalogueKnown(embeddedId())
+        && catalogueKnown(measuredId())
+        && catalogueKnown(radioId())
+        && catalogueKnown(cellsId())
+        && catalogueKnown(planetsId())
+        && not catalogueKnown("reach-100pc-99");
+      let rulesOk = not planetsRules(emb) && not planetsRules(c1) && not planetsRules(c2) && not planetsRules(c3) && planetsRules(c4)
+        && not radioRules(emb) && not radioRules(c1) && radioRules(c2) && radioRules(c3) && radioRules(c4)
+        && not cellsRules(emb) && not cellsRules(c1) && not cellsRules(c2) && cellsRules(c3) && cellsRules(c4);
+      let emptyBase = mapSize(emb.planets) == 0 && length(emb.planetList) == 0 && mapSize(emb.planetNames) == 0 && emb.planetsVersion == ""
+        && mapSize(c1.planets) == 0 && length(c1.planetList) == 0 && mapSize(c1.planetNames) == 0 && c1.planetsVersion == "";
+      let refuseNoPlanets = match catalogueAs(c1, planetsId()) { Err(_) => true, Ok(_) => false };
+      let refuseEmb = match catalogueAs(emb, planetsId()) { Err(_) => true, Ok(_) => false };
+      let keepOnSelf = match catalogueAs(c4, planetsId()) {
+        Ok(c4b) => c4b.id == planetsId() && length(c4b.planetList) == 12 && mapSize(c4b.planets) == 4 && mapSize(c4b.planetNames) == 12 && c4b.planetsVersion == exPinVersion(),
+        Err(_) => false
+      };
+      let clearToCells = match catalogueAs(c4, cellsId()) {
+        Ok(c3b) => c3b.id == cellsId() && not planetsRules(c3b) && cellsRules(c3b) && radioRules(c3b)
+          && mapSize(c3b.planets) == 0 && length(c3b.planetList) == 0 && mapSize(c3b.planetNames) == 0 && c3b.planetsVersion == "",
+        Err(_) => false
+      };
+      let clearToRadio = match catalogueAs(c4, radioId()) {
+        Ok(c2b) => c2b.id == radioId() && mapSize(c2b.planets) == 0 && length(c2b.planetList) == 0 && mapSize(c2b.planetNames) == 0 && c2b.planetsVersion == "",
+        Err(_) => false
+      };
+      let clearToMeasured = match catalogueAs(c4, measuredId()) {
+        Ok(c1b) => c1b.id == measuredId() && mapSize(c1b.planets) == 0 && length(c1b.planetList) == 0 && mapSize(c1b.planetNames) == 0 && c1b.planetsVersion == "",
+        Err(_) => false
+      };
+      idsOk && rulesOk && emptyBase && refuseNoPlanets && refuseEmb && keepOnSelf && clearToCells && clearToRadio && clearToMeasured
+    },
+    _ => false
+  }
+
+export pure func checkEx2() -> bool = {
+  let c1 = fixture();
+  let starsTxt = fixtureStarsText();
+  let regSha = sha256Hex(starsTxt);
+  let ps = fixturePlanetJsons();
+  let okCase = match withPlanets(c1, fixturePlanetsJson(), starsTxt) {
+    Err(_) => false,
+    Ok(c4) => c4.id == planetsId()
+      && planetsRules(c4)
+      && c4.planetsVersion == exPinVersion()
+      && length(c4.planetList) == 12
+      && mapSize(c4.planets) == 4
+      && mapSize(c4.planetNames) == 12
+      && not any(\p. p.id == "nasa-ps:Stray 1 b", c4.planetList)
+      && not member(c4.planets, "Gaia DR3 9999999999999999999")
+      && not member(c4.planetNames, "nasa-ps:Stray 1 b")
+      && isSortedStrings(map(observedIdentity, c4.planetList))
+  };
+  let badJson = match withPlanets(c1, "{not json", starsTxt) { Err(_) => true, Ok(_) => false };
+  let badVersion = match withPlanets(c1, fxSnapshotJson("exoplanets-2026.10", exPinSha256(), regSha, ps), starsTxt) { Err(_) => true, Ok(_) => false };
+  let badSha = match withPlanets(c1, fxSnapshotJson(exPinVersion(), "0000000000000000000000000000000000000000000000000000000000000000", regSha, ps), starsTxt) { Err(_) => true, Ok(_) => false };
+  let badRegSha = match withPlanets(c1, fxSnapshotJson(exPinVersion(), exPinSha256(), "1111111111111111111111111111111111111111111111111111111111111111", ps), starsTxt) { Err(_) => true, Ok(_) => false };
+  let badStars = match withPlanets(c1, fixturePlanetsJson(), "{\"stars\":[1]}") { Err(_) => true, Ok(_) => false };
+  let badEmb = match withPlanets(embedded(), fixturePlanetsJson(), starsTxt) { Err(_) => true, Ok(_) => false };
+  okCase && badJson && badVersion && badSha && badRegSha && badStars && badEmb
+}
+
+test "EX-1 ids and rules" { checkEx1() }
+test "EX-2 loader" { checkEx2() }
