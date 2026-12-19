@@ -82,6 +82,8 @@ Scored with the `game-vision-designer` skill (feature-validation mode, against `
 
 #### 1.1 Temperament: the engine's five axes
 
+> **Cross-reference (2026-12-19).** [loop-alien-temperament.md](loop-alien-temperament.md) puts every mind (crew through OCEAN, Earth factions, aliens) on one base of five traits and proposes, in its §8.4, renaming these five axes to that base before WM is built (consensusTempo → cohesion, silenceCourtesy → 1 − strangerTrust, entropyDread → 1 − boldness, expansionDrive → curiosity, archivalReverence → horizon; formulas unchanged). Pending Mark's approval of that doc; this section is unchanged until then.
+
 Contact-console §7 asks each species to declare its own value axes "plus a published mapping from those axes to the engine's parameters". The engine reads five axes, the five already seeded per world by IO2 (`contact_network.seedAlienValueProfile`) and named in contact-console §7's examples. A species' own named axes (its words, D-7) map onto these five by a declared table per species; the engine never sees the words.
 
 | Engine axis (ppm) | What it means | Engine parameter it sets (all Design) |
