@@ -513,7 +513,7 @@ export func stepCheck(a: CheckArgs) -> () ! {IO, FS, Process, Clock} {
     -- A blank line is Enter in line mode; step reads "" as "no line", so it is sent as the word
     -- "enter", which line mode turns into the same key (and the same transcript heading).
     let script = map(\l. if trim(l) == "" then "enter" else l, lines(readFile(a.script)))
-    let r = { ailang: a.ailang, setup: "standard", profile: "default", seed: 7, run: run }
+    let r = { ailang: a.ailang, setup: "sol", profile: "default", seed: 7, run: run }
     match checkLoop(r, "" :: script, [], []) {
       Err(e) => fail(e),
       Ok(res) => {

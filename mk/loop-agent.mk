@@ -45,7 +45,7 @@ loop_json_ints = [$(subst $(space),$(comma),$(strip $(1)))]
 loop_json_strs = [$(subst $(space),$(comma),$(patsubst %,"%",$(strip $(1))))]
 
 # One captain: $(1) brief, $(2) seed, $(3) profile, $(4) run dir, $(5) decision log, $(6) provider, $(7) recorded log (replay)
-loop_agent_args = {"ailang":"$(LOOP_AGENT_AILANG)","seed":$(2),"setup":"standard","profile":"$(3)","brief":"$(1)","briefs":"data/loop/briefs","provider":"$(6)","model":"$(MODEL)","stub":"$(LOOP_AGENT_FIX)/agent_stub.json","fields":"$(LOOP_AGENT_FIX)/agent_fields.json","replay":"$(7)","out":"$(4)","log":"$(5)","timings":"$(4)/$(1)-$(2)-$(3).timings.tsv","max_steps":$(MAX_STEPS)}
+loop_agent_args = {"ailang":"$(LOOP_AGENT_AILANG)","seed":$(2),"setup":"sol","profile":"$(3)","brief":"$(1)","briefs":"data/loop/briefs","provider":"$(6)","model":"$(MODEL)","stub":"$(LOOP_AGENT_FIX)/agent_stub.json","fields":"$(LOOP_AGENT_FIX)/agent_fields.json","replay":"$(7)","out":"$(4)","log":"$(5)","timings":"$(4)/$(1)-$(2)-$(3).timings.tsv","max_steps":$(MAX_STEPS)}
 
 .PHONY: loop-step-test loop-step-recovery loop-agent-unit loop-agent-test loop-agents loop-agent-replay loop-screens loop-agent-one
 
@@ -57,7 +57,7 @@ loop_agent_args = {"ailang":"$(LOOP_AGENT_AILANG)","seed":$(2),"setup":"standard
 # Each run gets a fresh scratch directory (recovery-<pid>), so nothing is cleaned up first.
 loop-step-recovery: ## R3-LOOP-LAB eval F1: step against a run with a missing or stale .keys continues it or refuses; never resets, shortens or overwrites it
 	@d=$(LOOP_AGENT_TMP)/recovery-$$$$; mkdir -p $$d; g=$(LOOP_TUI_FIX)/tui_golden; fail() { echo "loop-step-recovery: FAIL $$* (files in $$d)"; exit 1; }; \
-	step() { $(LOOP_TUI_RUN) --entry step --args-json "{\"run\":\"$$1\",\"key\":\"$$2\",\"seed\":7,\"setup\":\"standard\",\"profile\":\"default\",\"any\":$$3}" sim/tools/loop_play.ail 2>> $$d/stderr.txt; }; \
+	step() { $(LOOP_TUI_RUN) --entry step --args-json "{\"run\":\"$$1\",\"key\":\"$$2\",\"seed\":7,\"setup\":\"sol\",\"profile\":\"default\",\"any\":$$3}" sim/tools/loop_play.ail 2>> $$d/stderr.txt; }; \
 	cp $$g.ndjson $$d/a.ndjson; cp $$g.md $$d/a.md; \
 	out=$$(step $$d/a.ndjson "" false); echo "$$out" | grep -q '"ended":true' || fail "(a) a completed run with no .keys did not answer as ended: $$(echo "$$out" | cut -c1-200)"; \
 	echo "$$out" | grep -q 'chronicle' || fail "(a) the screen is not the run's ending"; \

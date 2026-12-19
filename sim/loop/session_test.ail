@@ -31,7 +31,10 @@ pure func checkInputs() -> bool = length(played().inputs) == 11
 test "eleven inputs reach the kernel, two of them answers to crew cards (the watch tick and its pauses are not inputs); the note rides on one of them and is not an input" { checkInputs() }
 
 pure func checkNoteInRun() -> bool =
-  length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(runText(played())))) == 1
+  match runText(played()) {
+    Err(_) => false,
+    Ok(text) => length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(text))) == 1
+  }
 test "the note is in the run file, on the commit it was written before" { checkNoteInRun() }
 
 
@@ -74,7 +77,8 @@ pure func checkAskLine() -> bool = {
   let s = feedTyped(start(7, defaultSetup(), "default"), "vWhat star is that?");
   let last = match drop(length(s.inputs) - 1, s.inputs) { i :: _ => Some(i), [] => None };
   not isWaiting(s) && (match last { Some(i) => i.key == "v" && i.ask == Some("What star is that?") && i.reply == None, None => false })
-    && contains(runText(s), "\"ask\":\"What star is that?\"") && contains(transcript(s), "The Archive")
+    && (match runText(s) { Ok(text) => contains(text, "\"ask\":\"What star is that?\""), Err(_) => false })
+    && contains(transcript(s), "The Archive")
 }
 
 -- With live voices the session waits for the words; the reply is recorded with the input, the key
@@ -90,9 +94,13 @@ pure func checkLiveVoice() -> bool = {
   let replayed = feedLog(start(7, defaultSetup(), "default"), lines(keysText(s3)));
   let plain = feedTyped(start(7, defaultSetup(), "default"), "vWhat do you see?");
   let plainReplay = feedLog(start(7, defaultSetup(), "default"), lines(keysText(plain)));
-  isWaiting(w) && not isWaiting(s1) && contains(runText(s1), "\"reply\":") && contains(transcript(s1), "A pale star ahead")
-    && runText(replayed) == runText(s3) && transcript(replayed) == transcript(s3)
-    && runText(plainReplay) == runText(plain) && transcript(plainReplay) == transcript(plain)
+  match (runText(s1), runText(replayed), runText(s3), runText(plainReplay), runText(plain)) {
+    (Ok(first), Ok(replayText), Ok(original), Ok(plainReplayText), Ok(plainText)) =>
+      isWaiting(w) && not isWaiting(s1) && contains(first, "\"reply\":") && contains(transcript(s1), "A pale star ahead")
+        && replayText == original && transcript(replayed) == transcript(s3)
+        && plainReplayText == plainText && transcript(plainReplay) == transcript(plain),
+    _ => false
+  }
 }
 
 -- The ai service's request line decodes as its wire wants (ai/wire.ail): a text request with the

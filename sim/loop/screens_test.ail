@@ -5,7 +5,7 @@ module stapledons/sim/loop/screens_test
 -- its numbers are made up for layout, and no screen computes any of them. `screensVm` runs
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
-import ./types (shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
+import ./types (kernelVersion, shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
@@ -69,7 +69,7 @@ pure func hs() -> HindsightView = {
 }
 
 export pure func baseView() -> View = {
-  kernel: "loop-kernel-0.1.0", setupId: "standard", destRank: "interest", seed: 7, phase: "docked",
+  kernel: kernelVersion(), setupId: "sol", destRank: "interest", seed: 7, phase: "docked",
   clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
   ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
           archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0, radiatorK: 300.0, hotRadiatorsAt: None, baskKgPerYear: 0.0203, baskedKg: 0.0 },

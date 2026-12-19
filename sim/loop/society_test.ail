@@ -10,10 +10,9 @@ module stapledons/sim/loop/society_test
 --   make loop-society-test
 
 import stapledons/sim/loop/types (defaultSetup, canonSetup)
-import stapledons/sim/loop/record (headerLine, decodeRun, encodeRun)
 import stapledons/sim/loop/society (
   Society, ScalarSupport, SupportEvent, SupportEventKind, Contact, Upheaval, EndSender,
-  societyRulesScalar, societyRulesFactions, societyRulesNow, useFactions,
+  societyRulesScalar, societyRulesNow, useFactions,
   ppmScale, defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm, settleCap,
   gainPlanPpm, gainRelayPpm, gainArrivalPpm, hitDisasterPpm, hitRevolutionPpm,
   newScalarSupport, earthScalarSupport, scalarAt, scalarApply, scalarRun, scalarTrace,
@@ -43,7 +42,7 @@ import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
 import std/list (length, map, foldl, all, zip, range)
 import std/result (Result, Ok, Err)
-import std/string (join, contains)
+import std/string (join)
 
 pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
 pure func near(a: int, b: int, tol: int) -> bool = absInt(a - b) <= tol
@@ -288,18 +287,11 @@ pure func checkSd12AndSd13b() -> bool =
     && near(nth(r13b.x, 1), 538650, 5)
     && near(nth(r13b.x, 2), 627433, 5)
 
--- ------------------------------------------------------------------ Setup.societyRules & replay versioning
+-- ------------------------------------------------------------------ Setup.societyRules and support
 
 pure func checkVersioning() -> bool =
   let s0 = defaultSetup() in
   let sc = canonSetup("standard") in
-  let s1 = { s0 | societyRules: societyRulesFactions() } in
-  let h0 = headerLine(7, s0) in
-  let h1 = headerLine(7, s1) in
-  let dec0 = match decodeRun(h0) { Ok(r) => r.societyRules == 0, Err(_) => false } in
-  let dec1 = match decodeRun(h1) { Ok(r) => r.societyRules == 1, Err(_) => false } in
-  let legacy = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"select\"}" in
-  let decLegacy = match decodeRun(legacy) { Ok(r) => r.societyRules == 0, Err(_) => false } in
   -- effectiveSigma routes rule 0 to ScalarSupport and rule 1 to Society.
   let scSup = newScalarSupport(400000, 0, 0) in
   let socSup = oneFactionSociety(800000, 0, 0) in
@@ -309,9 +301,6 @@ pure func checkVersioning() -> bool =
     && societyRulesNow() == 1
     && not useFactions(0)
     && useFactions(1)
-    && not contains(h0, "society_rules")
-    && contains(h1, "\"society_rules\":1")
-    && dec0 && dec1 && decLegacy
     && effectiveSigma(0, scSup, socSup, 0) == 400000
     && effectiveSigma(1, scSup, socSup, 0) == 800000
 
@@ -670,7 +659,7 @@ test "SD-9 D-198 SUP-1..4 steady states" { assert(checkSd9SupRows()) }
 test "SD-10 polarisation by appraisal and cut" { assert(checkSd10Polarisation()) }
 test "SD-11 stubborn virtual source" { assert(checkSd11VirtualSource()) }
 test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
-test "Setup.societyRules versioning and header replay" { assert(checkVersioning()) }
+test "Setup.societyRules and effective support" { assert(checkVersioning()) }
 test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
 test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
 test "WM2 mind base and Earth factions" { assert(checkMindBaseAndEarth()) }

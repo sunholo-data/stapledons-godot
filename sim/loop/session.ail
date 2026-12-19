@@ -578,11 +578,14 @@ export pure func view(s: Session) -> View = s.v
 -- The run record (CONTRACT.md "Run record"), written with the kernel's own encoders: a header,
 -- then one line per accepted input carrying the notes written before it. Notes written after the
 -- last input go on `note` lines, which decodeRun skips (so they never reach step).
-export pure func runLines(s: Session) -> [string] =
-  headerLine(s.seed, s.setup) :: map(\i. inputLine({ key: i.key, note: i.note, ask: i.ask, reply: i.reply, via: i.via }), s.inputs) ++
-    map(pictureRunLine, s.shown) ++
-    map(cueRunLine, s.cues) ++
-    map(\t. encode(jo([kv("kind", js("note")), kv("after", jint(length(s.inputs))), kv("note", js(t))])), s.pending)
+export pure func runLines(s: Session) -> Result[[string], string] =
+  match headerLine(s.seed, s.setup) {
+    Err(e) => Err(e),
+    Ok(header) => Ok(header :: map(\i. inputLine({ key: i.key, note: i.note, ask: i.ask, reply: i.reply, via: i.via }), s.inputs) ++
+      map(pictureRunLine, s.shown) ++
+      map(cueRunLine, s.cues) ++
+      map(\t. encode(jo([kv("kind", js("note")), kv("after", jint(length(s.inputs))), kv("note", js(t))])), s.pending))
+  }
 
 -- The kernel's replay of a run file (record.decodeRun, replayRun) ends at the same View as the
 -- session that wrote it.
@@ -594,7 +597,11 @@ export pure func kernelAgrees(s: Session, runFile: string) -> bool = match decod
   }
 }
 
-export pure func runText(s: Session) -> string = "${join("\n", runLines(s))}\n"
+export pure func runText(s: Session) -> Result[string, string] =
+  match runLines(s) {
+    Err(e) => Err(e),
+    Ok(ls) => Ok("${join("\n", ls)}\n")
+  }
 
 export pure func transcript(s: Session) -> string = join("\n", s.md)
 

@@ -1,44 +1,17 @@
 module stapledons/sim/loop/record
 
--- R3-LOOP-LAB L0c (design loop-lab.md §1, §4; AC2): the run record and replay.
--- A run file is NDJSON: a header line {kind:"header", seed, kernel, setup, universe}, then one line per
--- input {kind:"input", key, note?}. Notes are the player's comments: they are recorded and
--- never passed to step, so a run replays byte for byte with or without them (D-7: every
--- input the sim sees is a recorded key). Lines of any other kind are skipped, so later slices
--- can add recorded AI replies without breaking old readers. A header without a universe was
--- recorded before the universe modes (design §1) and replays as "dial:stapledon", the dial the
--- kernel used then. A header without "life" was recorded before L2 (the people aboard,
--- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
--- recorded before §1.6 and replays without them. A header without "no_hot_radiators" was recorded
--- before D-197 and replays with the hot-radiator project (`u`) offered, as it was played. A header
--- without "survey_rules" was recorded before D-200 and replays with short legs at the 0.9 c floor
--- and sweeps that do not learn from absences (Setup.surveyRules 0); "survey_rules":1 was recorded
--- before the gas fade and replays with the gas row's ended entries constant (new games write 2). A
--- header without "hop_speeds" was recorded before the hop speeds (D-201) and replays with the Design
--- speed the only one offered for a short hop (Setup.hopSpeeds false); its keys (Ng, G) are the Design
--- speed's in every game. A header without "chart_finds" was recorded before loop-real-chart M5 and
--- replays with no find put on the chart (Setup.chartFinds false: no `@` key offered). A header without
--- "dest_rank" was recorded before the chart ranked its destinations by interest (Mark, 2026-12-17) and
--- replays with them by kind, then nearest (Setup.destRank "kind"). A header without "sweep_cards" was
--- recorded before D-209 and replays with the D-196 sweep (gases only, a card stops it) and no ageing
--- cards (Setup.sweepCards false). A header without "voyage_view" was recorded before the chart showed
--- what arriving found and the voyage lens (Mark, 2026-12-17) and replays with neither (Setup.voyageView
--- false). A header without "hole_hunt" was recorded before the hunt for lone holes (R3-LOOP-SEARCH,
--- D-217) and replays with no watch, no hidden population and no found hole (Setup.holeHunt false);
--- "hole_hunt":1 is the first version of its rules. A header without "counsel" was played before
--- D-217 and replays with no counsel (Setup.counselRules 0). A header without "society_rules" was
--- recorded under WM1's scalar baseline (Setup.societyRules 0). A header without "contact_rules" was
--- recorded before R3-LOOP-LANDING-CONTACT M2 and replays with m_eff fixed at 1 kg and no landing or
--- effective-mass changes allowed (Setup.contactRules 0). A header without "stars" was played on the
--- embedded stars (sim/loop/stars.ail); "stars":"reach-100pc" on the measured catalogue
--- (loop-real-chart M1, sim/loop/catalogue.ail), which the FS entry reads and hands to replayRunIn.
+-- R3-LOOP-LAB L0c and LL-21 (D-224): the run record and replay.
+-- NDJSON: one header with the current kernel, rules, setup, universe and stars, then
+-- accepted input lines. Notes are the player's comments and never reach step. Live
+-- replies are recorded inputs (D-7). Other line kinds are session metadata.
+-- Only canonical setups can be recorded; customised setups use the unrecorded replay API.
 
-import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, legacyHoleSetup, legacyDifficultyKnown, kernelVersion)
+import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, kernelVersion, rulesFingerprint)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey, stepVoice)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId)
+import stapledons/sim/loop/catalogue (Catalogue, embedded)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
-import std/json (Json, jo, kv, js, jint, jb, encode, decode, getString, getInt, getBool)
+import std/json (Json, jo, kv, js, jint, encode, decode, getString, getInt)
 import std/list (map, filter, foldl, length, any)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -49,7 +22,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, sweepCards: bool, voyageView: bool, holeHunt: bool, counselRules: int, societyRules: int, contactRules: int, stars: string, inputs: [Input] }
+export type Run = { seed: int, kernel: string, rules: string, setupId: string, universe: string, stars: string, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -59,16 +32,13 @@ export pure func noted(key: string, note: string) -> Input = { key: key, note: S
 export pure func replyOf(i: Input) -> Option[VoiceReply] = match (i.reply, i.via) { (Some(t), Some(v)) => Some({ text: t, via: v }), _ => None }
 
 -- The setups a run header can name.
--- "standard" is the Sol start every run recorded before §1.7 names; "sol" the same start by name;
--- "canon-<difficulty>" canon's opening (types.canonSetup, D-195: standard 24,000, hard 16,000,
--- harshest 10,000); "hole-<label>" the same opening under its first labels (gentle 24,000,
--- standard 16,000, hard 10,000; types.legacyHoleSetup), for runs recorded before D-195.
+-- "sol" is the Sol start; "test-dilemma" adds the test dilemma.
+-- "canon-<difficulty>" is canon's opening (types.canonSetup, D-195: standard 24,000, hard 16,000,
+-- harshest 10,000).
 export pure func setupFor(id: string) -> Option[Setup] =
-  if id == "standard" then Some(defaultSetup())
-  else if id == "sol" then Some({ defaultSetup() | setupId: "sol" })
+  if id == "sol" then Some(defaultSetup())
   else if id == "test-dilemma" then Some({ defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) })
   else if startsWith(id, "canon-") && difficultyKnown(substring(id, 6, strLength(id))) then Some(canonSetup(substring(id, 6, strLength(id))))
-  else if startsWith(id, "hole-") && legacyDifficultyKnown(substring(id, 5, strLength(id))) then Some(legacyHoleSetup(substring(id, 5, strLength(id))))
   else None
 
 -- The universe modes a setup may name (types.Setup.universe): select, pure, dial:<preset>.
@@ -76,33 +46,54 @@ export pure func universeKnown(u: string) -> bool =
   u == "select" || u == "pure" ||
   (startsWith(u, "dial:") && any(\p. p.id == substring(u, 5, strLength(u)), allPresets()))
 
--- What a header without a universe was played with.
-export pure func legacyUniverse() -> string = "dial:stapledon"
+-- Universe and catalogue are recorded independently; all other fields come from setupFor.
+-- Each differing field contributes a space-prefixed diagnostic name.
+pure func differingFields(supplied: Setup, canonical: Setup) -> [string] =
+  map(\pair. match pair { (name, _) => name }, filter(\pair. match pair { (_, differs) => differs }, [
+    (" setupId", supplied.setupId != canonical.setupId),
+    (" earthClockYears", supplied.earthClockYears != canonical.earthClockYears),
+    (" endAge", supplied.endAge != canonical.endAge),
+    (" maxCandidates", supplied.maxCandidates != canonical.maxCandidates),
+    (" testDilemmaAt", supplied.testDilemmaAt != canonical.testDilemmaAt),
+    (" life", supplied.life != canonical.life),
+    (" beacons", supplied.beacons != canonical.beacons),
+    (" hotRadiators", supplied.hotRadiators != canonical.hotRadiators),
+    (" surveyRules", supplied.surveyRules != canonical.surveyRules),
+    (" hopSpeeds", supplied.hopSpeeds != canonical.hopSpeeds),
+    (" chartFinds", supplied.chartFinds != canonical.chartFinds),
+    (" destRank", supplied.destRank != canonical.destRank),
+    (" sweepCards", supplied.sweepCards != canonical.sweepCards),
+    (" voyageView", supplied.voyageView != canonical.voyageView),
+    (" holeHunt", supplied.holeHunt != canonical.holeHunt),
+    (" counselRules", supplied.counselRules != canonical.counselRules),
+    (" societyRules", supplied.societyRules != canonical.societyRules),
+    (" contactRules", supplied.contactRules != canonical.contactRules),
+    (" opening", supplied.opening != canonical.opening),
+    (" difficulty", supplied.difficulty != canonical.difficulty)
+  ]))
 
--- How a header without "dest_rank" ranked the chart's destinations (Setup.destRank): by kind, then nearest.
-export pure func legacyDestRank() -> string = "kind"
+pure func setupError(id: string, fields: [string]) -> string =
+  "not a recordable setup: ${id} differs from setupFor(${id}) in ${trim(join("", fields))}"
 
--- The legacy universe is written as no universe, so a run recorded before the modes is still the
--- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, sweepCards: bool, voyageView: bool, holeHunt: bool, counselRules: int, societyRules: int, contactRules: int, stars: string) -> string =
-  encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
-    (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
-    (if life then [kv("life", jb(true))] else []) ++
-    (if beacons then [kv("beacons", jb(true))] else []) ++
-    (if hotRadiators then [] else [kv("no_hot_radiators", jb(true))]) ++
-    (if surveyRules == 0 then [] else [kv("survey_rules", jint(surveyRules))]) ++
-    (if hopSpeeds then [kv("hop_speeds", jb(true))] else []) ++
-    (if chartFinds then [kv("chart_finds", jb(true))] else []) ++
-    (if destRank == legacyDestRank() then [] else [kv("dest_rank", js(destRank))]) ++
-    (if sweepCards then [kv("sweep_cards", jb(true))] else []) ++
-    (if voyageView then [kv("voyage_view", jb(true))] else []) ++
-    (if holeHunt then [kv("hole_hunt", jint(1))] else []) ++
-    (if counselRules == 0 then [] else [kv("counsel", jint(counselRules))]) ++
-    (if societyRules == 0 then [] else [kv("society_rules", jint(societyRules))]) ++
-    (if contactRules == 0 then [] else [kv("contact_rules", jint(contactRules))]) ++
-    (if stars == embeddedId() then [] else [kv("stars", js(stars))])))
+export pure func runFor(seed: int, setup: Setup, inputs: [Input]) -> Result[Run, string] =
+  match setupFor(setup.setupId) {
+    None => Err(setupError(setup.setupId, ["setupId"])),
+    Some(base) => {
+      let fields = differingFields(setup, base);
+      if length(fields) != 0 then Err(setupError(setup.setupId, fields))
+      else Ok({ seed: seed, kernel: kernelVersion(), rules: rulesFingerprint(), setupId: setup.setupId, universe: setup.universe, stars: setup.stars, inputs: inputs })
+    }
+  }
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators, setup.surveyRules, setup.hopSpeeds, setup.chartFinds, setup.destRank, setup.sweepCards, setup.voyageView, setup.holeHunt, setup.counselRules, setup.societyRules, setup.contactRules, setup.stars)
+pure func headerOf(seed: int, kernel: string, rules: string, setupId: string, universe: string, stars: string) -> string =
+  encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("rules", js(rules)),
+    kv("setup", js(setupId)), kv("universe", js(universe)), kv("stars", js(stars))]))
+
+export pure func headerLine(seed: int, setup: Setup) -> Result[string, string] =
+  match runFor(seed, setup, []) {
+    Err(e) => Err(e),
+    Ok(r) => Ok(headerOf(r.seed, r.kernel, r.rules, r.setupId, r.universe, r.stars))
+  }
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -110,7 +101,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators, r.surveyRules, r.hopSpeeds, r.chartFinds, r.destRank, r.sweepCards, r.voyageView, r.holeHunt, r.counselRules, r.societyRules, r.contactRules, r.stars);
+  let header = headerOf(r.seed, r.kernel, r.rules, r.setupId, r.universe, r.stars);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -132,6 +123,9 @@ pure func decodeLines(ls: [string], acc: [Input]) -> Result[[Input], string] =
     }
   }
 
+export pure func refusalOf(kernel: string, rules: string) -> string =
+  "recorded on ${kernel} (rules ${rules}); this build is ${kernelVersion()} (rules ${rulesFingerprint()}): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played."
+
 export pure func decodeRun(text: string) -> Result[Run, string] {
   let ls = filter(\l. trim(l) != "", lines(text));
   match ls {
@@ -141,18 +135,16 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
       Ok(hj) =>
         if getString(hj, "kind") != Some("header") then Err("the first line is not a header")
         else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
-          (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
-            Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
-              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true),
-              hotRadiators: getBool(hj, "no_hot_radiators") != Some(true),
-              surveyRules: match getInt(hj, "survey_rules") { Some(n) => n, None => 0 },
-              hopSpeeds: getBool(hj, "hop_speeds") == Some(true), chartFinds: getBool(hj, "chart_finds") == Some(true), sweepCards: getBool(hj, "sweep_cards") == Some(true), voyageView: getBool(hj, "voyage_view") == Some(true),
-              holeHunt: (match getInt(hj, "hole_hunt") { Some(n) => n >= 1, None => false }),
-              counselRules: match getInt(hj, "counsel") { Some(n) => n, None => 0 },
-              societyRules: match getInt(hj, "society_rules") { Some(n) => n, None => 0 },
-              contactRules: match getInt(hj, "contact_rules") { Some(n) => n, None => 0 },
-              destRank: match getString(hj, "dest_rank") { Some(d) => d, None => legacyDestRank() }, stars: match getString(hj, "stars") { Some(c) => c, None => embeddedId() }, inputs: ins }),
-            Err(e) => Err(e)
+          (Some(seed), Some(kernel), Some(setup)) => {
+            let rules = match getString(hj, "rules") { Some(r) => r, None => "none" };
+            if kernel != kernelVersion() || rules != rulesFingerprint() then Err(refusalOf(kernel, rules))
+            else match (getString(hj, "universe"), getString(hj, "stars")) {
+              (Some(universe), Some(stars)) => match decodeLines(rest, []) {
+                Ok(ins) => Ok({ seed: seed, kernel: kernel, rules: rules, setupId: setup, universe: universe, stars: stars, inputs: ins }),
+                Err(e) => Err(e)
+              },
+              _ => Err("the header needs universe and stars")
+            }
           },
           _ => Err("the header needs seed, kernel and setup")
         }
@@ -177,7 +169,7 @@ export pure func replayRun(r: Run) -> Result[Replayed, string] = replayRunIn(r, 
 export pure func replayRunIn(r: Run, cat: Catalogue) -> Result[Replayed, string] =
   if r.stars != cat.id then Err("the run was played on the ${r.stars} star catalogue, not ${cat.id}")
   else match setupFor(r.setupId) {
-    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank, sweepCards: r.sweepCards, voyageView: r.voyageView, holeHunt: r.holeHunt, counselRules: r.counselRules, societyRules: r.societyRules, contactRules: r.contactRules }, cat, r.inputs)),
+    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, stars: r.stars }, cat, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

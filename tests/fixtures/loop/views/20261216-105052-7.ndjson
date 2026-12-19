@@ -1,5 +1,5 @@
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"canon-standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true}
-{"kind":"input","key":"3p"}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"a529491958e80445","setup":"canon-standard","universe":"select","stars":"embedded"}
+{"kind":"input","key":"2p"}
 {"kind":"input","key":"y"}
 {"kind":"input","key":"2"}
 {"kind":"input","key":"3p"}

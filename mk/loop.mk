@@ -22,7 +22,10 @@ LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
 LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-firewall loop-interp-test ci-loop
+.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-rules-refusal loop-rules-bump loop-firewall loop-interp-test ci-loop
+
+loop-rules-bump: ## R3-LOOP-ONE-RULE-SET OR-9 (D-224): changed committed fingerprint requires a kernel version bump
+	@sh tools/loop_rules_bump.sh
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
@@ -53,10 +56,63 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry replayVm --args-json 0 sim/loop/loop_test.ail); \
 	  test "$$(echo "$$out" | tail -1)" = "replay-ok" || { echo "$$out"; echo "loop-replay-test: FAIL"; exit 1; }; \
 	  echo "loop-replay-test: $$(echo "$$out" | paste -sd' ' -) (two-leg runs, seeds 7 and 11, strict VM)"
-	@mkdir -p $(SCRATCH); legacy=tests/fixtures/loop/legacy_dial_stapledon; \
-	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "\"$$legacy.ndjson\"" sim/tools/loop_run_events.ail > $(SCRATCH)/loop-legacy-events.txt 2> $(SCRATCH)/loop-legacy-events.err || { tail -3 $(SCRATCH)/loop-legacy-events.err; echo "loop-replay-test: FAIL the legacy run did not replay"; exit 1; }; \
-	  cmp -s $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt || { diff $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt | head -5; echo "loop-replay-test: FAIL a run recorded before the universe modes no longer replays as played"; exit 1; }; \
-	  echo "loop-replay-test: a run recorded before the universe modes (no universe in its header) replays as dial:stapledon to its original $$(wc -l < $${legacy}_events.txt | tr -d ' ') events"
+
+# OR-8 (LL-21, D-224): check the direct child's status, not make's recipe status.
+loop-rules-refusal: ## R3-LOOP-ONE-RULE-SET OR-8: old games are refused before sidecar access; real mismatches still exit 1
+	@set -eu; mkdir -p $(SCRATCH); d=$$(mktemp -d $(abspath $(SCRATCH))/loop-rules-refusal.XXXXXX); \
+	  fix=$(LOOP_TUI_FIX); mkdir "$$d/trio" "$$d/lone" "$$d/lone/pictures"; \
+	  cp $$fix/old_kernel.* "$$d/trio/"; cp $$fix/old_kernel.ndjson "$$d/lone/"; \
+	  cp -R "$$d/trio" "$$d/trio-before"; cp -R "$$d/lone" "$$d/lone-before"; \
+	  kernel=$$(sed -n 's/^export pure func kernelVersion() -> string = "\([^"]*\)"$$/\1/p' sim/loop/types.ail); \
+	  rules=$$(sed -n 's/^export pure func rulesFingerprint() -> string = "\([^"]*\)"$$/\1/p' sim/loop/types.ail); \
+	  refusal="recorded on loop-kernel-0.1.0 (rules none); this build is $$kernel (rules $$rules): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played."; \
+	  run() { rc=0; env -u AI_LIVE $(LOOP_TUI_RUN) --entry "$$1" --args-json "$$2" sim/tools/loop_play.ail > "$$d/$$3.out" 2> "$$d/$$3.err" || rc=$$?; }; \
+	  expect() { if test "$$rc" != "$$1" || ! grep -Fxq "$$2" "$$d/$$3"; then echo "loop-rules-refusal: FAIL $$3 (child rc $$rc, expected $$1); logs in $$d"; tail -5 "$$d/$$3"; exit 1; fi; }; \
+	  for name in trio lone; do \
+	    file="$$d/$$name/old_kernel.ndjson"; \
+	    run replay "{\"run\":\"$$file\",\"profile\":\"default\",\"setup\":\"sol\"}" "$$name"; \
+	    expect 3 "play-replay: $$file: $$refusal" "$$name.err"; \
+	    if grep -Fq MISMATCH "$$d/$$name.out" "$$d/$$name.err"; then echo "loop-rules-refusal: FAIL $$name reported MISMATCH"; exit 1; fi; \
+	    echo "loop-rules-refusal: $$name refused (child rc 3)"; \
+	  done; \
+	  run step "{\"run\":\"$$file\",\"key\":\"\",\"seed\":7,\"setup\":\"sol\",\"profile\":\"default\",\"any\":false}" step; \
+	  expect 1 "{\"error\":\"$$file: $$refusal\"}" step.out; \
+	  run adopt "{\"run\":\"$$file\",\"pictures\":\"$$d/lone/pictures\"}" adopt; \
+	  expect 1 "views-adopt: $$file: $$refusal" adopt.err; \
+	  diff -r "$$d/trio-before" "$$d/trio"; diff -r "$$d/lone-before" "$$d/lone"; \
+	  echo "loop-rules-refusal: step and adopt refused (child rc 1); old run files unchanged"; \
+	  head -4 $$fix/tui_golden.ndjson > "$$d/current.ndjson"; \
+	  head -565 $$fix/tui_golden.md > "$$d/current-original.md"; \
+	  cp $$fix/old_kernel.keys "$$d/current.keys"; cp "$$d/current-original.md" "$$d/current.md"; \
+	  echo 'planted transcript mismatch' >> "$$d/current.md"; \
+	  run replay "{\"run\":\"$$d/current.ndjson\",\"profile\":\"default\",\"setup\":\"sol\"}" current; \
+	  expect 1 "play-replay: $$d/current.ndjson: MISMATCH (screens differ, inputs same, run file same, kernel replay agrees)" current.err; \
+	  cmp "$$d/current-original.md" "$$d/current.replayed.md"; \
+	  echo "loop-rules-refusal: current transcript mismatch (child rc 1)"; \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json '{"seeds":1,"runs":[]}' $(LOOP_VOICES) > "$$d/seeded.out" 2> "$$d/seeded.err"; \
+	  rc=0; $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json "{\"seeds\":1,\"runs\":[\"$$file\",\"$$fix/voices_run.ndjson\"]}" $(LOOP_VOICES) > "$$d/corpus.out" 2> "$$d/corpus.err" || rc=$$?; \
+	  expect 0 "loop-corpus: $$file: $$refusal" corpus.err; \
+	  before=$$(sed -n 's/^voices heard: \([0-9][0-9]*\);.*/\1/p' "$$d/seeded.out"); \
+	  after=$$(sed -n 's/^voices heard: \([0-9][0-9]*\);.*/\1/p' "$$d/corpus.out"); \
+	  test "$$after" -gt "$$before" || { echo "loop-rules-refusal: FAIL corpus did not include current run voices ($$before -> $$after)"; exit 1; }; \
+	  echo "loop-rules-refusal: corpus refused old run and included current voices ($$before -> $$after); logs in $$d"
+
+# OR-1 (LL-21, D-224): measure the rules probe and print a checked header for the requested setup.
+loop-rules-print: ## R3-LOOP-ONE-RULE-SET: print the computed fingerprint and a current recording header
+	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry rulesProbe --args-json '{"seed":$(SEED),"setup":"$(SETUP)","stars":"$(STARS)","universe":"$(UNIVERSE)"}' sim/loop/loop_test.ail) || exit 1; \
+	  if ! printf '%s\n' "$$out" | head -1 | grep -Eq '^[0-9a-f]{16}$$' || ! printf '%s\n' "$$out" | tail -1 | grep -Eq '^[{]"kind":"header",'; then \
+	    printf '%s\n' "$$out" >&2; exit 1; \
+	  fi; \
+	  printf '%s\n' "$$out"
+
+# OR-10 (LL-21, D-224): the scripted canon game (plain mode, seed 7, canon-standard, embedded)
+# equals its committed golden transcript and run file byte for byte. Never auto-updates.
+loop-canon-golden: ## R3-LOOP-ONE-RULE-SET OR-10 (AC-3): scripted canon game equals canon_golden.{md,ndjson} byte for byte
+	@mkdir -p $(SCRATCH); out=$$(mktemp -d $(abspath $(SCRATCH))/loop-canon.XXXXXX); \
+	  env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"canon\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"canon-standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/canon_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-canon-golden: FAIL the scripted canon game failed"; exit 1; }; \
+	  cmp $$out/canon-7.md $(LOOP_TUI_FIX)/canon_golden.md || { diff $$out/canon-7.md $(LOOP_TUI_FIX)/canon_golden.md | head -20; echo "loop-canon-golden: FAIL transcript differs from $(LOOP_TUI_FIX)/canon_golden.md"; exit 1; }; \
+	  cmp $$out/canon-7.ndjson $(LOOP_TUI_FIX)/canon_golden.ndjson || { diff $$out/canon-7.ndjson $(LOOP_TUI_FIX)/canon_golden.ndjson | head -20; echo "loop-canon-golden: FAIL run file differs from $(LOOP_TUI_FIX)/canon_golden.ndjson"; exit 1; }; \
+	  echo "loop-canon-golden: ok ($$(wc -l < $$out/canon-7.md | tr -d ' ') transcript lines, $$(wc -l < $$out/canon-7.ndjson | tr -d ' ') run lines identical)"
 
 # AC3: the D-68 firewall (eval F2: one guard over every client). tools/loop_firewall.sh checks the
 # projection (view.ail) and every rendering client (screens, draw, tui, session, loop_play, the agent
@@ -123,7 +179,7 @@ loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, 
 # loop-test out of ci-loop: the second loop shard). The engine comparisons
 # (loop-parity, loop-tui-parity, loop-chart-parity) and the named tests on the interpreter
 # (loop-interp-test) run nightly on play/loop-lab and in make test; nothing is dropped.
-ci-loop: $(if $(CI_SKIP_LOOP_TEST),,loop-test) loop-firewall loop-replay-test
+ci-loop: loop-rules-bump $(if $(CI_SKIP_LOOP_TEST),,loop-test) loop-firewall loop-replay-test
 ci-fast: $(if $(CI_NO_LOOP),,ci-loop)
 test: loop-test loop-parity loop-firewall loop-replay-test loop-interp-test
 
@@ -146,7 +202,7 @@ loop-hunt-test: ## R3-LOOP-SEARCH (D-217): the hunt for lone holes' named checks
 	@echo "loop-hunt-test: ok ($$(grep -c ' ok$$' .godot/tmp/loop-hunt-vm.log) named checks on the strict VM)"
 
 .PHONY: play-quick
-play-quick: ## D-186: the under-a-minute check before a change reaches Mark's next game
+play-quick: loop-rules-bump ## D-186: the under-a-minute check before a change reaches Mark's next game
 	@mkdir -p .godot/tmp; ls sim/loop/*.ail sim/tools/loop_play.ail | xargs -P 6 -n 1 $(AILANG) check > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry loopVm --args-json 0 sim/loop/loop_test.ail > .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "loop-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (named checks on the strict VM)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry counselVm --args-json 0 sim/loop/counsel_test.ail >> .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "counsel-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (the counsel's named checks on the strict VM)"; exit 1; }

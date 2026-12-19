@@ -24,7 +24,7 @@ mkdir -p "$v/cache/blobs/89"
 : > "$v/requests.ndjson"; : > "$v/out.ndjson"
 fix=tests/fixtures/loop/pictures/blobs
 sha=8976b7f3272ddb0aefac9ed00c3012ac0a79c5c75d4fe3e11429e19bbb04c731
-args="{\"seed\":126,\"mode\":\"native\",\"date\":\"smoke\",\"pace\":0,\"cols\":100,\"rows\":40,\"out\":\"$d/run\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"smoke\",\"voices\":\"$v\",\"ceiling\":2.0,\"pictures\":\"$d/pics\",\"graphics\":\"cells\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}"
+args="{\"seed\":126,\"mode\":\"native\",\"date\":\"smoke\",\"pace\":0,\"cols\":100,\"rows\":40,\"out\":\"$d/run\",\"profile\":\"default\",\"setup\":\"sol\",\"universe\":\"select\",\"build\":\"smoke\",\"voices\":\"$v\",\"ceiling\":2.0,\"pictures\":\"$d/pics\",\"graphics\":\"cells\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}"
 printf '%s\n' "$args" > "$d/args.json"
 sess="views-smoke-$$"
 fail() { echo "loop-views-smoke: FAIL $1"; tmux capture-pane -p -t "$sess" > "$d/screen.txt" 2>/dev/null; tmux kill-session -t "$sess" 2>/dev/null; exit 1; }

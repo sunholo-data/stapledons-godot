@@ -42,7 +42,7 @@ import stapledons/sim/loop/biosphere (biosphereOf, viewOf)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
 import stapledons/sim/loop/view (observe, encodeView)
-import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
+import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine, runFor)
 import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy, leafCoord)
 import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan, habOf, Habitable, NotHabitable)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown)
@@ -84,14 +84,17 @@ pure func checkOpening(seed: int) -> bool {
 }
 
 -- The embedded catalogue is the kernel before the real chart: newGame is newGameIn on it, its
--- header names no catalogue, and a header without one replays on it.
+-- header explicitly names embedded, and replays on it.
 pure func checkEmbeddedUnchanged(seed: int) -> bool {
   let a = newGame(seed, defaultSetup());
   let b = newGameIn(seed, defaultSetup(), embedded());
   encodeView(observe(a)) == encodeView(observe(b))
     && a.setup.stars == "embedded"
-    && not contains(headerLine(seed, a.setup), "stars")
-    && (match decodeRun(headerLine(seed, a.setup)) { Ok(r) => r.stars == "embedded", Err(_) => false })
+    && (match headerLine(seed, a.setup) {
+      Err(_) => false,
+      Ok(h) => contains(h, "\"stars\":\"embedded\"")
+        && (match decodeRun(h) { Ok(r) => r.stars == "embedded", Err(_) => false })
+    })
     && not any(\e. e.kind == "catalogue", eventsOf(a))
 }
 
@@ -104,17 +107,21 @@ pure func checkReplayOnCatalogue(seed: int) -> bool {
   let s0 = newGameIn(seed, defaultSetup(), cat);
   let ins = map(input, keysFor());
   let direct = replayIn(seed, s0.setup, cat, ins);
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: "reach-100pc", inputs: ins };
-  let text = encodeRun(run);
-  contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc\"")
-    && contains(text, "\"stars\":\"reach-100pc\"")
-    && length(direct.refusals) == 0
-    && (match decodeRun(text) {
-      Err(_) => false,
-      Ok(r) => r.stars == "reach-100pc"
-        && (match replayRunIn(r, cat) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
-        && (match replayRun(r) { Ok(_) => false, Err(_) => true })
-    })
+  match (runFor(seed, s0.setup, ins), headerLine(seed, s0.setup)) {
+    (Ok(run), Ok(header)) => {
+      let text = encodeRun(run);
+      contains(header, "\"stars\":\"reach-100pc\"")
+        && contains(text, "\"stars\":\"reach-100pc\"")
+        && length(direct.refusals) == 0
+        && (match decodeRun(text) {
+          Err(_) => false,
+          Ok(r) => r.stars == "reach-100pc"
+            && (match replayRunIn(r, cat) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
+            && (match replayRun(r) { Ok(_) => false, Err(_) => true })
+        })
+    },
+    _ => false
+  }
 }
 
 -- Names: names.json's where it has one, else the embedded row's, else the id; ages follow the
@@ -480,22 +487,25 @@ pure func checkRg8() -> bool = {
         Some(m) => match m.radio { Some(_) => true, None => false },
         None => false
       };
-      let run1 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: measuredId(), inputs: [] };
-      let run2 = { run1 | stars: radioId() };
-      let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
-      let replayOk = match replayRunIn(run1, cat1) {
-        Ok(rp) => replayDigest(rp) == directDigest,
-        Err(_) => false
-      };
-      let refuse12 = match replayRunIn(run1, cat2) {
-        Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-2",
-        Ok(_) => false
-      };
-      let refuse21 = match replayRunIn(run2, cat1) {
-        Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc",
-        Ok(_) => false
-      };
-      radioNone && radioSome && replayOk && refuse12 && refuse21
+      match (runFor(7, { defaultSetup() | stars: cat1.id }, []), runFor(7, { defaultSetup() | stars: cat2.id }, [])) {
+        (Ok(run1), Ok(run2)) => {
+          let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
+          let replayOk = match replayRunIn(run1, cat1) {
+            Ok(rp) => replayDigest(rp) == directDigest,
+            Err(_) => false
+          };
+          let refuse12 = match replayRunIn(run1, cat2) {
+            Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-2",
+            Ok(_) => false
+          };
+          let refuse21 = match replayRunIn(run2, cat1) {
+            Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc",
+            Ok(_) => false
+          };
+          radioNone && radioSome && replayOk && refuse12 && refuse21
+        },
+        _ => false
+      }
     },
     _ => false
   }
@@ -1390,12 +1400,14 @@ pure func checkCc13() -> bool =
       let r8 = replayIn(8, defaultSetup(), cat3, ins);
       let d7a = replayDigest(r7a);
       let detOk = d7a == replayDigest(r7b) && d7a != replayDigest(r8) && length(r7a.refusals) == 0;
-      let run3 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: cellsId(), inputs: ins };
-      let replayOk = match decodeRun(encodeRun(run3)) {
+      let replayOk = match runFor(7, { defaultSetup() | stars: cat3.id }, ins) {
         Err(_) => false,
-        Ok(r) => match replayRunIn(r, cat3) {
-          Ok(rp) => replayDigest(rp) == d7a,
-          Err(_) => false
+        Ok(run3) => match decodeRun(encodeRun(run3)) {
+          Err(_) => false,
+          Ok(r) => match replayRunIn(r, cat3) {
+            Ok(rp) => replayDigest(rp) == d7a,
+            Err(_) => false
+          }
         }
       };
       -- Larger-radius memo filtering (120 -> 100) and [C191] no-silent-fallback checks.
@@ -1614,32 +1626,35 @@ pure func checkCc12() -> bool =
       let m2ScanCellsNone = match rs2P1.scan.truth.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
       let rulesOk = not cellsRules(cat1) && not cellsRules(cat2) && radioRules(cat2) && cellsRules(cat3);
       let ins = map(input, keysFor());
-      let baseRun = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: radioId(), inputs: [] };
-      let run1 = { baseRun | stars: measuredId() };
-      let run2 = baseRun;
-      let run2Steps = { baseRun | inputs: ins };
-      let run3 = { baseRun | stars: cellsId() };
-      let direct2 = replayDigest({ state: newGameIn(7, defaultSetup(), cat2), events: [], refusals: [] });
-      let direct2Steps = replayDigest(replayIn(7, defaultSetup(), cat2, ins));
-      let replay2Ok = match replayRunIn(run2, cat2) { Ok(rp) => replayDigest(rp) == direct2, Err(_) => false }
-        && match replayRunIn(run2Steps, cat2) { Ok(rp) => replayDigest(rp) == direct2Steps, Err(_) => false };
-      let refuse23 = match replayRunIn(run2, cat3) {
-        Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc-3",
-        Ok(_) => false
-      };
-      let refuse32 = match replayRunIn(run3, cat2) {
-        Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc-2",
-        Ok(_) => false
-      };
-      let refuse13 = match replayRunIn(run1, cat3) {
-        Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-3",
-        Ok(_) => false
-      };
-      let refuse31 = match replayRunIn(run3, cat1) {
-        Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc",
-        Ok(_) => false
-      };
-      m1CellsNone && m2CellsNone && m2ScanCellsNone && rulesOk && replay2Ok && refuse23 && refuse32 && refuse13 && refuse31
+      match (runFor(7, { defaultSetup() | stars: cat1.id }, []),
+        runFor(7, { defaultSetup() | stars: cat2.id }, []),
+        runFor(7, { defaultSetup() | stars: cat2.id }, ins),
+        runFor(7, { defaultSetup() | stars: cat3.id }, [])) {
+        (Ok(run1), Ok(run2), Ok(run2Steps), Ok(run3)) => {
+          let direct2 = replayDigest({ state: newGameIn(7, defaultSetup(), cat2), events: [], refusals: [] });
+          let direct2Steps = replayDigest(replayIn(7, defaultSetup(), cat2, ins));
+          let replay2Ok = match replayRunIn(run2, cat2) { Ok(rp) => replayDigest(rp) == direct2, Err(_) => false }
+            && match replayRunIn(run2Steps, cat2) { Ok(rp) => replayDigest(rp) == direct2Steps, Err(_) => false };
+          let refuse23 = match replayRunIn(run2, cat3) {
+            Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc-3",
+            Ok(_) => false
+          };
+          let refuse32 = match replayRunIn(run3, cat2) {
+            Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc-2",
+            Ok(_) => false
+          };
+          let refuse13 = match replayRunIn(run1, cat3) {
+            Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-3",
+            Ok(_) => false
+          };
+          let refuse31 = match replayRunIn(run3, cat1) {
+            Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc",
+            Ok(_) => false
+          };
+          m1CellsNone && m2CellsNone && m2ScanCellsNone && rulesOk && replay2Ok && refuse23 && refuse32 && refuse13 && refuse31
+        },
+        _ => false
+      }
     },
     _ => false
   }
@@ -2475,26 +2490,25 @@ export pure func checkEx11() -> bool =
       let s0 = newGameIn(seed, defaultSetup(), c4);
       let ins = map(input, keysFor());
       let direct = replayIn(seed, s0.setup, c4, ins);
-      let run = {
-        seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select",
-        life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true,
-        chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true,
-        holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: planetsId(), inputs: ins
-      };
-      let text = encodeRun(run);
-      let hdrOk = contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc-4\"")
-        && contains(text, "\"stars\":\"reach-100pc-4\"")
-        && length(direct.refusals) == 0;
-      let replayOk = match decodeRun(text) {
-        Err(_) => false,
-        Ok(r) => r.stars == planetsId()
-          && catalogueKnown(r.stars)
-          && (match replayRunIn(r, c4) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
-          && (match replayRunIn(r, c3) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not reach-100pc-3", Ok(_) => false })
-          && (match replayRunIn(r, embedded()) { Err(_) => true, Ok(_) => false })
-          && (match replayRun(r) { Err(_) => true, Ok(_) => false })
-      };
-      hdrOk && replayOk
+      match (runFor(seed, s0.setup, ins), headerLine(seed, s0.setup)) {
+        (Ok(run), Ok(header)) => {
+          let text = encodeRun(run);
+          let hdrOk = contains(header, "\"stars\":\"reach-100pc-4\"")
+            && contains(text, "\"stars\":\"reach-100pc-4\"")
+            && length(direct.refusals) == 0;
+          let replayOk = match decodeRun(text) {
+            Err(_) => false,
+            Ok(r) => r.stars == planetsId()
+              && catalogueKnown(r.stars)
+              && (match replayRunIn(r, c4) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
+              && (match replayRunIn(r, c3) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not reach-100pc-3", Ok(_) => false })
+              && (match replayRunIn(r, embedded()) { Err(_) => true, Ok(_) => false })
+              && (match replayRun(r) { Err(_) => true, Ok(_) => false })
+          };
+          hdrOk && replayOk
+        },
+        _ => false
+      }
     },
     _ => false
   }

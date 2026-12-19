@@ -17,7 +17,7 @@ import stapledons/sim/loop/actions (refreshOptions, unsweptFgk, sweepPlanOf, swe
 import stapledons/sim/loop/knowledge (Knowledge, Prospect, SweepProspect, WatchProspect, WorldProspect, NoProspect, literature, sweepProspect, watchProspect, prospectOf, prospectBand, sweepForecastLine, watchForecastLine, baseGasFades)
 import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, HostFGK)
 import stapledons/sim/universe (hzWorldsPerStar)
-import stapledons/sim/loop/record (Input, input, inputLine, replay, replayDigest, headerLine, decodeRun, encodeRun, replayRun)
+import stapledons/sim/loop/record (input, replay)
 import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
 import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Plans, Chart)
 import stapledons/sim/loop/tui (Ui, Outcome, initialUi, onKey, frame)
@@ -120,24 +120,16 @@ export pure func checkWatchPause(seed: int) -> bool = {
   }
 }
 
--- New rules for new games only: a game begun before (holeHunt false) offers no watch, has no hunt
--- in its View and no coverage, and its header has no "hole_hunt"; a new game's header has
--- "hole_hunt":1, and its run (a watch in it) replays from its encoded form to the same state.
+-- Disabling the hunt removes watches, hunt and coverage from the View. A quiet
+-- game with the hunt enabled replays the watch to the same state as a direct step.
 export pure func checkHoleHuntReplays(seed: int) -> bool = {
   let old = newGame(seed, { quiet() | holeHunt: false });
   let vOld = observe(old);
   let fresh = replay(seed, quiet(), map(input, ["H1"]));
   let direct = match stepKey(newGame(seed, quiet()), "H1") { Ok((s1, _)) => show(s1.knowledge.hunt), Err(_) => "" };
-  let runOk = match decodeRun("${headerLine(seed, quiet())}\n${inputLine(input("H1"))}\n") {
-    Ok(r) => r.holeHunt && (match replayRun(r) { Ok(rp) => show(rp.state.knowledge.hunt) == direct, Err(_) => false }),
-    Err(_) => false
-  };
   not any(\a. a.kind == "holewatch", legal(old)) && (match vOld.hunt { None => true, Some(_) => false })
     && (match vOld.voyage { Some(vg) => (match vg.coverage { None => true, Some(_) => false }), None => true })
-    && not contains(headerLine(seed, { quiet() | holeHunt: false }), "hole_hunt")
-    && contains(headerLine(seed, quiet()), "\"hole_hunt\":1")
     && show(fresh.state.knowledge.hunt) == direct && length(fresh.refusals) == 0
-    && runOk
 }
 
 -- ------------------------------------------------------------------ the records and the fit
