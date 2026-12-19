@@ -1,0 +1,200 @@
+module stapledons/sim/loop/cohorts
+
+-- R3-LOOP-WORLD-MINDS WM6 (design_docs/planned/r3/loop-world-minds.md §3.1, §3.3, §8.1, §8.2;
+-- AC-W10; D-206, D-208, D-220): ship cohort influence on sunholo/crew_core 0.8.0 (driftWith),
+-- philosophies delivered to cohorts as stubborn virtual agents (scale c), and the five-trait
+-- MessageVoice field aligned with loop-alien-temperament.md §2.2 / §8.4.
+--
+-- Pure, integer-ppm, strict-bytecode clean. Keeps sim/loop/life.ail untouched so Wave-2
+-- branches remain conflict-free.
+
+import pkg/sunholo/crew_core/cohorts (
+  Cohort, Population, Signal, CohortNet, NetError,
+  drift, driftWith, noInfluence, contactNet, trustTargets,
+  bandCentrePpm, trustBandOfPpm, trustOpinionPpm, settleCap
+)
+import pkg/sunholo/social_dynamics/influence (
+  Net, coupled, settle, withSources, scale
+)
+import stapledons/sim/loop/society (
+  MindBase, mindBaseFromOcean, kinshipPpm, clampPpm, virtualCapPpm, neutralMindBase
+)
+import std/list (length, map, zip, find, take, range)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+-- ------------------------------------------------------------------ scale (a): cohort <-> cohort (§8.1)
+
+-- Run crew_core 0.8.0 driftWith with zero cross-cohort weights (W = I).
+-- Guaranteed bit-for-bit identical to crew_core 0.7.0 drift (AC-W10).
+export pure func driftWithIdentity(p: Population, day: int, signals: [Signal], short: [string]) -> Result[Population, NetError] =
+  driftWith(p, day, signals, short, noInfluence(p))
+
+-- Run crew_core 0.8.0 driftWith using crew_core's contact network
+-- (self 0.6, twin ship-born/founder split, rest apportioned by headcount).
+export pure func driftWithContact(p: Population, day: int, signals: [Signal], short: [string]) -> Result[Population, NetError] =
+  driftWith(p, day, signals, short, contactNet(p))
+
+-- Run crew_core 0.8.0 driftWith using an explicit CohortNet.
+export pure func driftWithCustom(p: Population, day: int, signals: [Signal], short: [string], net: CohortNet) -> Result[Population, NetError] =
+  driftWith(p, day, signals, short, net)
+
+-- Check trust targets under a given CohortNet without mutating the population.
+export pure func cohortTrustTargets(p: Population, signals: [Signal], short: [string], net: CohortNet) -> Result[[int], NetError] =
+  trustTargets(p, signals, short, net)
+
+-- Reference drift (no cross-cohort weights) for parity checks.
+export pure func driftBaseline(p: Population, day: int, signals: [Signal], short: [string]) -> Population =
+  drift(p, day, signals, short)
+
+-- ------------------------------------------------------------------ voice in messages (§3.1, §3.3, §8.2)
+
+-- A message's voice carries the speaker's shared five-trait MindBase (loop-alien-temperament §8.4)
+-- and whether the crew/sender was divided (hedged messages halve contact gain, §3.3).
+export type MessageVoice = {
+  speaker: MindBase,
+  hedged: bool
+} deriving (Eq)
+
+pure func nthMix(xs: [int], idx: int) -> int = match xs {
+  [] => 50,
+  h :: t => if idx == 0 then h else nthMix(t, idx - 1)
+}
+
+-- Derive a speaking ship cohort's MindBase from its OCEAN mix (0..100).
+export pure func cohortVoiceOf(c: Cohort, hedged: bool) -> MessageVoice =
+  let o = nthMix(c.mix, 0) in
+  let co = nthMix(c.mix, 1) in
+  let e = nthMix(c.mix, 2) in
+  let a = nthMix(c.mix, 3) in
+  let n = nthMix(c.mix, 4) in
+  { speaker: mindBaseFromOcean(o, co, e, a, n), hedged: hedged }
+
+export pure func voiceOfBase(b: MindBase, hedged: bool) -> MessageVoice =
+  { speaker: b, hedged: hedged }
+
+export pure func voiceKinshipPpm(voice: MessageVoice, listener: MindBase) -> int =
+  kinshipPpm(voice.speaker, listener)
+
+-- Effective gain for a voiced message (§3.3, §8.2):
+--   g_eff = g * (0.5 + 0.5 * K(voice, listener)), halved when hedged.
+export pure func voiceGainPpm(baseGainPpm: int, voice: MessageVoice, listener: MindBase) -> int =
+  let g = clampPpm(baseGainPpm) in
+  let k = kinshipPpm(voice.speaker, listener) in
+  let kinFactor = 500000 + k / 2 in
+  let scaled = (g * kinFactor) / scale() in
+  if voice.hedged then scaled / 2 else scaled
+
+-- ------------------------------------------------------------------ scale (c): philosophies to cohorts (§8.2)
+
+-- A delivered world philosophy entering the ship's cohort network as a stubborn virtual agent.
+export type CohortPhilosophy = {
+  sourceWorld: string,
+  trustPositionPpm: int,
+  opennessPositionPpm: int,
+  voice: MessageVoice
+} deriving (Eq)
+
+-- Per-cohort porosity (IO1 curricula: Xenolinguistics-trained cohorts listen more)
+-- and consent gate (inner-shapes-outer §2: who will share).
+export type CohortPorosity = {
+  cohortId: string,
+  porosityPpm: int,
+  consented: bool
+} deriving (Eq)
+
+export type PhilosophyEffect = {
+  cohortIds: [string],
+  trustBefore: [int],
+  trustAfter: [int],
+  opennessBefore: [int],
+  opennessAfter: [int],
+  sourceWeights: [[int]]
+} deriving (Eq)
+
+pure func porosityFor(cid: string, ps: [CohortPorosity]) -> CohortPorosity =
+  match find(\x. x.cohortId == cid, ps) {
+    Some(found) => found,
+    None => { cohortId: cid, porosityPpm: 0, consented: false }
+  }
+
+pure func nthInt(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nthInt(t, idx - 1)
+}
+
+pure func nthRow(rows: [[int]], idx: int) -> [int] = match rows {
+  [] => [],
+  h :: t => if idx == 0 then h else nthRow(t, idx - 1)
+}
+
+pure func clampWeight(v: int, maxAllowed: int) -> int =
+  if v < 0 then 0 else if v > maxAllowed then maxAllowed else v
+
+-- Compute per-cohort source weight toward a delivered philosophy, respecting:
+--   - consent (unconsented cohorts take weight 0)
+--   - porosity (scaled by kinship with the voice and halved if hedged)
+--   - influence.withSources's virtualCapPpm() = 300,000 cap on each row's off-diagonal budget B_i = S - w_ii
+pure func philosophyWeights(cohorts: [Cohort], net: Net, voice: MessageVoice, porosities: [CohortPorosity]) -> [[int]] =
+  let idxs = range(0, length(cohorts)) in
+  map(\pr. match pr { (i, c) =>
+    let row = nthRow(net.w, i) in
+    let selfW = nthInt(row, i) in
+    let budget = scale() - selfW in
+    let capAllowed = (virtualCapPpm() * budget) / scale() in
+    let cp = porosityFor(c.id, porosities) in
+    if not cp.consented || cp.porosityPpm <= 0 || capAllowed <= 0 then [0]
+    else
+      let listener = (cohortVoiceOf(c, false)).speaker in
+      let eff = voiceGainPpm(cp.porosityPpm, voice, listener) in
+      let rawW = (eff * budget) / scale() in
+      [clampWeight(rawW, capAllowed)]
+  }, zip(idxs, cohorts))
+
+-- Apply a delivered world philosophy to the ship's cohorts on trust (toward that world)
+-- and openness (omega), via influence.withSources (stubborn virtual agent).
+-- Returns Err if the CohortNet fails validation or if source attachment violates the cap.
+@allow_empty_ok("an empty population legitimately has zero philosophy effects")
+export pure func applyPhilosophyToCohorts(
+  p: Population,
+  net: CohortNet,
+  ph: CohortPhilosophy,
+  porosities: [CohortPorosity],
+  trustAnchors: [int],
+  opennessAnchors: [int]
+) -> Result[PhilosophyEffect, string] =
+  let n = length(p.cohorts) in
+  if n == 0 then
+    Ok({ cohortIds: [], trustBefore: [], trustAfter: [], opennessBefore: [], opennessAfter: [], sourceWeights: [] })
+  else if length(net.w) != n || length(trustAnchors) != n || length(opennessAnchors) != n then
+    Err("cohort_philosophy_shape_mismatch")
+  else
+    let fnet = coupled(net.w) in
+    let uTrust = map(clampPpm, trustAnchors) in
+    let uOpen = map(clampPpm, opennessAnchors) in
+    let xTrust0 = map(\pr. match pr { (c, anc) => trustOpinionPpm(c, anc) }, zip(p.cohorts, uTrust)) in
+    let tBefore = (settle(fnet, uTrust, xTrust0, settleCap())).x in
+    let oBefore = (settle(fnet, uOpen, uOpen, settleCap())).x in
+    let sw = philosophyWeights(p.cohorts, fnet, ph.voice, porosities) in
+    match withSources(fnet, uTrust, xTrust0, [clampPpm(ph.trustPositionPpm)], sw, virtualCapPpm()) {
+      Err(e) => Err(e),
+      Ok(srcT) =>
+        match withSources(fnet, uOpen, uOpen, [clampPpm(ph.opennessPositionPpm)], sw, virtualCapPpm()) {
+          Err(e) => Err(e),
+          Ok(srcO) =>
+            let tAfter = take(n, (settle(srcT.net, srcT.u, srcT.x, settleCap())).x) in
+            let oAfter = take(n, (settle(srcO.net, srcO.u, srcO.x, settleCap())).x) in
+            Ok({
+              cohortIds: map(\c. c.id, p.cohorts),
+              trustBefore: tBefore,
+              trustAfter: tAfter,
+              opennessBefore: oBefore,
+              opennessAfter: oAfter,
+              sourceWeights: sw
+            })
+        }
+    }
+
+-- Convenience: check neutral cohort voice fallback when a cohort has no OCEAN mix.
+export pure func neutralMessageVoice(hedged: bool) -> MessageVoice =
+  { speaker: neutralMindBase(), hedged: hedged }
