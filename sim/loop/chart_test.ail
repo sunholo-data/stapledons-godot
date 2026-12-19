@@ -14,7 +14,6 @@ import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farR
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
-import pkg/sunholo/worlds/history (History)
 import std/json (encode, jo, kv, js, jnum, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
 import stapledons/sim/loop/state (GameState, origin)
@@ -842,7 +841,8 @@ pure func leafHostPrefix(cx: int, cy: int, cz: int) -> string =
 pure func encodeOptFloatCc(x: Option[float]) -> string =
   match x { None => "none", Some(v) => show(v) }
 
-pure func encodeHistoryCc(h: History) -> string = {
+pure func encodeTargetHistoryCc(t: Target) -> string = {
+  let h = t.history;
   let mindJ = match h.mind {
     None => jn(),
     Some(m) => jo([
@@ -863,7 +863,7 @@ pure func encodeRareTargetCc(t: Target) -> string =
     kv("x", jnum(t.pos.x)),
     kv("y", jnum(t.pos.y)),
     kv("z", jnum(t.pos.z)),
-    kv("history", js(encodeHistoryCc(t.history)))
+    kv("history", js(encodeTargetHistoryCc(t)))
   ]))
 
 pure func encodeFullTargetCc(t: Target) -> string =
@@ -878,7 +878,7 @@ pure func encodeFullTargetCc(t: Target) -> string =
     kv("nx", jnum(t.normal.x)),
     kv("ny", jnum(t.normal.y)),
     kv("nz", jnum(t.normal.z)),
-    kv("history", js(encodeHistoryCc(t.history)))
+    kv("history", js(encodeTargetHistoryCc(t)))
   ]))
 
 pure func encodeCellStarCc(st: CellStar) -> string =
@@ -922,7 +922,7 @@ pure func agedPairOk(a: CellStar, u: CellStar) -> (bool, int) =
             && ma.tracesUntilT == mu.tracesUntilT,
         (Some(_), None) => false
       };
-      let diff = if encodeHistoryCc(ta.history) != encodeHistoryCc(tu.history) then 1 else 0;
+      let diff = if encodeTargetHistoryCc(ta) != encodeTargetHistoryCc(tu) then 1 else 0;
       (geomOk && mindOk, diff)
     },
     _ => (false, 0)

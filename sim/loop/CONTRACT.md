@@ -29,8 +29,11 @@ fields; use `observe`. AILANG has no opaque types, so this is a rule, checked by
 loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `view.ail`; screens,
 draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
 truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
-GameState held by a rendering client only handed back to `stepKey`, `stepVoice`, `voiceFor`, `observe` or `isEnded`, and
-game imports allow-listed; each rule has a control that must trip it.
+GameState held by a rendering client only handed back to `stepKey`, `stepVoice`, `voiceFor`, `observe` or `isEnded`,
+game imports allow-listed, and (R10, `reach-100pc-3`) no client — including `knowledge.ail`,
+`catalogue.ail`, `hunt.ail` and `counsel.ail` — imports `cells` by any path or names the truth-only
+cell and pool helpers listed in `tools/loop_firewall.sh` (including `cellStarLookup`, `cellFullLeaf`
+and `radioOnlyTargetsWith`); each rule has a control that must trip it.
 
 ## Setup
 
@@ -819,7 +822,7 @@ is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, 
 arrival (never before one; canon living-worlds.md §1): `world`, `name`, `host`, `starTeffK`,
 `starRadiusSun`, `starMassSun`, `starLuminositySun`, `starAgeGyr` (None until the star-age work),
 `orbitAu`, `radiusEarth`, `periodDays`, `rocky`, `insolationEarth`, `teqK`, `tidalLockGyr`, `state`,
-`oxygen`, `methane`, `redEdge`, `source` (`catalogued` `synthesised` `template`). JSON key `look`.
+`oxygen`, `methane`, `redEdge`, `source` (`catalogued` `synthesised` `cells` `template`). JSON key `look`.
 
 `stapledons/sim/loop/picture` (pure, a client module) turns it into a picture:
 `pictureOf(h: HindsightView) -> Option[PictureRef]` for a world with life (any state but sterile):
@@ -928,8 +931,9 @@ ribbonStable` plays the same keys with the tick off, by month and by year to the
 ## Display names and simplifications (L0b/L1b, as built)
 
 - `CandidateView.name` is readable: the star's name and which world (`Alpha Centauri A · world 2`,
-  `Lalande 21185 · HZ world` for the world in the habitable zone, `far star 3-12 · HZ world` in the
-  uncatalogued far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`). Star names
+  `Lalande 21185 · HZ world` for the world in the habitable zone, `far star <10-hex> · HZ world` for
+  an uncatalogued disc-model cell star on `reach-100pc-3` or `far star 3-12 · HZ world` in the legacy
+  far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`). Star names
   come from `stars.starNames()` (names.json, the exoplanet archive's host names, Bayer designations;
   none invented). `ShipView.atName`, `LegView.toName`, `PlanView.name` and `HindsightView.name` carry
   the same readable name; `ChronicleView.starsVisited` keeps ids (a screen names them from `legs`).
