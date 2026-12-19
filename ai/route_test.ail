@@ -15,6 +15,7 @@ pure func shipped() -> string = join("", [
   "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
   "\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
   "\"feed\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
+  gem("plate"), ",",
   "\"voice\":[{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash-preview-tts\"}]}}"])
 -- A table that tries to put OpenRouter first everywhere it may (text) and
 -- names Gemini second: resolution must still never pick OpenRouter for media.
@@ -48,7 +49,7 @@ pure func checkRouteMedia() -> bool {
 -- Config errors at start: each names its fault.
 pure func cfg(routes: string) -> string = join("", ["{\"v\":1,\"routes\":{", routes, "}}"])
 pure func gem(kind: string) -> string = join("", ["\"", kind, "\":[{\"provider\":\"gemini\",\"model\":\"m\"}]"])
-pure func three() -> string = join(",", [gem("portrait"), gem("avatar"), gem("voice"), gem("feed")])
+pure func three() -> string = join(",", [gem("portrait"), gem("avatar"), gem("voice"), gem("feed"), gem("plate")])
 pure func refused(text: string, prefix: string) -> bool = match parseRouting(text) { Ok(_) => false, Err(e) => startsWith(e, prefix) }
 pure func checkRouteConfig() -> bool =
   refused("not json", "config: routing is not JSON") &&
@@ -58,7 +59,7 @@ pure func checkRouteConfig() -> bool =
   refused(cfg(join(",", [three(), "\"text\":[{\"model\":\"gemini-2.5-flash\"}]"])), "config: text: model gemini-2.5-flash has no provider") &&
   refused(cfg(join(",", [three(), "\"text\":[{\"provider\":\"gemini\"}]"])), "config: text: gemini has no model") &&
   refused(cfg(join(",", [three(), "\"text\":[{\"provider\":\"openrouter\",\"model\":\"gpt\"}]"])), "config: text: openrouter model gpt is not vendor/model") &&
-  refused(cfg(join(",", [gem("text"), gem("avatar"), gem("voice"), gem("feed"), "\"portrait\":[{\"provider\":\"openrouter\",\"model\":\"a/b\"},{\"provider\":\"gemini\",\"model\":\"m\"}]"])), "config: portrait: openrouter cannot serve portrait") &&
+  refused(cfg(join(",", [gem("text"), gem("avatar"), gem("voice"), gem("feed"), gem("plate"), "\"portrait\":[{\"provider\":\"openrouter\",\"model\":\"a/b\"},{\"provider\":\"gemini\",\"model\":\"m\"}]"])), "config: portrait: openrouter cannot serve portrait") &&
   refused(cfg(three()), "config: kind text has no route") &&
   refused(cfg(join(",", [three(), "\"text\":[]"])), "config: text: empty route") &&
   refused(cfg(join(",", [three(), gem("text"), gem("music")])), "config: unknown kind music") &&
@@ -66,8 +67,18 @@ pure func checkRouteConfig() -> bool =
   (match parseRouting(cfg(join(",", [three(), "\"text\":[{\"provider\":\"openrouter\",\"model\":\"meta/llama\"}]"]))) { Ok(_) => true, Err(_) => false }) &&
   keysError(both()) == None && keysError([]) == None && keysError(["gemini", "openai"]) == Some("config: unknown key openai")
 
-export pure func routeChecks() -> bool = checkRouteText() && checkRouteMedia() && checkRouteConfig()
+pure func checkPlateRouteMatrix() -> bool =
+  match parseRouting(cfg(join(",", [three(), gem("text")]))) {
+    Ok(t) => match resolve(t, "feed", both(), false) {
+      Via(h) => mediaOk(t, "plate", h.model),
+      NoRoute(_) => false
+    },
+    Err(_) => false
+  }
+
+export pure func routeChecks() -> bool = checkRouteText() && checkRouteMedia() && checkRouteConfig() && checkPlateRouteMatrix()
 
 test "AI.4 text routes to OpenRouter, else Gemini, else no_key" { checkRouteText() }
 test "AI.4 portrait, avatar and voice route to Gemini or no_key, never OpenRouter; text_only" { checkRouteMedia() }
 test "AI.4 routing config errors refused at start" { checkRouteConfig() }
+test "plate route matrix" { checkPlateRouteMatrix() }

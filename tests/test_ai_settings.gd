@@ -16,6 +16,13 @@ extends SceneTree
 const Session := preload("res://tools/record_ai_session.gd")
 const KEY_G := "st-fixture-gemini-3e81aa"
 const KEY_O := "st-fixture-openrouter-77c0d2"
+const KEY_ENV_G := "st-env-gemini-91"
+const KEY_PRECEDENCE := "STAPLE_AI_KEY_PRECEDENCE"
+
+
+class InteractiveSettings extends AiSettings:
+	func _is_headless() -> bool:
+		return false
 
 var failures := 0
 var passes := 0
@@ -134,6 +141,172 @@ func test_keys() -> bool:
 	return true
 
 
+func test_interactive_override() -> bool:
+	print("M1.1 interactive saved override and Remove env check")
+	var prior := OS.get_environment(KEY_PRECEDENCE)
+	var had_override := OS.has_environment(KEY_PRECEDENCE)
+	OS.unset_environment(KEY_PRECEDENCE)
+	OS.set_environment("GOOGLE_API_KEY", KEY_ENV_G)
+	var s := InteractiveSettings.new()
+	s.dir = fresh("interactive_override")
+	var panel = load("res://ui/settings/ai_settings.tscn").instantiate()
+	panel.settings = s
+	root.add_child(panel)
+	var row: Dictionary = panel.key_rows["gemini"]
+	row.add.pressed.emit()
+	row.edit.text = KEY_G
+	row.save.pressed.emit()
+	var saved := s.key_path("gemini")
+	assert_bool("interactive: the saved file supplies the path and fingerprint",
+		s.key_source("gemini") == "file" and s.key_files().get("gemini") == saved and s.key_fingerprint("gemini") == KEY_G.sha256_text())
+	assert_bool("interactive: the panel labels the override, masks the key and shows Remove",
+		row.masked.text.contains("saved key · overrides env") and row.masked.text.contains("•••• " + KEY_G.right(4))
+		and not has_key(row.masked.text) and not row.masked.text.contains(KEY_ENV_G) and row.remove.visible and row.edit.text == "")
+	var checker: AiKeyCheck = panel.key_check()
+	checker.plan_override = {"bin": "/bin/echo", "args": PackedStringArray(['{"check":"gemini","status":"rejected"}'])}
+	row.test.pressed.emit()
+	checker.plan_override = {"bin": "/bin/echo", "args": PackedStringArray(['{"check":"gemini","status":"ok"}'])}
+	row.remove.pressed.emit()
+	assert_bool("Remove: deletes the saved file and selects the env fingerprint",
+		not FileAccess.file_exists(saved) and s.key_source("gemini") == "env" and s.key_fingerprint("gemini") == KEY_ENV_G.sha256_text())
+	assert_bool("Remove: the key checker records the result for the env fingerprint",
+		wait_checks(checker, 5000) and checker.result("gemini", s) == "ok" and checker.result_keys.get("gemini") == KEY_ENV_G.sha256_text())
+	assert_bool("Remove: with only the env key left, Remove is hidden and the override line is gone",
+		not row.remove.visible and not row.masked.text.contains("saved key · overrides env"))
+	row.add.pressed.emit()
+	row.edit.text = KEY_G
+	row.save.pressed.emit()
+	assert_bool("Remove with an idle checker: precondition, saved key back and no check running",
+		s.key_source("gemini") == "file" and not checker.running.has("gemini"))
+	checker.plan_override = {"bin": "/bin/echo", "args": PackedStringArray(['{"check":"gemini","status":"rejected"}'])}
+	row.remove.pressed.emit()
+	assert_bool("Remove with an idle checker starts the env key check at once",
+		wait_checks(checker, 5000) and checker.result("gemini", s) == "rejected" and checker.result_keys.get("gemini") == KEY_ENV_G.sha256_text())
+	panel.free()
+	OS.unset_environment("GOOGLE_API_KEY")
+	if had_override:
+		OS.set_environment(KEY_PRECEDENCE, prior)
+	return true
+
+
+func test_headless_and_forced_env() -> bool:
+	print("M1.2 headless and forced env ignore a stale saved key")
+	var prior := OS.get_environment(KEY_PRECEDENCE)
+	var had_override := OS.has_environment(KEY_PRECEDENCE)
+	OS.unset_environment(KEY_PRECEDENCE)
+	OS.set_environment("GOOGLE_API_KEY", KEY_ENV_G)
+	var s := settings_in(fresh("headless_env"))
+	s.save_key("gemini", "st-stale-0001")
+	var path: String = s.key_files().get("gemini", "")
+	assert_bool("headless: the stale file loses to the env key bytes",
+		DisplayServer.get_name() == "headless" and s.key_source("gemini") == "env" and path == s.session_key_path("gemini")
+		and FileAccess.get_file_as_string(path) == KEY_ENV_G)
+	var interactive := InteractiveSettings.new()
+	interactive.dir = s.dir
+	OS.set_environment(KEY_PRECEDENCE, "env")
+	path = interactive.key_files().get("gemini", "")
+	assert_bool("forced env: the interactive stale file loses to the env key bytes",
+		interactive.key_source("gemini") == "env" and path == s.session_key_path("gemini") and FileAccess.get_file_as_string(path) == KEY_ENV_G)
+	OS.unset_environment("GOOGLE_API_KEY")
+	if had_override:
+		OS.set_environment(KEY_PRECEDENCE, prior)
+	else:
+		OS.unset_environment(KEY_PRECEDENCE)
+	return true
+
+
+func test_automation_env() -> bool:
+	print("M1.3 automation uses env and cannot go live")
+	var prior := OS.get_environment(KEY_PRECEDENCE)
+	var had_override := OS.has_environment(KEY_PRECEDENCE)
+	OS.unset_environment(KEY_PRECEDENCE)
+	OS.set_environment("GOOGLE_API_KEY", KEY_ENV_G)
+	var s := InteractiveSettings.new()
+	s.dir = fresh("automation_env")
+	s.save_key("gemini", KEY_G)
+	s.opt_in = true
+	s.apply_args({"capture": true})
+	var b := AiBridge.new()
+	var relay := AiRelay.new(b)
+	s.apply(b, relay)
+	assert_bool("interactive automation: the env key wins over the saved key",
+		s.key_source("gemini") == "env" and s.key_fingerprint("gemini") == KEY_ENV_G.sha256_text())
+	assert_bool("interactive automation: no live relay or bridge authorization",
+		not s.live_on() and not b.live and not b.live_allowed and b.key_files.is_empty() and relay.mode == "off" and relay.keys.is_empty())
+	b.free()
+	OS.unset_environment("GOOGLE_API_KEY")
+	if had_override:
+		OS.set_environment(KEY_PRECEDENCE, prior)
+	return true
+
+
+func test_key_change_recovers() -> bool:
+	print("M1.4 changed effective key recovers the latched session")
+	var d := fresh("key_change")
+	var s := settings_in(d)
+	s.save_key("gemini", KEY_G)
+	s.save_key("openrouter", KEY_O)
+	var a := session_in(d)
+	var b := a.bridge
+	b.cache_dir = d.path_join("library")
+	var ai_dir := ProjectSettings.globalize_path("res://ai")
+	b.launch_override = {"bin": SimBridge.find_ailang(), "args": PackedStringArray(["run", "--quiet", "--bytecode",
+		"--package-dir", ai_dir, "--caps", "IO", "--entry", "main", "--args-json", '{"mode":"ok","n":0}',
+		ai_dir.path_join("tools/fake_service.ail")])}
+	b.request({"req": "warm", "kind": "text"})
+	var warm := Session.idle(b, 5000)
+	assert_bool("recovery fixture: one idle fake child", warm and b.launch_count == 1 and b._pid > 0 and b.take_outcomes().size() == 1)
+	var old_pid := b._pid
+	b.service_down = true
+	var failure_time := b.now_msec()
+	var next_launch := failure_time + 60000
+	b.failure_times = [failure_time]
+	b._next_launch_at = next_launch
+	b._consecutive = 3
+	a.settings.set_ceiling(1.0)
+	a.settings_changed()
+	assert_bool("ceiling-only change preserves the failure latch and backoff",
+		b.service_down and b.failure_times == [failure_time] and b._next_launch_at == next_launch and b._consecutive == 3)
+	a.settings.save_key("gemini", KEY_G + "-new")
+	a.settings_changed()
+	assert_bool("effective key change clears the latch, failure times and backoff",
+		not b.service_down and b.failure_times.is_empty() and b._next_launch_at == 0 and b._consecutive == 0)
+	a._process(0.0)
+	assert_bool("key change stops the idle child", old_pid > 0 and b._pid < 0 and b.launch_count == 1)
+	b.request({"req": "recovered", "kind": "text"})
+	var recovered := Session.idle(b, 5000)
+	var replies := b.take_outcomes()
+	assert_bool("next request after key change launches once and succeeds", recovered and b.launch_count == 2
+		and replies.size() == 1 and replies[0].get("req") == "recovered" and replies[0].get("status") == "ok")
+	var running_pid := b._pid
+	b.request({"req": "queued", "kind": "text"})
+	a.settings.save_key("openrouter", KEY_O + "-new")
+	a.settings_changed()
+	a._process(0.0)
+	assert_bool("second provider key change leaves the child running with queued work",
+		running_pid > 0 and b._pid == running_pid and b.pending() == 1)
+	var drained := Session.idle(b, 5000)
+	replies = b.take_outcomes()
+	assert_bool("queued work completes exactly once on the current child", drained and b._pid == running_pid
+		and b.launch_count == 2 and replies.size() == 1 and replies[0].get("req") == "queued" and replies[0].get("status") == "ok")
+	a._process(0.0)
+	b.request({"req": "restarted", "kind": "text"})
+	var restarted := Session.idle(b, 5000)
+	replies = b.take_outcomes()
+	assert_bool("the child restarts only after the queue is idle", restarted and b.launch_count == 3
+		and replies.size() == 1 and replies[0].get("req") == "restarted" and replies[0].get("status") == "ok")
+	b.service_down = true
+	var later_failure := b.now_msec()
+	b.failure_times = [later_failure]
+	b._next_launch_at = later_failure + 60000
+	b._consecutive = 2
+	a.settings.set_ceiling(2.0)
+	a.settings_changed()
+	assert_bool("a ceiling-only change after a key change keeps the latch (fingerprints were updated)",
+		b.service_down and b.failure_times == [later_failure] and b._next_launch_at == later_failure + 60000 and b._consecutive == 2)
+	return true
+
+
 ## AI.9 hardening: an empty or blank key file is no key; a session key file a
 ## crash left behind is removed when the next session starts; an automation
 ## run gets no indicator.
@@ -162,14 +335,17 @@ func test_kinds() -> bool:
 	var g := s.kinds_for("gemini")
 	g.sort()
 	assert_bool("OpenRouter -> text", s.kinds_for("openrouter") == ["text"])
-	assert_bool("Gemini -> text, portraits (and avatar), voice, pictures from home: %s" % [g], g == ["avatar", "feed", "portrait", "text", "voice"])
+	assert_bool("Gemini -> text, portraits (and avatar), voice, pictures from home and plates: %s" % [g], g == ["avatar", "feed", "plate", "portrait", "text", "voice"])
 	s.save_key("openrouter", KEY_O)
 	assert_bool("only an OpenRouter key: live kinds [text] (%s)" % [s.live_kinds()], s.live_kinds() == ["text"])
 	s.save_key("gemini", KEY_G)
-	assert_bool("both keys: every kind live", s.live_kinds().size() == 5)
+	assert_bool("both keys: every kind live", s.live_kinds().size() == 6)
 	var e := s.estimates()
 	assert_bool("price estimates per kind from prices.json: text %.6f, voice %.6f, portrait %.3f" % [e["text"], e["voice"], e["portrait"]],
 		e["text"] > 0.0 and e["voice"] > 0.0 and is_equal_approx(e["portrait"], 0.039) and is_equal_approx(e["feed"], 0.039))
+	var plate_live: bool = "plate" in s.live_kinds() and s.routes().get("plate") == s.routes().get("feed")
+	s.text_only = true
+	assert_bool("plate route matrix", plate_live and s.live_kinds() == ["text"] and "plate" not in s.kinds_for("openrouter"))
 	return true
 
 
@@ -587,6 +763,7 @@ func run_all() -> void:
 	var tests := ["launch_default"]
 	if not "--launch-default" in OS.get_cmdline_user_args():
 		tests.append_array(["opt_in", "keys", "key_edges", "kinds", "ceiling", "text_only", "panel", "indicator_budget", "wired", "key_check", "badge", "panel_v2"])
+		tests.append_array(["interactive_override", "headless_and_forced_env", "automation_env", "key_change_recovers"])
 	# --only=name,name runs a subset (tests/ai_settings_mutants.sh uses it).
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):

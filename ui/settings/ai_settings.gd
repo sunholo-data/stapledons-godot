@@ -6,8 +6,9 @@ extends RefCounted
 ##
 ## - Opt-in needs at least one key AND the tick. Automation runs (captures,
 ##   goldens, bench, the export smoke) never go live, whatever is saved.
-## - Each key: its env var first (GOOGLE_API_KEY, OPENROUTER_API_KEY), else
-##   `<dir>/ai_key_gemini` / `<dir>/ai_key_openrouter`, mode 0600. The service
+## - Saved keys (mode 0600) win in the interactive app. Env keys
+##   (GOOGLE_API_KEY, OPENROUTER_API_KEY) win in automation, headless runs,
+##   and with STAPLE_AI_KEY_PRECEDENCE=env. The service
 ##   gets key FILES only (AiBridge.live_plan): an env key is copied to a
 ##   0600 session file, removed by `forget_session_keys()`.
 ## - `<dir>/ai_settings.cfg` holds the tick, the ceiling and text-only, never
@@ -77,13 +78,27 @@ func set_ceiling(v: float) -> void:
 	ceiling_usd = CEILING_DEFAULT if is_nan(v) else clampf(snappedf(v, 0.01), CEILING_MIN, CEILING_MAX)
 
 
+func has_env_key(p: String) -> bool:
+	return KEY_ENV.has(p) and OS.get_environment(KEY_ENV[p]).strip_edges() != ""
+
+
+func has_file_key(p: String) -> bool:
+	return FileAccess.file_exists(key_path(p)) and FileAccess.get_file_as_string(key_path(p)).strip_edges() != ""
+
+
+## Overridden by the headless settings tests to exercise interactive precedence.
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
 ## "env", "file" or "" (none).
 func key_source(p: String) -> String:
-	if OS.get_environment(KEY_ENV[p]).strip_edges() != "":
+	var env_available := has_env_key(p)
+	if env_available and (automation or _is_headless() or OS.get_environment("STAPLE_AI_KEY_PRECEDENCE") == "env"):
 		return "env"
-	if FileAccess.file_exists(key_path(p)) and FileAccess.get_file_as_string(key_path(p)).strip_edges() != "":
+	if has_file_key(p):
 		return "file"
-	return ""
+	return "env" if env_available else ""
 
 
 func keys_present() -> Array:
