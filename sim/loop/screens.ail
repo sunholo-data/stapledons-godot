@@ -569,13 +569,49 @@ pure func pageOf(body: [[Span]], room: int, page: int) -> [[Span]] = {
   }
 }
 
+-- Number of detail lines directly below a picked finds row: every line of findDetail starts with
+-- 8 spaces (including wrapped continuations, since wrapLine indents by leadingSpaces + 2 >= 10).
+pure func detailCount(lines: [[Span]]) -> int = match lines {
+  line :: rest => if startsWith(lineText(line), "        ") then 1 + detailCount(rest) else 0,
+  [] => 0
+}
+
+pure func pageAt(idx: int, total: int, room: int) -> int =
+  if total <= room || room < 3 || idx < room - 1 then 0
+  else minInt(pageCount(total, room), 1 + (idx - (room - 1)) / pageRows(room))
+
+-- Like pageOf, but when a picked finds row is on this page and its detail lines fall off the
+-- bottom, shift the visible window down just enough to keep the row and its detail lines together.
+pure func findsPageOf(body: [[Span]], room: int, page: int) -> [[Span]] = {
+  let total = length(body)
+  if total <= room || room < 3 then pageOf(body, room, page) else {
+    let n = minInt(maxInt(0, page), pageCount(total, room))
+    let from0 = if n == 0 then 0 else (room - 1) + (n - 1) * pageRows(room)
+    let vis0 = if n == 0 then room - 1 else if total - from0 <= room - 1 then total - from0 else room - 2
+    match findIndex(\line. startsWith(lineText(line), "▶"), body) {
+      Some(i) => {
+        let last = i + detailCount(drop(i + 1, body))
+        if i >= from0 && i < from0 + vis0 && last >= from0 + vis0 then {
+          let newFrom = minInt(i, maxInt(0, last + 1 - pageRows(room)))
+          if newFrom <= 0 then pageOf(body, room, page) else {
+            let rest = drop(newFrom, body)
+            if length(rest) <= room - 1 then [aboveHint()] ++ rest else [aboveHint()] ++ take(room - 2, rest) ++ [belowHint()]
+          }
+        } else pageOf(body, room, page)
+      },
+      None => pageOf(body, room, page)
+    }
+  }
+}
+
 -- The frame on page `page` of its body (0: the first, as render draws it).
 export pure func renderScrolled(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> [[Span]] = (renderPaged(p, u, v, width, height, page)).lines
 
 -- The same, with the frame's last page (lastPage), from one layout.
 export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> { lines: [[Span]], last: int } = {
   let l = laidOut(p, u, v, width, height)
-  { lines: map(\r. fit(r, l.w), l.top ++ pageOf(l.body, l.room, page) ++ l.bottom), last: if height <= 0 then 0 else pageCount(length(l.body), l.room) }
+  let shown = if onFinds(u) && u.chart.find != "" then findsPageOf(l.body, l.room, page) else pageOf(l.body, l.room, page)
+  { lines: map(\r. fit(r, l.w), l.top ++ shown ++ l.bottom), last: if height <= 0 then 0 else pageCount(length(l.body), l.room) }
 }
 
 -- ------------------------------------------------------------------ short terminals (eval F3)
@@ -1140,8 +1176,12 @@ pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
 -- age equals distance, so plotting it would only draw a diagonal. Colour tells minds from life:
 -- yellow where the light shows minds (a technosignature, or a chance of minds), green where it
 -- shows life, plain where it shows only a world in the habitable zone. Home is in the list only.
+-- A destination whose displayed chance of life is 0% must never show the biosignature glyph ●.
+pure func candidateKind(c: CandidateView) -> string =
+  if c.kind == "bio" && c.livingNow <= 0.0 then "hz" else c.kind
+
 pure func pointTone(c: CandidateView) -> Tone =
-  if c.kind == "techno" || c.techNow >= 0.05 then Warn else if c.kind == "bio" then Good else Plain
+  if c.kind == "techno" || c.techNow >= 0.05 then Warn else if candidateKind(c) == "bio" then Good else Plain
 
 pure func chartPoints(v: View, selected: int) -> [Point] =
   map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, filter(\c. not darkKind(c.kind), v.candidates))
@@ -1171,7 +1211,7 @@ pure func nameWidth(p: Profile, lw: int) -> int = minInt(26, maxInt(12, lw - (if
 
 pure func candidateRow(p: Profile, v: View, live: bool, c: CandidateView, selected: int, w: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, nameWidth(p, w))),
+  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(candidateKind(c)), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, nameWidth(p, w))),
    sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5))] ++
   (if listLight(p, w) then [sp(Light, padTextLeft(years(c.lightAgeYears), 7))] else []) ++ lifeCell(v, c)
 }
@@ -1266,7 +1306,7 @@ export pure func onFinds(u: UiView) -> bool = u.screen == Chart && findsLens(u.c
 -- Where the ship arrived (Setup.voyageView), what arriving found: minds, life, or neither.
 export pure func findClass(f: FindView) -> string = match f.found {
   Some(x) => if x.minds == "found" then "minds" else if x.life == "found" then "life" else "hz",
-  None => if f.kind == "techno" then "minds" else if f.kind == "bio" then "life" else "hz"
+  None => if f.kind == "techno" then "minds" else if f.kind == "bio" && f.livingNow > 0.0 then "life" else "hz"
 }
 
 pure func classRank(c: string) -> int = if c == "minds" then 0 else if c == "life" then 1 else 2
@@ -1511,7 +1551,7 @@ export pure func focusPage(p: Profile, u: UiView, v: View, width: int, height: i
     let total = length(l.body)
     match findIndex(\line. startsWith(lineText(line), "▶"), l.body) {
       None => 0,
-      Some(i) => if total <= l.room || l.room < 3 || i < l.room - 1 then 0 else minInt(pageCount(total, l.room), 1 + (i - (l.room - 1)) / pageRows(l.room))
+      Some(i) => pageAt(i, total, l.room)
     }
   }
 
@@ -1826,7 +1866,7 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
   }
 
 pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
-  [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
+  [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(candidateKind(c)), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(candidateKind(c))} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
 
 pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = if c.kind == "hole" then holeCard(p, v, c, w) else if c.kind == "darklens" then darkLensCard(p, v, c, w) else {
@@ -2315,7 +2355,7 @@ pure func mindsText(c: CandidateView) -> string = if c.kind == "home" || darkKin
 pure func plansMinds(p: Profile, v: View, w: int) -> bool = isInterestRank(v.destRank) && not plansNarrow(w) && (if (plansProfile(p, w)).lightAge then 99 else 89) <= w
 
 pure func plansRow(p: Profile, v: View, c: CandidateView, minds: bool) -> [Span] = {
-  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 27))]
+  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(candidateKind(c)), tx(" "), tx(padText(c.name, 27))]
   match find(\pr. pr.kind == "standard_cruise", c.profiles) {
     None => head,
     Some(pr) => {
@@ -2342,7 +2382,7 @@ pure func plansRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
 -- its own row (a figure is never cut).
 pure func plansRowsOf(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
   if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c, plansMinds(p, v, w))] else {
-    let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(c.name)]
+    let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(candidateKind(c)), tx(" "), tx(c.name)]
     let mindsSpan = [sp(Warn, "  minds ${mindsText(c)}")]
     let mindsOn = isInterestRank(v.destRank) && c.kind != "home" && not darkKind(c.kind)
     match find(\pr. pr.kind == "standard_cruise", c.profiles) {
