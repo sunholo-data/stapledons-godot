@@ -1,4 +1,4 @@
-# R3-LOOP-ONE-RULE-SET: one current rule set, a versioned header, and no replay of old games (OR-1..OR-16)
+# R3-LOOP-ONE-RULE-SET: one current rule set, a versioned header, and no replay of old games (OR-1..OR-17)
 
 **Status:** Planned (design only; nothing built). Written by the mission loop in iteration 194 (2026-12-19) for charter row **LL-21**, "One current rule set: remove the compatibility flags".
 **Release:** R3, loop lab (D-185: the `sim/loop/` kernel and its TUI). Branch `mission/stapledon-iter194-ll21` from `origin/play/loop-lab` `2b92cbb2` (the Wave-2 merge #563). The PR targets `play/loop-lab`.
@@ -152,6 +152,14 @@ Every caller of `decodeRun`, `kernelAgrees`, `kernelVersion()` and `headerOf` ou
 
 The removed `Run` fields and the legacy helpers have these consumers (V30): `loop_play.ail:42` (imports `legacyUniverse`, `legacyDestRank`), `:597`, `:609`, `:611`; and, in tests, `chart_test` (`:94`, `:112`, and the `Run` literals at `:107`, `:483`, `:1393`, `:1617`, `:2479`), `counsel_test:217-218`, `hunt_test:131-132`, `landing_test:192-205`, `loop_test` (`:716`, `:995-996`, `:1341-1342`, `:1660`, `:1834-1835`, `:1887`, `:2061-2062`, `:2110-2111`, `:2576-2588`, `:2632`, `:2659-2662`, `:2795`) and `society_test:299-302`. A `Run` literal with `kernel: "loop-kernel-0.1.0"` is refused after S1, so every test `Run` comes from a new `record.runFor(seed, setup, inputs) -> Run` that fills in `kernelVersion()` and `rulesFingerprint()`. All of these change in **S1**, the commit that changes the type.
 
+### 4b. Only canonical setups are recorded [C194]
+
+Quorum round 2 (codex:gpt-6.3-astra, the reviewer's fix applied as written): once `life` leaves the header, a `life: false` setup recorded with `headerLine` would replay with `life: true`. "Require recording constructors to return `Result[Run, string]` and reject any Setup that differs from the canonical `setupFor(setupId)` after applying the recorded universe and catalogue. Keep quiet-crew simulations available through the unrecorded replay API."
+
+- `record.runFor(seed, setup, inputs) -> Result[Run, string]` returns `Err("not a recordable setup: <setupId> differs from setupFor(<setupId>) in <field list>")` unless `setup == { setupFor(setup.setupId) | universe: setup.universe, stars: setup.stars }` (an unknown id is refused too). The five canonical ids pass.
+- The recording constructors and their callers (V32): `headerLine` (`record.ail:105`; non-test caller `session.runLines`, `session.ail:582`; 33 test call sites) and the new `runFor`. Both go through the same check: `session.runLines` builds its header from `runFor`, so it too returns `Result` (or its caller handles the `Err`); the planner pins the exact signature. The shell's sessions take their setup from `setupFor` (`loop_play.ail`), so they pass.
+- Quiet-crew and parameter-override games stay available through the unrecorded API (`replay(seed, setup, inputs)`, `replayDigest`, `newGame`), which takes the `Setup` itself, not a header. Tests that today `decodeRun(headerLine(seed, quiet()))` and replay the result (`hunt_test.ail:131-132`, `loop_test.ail:1660`) move to that API in S1, or are deleted where they pin an old rule (§7).
+
 ### 5. The bump rule from now on
 
 - `kernelVersion()` is `loop-kernel-0.<n>.0`. LL-21 M1 sets `0.2.0`.
@@ -199,6 +207,7 @@ Named checks removed or trimmed, measured from the functions that set a legacy v
 | OR-14 | `noBuildProject` (M2): `u` is not a legal key in any phase, and `buildActions` is gone | the radiator project kept |
 | OR-15 | `oneOrder` (M3): the chart and the finds list use the banded interest order for every setup, and `View` has no `destRank` | `kind` or `interest` kept |
 | OR-16 | `oneMeasuredId` (M3): `catalogueKnown` accepts `embedded` and `reach-100pc-4` only, and `STARS=reach-100pc-3` is refused with the list | an old catalogue id kept |
+| OR-17 | `recordsCanonicalOnly` (loopVm): `runFor` refuses a `life: false` setup and a setup with an overridden `endAge`, naming the field; each of the five canonical setup ids round-trips (`runFor` → `encodeRun` → `decodeRun` → equal `Run`) | a recording constructor that accepts a non-canonical setup; a header that drops a behaviour-changing field silently |
 
 ## Acceptance criteria
 
@@ -301,6 +310,7 @@ Host: 16 cores, load 5–7 during the measurements. `A` is the pinned runtime `�
 | V29 | CI's checkout is shallow | `grep -n 'fetch-depth\|actions/checkout' .github/workflows/*.yml`; `sed -n 85,90p .github/workflows/ci.yml` | `ci.yml:31` and `:90` `uses: actions/checkout@v4` with no `with:` (depth 1); only `release.yml:88` has `fetch-depth: 0`; the loop shard runs `ci-loop CI_SKIP_LOOP_TEST=1` (`:86`) |
 | V30 | Consumers of the removed `Run` fields and legacy helpers | `grep -nE 'r\.(life\|beacons\|hotRadiators\|surveyRules\|hopSpeeds\|chartFinds\|destRank\|sweepCards\|voyageView\|holeHunt\|counselRules\|societyRules\|contactRules)\|legacyUniverse\|legacyDestRank' sim/tools/*.ail`; `grep -nE 'decodeRun\|kernel: "loop-kernel' sim/loop/*_test.ail`; `git grep -nE 'kernel: \|legacyHoleSetup\|setupFor\(' -- sim/tools` | tools: `loop_play.ail:42,597,609,611` (control: `lab_probe.ail:59` `pr.life` fires); tests: the lines listed in §4a, plus the `Run` literals with `kernel: "loop-kernel-0.1.0"` (chart 5, loop 4); other tools: only `loop_minds.ail:569` `setupFor(id)` (default `sol`, kept) |
 | V31 | What play-quick type-checks | `sed -n 150p mk/loop.mk` | `ls sim/loop/*.ail sim/tools/loop_play.ail \| xargs -P 6 -n 1 $(AILANG) check`: every kernel and test module, and one tool |
+| V32 | Every recording constructor and its callers | `git grep -nE 'headerLine\(' -- sim tools \| grep -v _test.ail`; `git grep -cE 'headerLine\(' -- 'sim/loop/*_test.ail'`; `grep -n 'runLines' -A2 sim/loop/session.ail` (controller, round 2) | `record.ail:105` (definition), `session.ail:582` (`runLines`) only outside tests; 33 test call sites; `startIn` (`session.ail:86-87`) sets only `stars` on the setup it is given |
 
 ## Quorum verification log
 
@@ -311,3 +321,4 @@ Host: 16 cores, load 5–7 during the measurements. `A` is the pinned runtime `�
 | 1 | 2026-12-19 | gemini-4-neon | B1: conflict surface around `kernelAgrees` | New §4a lists every caller and its `Err` behaviour; `kernelAgrees` is kept as an agreement check; `replay` checks the refusal first so the version message shows (V26, V27) |
 | 1 | 2026-12-19 | gemini-4-neon | B2: `make play-replay` cannot pass exit 3 through | Confirmed false (make exits 2). §4 corrected; OR-8 invokes `loop_play` directly and asserts rc 3 and the text (V28) |
 | 1 | 2026-12-19 | gemini-4-neon | B3: the bump guard passes silently on a shallow CI clone | Under `CI=true` it fetches the base and fails closed; only local runs may skip; a fourth self-test case (§5, OR-9, AC-6, R5; V29) |
+| 2 | 2026-12-19 | codex:gpt-6.3-astra (reject); gemini-4-neon, GLM and Kimi unreachable | C: with `life` out of the header, a `life: false` (or `endAge`-overridden) setup can be recorded and replay differently; nothing refuses it | Applied by the controller under the narrow-refinement carve-out, the reviewer's fix as written: §4b, OR-17, V32; `runFor` returns `Result` and refuses non-canonical setups; quiet games use the unrecorded API |
