@@ -10,6 +10,11 @@ module stapledons/sim/tools/loop_chart_probe
 --   truth     load, then M3 truth (reach-100pc-3: universe, gate, no far field)
 --   targets   truth, then the worlds a look from Sol may see (truth.lookTargets)
 --   radio     targets, then the dish's radio-only list (truth.radioOnlyTargets, including cell part)
+--   truth4    load + withPlanets, then M4 truth (reach-100pc-4: archive planets, gate, catalogued list)
+--   targets4  truth4, then lookTargets from Sol
+--   radio4    targets4, then radioOnlyTargets from Sol (including catBand)
+--   hosts34   living and minded counts at the 1,060 planet hosts on -3 and -4 (EX-14)
+--   planetcheck M4 check: planets, hosts, in59, band, proxima, trappist, synthAtHosts, uninhabitable + compiled parity (EX-13)
 --   cellpool  load, then the aged Sol cell rare-candidate pool within dish reach
 --   cellball  load, then the aged cell telescope ball (59 ly) from P1 = (400, 0, 0) ly
 --   cells1000 load, then the aged cell rare candidates within 1,000 ly of Sol (G2/G3 sweep)
@@ -20,16 +25,17 @@ module stapledons/sim/tools/loop_chart_probe
 -- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
 -- whose positions were copied from the catalogue within 0.01 ly of it.
 
-import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, radioId, cellsId, catalogueAs, starCount, starsWithin, embedded, navStarsOf, navRows, registryStars, rowOfStar, fgkRowsWithin)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, radioId, cellsId, planetsId, catalogueAs, withPlanets, uninhabitableWorlds, starCount, starsWithin, embedded, navStarsOf, navRows, registryStars, rowOfStar, fgkRowsWithin)
 import stapledons/sim/loop/stars (catalogueIds, loopStarRows, catalogueStarAges)
 import pkg/sunholo/celestial/kepler (norm, sub)
-import std/list (map, find, flatMap, all, foldl, reverse, length, filter)
+import std/list (map, find, flatMap, all, foldl, reverse, length, filter, sortBy)
+import std/map (member, size as mapSize)
 import std/option (Some, None)
 import std/math (absFloat)
 import stapledons/sim/loop/truth (newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest)
-import stapledons/sim/lab_source (mindsPossible, cellCandidatesNearAged, cellTargetsInBallAged)
+import stapledons/sim/lab_source (mindsPossible, cellCandidatesNearAged, cellTargetsInBallAged, makeAgedCoreSource, queryStopTargets)
 import stapledons/sim/cells (re3RadiusLy)
-import pkg/sunholo/worlds/history (stateAt, Technological)
+import pkg/sunholo/worlds/history (PlanetState, stateAt, Microbial, Complex, PreTech, Technological, Transcended)
 import pkg/sunholo/observe/lightcone (seenAt)
 import pkg/sunholo/observe/belief (HostFGK)
 import stapledons/sim/loop/knowledge (literature, learn, believe)
@@ -40,10 +46,13 @@ import stapledons/sim/loop/types (canonSetup)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/session (startIn, frameNow, feedLine)
 import stapledons/sim/loop/tui (frame)
-import std/string (length as slen, startsWith)
-import stapledons/sim/evidence (observeAtRest, radioRestReachLy)
+import std/string (length as slen, startsWith, join, compare)
+import stapledons/sim/evidence (Target, observeAtRest, radioRestReachLy)
 import stapledons/sim/data/detect (shipSuite)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy, reachRadiusLy)
+import stapledons/sim/census (observedIndex, observedFor)
+import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet, planetsEqual)
+import stapledons/sim/data/exoplanets (planets as compiledExoplanets)
 import std/fs (readFile, readFileRaw)
 import std/io (println)
 import std/result (Ok, Err)
@@ -245,14 +254,95 @@ export func pairs() -> () ! {IO, FS} = {
 
 pure func press(s: GameState, k: string) -> GameState = match stepKey(s, k) { Ok((x, _)) => x, Err(_) => s }
 
+pure func isLivingState(st: PlanetState) -> bool = match st {
+  Microbial => true,
+  Complex => true,
+  PreTech => true,
+  Technological => true,
+  Transcended => true,
+  _ => false
+}
+
+pure func isLivingAt0(t: Target) -> bool = isLivingState(stateAt(t.history, 0.0))
+
+pure func hasMind(t: Target) -> bool = match t.history.mind { Some(_) => true, None => false }
+
+pure func sortPlanetsById(ps: [ObservedPlanet]) -> [ObservedPlanet] =
+  sortBy(\a b. compare(a.id, b.id), ps)
+
+pure func measure4(cat: Catalogue, cat4: Catalogue, a: Args) -> string = {
+  let tr4 = newTruthIn(a.seed, canonSetup("standard"), cat4);
+  let catTargets = match tr4.measured { Some(m) => m.catalogued, None => [] };
+  if a.what == "truth4" then {
+    let gn = match tr4.measured { Some(m) => match m.radio { Some(g) => length(g.stars), None => 0 }, None => 0 };
+    let liv4 = length(filter(isLivingAt0, catTargets));
+    let mind4 = length(filter(hasMind, catTargets));
+    "truth4 far=${show(length(tr4.farPool))} gate=${show(gn)} catalogued=${show(length(catTargets))} living4=${show(liv4)} minded4=${show(mind4)}"
+  }
+  else if a.what == "hosts34" then {
+    let liv4 = length(filter(isLivingAt0, catTargets));
+    let mind4 = length(filter(hasMind, catTargets));
+    let hostStars = filter(\s. member(cat4.planets, s.id), cat.nav ++ registryStars(cat));
+    let hostRows3 = map(rowOfStar, hostStars);
+    let pop3 = queryStopTargets(makeAgedCoreSource(hostRows3, [], None, catalogueStarAges()), a.seed, tr4.wParams, Some(tr4.preset.dial), sol(), reachRadiusLy() + 1.0, reachRadiusLy() + 1.0, 0.0, []);
+    let liv3 = length(filter(isLivingAt0, pop3));
+    let mind3 = length(filter(hasMind, pop3));
+    "hosts34 hosts=${show(mapSize(cat4.planets))} targets3=${show(length(pop3))} living3=${show(liv3)} minded3=${show(mind3)} targets4=${show(length(catTargets))} living4=${show(liv4)} minded4=${show(mind4)}"
+  }
+  else {
+    let suite = shipSuite();
+    let radR = radioRestReachLy(suite, suite.stopLookS);
+    let (tr1, ts0) = lookTargets(tr4, a.seed, sol(), imagingRadiusLy(), radR);
+    if a.what == "targets4" then {
+      let atHosts = length(filter(\t. member(cat4.planets, t.host), ts0));
+      "targets4 n=${show(length(ts0))} atHosts=${show(atHosts)} radio=${show(radR)}"
+    }
+    else {
+      let ro = radioOnlyTargets(tr1, a.seed, sol(), 3.6, imagingRadiusLy(), radR, ts0);
+      if a.what == "radio4" then {
+        let cells = length(filter(\w. startsWith(w.host, "syn1:"), ro));
+        let catBand = length(filter(\w. member(cat4.planets, w.host), ro));
+        "radio4 heard=${show(length(ro))} cells=${show(cells)} catBand=${show(catBand)} known=${show(length(tr1.known))}"
+      }
+      else {
+        -- planetcheck (EX-13): built on the truth path; also compares withPlanets to sim/data/exoplanets.ail
+        let proxId = "Gaia DR3 5853498713190525696";
+        let trapId = "Gaia DR3 2635476908753563008";
+        let compiledIdx = observedIndex(compiledExoplanets());
+        let compiledOk = planetsEqual(sortPlanetsById(observedFor(cat4.planets, proxId)), sortPlanetsById(observedFor(compiledIdx, proxId)))
+          && planetsEqual(sortPlanetsById(observedFor(cat4.planets, trapId)), sortPlanetsById(observedFor(compiledIdx, trapId)));
+        let planets = length(catTargets);
+        let hosts = mapSize(cat4.planets);
+        let in59 = length(filter(\t. member(cat4.planets, t.host), ts0));
+        let band = length(filter(\t. member(cat4.planets, t.host), ro));
+        let proxIds = join(",", sortBy(compare, map(\t. t.world, filter(\t. t.host == proxId, ts0))));
+        let trapN = length(filter(\t. t.host == trapId, ts0));
+        let synthAtHosts = length(filter(\t. member(cat4.planets, t.host) && startsWith(t.world, "synth:"), ts0 ++ ro ++ catTargets));
+        let unin = length(uninhabitableWorlds(cat4));
+        if not compiledOk then "planetcheck-BAD compiled sim/data/exoplanets.ail differs on Proxima or TRAPPIST-1"
+        else "planetcheck planets=${show(planets)} hosts=${show(hosts)} in59=${show(in59)} band=${show(band)} proxima=${proxIds} trappist=${show(trapN)} synthAtHosts=${show(synthAtHosts)} uninhabitable=${show(unin)}"
+      }
+    }
+  }
+}
+
 export func main(a: Args) -> () ! {IO, FS} =
   match readFileRaw("data/starmap/reach_100pc.bin") {
     Err(e) => println("probe: ${e}"),
-    Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
-      Err(e) => println("probe: ${e}"),
-      Ok(cat) => match catalogueAs(cat, cellsId()) {
+    Ok(raw) => {
+      let starsJson = readFile("data/starmap/stars.json");
+      match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), starsJson, readFile("data/starmap/names.json")) {
         Err(e) => println("probe: ${e}"),
-        Ok(cat3) => println(measure(cat3, a))
+        Ok(cat) =>
+          if a.what == "planetcheck" || a.what == "truth4" || a.what == "targets4" || a.what == "radio4" || a.what == "hosts34" then
+            match withPlanets(cat, readFile("data/planets/exoplanets.json"), starsJson) {
+              Err(e) => println("probe: ${e}"),
+              Ok(cat4) => println(measure4(cat, cat4, a))
+            }
+          else match catalogueAs(cat, cellsId()) {
+            Err(e) => println("probe: ${e}"),
+            Ok(cat3) => println(measure(cat3, a))
+          }
       }
     }
   }

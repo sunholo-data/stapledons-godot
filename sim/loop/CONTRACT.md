@@ -45,6 +45,19 @@ from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, ev
 tests are exempt, and controls on `catalogue.ail` (`systemFrom(`) and `view.ail`
 (`queryStopTargets(`) must trip R11.
 
+**Measured exoplanets (`reach-100pc-4`, M4).** `make play` defaults to `STARS=reach-100pc-4`,
+which extends `reach-100pc-3` with the pinned archive snapshot `data/planets/exoplanets.json`
+(`exoplanets-2026.11`, verified by version, snapshot sha256 and `stars.json` registry sha256 in
+`catalogue.withPlanets`). Every catalogue star carrying archive planets is populated from those
+planets alone (`lab_source` with `observedIndex` and archive stellar values); `Measured.catalogued`
+in `truth.ail` holds every kept planet's `Target` once (built to `reachRadiusLy() + 1`), so the
+dish's band (`radioOnlyTargetsWith`) includes every catalogued planet in `(imgR, radR]` losslessly
+and planet hosts take the radio gate's exact path. The ship knows the published planets exist
+(`catalogued`) and which are uninhabitable from their published orbits and sizes
+(`Knowledge.uninhabitable`, `habitableIn`), while histories stay in `truth.ail` and measured
+planets do not enter `fairWorld` learning. Older catalogue ids (`embedded`, `reach-100pc`,
+`reach-100pc-2`, `reach-100pc-3`) stay byte-identical and replay under their header's `"stars"`.
+
 ## Setup
 
 | Field | Type | Meaning |
@@ -941,9 +954,10 @@ ribbonStable` plays the same keys with the tick off, by month and by year to the
 ## Display names and simplifications (L0b/L1b, as built)
 
 - `CandidateView.name` is readable: the star's name and which world (`Alpha Centauri A · world 2`,
-  `Lalande 21185 · HZ world` for the world in the habitable zone, `far star <10-hex> · HZ world` for
-  an uncatalogued disc-model cell star on `reach-100pc-3` or `far star 3-12 · HZ world` in the legacy
-  far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`). Star names
+  `Lalande 21185 · HZ world` for the world in the habitable zone, `Proxima Centauri b` / `TRAPPIST-1 e`
+  for a measured exoplanet on `reach-100pc-4`, `far star <10-hex> · HZ world` for
+  an uncatalogued disc-model cell star on `reach-100pc-3`/`-4` or `far star 3-12 · HZ world` in the legacy
+  far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`, `proxima-b`, `nasa-ps:...`). Star names
   come from `stars.starNames()` (names.json, the exoplanet archive's host names, Bayer designations;
   none invented). `ShipView.atName`, `LegView.toName`, `PlanView.name` and `HindsightView.name` carry
   the same readable name; `ChronicleView.starsVisited` keeps ids (a screen names them from `legs`).

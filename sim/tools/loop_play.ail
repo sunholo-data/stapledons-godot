@@ -42,7 +42,7 @@ import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse, legacyDestRank)
 import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, radioId, cellsId, isMeasured, catalogueAs, measuredCatalogue)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, radioId, cellsId, planetsId, isMeasured, catalogueAs, measuredCatalogue, withPlanets)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
@@ -554,17 +554,29 @@ pure func reachBinPath() -> string = "data/starmap/reach_100pc.bin"
 pure func reachSidecarPath() -> string = "data/starmap/reach_100pc.json"
 pure func starsJsonPath() -> string = "data/starmap/stars.json"
 pure func namesJsonPath() -> string = "data/starmap/names.json"
+pure func exoplanetsJsonPath() -> string = "data/planets/exoplanets.json"
 
 func catalogueFor(id: string) -> Result[Catalogue, string] ! {FS} =
   if id == "" || id == embeddedId() then Ok(embedded())
-  else if id != measuredId() && id != radioId() && id != cellsId() then Err("STARS=${id} is not a star catalogue: ${cellsId()} (make play's default), ${radioId()} (M2 rules), ${measuredId()} (M1 rules) or ${embeddedId()} (the 32 stars)")
+  else if id != measuredId() && id != radioId() && id != cellsId() && id != planetsId()
+  then Err("STARS=${id} is not a star catalogue: ${planetsId()} (make play's default), ${cellsId()} (M3 rules), ${radioId()} (M2 rules), ${measuredId()} (M1 rules) or ${embeddedId()} (the 32 stars)")
   else if not (fileExists(reachBinPath()) && fileExists(reachSidecarPath()) && fileExists(starsJsonPath()) && fileExists(namesJsonPath()))
   then Err("the measured star catalogue is missing: make starmap-assets fetches ${reachBinPath()} and its sidecar (sha256-pinned)")
+  else if id == planetsId() && not fileExists(exoplanetsJsonPath())
+  then Err("the exoplanets snapshot is missing: ${exoplanetsJsonPath()}")
   else match readFileRaw(reachBinPath()) {
     Err(e) => Err("${reachBinPath()}: ${e}"),
-    Ok(raw) => match measuredCatalogue(raw, readFile(reachSidecarPath()), readFile(starsJsonPath()), readFile(namesJsonPath())) {
-      Ok(c) => catalogueAs(c, id),
-      Err(e) => Err("${e} (make starmap-assets fetches the pinned files again)")
+    Ok(raw) => {
+      let starsJson = readFile(starsJsonPath());
+      match measuredCatalogue(raw, readFile(reachSidecarPath()), starsJson, readFile(namesJsonPath())) {
+        Err(e) => Err("${e} (make starmap-assets fetches the pinned files again)"),
+        Ok(c) =>
+          if id == planetsId() then match withPlanets(c, readFile(exoplanetsJsonPath()), starsJson) {
+            Ok(c4) => Ok(c4),
+            Err(e) => Err("${exoplanetsJsonPath()}: ${e}")
+          }
+          else catalogueAs(c, id)
+      }
     }
   }
 
@@ -874,7 +886,8 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     println("  (within 59 light-years), points its instruments at them, and draws the chart. It also")
     println("  lists the catalogue's sun-like stars, the ones the black hole's lens can sweep for minds.")
     println(
-      if cat.id == cellsId() then "  The dish then listens to all 302,808 for a voice, and beyond 326 light-years the dish listens to the disc model's stars (${cat.id})."
+      if cat.id == planetsId() then "  The catalogue also holds the archive's measured exoplanets on their real hosts; the dish listens to all 302,808 stars and beyond 326 light-years to the disc model's stars (${cat.id})."
+      else if cat.id == cellsId() then "  The dish then listens to all 302,808 for a voice, and beyond 326 light-years the dish listens to the disc model's stars (${cat.id})."
       else if cat.id == radioId() then "  The dish then listens to all 302,808 for a voice (${cat.id})."
       else "  Catalogue rules: ${cat.id} (M1: the dish listens inside 59 light-years only)."
     )
