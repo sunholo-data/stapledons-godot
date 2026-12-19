@@ -21,6 +21,12 @@ module stapledons/sim/tools/loop_chart_probe
 --   cellcheck M3 check: far=0, farIds=0, aged Sol pool, heardNow, ball400 at P1
 --   records   targets, then the instruments' look at rest over them (evidence.observeAtRest)
 --   game      load, then the whole opening (step.newGameIn: the look, beliefs, learning, the chart)
+--   farbeacons the far beacon layer (loop-dish-physics-reach §7, DR-12): seeds 1..12 x {select, pure},
+--             the list radius L, the dish's rest reach radR, whether the region beyond the dish's
+--             ball inside L is empty, and where it is open the 3,000 ly sphere's far builders, the
+--             far layer at the opening from Sol and its QBeacon records; 24 rows and a summary line
+--   farcost   a pure universe's opening at Sol (newTruthIn, scanAtRest: the Sol memo grown to the
+--             radius both the dish and the far layer need), for an outside timer
 -- And one check (make loop-real-chart): `pairs` matches every pair of stars.catalogueIds against
 -- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
 -- whose positions were copied from the catalogue within 0.01 ly of it.
@@ -29,12 +35,12 @@ import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, 
 import stapledons/sim/loop/stars (catalogueIds, loopStarRows, catalogueStarAges)
 import pkg/sunholo/celestial/kepler (norm, sub)
 import std/list (map, find, flatMap, all, foldl, reverse, length, filter, sortBy)
-import std/map (member, size as mapSize)
+import std/map (member, fromList, size as mapSize)
 import std/option (Some, None)
 import std/math (absFloat)
-import stapledons/sim/loop/truth (newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, longList, farBeaconLayer, beaconSiteAt, beaconListRadiusLy, universeFor)
 import stapledons/sim/lab_source (mindsPossible, cellCandidatesNearAged, cellTargetsInBallAged, makeAgedCoreSource, queryStopTargets)
-import stapledons/sim/cells (re3RadiusLy)
+import stapledons/sim/cells (re3RadiusLy, playWindowLoYr, playWindowHiYr)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Microbial, Complex, PreTech, Technological, Transcended)
 import pkg/sunholo/observe/lightcone (seenAt)
 import pkg/sunholo/observe/belief (HostFGK)
@@ -46,8 +52,8 @@ import stapledons/sim/loop/types (canonSetup)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/session (startIn, frameNow, feedLine)
 import stapledons/sim/loop/tui (frame)
-import std/string (length as slen, startsWith, join, compare)
-import stapledons/sim/evidence (Target, observeAtRest, radioRestReachLy)
+import std/string (length as slen, startsWith, join, compare, formatFixed)
+import stapledons/sim/evidence (Target, observeAtRest, radioRestReachLy, priorOf, hasBeacon, inSystemLy, QBeacon)
 import stapledons/sim/data/detect (shipSuite)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy, reachRadiusLy)
 import stapledons/sim/census (observedIndex, observedFor)
@@ -69,8 +75,79 @@ pure func eqStrs(xs: [string], ys: [string]) -> bool = match (xs, ys) {
   _ => false
 }
 
+-- The far beacon layer (loop-dish-physics-reach §7, DR-12). A builder in the 3,000 ly sphere that
+-- builds a beacon and is technological at some time in the cells' play window: an upper bound on
+-- the extra beacon contacts any voyage can gain in its universe.
+pure func farBuilder(t: Target) -> bool = hasBeacon(t) && match t.history.mind {
+  Some(m) => m.techT <= playWindowHiYr() && m.endT > playWindowLoYr(),
+  None => false
+}
+
+-- The truth with its rare-candidate memo set to the given Sol pool (a covered request draws nothing).
+pure func withSolMemo(tr: Truth, radiusLy: float, pool: [Target]) -> Truth =
+  { tr | measured: match tr.measured {
+    Some(m) => Some({ m | cells: Some({ at: sol(), radiusLy: radiusLy, pool: pool }) }),
+    None => None
+  } }
+
+-- The far layer at the opening from Sol, as scanAtRest builds it (truth.farBeaconLayer over the
+-- parent's builders ts0 ++ radioOnly); reads the memo, never draws past it.
+pure func farLayerAtSol(tr: Truth, seed: int, radR: float) -> [Target] = {
+  let (trL, ts0) = lookTargets(tr, seed, sol(), imagingRadiusLy(), radR);
+  let (trR, ro) = radioOnlyTargetsWith(trL, seed, sol(), 3.6, imagingRadiusLy(), radR, ts0);
+  farBeaconLayer(trR, seed, beaconSiteAt(tr, sol(), 3.6, ts0), sol(), 3.6, radR, ts0 ++ ro)
+}
+
+type FarRow = { line: string, open: bool, builders: int, records: int }
+
+-- One universe's row. An empty region (L + inSystemLy <= radR) builds no truth and draws nothing.
+pure func farRow(cat: Catalogue, seed: int, mode: string, radR: float) -> FarRow = {
+  let l = beaconListRadiusLy(priorOf((universeFor(seed, mode)).params));
+  let head = "farbeacons seed=${show(seed)} mode=${mode} L=${formatFixed(l, 2)} radR=${formatFixed(radR, 2)}";
+  if l + inSystemLy() <= radR then
+    { line: "${head} region=empty layer=0 farBuilders=0 farRecords=0", open: false, builders: 0, records: 0 }
+  else {
+    let suite = shipSuite();
+    let tr0 = newTruthIn(seed, { canonSetup("standard") | universe: mode }, cat);
+    let sphere = cellCandidatesNearAged(seed, tr0.wParams, sol(), re3RadiusLy());
+    let builders = length(filter(farBuilder, sphere));
+    let tr = withSolMemo(tr0, re3RadiusLy(), sphere);
+    let rs = scanAtRest(tr, seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], (literature()).predictive, true);
+    let layer = farLayerAtSol(tr, seed, radR);
+    let layerIds = fromList(map(\w. (w.world, true), layer));
+    let records = length(filter(\o. o.quantity == QBeacon && member(layerIds, o.world), rs.radio));
+    { line: "${head} region=open layer=${show(length(layer))} farBuilders=${show(builders)} farRecords=${show(records)}", open: true, builders: builders, records: records }
+  }
+}
+
+pure func farBeaconsReport(cat: Catalogue) -> string = {
+  let suite = shipSuite();
+  let radR = radioRestReachLy(suite, suite.stopLookS);
+  let rows = flatMap(\s. [farRow(cat, s, "select", radR), farRow(cat, s, "pure", radR)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  let open = length(filter(\r. r.open, rows));
+  let builders = foldl(\acc r. acc + r.builders, 0, rows);
+  let records = foldl(\acc r. acc + r.records, 0, rows);
+  join("\n", map(\r. r.line, rows) ++ ["farbeacons-summary rows=${show(length(rows))} open=${show(open)} farBuilders=${show(builders)} farRecords=${show(records)}"])
+}
+
+-- A pure universe's opening at Sol: the memo scanAtRest leaves (Sol-centred where the list is long).
+pure func farCost(cat: Catalogue, seed: int) -> string = {
+  let suite = shipSuite();
+  let radR = radioRestReachLy(suite, suite.stopLookS);
+  let tr = newTruthIn(seed, { canonSetup("standard") | universe: "pure" }, cat);
+  let rs = scanAtRest(tr, seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], (literature()).predictive, true);
+  let (memoR, pool) = match rs.scan.truth.measured {
+    Some(m) => match m.cells { Some(cp) => (cp.radiusLy, cp.pool), None => (0.0, []) },
+    None => (0.0, [])
+  };
+  let layer = farLayerAtSol(withSolMemo(tr, memoR, pool), seed, radR);
+  "farcost seed=${show(seed)} L=${formatFixed(beaconListRadiusLy(tr.priorVec), 2)} radR=${formatFixed(radR, 2)} long=${show(longList(tr, radR))} memo=${formatFixed(memoR, 2)} pool=${show(length(pool))} layer=${show(length(layer))}"
+}
+
 pure func measure(cat: Catalogue, a: Args) -> string =
-  if a.what == "load" then "load stars=${show(starCount(cat))} within59=${show(length(starsWithin(cat, sol(), imagingRadiusLy())))}"
+  if a.what == "farbeacons" then farBeaconsReport(cat)
+  else if a.what == "farcost" then farCost(cat, a.seed)
+  else if a.what == "load" then "load stars=${show(starCount(cat))} within59=${show(length(starsWithin(cat, sol(), imagingRadiusLy())))}"
   else if a.what == "truth1" then match catalogueAs(cat, measuredId()) {
     Err(e) => "truth1 err=${e}",
     Ok(cat1) => {

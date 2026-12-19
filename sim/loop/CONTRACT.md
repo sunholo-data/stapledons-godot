@@ -287,6 +287,22 @@ technological when the light leaves builds one (Design). A beacon heard is a `QB
 beacon candidate is looked for again only where its beam points, and not hearing it records
 nothing. The View carries only the beliefs, as for leakage.
 
+**The far beacon layer (`reach-100pc-3`/`-4`, D-219; `loop-dish-physics-reach`).** A beacon is
+heard to its link budget, not only within the dish's leak reach (646.36 ly): on the cells
+catalogues the builders at a rest are the dish's own targets plus every world beyond its ball
+whose list holds the ship's star (within the list radius `L` of the site) inside the cells' 3,000
+ly sphere: the rare candidates, the gate's stars heard now and the catalogued worlds there
+(`truth.farBeaconLayer`). The layer is needed only where the list is long (`L` + 0.1 ly beyond
+the dish's reach, a property of the universe); every selected and dial universe measured has a
+shorter list, so its region is empty, nothing more is drawn, and its records are the ones it made
+before. In a long-list universe the truth's one rare-candidate memo is Sol-centred and only grows,
+in disjoint Sol shells, to the one radius that answers the dish and the list at each rest, so a
+game draws the sphere at most once; the dish's list there is in world-id order (a replacement under
+D-224, not a version: no catalogue id, `Setup` field or header flag). The layer is truth: R10 bars
+clients from naming `farBeaconLayer`, `farNeedLy` or `cellCandidatesShell*`. `make loop-far-beacons`
+reports, for seeds 1..12 in select and pure universes, `L`, the reach, whether the region is empty,
+the far builders and the far `QBeacon` records at the opening.
+
 ## The lens look (loop-lab §1.6)
 
 At rest at a star, `<n>g` (kind `lens`, one per destination on the chart, the TUI's `g` after
