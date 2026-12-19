@@ -8,19 +8,22 @@ import ./protocol_civic (
   ICivicCurriculum, ICivicBirthPolicy, ICivicBeds, ICivicFestival,
   ICivicFabricate, ICivicBeamEarth, ICivicContactAction, ICivicEventChoice,
   isCivicIntentJson, decodeCivicIntent, initialCivicSession,
-  stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
+  stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68,
+  ICivicComposeSend, ExchangeRecord, decodeCivicIntentAt, initialCivicSessionM, stepCivicWithIntentsM,
+  encodeCivicJsonM, encodeCivicContactJsonM, composePayloadKind, neighborHostIdFor, neighborPosFrom,
+  speakerToneFromCaps, townHarmony, safeOutcomeName
 )
-import ./core (World, newWorld, defaultParams, tick)
-import ./blueprints (isFabricated, screenUnlocksOf)
+import ./core (Refusal, World, newWorld, defaultParams, tick, position)
+import ./blueprints (isFabricated, screenUnlocksOf, discoverBlueprint)
 import ./town_governance (
   CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
   BirthEncourage, BirthHold, BirthRestrict,
-  totalHeadcount, cohortBucketsValid
+  totalHeadcount, cohortBucketsValid, townCapabilities, setBlueprintRegistry, encodeTownStateJson, VoiceMurdered
 )
-import ./contact_network (earthSalvationReadiness)
+import ./contact_network (earthSalvationReadiness, GalacticNetwork, ContactReply, SpeakerVoice, PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour, appraiseAndReply, registerTechContact, seedStarMapIntroduction, seedAlienValueProfile)
 import ./voyage_events (VoyageEvent, inWorldCleanEvent)
-import std/json (decode)
-import std/list (all, length as listLen, nthOr)
+import std/json (decode, encode)
+import std/list (all, map, length as listLen, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (concat, contains, intToStr)
@@ -217,7 +220,290 @@ test "decodeCivicIntent rejects malformed payloads with bad_intent" {
   assert bad3 == Err("bad_intent")
 }
 
+-- --------------------------------------------------------------------------- W16-3 M1: 2.23 compose_send
+
+pure func composeLine(fields: string) -> string =
+  concat(["{\"k\":\"civic_contact_action\",\"host_id\":\"tau_ceti\",\"action\":\"compose_send\"", fields, "}"])
+
+pure func goodLine(tx: string, payload: string) -> string =
+  composeLine(concat([",\"tx_id\":\"", tx, "\",\"payload_ids\":[\"", payload, "\"]"]))
+
+pure func stepLine(cs: CivicSession, w: World, line: string) -> CivicStepOutcome =
+  match decode(line) {
+    Err(_) => stepCivicWithIntentsM(cs, w, w, 0.0, [], true),
+    Ok(j) => match decodeCivicIntentAt(j, true) {
+      Err(_) => stepCivicWithIntentsM(cs, w, w, 0.0, [], true),
+      Ok(ci) => stepCivicWithIntentsM(cs, w, w, 0.0, [(0, ci)], true)
+    }
+  }
+
+pure func session23(seed: int) -> (World, CivicSession) {
+  let w = testWorld(seed);
+  (w, initialCivicSessionM(w, true))
+}
+
+-- Refusal = the typed code and NOTHING else changed (effects, never counters).
+pure func onlyRefusal(rs: [Refusal], code: string) -> bool =
+  match rs { [r] => r.i == 0 && r.reason == code, _ => false }
+
+pure func refusedUnchanged(cs: CivicSession, out: CivicStepOutcome, code: string) -> bool =
+  onlyRefusal(out.refused, code)
+  && encodeCivicJsonM(out.session, true) == encodeCivicJsonM(cs, true)
+  && out.session.network == cs.network
+  && out.session.alienPhilosophyShock == cs.alienPhilosophyShock
+  && out.session.lastContactOutcome == cs.lastContactOutcome
+  && encodeTownStateJson(out.session.town) == encodeTownStateJson(cs.town)
+  && listLen(out.session.exchanges) == 0
+  && listLen(out.session.replyEvents) == 0
+  && out.session.transmissionSeq == 1
+  && out.session.network.totalExternalMassKg == 0.0
+  && match out.changedJson { None => true, Some(_) => false }
+
+pure func expectedNetwork(cs: CivicSession, w: World, payload: PayloadKind, isMap: bool, tone: string) -> (GalacticNetwork, ContactReply) =
+  expectedNetworkH(cs, w, payload, isMap, tone, false)
+
+pure func expectedNetworkH(cs: CivicSession, w: World, payload: PayloadKind, isMap: bool, tone: string, hedge: bool) -> (GalacticNetwork, ContactReply) {
+  let shipPos = position(w.ship);
+  let t = w.ship.motion.t;
+  let caps = townCapabilities(cs.town);
+  let harmony = townHarmony(cs.town);
+  let prof = seedAlienValueProfile(cs.seed, "tau_ceti");
+  let voice: SpeakerVoice = { speakerTone: tone, isHedged: hedge || caps.dominantOutboundTone == "hedged_factional" || cs.town.mutinyDeposed, isUnauthorizedRogue: cs.town.mutinyDeposed };
+  let reply = appraiseAndReply(cs.seed, "tau_ceti", shipPos, shipPos, t, prof, 8.0, payload, voice, harmony);
+  let net1 = registerTechContact(cs.network, "tau_ceti", shipPos, t, prof, reply, harmony);
+  let net2 = if isMap then seedStarMapIntroduction(net1, "tau_ceti", shipPos, neighborHostIdFor("tau_ceti"), neighborPosFrom(shipPos), t, false, voice.isUnauthorizedRogue) else net1;
+  (net2, reply)
+}
+
+pure func idPayload(id: string, w: World) -> PayloadKind =
+  match composePayloadKind(id, "tau_ceti", position(w.ship)) { Some(p) => p, None => PayBlueprint }
+
+pure func sendMany(cs: CivicSession, w: World, n: int, i: int) -> CivicSession =
+  if i > n then cs
+  else sendMany((stepLine(cs, w, goodLine(concat(["tx", intToStr(i)]), "relay_sol_aid"))).session, w, n, i + 1)
+
+test "M1.2 compose decode preserves explicit fields without legacy coercion" {
+  let w = testWorld(42);
+  let pos = position(w.ship);
+  let full = composeLine(",\"tx_id\":\"tx7\",\"payload_ids\":[\"star_map\"],\"speaker_id\":\"voice_saira_qadri\",\"hedged\":true");
+  let decoded = match decode(full) { Ok(j) => decodeCivicIntentAt(j, true), Err(_) => Err("parse") };
+  let bare = match decode(composeLine("")) { Ok(j) => decodeCivicIntentAt(j, true), Err(_) => Err("parse") };
+  let legacyJ = match decode(composeLine(",\"tx_id\":\"tx7\"")) { Ok(j) => decodeCivicIntentAt(j, false), Err(_) => Err("parse") };
+  let legacyRef = match decode(composeLine(",\"tx_id\":\"tx7\"")) { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
+  assert decoded == Ok(ICivicComposeSend({ txId: Some("tx7"), hostId: "tau_ceti", payloadIds: Some(["star_map"]), speakerId: Some("voice_saira_qadri"), hedged: Some(true) }));
+  assert bare == Ok(ICivicComposeSend({ txId: None, hostId: "tau_ceti", payloadIds: None, speakerId: None, hedged: None }));
+  assert legacyJ == legacyRef;
+  assert composePayloadKind("efficiency_blueprint", "tau_ceti", pos) == Some(PayBlueprint);
+  assert composePayloadKind("star_map", "tau_ceti", pos) == Some(PayStarMap(neighborHostIdFor("tau_ceti"), neighborPosFrom(pos)));
+  assert composePayloadKind("town_philosophy", "tau_ceti", pos) == Some(PayPhilosophy("consensus_ethic"));
+  assert composePayloadKind("earth_threat_warning", "tau_ceti", pos) == Some(PayEarthDoomWarning);
+  assert composePayloadKind("relay_sol_aid", "tau_ceti", pos) == Some(PayAskEarthRelayFavour);
+  assert composePayloadKind("not_a_payload", "tau_ceti", pos) == None;
+  -- the legacy stance/share_map meaning is untouched at 2.23
+  let (w0, cs0) = session23(42);
+  let legacy = stepCivicWithIntentsM(cs0, w0, w0, 0.0, [(0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "share_map" }))], true);
+  let legacy21 = stepCivicWithIntents(initialCivicSession(w0), w0, w0, 0.0, [(0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "share_map" }))]);
+  assert legacy.session.network == legacy21.session.network;
+  assert listLen(legacy.session.exchanges) == 0 && legacy.session.transmissionSeq == 1
+}
+
+test "M1.3 valid compose reuses appraiseAndReply exactly once" {
+  let (w, cs0) = session23(42);
+  let tone = speakerToneFromCaps((townCapabilities(cs0.town)).dominantOutboundTone);
+  let ids = ["efficiency_blueprint", "star_map", "town_philosophy", "earth_threat_warning", "relay_sol_aid"];
+  assert all(\id. {
+    let out = stepLine(cs0, w, goodLine("tx1", id));
+    let (netExp, rep) = expectedNetwork(cs0, w, idPayload(id, w), id == "star_map", tone);
+    let regExp = if rep.unlockedBlueprintId == "" then cs0.town.blueprints else match discoverBlueprint(cs0.town.blueprints, rep.unlockedBlueprintId) { Ok(r) => r, Err(_) => cs0.town.blueprints };
+    listLen(out.refused) == 0
+    && out.session.network == netExp
+    && encodeTownStateJson(out.session.town) == encodeTownStateJson(setBlueprintRegistry(regExp, cs0.town))
+    && out.session.exchanges == [{ txId: "tx1", hostId: "tau_ceti", outcome: safeOutcomeName(rep.outcome), blueprintId: rep.unlockedBlueprintId, trustDelta: rep.trustDelta, sentGalaxyYr: w.ship.motion.t, replyArriveGalaxyYr: rep.replyArriveGalaxyYr }]
+    && out.session.transmissionSeq == 2
+    && out.session.network.totalExternalMassKg == 0.0
+    && listLen(out.session.replyEvents) == 0
+  }, ids)
+}
+
+test "M1.4 missing tx_id refuses before all state changes" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"payload_ids\":[\"star_map\"]")), "civic:transmission_missing_tx_id")
+}
+
+test "M1.5 empty tx_id takes the same refusal with no side effect" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"\",\"payload_ids\":[\"star_map\"]")), "civic:transmission_missing_tx_id")
+}
+
+test "M1.6 missing payload_ids cannot fall back" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\"")), "civic:transmission_missing_payload")
+}
+
+test "M1.7 empty payload_ids refuses without appraisal" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\",\"payload_ids\":[]")), "civic:transmission_missing_payload")
+}
+
+test "M1.8 unknown payload ID refuses rather than being filtered" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\",\"payload_ids\":[\"star_map\",\"not_a_payload\"]")), "civic:transmission_unknown_payload");
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\",\"payload_ids\":[\"not_a_payload\"]")), "civic:transmission_unknown_payload")
+}
+
+test "M1.9 ambiguous multi-payload cannot invent a composite rule" {
+  let (w, cs0) = session23(42);
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\",\"payload_ids\":[\"star_map\",\"efficiency_blueprint\"]")), "civic:transmission_ambiguous_payload");
+  assert refusedUnchanged(cs0, stepLine(cs0, w, composeLine(",\"tx_id\":\"tx1\",\"payload_ids\":[\"star_map\",\"star_map\"]")), "civic:transmission_ambiguous_payload")
+}
+
+test "M1.10 duplicate tx is already_resolved and compounds nothing" {
+  let (w, cs0) = session23(42);
+  let one = stepLine(cs0, w, goodLine("tx1", "star_map"));
+  let two = stepLine(one.session, w, goodLine("tx1", "star_map"));
+  let (netExp, _) = expectedNetwork(cs0, w, idPayload("star_map", w), true, speakerToneFromCaps((townCapabilities(cs0.town)).dominantOutboundTone));
+  assert listLen(one.refused) == 0;
+  assert onlyRefusal(two.refused, "civic:transmission_already_resolved");
+  assert encodeCivicJsonM(two.session, true) == encodeCivicJsonM(one.session, true);
+  assert listLen(two.session.exchanges) == 1 && two.session.transmissionSeq == 2;
+  assert two.session.network == netExp;
+  assert listLen(two.session.network.links) == 1;
+  assert two.session.alienPhilosophyShock == one.session.alienPhilosophyShock;
+  -- a different tx id is a new exchange
+  let three = stepLine(two.session, w, goodLine("tx2", "star_map"));
+  assert listLen(three.refused) == 0 && listLen(three.session.exchanges) == 2 && three.session.transmissionSeq == 3
+}
+
+test "M1.11 reply visibility and dispatch wait for the sim arrival clock" {
+  let (w0, cs0) = session23(42);
+  let sent = stepLine(cs0, w0, goodLine("tx1", "efficiency_blueprint"));
+  let arrive = match sent.session.exchanges { [] => 0.0, r :: _ => r.replyArriveGalaxyYr };
+  let preJson = encode(encodeCivicContactJsonM(sent.session, true));
+  assert arrive > w0.ship.motion.t;
+  assert listLen(sent.session.replyEvents) == 0;
+  assert contains(preJson, "\"arrived\":false") && !contains(preJson, "\"outcome\":\"") && !contains(preJson, "first_contact");
+  -- step short of arrival: still no event
+  let wEarly = stepWorldBy(w0, 0.0001);
+  let early = stepCivicWithIntentsM(sent.session, w0, wEarly, 0.0001, [], true);
+  assert wEarly.ship.motion.t < arrive && listLen(early.session.replyEvents) == 0;
+  -- exactly AT arrival the reply is delivered (boundary is inclusive)
+  let wAt = stepWorldBy(w0, arrive - w0.ship.motion.t);
+  let atOut = stepCivicWithIntentsM(sent.session, w0, wAt, arrive - w0.ship.motion.t, [], true);
+  assert wAt.ship.motion.t == arrive;
+  assert listLen(atOut.session.replyEvents) == 1;
+  -- step to/after arrival: exactly one entry for that tx
+  let wLate = stepWorldBy(w0, 1.0);
+  let late = stepCivicWithIntentsM(early.session, wEarly, wLate, 1.0, [], true);
+  assert wLate.ship.motion.t >= arrive;
+  assert listLen(late.session.replyEvents) == 1;
+  let entry = match late.session.replyEvents { [] => "", e :: _ => concat([e.txId, "|", e.eventJson]) };
+  assert contains(entry, "tx1|") && contains(entry, "ev_first_contact_tx1") && contains(entry, "first_contact_reply");
+  let postJson = encode(encodeCivicContactJsonM(late.session, true));
+  assert contains(postJson, "\"reply_events\":[{\"tx_id\":\"tx1\"") && contains(postJson, "\"arrived\":true") && contains(postJson, "\"outcome\":\"");
+  -- later snapshots repeat the same single entry, never a duplicate
+  let wLater = stepWorldBy(wLate, 1.0);
+  let later = stepCivicWithIntentsM(late.session, wLate, wLater, 1.0, [], true);
+  assert listLen(later.session.replyEvents) == 1;
+  assert later.session.replyEvents == late.session.replyEvents;
+  -- an unchanged zero-time tick emits no civic delta
+  let idle = stepCivicWithIntentsM(later.session, wLater, wLater, 0.0, [], true);
+  assert match idle.changedJson { None => true, Some(_) => false };
+  -- below 2.23 none of the three keys exist
+  let legacyJson = encode(encodeCivicContactJsonM(late.session, false));
+  assert !contains(legacyJson, "exchanges") && !contains(legacyJson, "reply_events") && !contains(legacyJson, "transmission_seq");
+  assert encodeCivicJsonM(late.session, false) == encodeCivicJson(late.session)
+}
+
+test "M1.11b the wire keeps only the last eight exchanges and a stable event id" {
+  let (w, cs0) = session23(42);
+  let nine = sendMany(cs0, w, 9, 1);
+  assert nine.transmissionSeq == 10 && listLen(nine.exchanges) == 9;
+  let j = encode(encodeCivicContactJsonM(nine, true));
+  assert contains(j, "\"transmission_seq\":10");
+  assert !contains(j, "\"tx_id\":\"tx1\"") && contains(j, "\"tx_id\":\"tx2\"") && contains(j, "\"tx_id\":\"tx9\"");
+  assert civicContactCleanD68(nine)
+}
+
+test "M1.12 explicit unknown or dead speaker cannot silently borrow a voice" {
+  let (w, cs0) = session23(42);
+  let murdered = map(\v. if v.id == "voice_arjun_nair" then { v | status: VoiceMurdered(3, "political_escalation") } else v, cs0.town.voices);
+  let csDead0: CivicSession = { cs0 | town: { cs0.town | voices: murdered } };
+  let csDead: CivicSession = { csDead0 | lastCivicJson: encodeCivicJsonM(csDead0, true) };
+  let line = \sid. composeLine(concat([",\"tx_id\":\"tx1\",\"payload_ids\":[\"star_map\"],\"speaker_id\":\"", sid, "\""]));
+  assert refusedUnchanged(cs0, stepLine(cs0, w, line("voice_nobody")), "civic:transmission_unknown_speaker");
+  assert refusedUnchanged(cs0, stepLine(cs0, w, line("")), "civic:transmission_unknown_speaker");
+  assert refusedUnchanged(csDead, stepLine(csDead, w, line("voice_arjun_nair")), "civic:transmission_unknown_speaker");
+  -- a living voice is accepted and its own tone feeds the existing appraisal
+  let ok = stepLine(cs0, w, line("voice_nadia_voronova"));
+  let (netExp, _) = expectedNetwork(cs0, w, idPayload("star_map", w), true, "xenolinguist");
+  assert listLen(ok.refused) == 0 && ok.session.network == netExp && listLen(ok.session.exchanges) == 1;
+  -- omitted speaker keeps the caps-derived (legacy) tone
+  let omitted = stepLine(cs0, w, goodLine("tx1", "star_map"));
+  let (netCaps, _) = expectedNetwork(cs0, w, idPayload("star_map", w), true, speakerToneFromCaps((townCapabilities(cs0.town)).dominantOutboundTone));
+  assert omitted.session.network == netCaps
+}
+
+test "M1.14 hedged and the sim-owned rogue flag feed the existing SpeakerVoice" {
+  let (w, cs0) = session23(42);
+  -- every payload id, every tone class: an explicit hedged:true must equal an appraisal built hedged
+  let tone = speakerToneFromCaps((townCapabilities(cs0.town)).dominantOutboundTone);
+  let hedgedAll = all(\id. {
+    let out = stepLine(cs0, w, composeLine(concat([",\"tx_id\":\"tx1\",\"payload_ids\":[\"", id, "\"],\"hedged\":true"])));
+    let (netH, _) = expectedNetworkH(cs0, w, idPayload(id, w), id == "star_map", tone, true);
+    out.session.network == netH
+  }, ["efficiency_blueprint", "star_map", "town_philosophy", "earth_threat_warning", "relay_sol_aid"]);
+  assert hedgedAll;
+  -- a deposed (mutiny) town speaks as the unauthorised rogue, decided by the sim, never the wire
+  let deposed0: CivicSession = { cs0 | town: { cs0.town | mutinyDeposed: true } };
+  let deposed: CivicSession = { deposed0 | lastCivicJson: encodeCivicJsonM(deposed0, true) };
+  let rogueAll = all(\id. {
+    let out = stepLine(deposed, w, composeLine(concat([",\"tx_id\":\"tx1\",\"payload_ids\":[\"", id, "\"],\"hedged\":false"])));
+    let (netR, _) = expectedNetwork(deposed, w, idPayload(id, w), id == "star_map", speakerToneFromCaps((townCapabilities(deposed.town)).dominantOutboundTone));
+    out.session.network == netR
+  }, ["efficiency_blueprint", "star_map", "town_philosophy", "earth_threat_warning", "relay_sol_aid"]);
+  assert rogueAll
+}
+
+test "M1.13 the arrival gate: compose_send below 2.23 is the legacy unknown action" {
+  let w = testWorld(42);
+  let cs21 = initialCivicSession(w);
+  let out = match decode(goodLine("tx1", "star_map")) {
+    Err(_) => stepCivicWithIntents(cs21, w, w, 0.0, []),
+    Ok(j) => match decodeCivicIntentAt(j, false) {
+      Err(_) => stepCivicWithIntents(cs21, w, w, 0.0, []),
+      Ok(ci) => stepCivicWithIntents(cs21, w, w, 0.0, [(0, ci)])
+    }
+  };
+  assert onlyRefusal(out.refused, "civic:unknown_contact_action");
+  assert out.session.network == cs21.network;
+  -- even a forced compose constructor is refused at <2.23 by the step
+  let forced = stepCivicWithIntents(cs21, w, w, 0.0, [(0, ICivicComposeSend({ txId: Some("tx1"), hostId: "tau_ceti", payloadIds: Some(["star_map"]), speakerId: None, hedged: None }))]);
+  assert onlyRefusal(forced.refused, "civic:unknown_contact_action");
+  assert forced.session.network == cs21.network
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoints
+
+-- W16-3 2.23 witness: compose_send, refusals, dedupe and sim-clock arrival through the strict VM.
+pure func charterWitness(dummy: int) -> (bool, string) {
+  let w0 = testWorld(42 + dummy);
+  let cs0 = initialCivicSessionM(w0, true);
+  let sent = stepLine(cs0, w0, goodLine("tx1", "star_map"));
+  let dup = stepLine(sent.session, w0, goodLine("tx1", "star_map"));
+  let noTx = stepLine(cs0, w0, composeLine(",\"payload_ids\":[\"star_map\"]"));
+  let noPay = stepLine(cs0, w0, composeLine(",\"tx_id\":\"tx2\""));
+  let multi = stepLine(cs0, w0, composeLine(",\"tx_id\":\"tx2\",\"payload_ids\":[\"star_map\",\"relay_sol_aid\"]"));
+  let ghost = stepLine(cs0, w0, composeLine(",\"tx_id\":\"tx2\",\"payload_ids\":[\"star_map\"],\"speaker_id\":\"voice_nobody\""));
+  let w1 = stepWorldBy(w0, 1.0);
+  let arrived = stepCivicWithIntentsM(sent.session, w0, w1, 1.0, [], true);
+  let ok = listLen(sent.refused) == 0 && onlyRefusal(dup.refused, "civic:transmission_already_resolved")
+    && onlyRefusal(noTx.refused, "civic:transmission_missing_tx_id") && onlyRefusal(noPay.refused, "civic:transmission_missing_payload")
+    && onlyRefusal(multi.refused, "civic:transmission_ambiguous_payload") && onlyRefusal(ghost.refused, "civic:transmission_unknown_speaker")
+    && listLen(sent.session.replyEvents) == 0 && listLen(arrived.session.replyEvents) == 1
+    && civicContactCleanD68(arrived.session);
+  (ok, encodeCivicJsonM(arrived.session, true))
+}
+
 
 export pure func protocolCivicVm(dummy: int) -> string {
   let w0 = testWorld(42 + dummy);
@@ -246,7 +532,8 @@ export pure func protocolCivicVm(dummy: int) -> string {
       listLen(outEv.refused) == 0 && all(cohortBucketsValid, outEv.session.town.cohorts)
     }
   };
-  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk
+  let (charterOk, _) = charterWitness(dummy);
+  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk && charterOk
   then "protocol-civic-ok"
   else "protocol-civic-fail"
 }
@@ -263,5 +550,6 @@ export pure func protocolCivicProbe(dummy: int) -> string {
   ]);
   let w1 = stepWorldBy(w0, 1.0);
   let out2 = stepCivicWithIntents(out1.session, w0, w1, 1.0, []);
-  encodeCivicJson(out2.session)
+  let (_, charterJson) = charterWitness(dummy);
+  concat([encodeCivicJson(out2.session), "\n", charterJson])
 }
