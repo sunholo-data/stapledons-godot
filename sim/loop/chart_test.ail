@@ -50,8 +50,10 @@ import std/result (Result, Ok, Err)
 import std/string (join, startsWith, contains, compare)
 import stapledons/sim/loop/scope (Target as ScopeTarget, scopeTarget, scopeJson, viewMessage, separationOf, captionOf, featuresOf, lambdaOverDMas, iwaMas, iwaLambdaM, apertureM, iwaScales, discMas, geomAlbedo, contrastOf)
 import stapledons/sim/data/detect (referenceTelescope, assumedGeomAlbedo)
-import stapledons/sim/loop/tui (initialUi)
-import stapledons/sim/loop/screens (Bridge, Plans, Chart)
+import stapledons/sim/loop/tui (initialUi, frame)
+import stapledons/sim/loop/screens (Bridge, Plans, Chart, profileNamed)
+import stapledons/sim/loop/session (startIn, feed, frameNow)
+import pkg/sunholo/terminal_ui/events (Input as TuiInput, Character as TuiChar, NoInput as TuiNoInput)
 import std/math (absFloat)
 
 -- The fixture: each embedded row with a catalogue star, under the catalogue id.
@@ -273,7 +275,10 @@ export pure func chartVm(_u: int) -> string =
     ("EX-6", checkEx6()),
     ("EX-7", checkEx7()),
     ("EX-8-prior", checkEx8Prior()),
-    ("EX-15-parsers", checkEx15Parsers())
+    ("EX-15-parsers", checkEx15Parsers()),
+    ("EX-3-game", checkEx3Game()),
+    ("EX-9-opening", checkEx9Opening()),
+    ("EX-11", checkEx11())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2399,3 +2404,86 @@ export pure func checkEx15Parsers() -> bool =
 
 test "EX-8 what the ship knows (prior part)" { checkEx8Prior() }
 test "EX-15 colon ids through every parser (knowledge, scope, View parts)" { checkEx15Parsers() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4e.2)
+
+export pure func checkEx3Game() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => match (catalogueAs(c4, cellsId()), catalogueAs(fixture(), cellsId())) {
+      (Ok(c3From4), Ok(c3FromFix)) => {
+        let a0 = startIn(7, defaultSetup(), c3From4, "default");
+        let b0 = startIn(7, defaultSetup(), c3FromFix, "default");
+        let eq0 = encodeView(a0.v) == encodeView(b0.v) && frameNow(a0) == frameNow(b0);
+        let a1 = feed(a0, TuiInput(TuiChar("b")));
+        let b1 = feed(b0, TuiInput(TuiChar("b")));
+        let eq1 = encodeView(a1.v) == encodeView(b1.v) && frameNow(a1) == frameNow(b1);
+        let a2 = feed(a1, TuiInput(TuiChar("m")));
+        let b2 = feed(b1, TuiInput(TuiChar("m")));
+        let eq2 = encodeView(a2.v) == encodeView(b2.v) && frameNow(a2) == frameNow(b2);
+        let a3 = feed(feed(a2, TuiInput(TuiChar("1"))), TuiNoInput);
+        let b3 = feed(feed(b2, TuiInput(TuiChar("1"))), TuiNoInput);
+        let eq3 = encodeView(a3.v) == encodeView(b3.v) && frameNow(a3) == frameNow(b3);
+        eq0 && eq1 && eq2 && eq3
+      },
+      _ => false
+    }
+  }
+
+export pure func checkEx9Opening() -> bool =
+  match (c4Res(), catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
+    (Ok(c4), Ok(c3), Ok(c2)) => {
+      let c1 = fixture();
+      let wantSentence = "It also holds the 12 planets astronomers have found around 4 of these stars (NASA Exoplanet Archive, November 2026).";
+      let s4 = startIn(7, defaultSetup(), c4, "default");
+      let s3 = startIn(7, defaultSetup(), c3, "default");
+      let c4HasSentence = any(\e. e.kind == "catalogue" && contains(e.text, wantSentence), eventsOf(s4.st));
+      let c3NoSentence = any(\e. e.kind == "catalogue", eventsOf(s3.st))
+        && all(\e. not contains(e.text, "planets astronomers have found"), eventsOf(s3.st));
+      let oldTextsClean = all(\cat. not contains(catalogueText(cat, origin(), imagingRadiusLy()), "planets astronomers have found"), [c1, c2, c3]);
+      let p = profileNamed("default");
+      let openFrame60 = frame(p, s4.ui, s4.v, 60, 30);
+      let s4Chart = feed(s4, TuiInput(TuiChar("m")));
+      let chartFrame60 = frame(p, s4Chart.ui, s4Chart.v, 60, 30);
+      let s4Log = feed(s4, TuiInput(TuiChar("l")));
+      let logFrame60 = frame(p, s4Log.ui, s4Log.v, 60, 30);
+      let clean60 = all(\txt. not contains(txt, "nasa-ps:") && not contains(txt, "synth:"), [openFrame60, chartFrame60, logFrame60]);
+      c4HasSentence && c3NoSentence && oldTextsClean && clean60
+    },
+    _ => false
+  }
+
+export pure func checkEx11() -> bool =
+  match (c4Res(), catalogueAs(fixture(), cellsId())) {
+    (Ok(c4), Ok(c3)) => {
+      let seed = 7;
+      let s0 = newGameIn(seed, defaultSetup(), c4);
+      let ins = map(input, keysFor());
+      let direct = replayIn(seed, s0.setup, c4, ins);
+      let run = {
+        seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select",
+        life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true,
+        chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true,
+        holeHunt: true, counselRules: 1, stars: planetsId(), inputs: ins
+      };
+      let text = encodeRun(run);
+      let hdrOk = contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc-4\"")
+        && contains(text, "\"stars\":\"reach-100pc-4\"")
+        && length(direct.refusals) == 0;
+      let replayOk = match decodeRun(text) {
+        Err(_) => false,
+        Ok(r) => r.stars == planetsId()
+          && catalogueKnown(r.stars)
+          && (match replayRunIn(r, c4) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
+          && (match replayRunIn(r, c3) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not reach-100pc-3", Ok(_) => false })
+          && (match replayRunIn(r, embedded()) { Err(_) => true, Ok(_) => false })
+          && (match replayRun(r) { Err(_) => true, Ok(_) => false })
+      };
+      hdrOk && replayOk
+    },
+    _ => false
+  }
+
+test "EX-3 old rules unchanged (game part)" { checkEx3Game() }
+test "EX-9 names (opening part)" { checkEx9Opening() }
+test "EX-11 replay" { checkEx11() }

@@ -28,7 +28,7 @@ import std/crypto (sha256Hex)
 import std/json (decode, getArray, getString)
 import std/list (map, filter, flatMap, length, range, sortBy)
 import std/math (floatToInt, round)
-import std/map (fromList, lookup, empty as emptyMap)
+import std/map (fromList, lookup, empty as emptyMap, size as mapSize)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (startsWith, split, compare)
@@ -260,7 +260,8 @@ export pure func catalogueText(c: Catalogue, pos: Vec3, imagingLy: float) -> str
   let n = starCount(c);
   let near = length(starsWithin(c, pos, imagingLy));
   let tail = if cellsRules(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
-  "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years.${tail}"
+  let planetsTail = if planetsRules(c) then " It also holds the ${grouped(length(c.planetList))} planets astronomers have found around ${grouped(mapSize(c.planets))} of these stars (NASA Exoplanet Archive, November 2026)." else "";
+  "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years.${tail}${planetsTail}"
 }
 
 pure func round0(x: float) -> int = floatToInt(round(x))
