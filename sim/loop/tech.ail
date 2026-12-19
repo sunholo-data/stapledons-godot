@@ -1,0 +1,1053 @@
+module stapledons/sim/loop/tech
+
+-- R3-LOOP-TECH T1 / T2 / T2s (design_docs/planned/r3/loop-tech.md; ledger D-197, D-198, D-21, D-68):
+--   T1:  canon tech catalogue (12 rows + study lessons; hot radiators in "Not in the tree"),
+--        link budget physics (BEAM-1..BEAM-11), cancellation-free Doppler factor.
+--   T2:  Earth's keyed programme, delivery by bits on the newest-light clock while in beam,
+--        shared-gap closure with study.ail (no double-counting), beam/tech/build events, build card.
+--   T2s: Earth's support sigma backed by WM1's sim/loop/society.ail (ScalarSupport), contacts on
+--        the light cone, emission-time sendingAt(t_e), Earth's keyed upheaval stream & fate at N,
+--        and the D-68-clean TechView projection (never leaking sigma or future upheavals).
+--
+-- THE FIREWALL (D-68). This module is a kernel module importing society.ail (truth-side) read-only.
+-- Client renderers (tech_screens.ail, screens.ail, tui.ail, view.ail) MUST NOT import this module
+-- or society.ail; they consume only types.TechView / types.BeamView / types.TechItemView.
+
+import stapledons/sim/loop/types (
+  BeamView, TechItemView, TechView, Action, Cost, Event, noCost
+)
+import stapledons/sim/loop/society (
+  ScalarSupport, SupportEvent, Contact, Upheaval, EndSender,
+  earthScalarSupport, scalarAt, scalarApply, scalarRun,
+  scalarBeamingAtYears, scalarAnsweringAtYears,
+  daysOfYears, yearsOfDays, defaultHalfLifeDays,
+  beamThresholdPpm, answerThresholdPpm, programmeThresholdPpm,
+  ppmScale, ppmToFloat,
+  gainPlanPpm, gainRelayPpm, gainArrivalPpm,
+  hitDisasterPpm, hitRevolutionPpm,
+  periodicSteadyState, firstDayBelow
+)
+import stapledons/sim/loop/study (Lessons, learnedOf, teachOf, noLessons)
+import stapledons/sim/loop/bask (baskAt, baseRadiatorK)
+import stapledons/sim/earth_link (
+  Link, LinkLeg, Message, emptyLink, sendPlan,
+  inBeam as elInBeam, windowOf as elWindowOf, outOf as elOutOf, atHome as elAtHome
+)
+import stapledons/sim/blueprints (
+  BlueprintOrigin, BpFromEarthBeam, BpFromBiosphere, BpFromAlienExchange, BpFromRemnantSalvage,
+  blueprintOriginId
+)
+import pkg/sunholo/observe/constants (auM, lightYearM, pi)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/relativity/medium (cSI, julianYearS)
+import pkg/sunholo/relativity/optics (Vec3 as OptVec3)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import std/list (map, filter, foldl, find, any, length, sortBy)
+import std/math (sqrt, floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (formatFixed)
+
+-- ------------------------------------------------------------------ rule version & constants
+
+export pure func techRulesNow() -> int = 1
+
+-- Keybinding note: `k` and `K` are already bound to the Chart lens & sort bar on play/loop-lab,
+-- and `T` is reserved for Transmit (L3). `B` opens the Tech & Beams panel.
+export pure func techPanelKey() -> string = "B"
+
+-- Link budget constants (loop-tech.md §3.2, canon signals-and-instruments §3.1):
+-- 1 GW optical laser at 1 um, 10 m transmitter and receiver apertures, 1 bit/photon, 1 Tbit/blueprint.
+export pure func txPowerW() -> float = 1.0e9
+export pure func wavelengthM() -> float = 1.0e-6
+export pure func apertureDiameterM() -> float = 10.0
+export pure func planckConstantSI() -> float = 6.62607015e-34
+export pure func blueprintBits() -> float = 1.0e12
+export pure func bitsPerPhoton() -> float = 1.0
+
+export pure func apertureAreaM2() -> float =
+  let r = apertureDiameterM() / 2.0 in
+  pi() * r * r
+
+export pure func photonEnergyJ() -> float =
+  planckConstantSI() * cSI() / wavelengthM()
+
+-- Exact relativistic Doppler factor D (sender-seconds per ship-second), avoiding 1.0 - beta
+-- cancellation near c (CLAUDE.md Precision rule):
+--   approaching: D = gamma * (1 + beta) = gamma + sqrt(gamma^2 - 1)
+--   receding:    D = 1 / (gamma * (1 + beta))
+export pure func dopplerApproaching(gamma: float) -> float =
+  if gamma <= 1.0 then 1.0
+  else gamma + sqrt(gamma * gamma - 1.0)
+
+export pure func dopplerReceding(gamma: float) -> float =
+  if gamma <= 1.0 then 1.0
+  else 1.0 / dopplerApproaching(gamma)
+
+export pure func dopplerFor(gamma: float, approaching: bool) -> float =
+  if gamma <= 1.0 then 1.0
+  else if approaching then dopplerApproaching(gamma)
+  else dopplerReceding(gamma)
+
+-- Received optical power P_r = P_t * A_t * A_r * D^2 / (lambda^2 * d^2) (W).
+export pure func receivedPowerW(distanceLy: float, doppler: float) -> float =
+  let d = if distanceLy < 1.0e-9 then 1.0e-9 else distanceLy in
+  let distM = d * lightYearM() in
+  let a = apertureAreaM2() in
+  let lam = wavelengthM() in
+  let num = txPowerW() * a * a * doppler * doppler in
+  let den = lam * lam * distM * distM in
+  num / den
+
+-- Photon arrival rate at rest (photons/s) at distanceLy (BEAM-1..BEAM-5).
+-- Photon-counting optical links: at rest, rate = P_r / (h*nu); with motion D,
+-- received power scales as D^2 and photon energy as D, so photon rate scales as D.
+export pure func photonRateAtRest(distanceLy: float) -> float =
+  receivedPowerW(distanceLy, 1.0) / photonEnergyJ()
+
+export pure func photonRate(distanceLy: float, doppler: float) -> float =
+  photonRateAtRest(distanceLy) * (if doppler < 0.0 then 0.0 else doppler)
+
+export pure func bitRate(distanceLy: float, doppler: float) -> float =
+  photonRate(distanceLy, doppler) * bitsPerPhoton()
+
+-- Diffraction-limited beam radius at distanceLy: 1.22 * (lambda / D_ap) * d, in AU (BEAM-6).
+export pure func beamRadiusAu(distanceLy: float) -> float =
+  let d = if distanceLy < 0.0 then 0.0 else distanceLy in
+  let theta = 1.22 * wavelengthM() / apertureDiameterM() in
+  theta * (d * lightYearM()) / auM()
+
+-- Earth (rest) beam time needed to deliver `bits` at distanceLy.
+export pure func beamTimeEarthSeconds(distanceLy: float, bits: float) -> float =
+  if bits <= 0.0 then 0.0
+  else bits / (photonRateAtRest(distanceLy) * bitsPerPhoton())
+
+export pure func beamTimeEarthHours(distanceLy: float, bits: float) -> float =
+  beamTimeEarthSeconds(distanceLy, bits) / 3600.0
+
+export pure func beamTimeEarthDays(distanceLy: float, bits: float) -> float =
+  beamTimeEarthSeconds(distanceLy, bits) / 86400.0
+
+export pure func beamTimeEarthYears(distanceLy: float, bits: float) -> float =
+  beamTimeEarthSeconds(distanceLy, bits) / julianYearS()
+
+-- Ship proper time needed to collect `bits` at distanceLy and Doppler factor D (BEAM-7..BEAM-11).
+export pure func deliveryShipSeconds(distanceLy: float, doppler: float, bits: float) -> float =
+  if bits <= 0.0 then 0.0
+  else if doppler <= 0.0 then 1.0e30
+  else bits / bitRate(distanceLy, doppler)
+
+export pure func deliveryShipHours(distanceLy: float, doppler: float, bits: float) -> float =
+  deliveryShipSeconds(distanceLy, doppler, bits) / 3600.0
+
+export pure func deliveryShipDays(distanceLy: float, doppler: float, bits: float) -> float =
+  deliveryShipSeconds(distanceLy, doppler, bits) / 86400.0
+
+export pure func deliveryShipYears(distanceLy: float, doppler: float, bits: float) -> float =
+  deliveryShipSeconds(distanceLy, doppler, bits) / julianYearS()
+
+-- ------------------------------------------------------------------ D-197 hot radiators physics (§1)
+
+export type HotRadiatorPhysics = {
+  wallAreaOnePctM2: float,   -- TECH-1: 1,256.6 m^2
+  massOnePctKg: float,       -- TECH-2: 3,644 kg at 2.9 kg/m^2
+  heatAddedMw: float,        -- TECH-4: +60.0 MW at 1,000 K, eps 0.85
+  baskAddedKgPerY: float,    -- TECH-6: +0.021 kg/y
+  shareForCanonPct: float,   -- TECH-8: ~70 % of wall
+  massForCanonT: float,      -- TECH-8: ~256 t
+  paybackYears: float,       -- TECH-14: ~173,000 y
+  repay60yTempK: float       -- TECH-15: 7,310 K
+} deriving (Eq)
+
+export pure func hotRadiatorsPhysics() -> HotRadiatorPhysics =
+  let area1 = 4.0 * pi() * 100.0 * 100.0 * 0.01 in
+  let mass1 = area1 * 2.9 in
+  let sigmaSB = 5.670374419e-8 in
+  let heatW = area1 * 0.85 * sigmaSB * 1000.0 * 1000.0 * 1000.0 * 1000.0 in
+  let c = cSI() in
+  let kgY = heatW * julianYearS() / (c * c) in
+  let payback = mass1 / kgY in
+  let targetP = 1.5 * c * c / julianYearS() in
+  let full1000W = heatW / 0.01 in
+  let sharePct = 100.0 * targetP / full1000W in
+  let massCanonT = (mass1 * sharePct) / 1000.0 in
+  let needP = mass1 / 60.0 * c * c / julianYearS() in
+  let t4 = needP / (area1 * 0.85 * sigmaSB) in
+  let tK = sqrt(sqrt(t4)) in
+  {
+    wallAreaOnePctM2: area1,
+    massOnePctKg: mass1,
+    heatAddedMw: heatW / 1.0e6,
+    baskAddedKgPerY: kgY,
+    shareForCanonPct: sharePct,
+    massForCanonT: massCanonT,
+    paybackYears: payback,
+    repay60yTempK: tK
+  }
+
+export pure func notInTree() -> [string] = [
+  "hot radiators",
+  "zero-point energy",
+  "virtual matter",
+  "atoms from light",
+  "warp",
+  "Unruh heating"
+]
+
+export pure func hotRadiatorsArchiveReason() -> string =
+  "A radiator that hot sheds a year of sunlight as a few grams of mass. It would take a hundred and seventy thousand years to give back what it weighs."
+
+-- ------------------------------------------------------------------ tech catalogue (T1, AC-T6)
+
+export type TechSpec = {
+  id: string,
+  name: string,
+  canonRow: string,
+  origin: Option[BlueprintOrigin],
+  source: string,         -- "known" | "earth" | "civ" | "bio_microbial" | "bio_complex" | "remnant" | "relay" | "spire"
+  sourceGlyph: string,    -- single-cell glyph in draw.cellOf
+  effectKind: string,     -- "bask" | "water" | "garden" | "mixed" | "none"
+  gapShareWater: float,
+  gapShareGarden: float,
+  buildKg: float,
+  catchText: string,
+  reachable: bool,
+  sharesWithStudy: string -- "microbial" | "complex" | "remnant" | ""
+}
+
+pure func spec(
+  id: string, name: string, canonRow: string, origin: Option[BlueprintOrigin],
+  source: string, sourceGlyph: string, effectKind: string,
+  gw: float, gg: float, buildKg: float, catchText: string,
+  reachable: bool, sharesWithStudy: string
+) -> TechSpec = {
+  id: id, name: name, canonRow: canonRow, origin: origin,
+  source: source, sourceGlyph: sourceGlyph, effectKind: effectKind,
+  gapShareWater: gw, gapShareGarden: gg, buildKg: buildKg,
+  catchText: catchText, reachable: reachable, sharesWithStudy: sharesWithStudy
+}
+
+-- Canon's 12 rows + study lessons (loop-tech.md §5).
+-- Source glyphs are all 1-cell symbols verified by draw.cellOf:
+--   ☉ Earth · ✧ civ · ❀ living world · † remnant · ⇄ relayed · ◈ spire · ☀ known physics
+export pure func techCatalogue() -> [TechSpec] = [
+  spec("basking", "basking", "Energy", None, "known", "☀", "bask",
+       0.0, 0.0, 0.0, "a trickle: about 0.02 kg a year at 300 K", true, ""),
+  spec("brine_membranes", "brine membranes", "Household", Some(BpFromEarthBeam), "earth", "☉", "water",
+       0.5, 0.0, 270.0, "fabrication and mass from the ship's own budget", true, "microbial"),
+  spec("electro_food", "electro-food", "Household", Some(BpFromEarthBeam), "earth", "☉", "garden",
+       0.0, 0.15, 130.0, "fabrication and mass to build", true, "microbial"),
+  spec("light_to_food", "light-to-food pigment", "Household", Some(BpFromBiosphere), "bio_complex", "❀", "mixed",
+       0.2, 0.5, 600.0, "only alien photosynthesis teaches it", true, "complex"),
+  spec("far_red_pigment", "far-red pigment", "Household", Some(BpFromBiosphere), "bio_microbial", "❀", "garden",
+       0.0, 0.1, 180.0, "only some worlds (trait-keyed, T4)", false, ""),
+  spec("hot_gas_maps", "hot-gas maps", "Drag", Some(BpFromAlienExchange), "civ", "✧", "none",
+       0.0, 0.0, 0.0, "longer paths; legs are straight lines", false, ""),
+  spec("beamed_boosts", "beamed boosts", "Energy", Some(BpFromAlienExchange), "civ", "✧", "none",
+       0.0, 0.0, 0.0, "Doppler: 0.5 % at 0.99c; contact first", false, ""),
+  spec("superradiance", "superradiance", "Energy", Some(BpFromAlienExchange), "civ", "✧", "none",
+       0.0, 0.0, 0.0, "needs a mirror cavity; black-hole civ", false, ""),
+  spec("antimatter_storage", "antimatter storage", "Energy", Some(BpFromEarthBeam), "earth", "☉", "none",
+       0.0, 0.0, 500.0, "very low efficiency; storage model open", false, ""),
+  spec("low_neutron_fusion", "low-neutron fusion", "Household", Some(BpFromEarthBeam), "earth", "☉", "none",
+       0.0, 0.0, 420.0, "3He scarcity; no activation model yet", false, ""),
+  spec("torpor", "torpor / longevity", "Crew", Some(BpFromEarthBeam), "earth", "☉", "none",
+       0.0, 0.0, 350.0, "crew psychology; no measurement yet", false, ""),
+  spec("shaping_wall", "shaping the wall", "Drag", None, "spire", "◈", "none",
+       0.0, 0.0, 0.0, "generator time; a spire clue", false, ""),
+  spec("lighter_pocket", "lighter pocket", "Drive", None, "spire", "◈", "none",
+       0.0, 0.0, 0.0, "lower hold limit; a spire clue", false, "")
+]
+
+export pure func techSpecById(id: string) -> Option[TechSpec] =
+  find(\s. s.id == id, techCatalogue())
+
+export pure func buildKeyOf(id: string) -> string = "u.${id}"
+
+export pure func isBuildTechKey(k: string) -> bool =
+  match techSpecById(idFromBuildKey(k)) {
+    Some(s) => k == "u.${s.id}" && s.reachable && s.buildKg > 0.0,
+    None => false
+  }
+
+pure func stripPrefixU(k: string) -> string =
+  match find(\s. k == "u.${s.id}", techCatalogue()) {
+    Some(s) => s.id,
+    None => ""
+  }
+
+export pure func idFromBuildKey(k: string) -> string = stripPrefixU(k)
+
+-- ------------------------------------------------------------------ deterministic keyed RNG
+
+-- LCG mixing (pure integer arithmetic within 53 bits, strict-VM & interpreter identical).
+pure func mix(x: int) -> int =
+  let x0 = x % 2147483647 in
+  let xp = if x0 < 0 then x0 + 2147483647 else x0 in
+  let y0 = (xp * 1103515245 + 12345) % 2147483647 in
+  let y = if y0 < 0 then y0 + 2147483647 else y0 in
+  let z0 = (y * 16807 + 97) % 2147483647 in
+  if z0 < 0 then z0 + 2147483647 else z0
+
+pure func unitFloat(seed: int, salt: int, idx: int) -> float =
+  let h = mix(mix(seed + salt) + idx * 7919) in
+  intToFloat(h % 1000000) / 1000000.0
+
+-- ------------------------------------------------------------------ T2s: Earth upheavals & contacts
+
+export type EarthUpheaval = {
+  year: float,     -- on Earth's clock (Sol)
+  kind: string,    -- "disaster" | "revolution"
+  words: string    -- news caption (in-world, no digits)
+} deriving (Eq)
+
+export type EarthContact = {
+  id: int,
+  arrivedYear: float,  -- on Earth's clock (heardT = sentT + |p - Sol|)
+  kind: string         -- "plan" | "relay" | "arrival"
+} deriving (Eq)
+
+-- OQ-S4 Design rate: ~1 severe upheaval per 200 Earth years (0.005 / year), keyed per seed.
+-- 70 % disaster (h = 0.3), 30 % revolution (h = 0.5). Check each integer year in [ceil(t0), floor(t1)].
+pure func upheavalAtYear(seed: int, y: int) -> Option[EarthUpheaval] =
+  if y <= 0 then None
+  else
+    let u = unitFloat(seed, 515003, y) in
+    if u >= 0.005 then None
+    else
+      let v = unitFloat(seed, 919007, y) in
+      let kind = if v < 0.7 then "disaster" else "revolution" in
+      let words = if kind == "disaster" then "major disaster on Earth" else "unrest and upheaval on Earth" in
+      Some({ year: intToFloat(y), kind: kind, words: words })
+
+pure func upheavalsLoop(seed: int, y: int, yEnd: int, acc: [EarthUpheaval]) -> [EarthUpheaval] =
+  if y > yEnd then acc
+  else match upheavalAtYear(seed, y) {
+    Some(u) => upheavalsLoop(seed, y + 1, yEnd, acc ++ [u]),
+    None => upheavalsLoop(seed, y + 1, yEnd, acc)
+  }
+
+export pure func earthUpheavalsIn(seed: int, t0: float, t1: float) -> [EarthUpheaval] =
+  if t1 < t0 || t1 <= 0.0 then []
+  else
+    let y0 = if t0 < 1.0 then 1 else floatToInt(floor(t0)) + 1 in
+    let y1 = floatToInt(floor(t1)) in
+    if y1 < y0 then [] else upheavalsLoop(seed, y0, y1, [])
+
+-- ------------------------------------------------------------------ T2: programme & bundled TechState
+
+export type ProgrammeItem = {
+  id: string,
+  readyYear: float,
+  bitsTotal: float,
+  bitsReceived: float,
+  received: bool,
+  receivedAtShipY: Option[float],
+  receivedAtEarthY: Option[float],
+  built: bool,
+  builtAtShipY: Option[float]
+} deriving (Eq)
+
+-- Single bundled sub-record (watch BC001 256-register limit when attaching to GameState).
+-- KERNEL-ONLY fields (never projected into TechView, D-68):
+--   earthSupport, earthContacts, earthUpheavals, earthEndedAt, earthFateKind, earthHalfLifeDays.
+export type TechState = {
+  seed: int,
+  programme: [ProgrammeItem],
+  programmeAnnounced: bool,
+  announcedAtEarthY: Option[float],
+  -- Shared gap credit already built into water / garden from tech OR study (0..1 per shared source)
+  brineWaterBuilt: float,
+  electroGardenBuilt: float,
+  complexGardenBuilt: float,
+  complexWaterBuilt: float,
+  -- Observed ship-side beam memory (updated only from emission-time truth)
+  lastInBeam: bool,
+  lastBeamYear: Option[float],
+  lastWordArrivedYear: Option[float],
+  -- T2s KERNEL-ONLY Earth support state (backed by sim/loop/society.ail ScalarSupport)
+  earthSupport: ScalarSupport,
+  earthHalfLifeDays: int,
+  earthContacts: [EarthContact],
+  earthUpheavals: [EarthUpheaval],
+  earthEndedAt: Option[float],
+  earthFateKind: Option[string]
+} deriving (Eq)
+
+pure func mkProgItem(id: string, readyYear: float) -> ProgrammeItem = {
+  id: id,
+  readyYear: readyYear,
+  bitsTotal: blueprintBits(),
+  bitsReceived: 0.0,
+  received: false,
+  receivedAtShipY: None,
+  receivedAtEarthY: None,
+  built: false,
+  builtAtShipY: None
+}
+
+-- Keyed Earth research programme announced once the ship's news reaches Earth (OQ-B1).
+-- Design ranges anchored after firstAnswerYear so dates are always announced before delivery.
+export pure func earthProgrammeFor(seed: int, firstAnswerYear: float) -> [ProgrammeItem] =
+  let base = if firstAnswerYear < 0.0 then 0.0 else firstAnswerYear in
+  let tBrine = base + 80.0 + unitFloat(seed, 101, 1) * 140.0 in
+  let tElectro = base + 140.0 + unitFloat(seed, 102, 2) * 180.0 in
+  let tFusion = base + 220.0 + unitFloat(seed, 103, 3) * 260.0 in
+  let tAntimatter = base + 360.0 + unitFloat(seed, 104, 4) * 380.0 in
+  let tTorpor = base + 600.0 + unitFloat(seed, 105, 5) * 450.0 in
+  [
+    mkProgItem("brine_membranes", tBrine),
+    mkProgItem("electro_food", tElectro),
+    mkProgItem("low_neutron_fusion", tFusion),
+    mkProgItem("antimatter_storage", tAntimatter),
+    mkProgItem("torpor", tTorpor)
+  ]
+
+export pure func newTechState(seed: int, halfLifeDays: int) -> TechState =
+  let h = halfLifeDays in
+  let base = earthScalarSupport() in
+  {
+    seed: seed,
+    programme: [],
+    programmeAnnounced: false,
+    announcedAtEarthY: None,
+    brineWaterBuilt: 0.0,
+    electroGardenBuilt: 0.0,
+    complexGardenBuilt: 0.0,
+    complexWaterBuilt: 0.0,
+    lastInBeam: true,
+    lastBeamYear: Some(0.0),
+    lastWordArrivedYear: None,
+    earthSupport: { base | halfLifeDays: h },
+    earthHalfLifeDays: h,
+    earthContacts: [],
+    earthUpheavals: [],
+    earthEndedAt: None,
+    earthFateKind: None
+  }
+
+export pure func defaultTechState(seed: int) -> TechState =
+  newTechState(seed, defaultHalfLifeDays())
+
+-- Announce Earth's programme (idempotent; triggered when Earth's first answer reaches the ship).
+export pure func announceEarthProgramme(ts: TechState, firstAnswerYear: float) -> TechState =
+  if ts.programmeAnnounced then ts
+  else
+    { ts |
+      programme: earthProgrammeFor(ts.seed, firstAnswerYear),
+      programmeAnnounced: true,
+      announcedAtEarthY: Some(firstAnswerYear)
+    }
+
+-- Seed Earth's upheaval stream up to horizonYear (pure, deterministic; only upheavals <= t_e
+-- ever affect sendingAt(t_e) or enter TechView.beams[].news!).
+export pure func ensureUpheavalsThrough(ts: TechState, horizonYear: float) -> TechState =
+  let maxHave = foldl(\acc u. if u.year > acc then u.year else acc, 0.0, ts.earthUpheavals) in
+  if horizonYear <= maxHave then ts
+  else
+    let more = earthUpheavalsIn(ts.seed, maxHave, horizonYear) in
+    { ts | earthUpheavals: ts.earthUpheavals ++ more }
+
+export pure func withEarthUpheavals(ts: TechState, us: [EarthUpheaval]) -> TechState =
+  { ts | earthUpheavals: sortBy(\a b. if a.year < b.year then 0 - 1 else if a.year > b.year then 1 else 0, us) }
+
+-- Record a contact reaching Sol at `arrivedYear` on Earth's clock (deduped by id for plans).
+export pure func recordEarthContact(ts: TechState, id: int, arrivedYear: float, kind: string) -> TechState =
+  let found = any(\c. c.id == id && c.kind == kind, ts.earthContacts) in
+  if found then ts
+  else
+    let c = { id: id, arrivedYear: arrivedYear, kind: kind } in
+    let contacts = sortBy(\a b. if a.arrivedYear < b.arrivedYear then 0 - 1 else if a.arrivedYear > b.arrivedYear then 1 else 0, ts.earthContacts ++ [c]) in
+    let nextSupport = replayEarthSupport(ts.earthHalfLifeDays, contacts, ts.earthUpheavals, ts.earthEndedAt, ts.earthFateKind, arrivedYear) in
+    { ts | earthContacts: contacts, earthSupport: nextSupport }
+
+-- Apply Earth's outcome at N (earth-fate-home §2): every outcome except "saved" removes Earth's
+-- transmitter at N (EndSender permanently; silence travels at c!).
+export pure func applyEarthFate(ts: TechState, nYears: float, fateKind: string) -> TechState =
+  let nextSupport = replayEarthSupport(ts.earthHalfLifeDays, ts.earthContacts, ts.earthUpheavals, Some(nYears), Some(fateKind), nYears) in
+  { ts | earthEndedAt: Some(nYears), earthFateKind: Some(fateKind), earthSupport: nextSupport }
+
+-- ------------------------------------------------------------------ T2s: emission-time support replay
+
+pure func toSupportEvents(
+  contacts: [EarthContact],
+  upheavals: [EarthUpheaval],
+  endedAt: Option[float],
+  fateKind: Option[string],
+  upToYear: float
+) -> [SupportEvent] =
+  let cEvs = map(\c. { day: daysOfYears(c.arrivedYear), kind: Contact(c.kind) }, filter(\c. c.arrivedYear <= upToYear, contacts)) in
+  let uEvs = map(\u. { day: daysOfYears(u.year), kind: Upheaval(u.kind) }, filter(\u. u.year <= upToYear, upheavals)) in
+  let endEvs = match (endedAt, fateKind) {
+    (Some(n), Some(f)) =>
+      if f != "saved" && n <= upToYear then [{ day: daysOfYears(n), kind: EndSender }] else [],
+    _ => []
+  } in
+  sortBy(\a b. if a.day < b.day then 0 - 1 else if a.day > b.day then 1 else 0, cEvs ++ uEvs ++ endEvs)
+
+pure func replayEarthSupport(
+  halfLifeDays: int,
+  contacts: [EarthContact],
+  upheavals: [EarthUpheaval],
+  endedAt: Option[float],
+  fateKind: Option[string],
+  upToYear: float
+) -> ScalarSupport =
+  let e0 = earthScalarSupport() in
+  let base = { e0 | halfLifeDays: halfLifeDays } in
+  let evs = toSupportEvents(contacts, upheavals, endedAt, fateKind, upToYear) in
+  scalarRun(base, evs)
+
+-- Earth's ScalarSupport evaluated strictly at emission time tEmitYears (Sol's clock).
+-- Only events with sender year <= tEmitYears enter the replay: guaranteed D-68 & emission-time pure.
+export pure func earthSupportAtYears(ts: TechState, tEmitYears: float) -> ScalarSupport =
+  replayEarthSupport(ts.earthHalfLifeDays, ts.earthContacts, ts.earthUpheavals, ts.earthEndedAt, ts.earthFateKind, tEmitYears)
+
+-- KERNEL-ONLY: Earth's support sigma in ppm [0, 1,000,000] at emission time tEmitYears.
+export pure func earthSigmaPpmAt(ts: TechState, tEmitYears: float) -> int =
+  let s = earthSupportAtYears(ts, tEmitYears) in
+  scalarAt(s, daysOfYears(tEmitYears))
+
+-- T2s core predicate (D-198, AC-T14, AC-T15): does Earth keep its beam on at emission time t_e?
+-- Evaluates sigma >= 0.2 AND transmitter alive strictly at t_e on Sol's clock!
+export pure func sendingAt(ts: TechState, tEmitYears: float) -> bool =
+  if tEmitYears < 0.0 then false
+  else
+    let s = earthSupportAtYears(ts, tEmitYears) in
+    scalarBeamingAtYears(s, tEmitYears)
+
+-- Does Earth answer requests at emission time t_e? (sigma >= 0.5 AND alive.)
+export pure func answeringAt(ts: TechState, tEmitYears: float) -> bool =
+  if tEmitYears < 0.0 then false
+  else
+    let s = earthSupportAtYears(ts, tEmitYears) in
+    scalarAnsweringAtYears(s, tEmitYears)
+
+-- ------------------------------------------------------------------ earth_link geometry adapter (AC-T5)
+
+pure func toOptVec(p: Vec3) -> OptVec3 = { x: p.x, y: p.y, z: p.z }
+
+-- Wrap earth_link.Link with Earth's emission-time sending state so earth_link.outOf produces
+-- "silent" strictly when light from the silence has reached the ship (AC-T15).
+export pure func linkAtEmission(l: Link, ts: TechState, t: float, pos: Vec3) -> Link =
+  let te = seenAt(t, pos, { x: 0.0, y: 0.0, z: 0.0 }) in
+  { l | sending: sendingAt(ts, te) }
+
+export pure func earthInBeamAt(l: Link, ts: TechState, t: float, pos: Vec3, leg: Option[LinkLeg]) -> bool =
+  let lm = linkAtEmission(l, ts, t, pos) in
+  lm.sending && elInBeam(lm, t, toOptVec(pos), leg)
+
+export pure func earthOutReasonAt(l: Link, ts: TechState, t: float, pos: Vec3, leg: Option[LinkLeg]) -> Option[string] =
+  let lm = linkAtEmission(l, ts, t, pos) in
+  match elOutOf(lm, t, toOptVec(pos), leg) {
+    Some(o) => Some(o.reason),
+    None => None
+  }
+
+export pure func earthWindowYears(l: Link, g: LinkLeg) -> float =
+  (elWindowOf(l, g)).waitYears
+
+-- ------------------------------------------------------------------ T2: active emitted time & bit delivery
+
+-- Critical emission times inside (t0, t1] where Earth's sendingAt can change: event times
+-- (contacts, upheavals, end) plus the threshold crossing time after each event where decay hits 0.2.
+pure func decayCrossYear(s: ScalarSupport, halfLifeDays: int, tMax: float) -> Option[float] =
+  if not s.alive || halfLifeDays <= 0 then None
+  else
+    let dtMax = daysOfYears(tMax) - s.tDay in
+    if dtMax <= 0 then None
+    else
+      let dCross = firstDayBelow(s.sigma, halfLifeDays, beamThresholdPpm(), dtMax) in
+      if dCross < 0 then None
+      else Some(yearsOfDays(s.tDay + dCross))
+
+-- Compute total emitted years inside [t0, t1] during which sendingAt(t_e) is true.
+-- Handles exact mid-span silences, resumptions on contact, upheavals, and EndSender at N.
+export pure func activeEmittedYears(ts: TechState, t0: float, t1: float) -> float =
+  if t1 <= t0 then 0.0
+  else
+    let start = if t0 < 0.0 then 0.0 else t0 in
+    if t1 <= start then 0.0
+    else
+      let rawBreaks =
+        map(\c. c.arrivedYear, filter(\c. c.arrivedYear > start && c.arrivedYear < t1, ts.earthContacts)) ++
+        map(\u. u.year, filter(\u. u.year > start && u.year < t1, ts.earthUpheavals)) ++
+        (match ts.earthEndedAt { Some(n) => if n > start && n < t1 then [n] else [], None => [] }) in
+      let pts = sortBy(\a b. if a < b then 0 - 1 else if a > b then 1 else 0, [start] ++ rawBreaks ++ [t1]) in
+      sumActiveSegments(ts, pts, 0.0)
+
+pure func sumActiveSegments(ts: TechState, pts: [float], acc: float) -> float = match pts {
+  a :: b :: rest =>
+    let seg = if b <= a then 0.0 else activeSegment(ts, a, b) in
+    sumActiveSegments(ts, b :: rest, acc + seg),
+  _ => acc
+}
+
+pure func activeSegment(ts: TechState, a: float, b: float) -> float =
+  let s = earthSupportAtYears(ts, a) in
+  if not scalarBeamingAtYears(s, a) then 0.0
+  else match decayCrossYear(s, ts.earthHalfLifeDays, b) {
+    Some(tc) =>
+      let hi = if tc < a then a else if tc > b then b else tc in
+      hi - a,
+    None => b - a
+  }
+
+-- Advance Earth's beam delivery across newest-light interval [tLight0, tLight1] while ship
+-- is at average distance `distanceLy`, with geometry flag `geomInBeam`.
+--   * If NOT geomInBeam: off-plan light is lost! Zero bits added.
+--   * If geomInBeam: for each announced, unreceived item, collect photons over active emitted
+--     time in [max(tLight0, item.readyYear), tLight1] where sendingAt(t_e) is true.
+--   * Emits "beam" event when combined in-beam status changes, and "tech" event on completion.
+export type DeliveryResult = {
+  state: TechState,
+  events: [Event]
+}
+
+pure func deliverOneItem(
+  ts: TechState,
+  item: ProgrammeItem,
+  tLight0: float,
+  tLight1: float,
+  distanceLy: float,
+  geomInBeam: bool,
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  newestLight: float
+) -> (ProgrammeItem, [Event]) =
+  if item.received || not geomInBeam || tLight1 <= tLight0 then (item, [])
+  else
+    let eff0 = if item.readyYear > tLight0 then item.readyYear else tLight0 in
+    if tLight1 <= eff0 then (item, [])
+    else
+      let activeY = activeEmittedYears(ts, eff0, tLight1) in
+      let addBits = activeY * julianYearS() * photonRateAtRest(distanceLy) * bitsPerPhoton() in
+      let nextBits = item.bitsReceived + addBits in
+      if nextBits >= item.bitsTotal then
+        let name = match techSpecById(item.id) { Some(sp) => sp.name, None => item.id } in
+        let ev = {
+          shipYears: shipYears,
+          earthYears: earthYears,
+          captainAge: captainAge,
+          newestLightYears: newestLight,
+          sentYears: Some(item.readyYear),
+          kind: "tech",
+          title: "Earth's beam carries ${name}",
+          text: "Received ${formatFixed(item.bitsTotal / 1.0e12, 1)} Tbit from Earth's beam.",
+          needsDecision: false
+        } in
+        ({ item |
+          bitsReceived: item.bitsTotal,
+          received: true,
+          receivedAtShipY: Some(shipYears),
+          receivedAtEarthY: Some(earthYears)
+        }, [ev])
+      else
+        ({ item | bitsReceived: nextBits }, [])
+
+pure func deliverItems(
+  ts: TechState,
+  items: [ProgrammeItem],
+  tLight0: float,
+  tLight1: float,
+  distanceLy: float,
+  geomInBeam: bool,
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  newestLight: float,
+  accItems: [ProgrammeItem],
+  accEvs: [Event]
+) -> ([ProgrammeItem], [Event]) = match items {
+  [] => (accItems, accEvs),
+  it :: rest =>
+    let pair = deliverOneItem(ts, it, tLight0, tLight1, distanceLy, geomInBeam, shipYears, earthYears, captainAge, newestLight) in
+    match pair {
+      (it2, evs) => deliverItems(ts, rest, tLight0, tLight1, distanceLy, geomInBeam, shipYears, earthYears, captainAge, newestLight, accItems ++ [it2], accEvs ++ evs)
+    }
+}
+
+export pure func advanceBeamDelivery(
+  ts: TechState,
+  tLight0: float,
+  tLight1: float,
+  distanceLy: float,
+  geomInBeam: bool,
+  outReason: Option[string],
+  shipYears: float,
+  earthYears: float,
+  captainAge: float
+) -> DeliveryResult =
+  let beamingNow = geomInBeam && sendingAt(ts, tLight1) in
+  let beamEvs =
+    if beamingNow == ts.lastInBeam then []
+    else
+      let why = if beamingNow then "in beam" else match outReason { Some(r) => r, None => "silent" } in
+      let title = if beamingNow then "Back in Earth's beam" else "Out of Earth's beam (${why})" in
+      let text = if beamingNow then "Earth's optical beam reaches the ship again." else "Beam interrupted: ${why}." in
+      [{
+        shipYears: shipYears,
+        earthYears: earthYears,
+        captainAge: captainAge,
+        newestLightYears: tLight1,
+        sentYears: None,
+        kind: "beam",
+        title: title,
+        text: text,
+        needsDecision: false
+      }] in
+  let pair = deliverItems(ts, ts.programme, tLight0, tLight1, distanceLy, geomInBeam, shipYears, earthYears, captainAge, tLight1, [], []) in
+  let nextLastBeamY = if beamingNow then Some(tLight1) else ts.lastBeamYear in
+  let nextLastWord =
+    foldl(\acc c.
+      let vis = if c.kind == "relay" then c.arrivedYear <= tLight1 else c.arrivedYear <= earthYears in
+      if vis then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
+          ts.lastWordArrivedYear, ts.earthContacts) in
+  match pair {
+    (prog2, techEvs) => {
+      state: { ts |
+        programme: prog2,
+        lastInBeam: beamingNow,
+        lastBeamYear: nextLastBeamY,
+        lastWordArrivedYear: nextLastWord
+      },
+      events: beamEvs ++ techEvs
+    }
+  }
+
+-- ------------------------------------------------------------------ shared gap & build card (AC-T7, AC-T9, D-21)
+
+-- The water/garden fraction already closed by study.ail for a given kind.
+pure func studyWaterClosed(lessons: Lessons, kind: string) -> float =
+  learnedOf(lessons, kind) * (teachOf(kind)).waterShare
+
+pure func studyGardenClosed(lessons: Lessons, kind: string) -> float =
+  learnedOf(lessons, kind) * (teachOf(kind)).gardenShare
+
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+pure func gapRemaining(stock: float) -> float = if stock >= 1.0 then 0.0 else if stock <= 0.0 then 1.0 else 1.0 - stock
+
+-- Shared-gap delta when building `spec`: closes ONLY the remaining share of the same gap that
+-- study.ail has NOT already closed (AC-T7: studying microbial + receiving Earth's brine membranes
+-- closes AT MOST 0.5 of the brine-pool gap, never twice!).
+export type BuildEffect = {
+  waterDelta: float,
+  gardenDelta: float,
+  newBrineWaterBuilt: float,
+  newElectroGardenBuilt: float,
+  newComplexGardenBuilt: float,
+  newComplexWaterBuilt: float,
+  sharedNote: string
+}
+
+export pure func sharedGapEffect(ts: TechState, spec: TechSpec, lessons: Lessons, waterNow: float, gardenNow: float) -> BuildEffect =
+  if spec.id == "brine_membranes" then
+    let already = maxF(ts.brineWaterBuilt, studyWaterClosed(lessons, "microbial")) in
+    let add = maxF(0.0, spec.gapShareWater - already) in
+    let note = if already > 0.0 then "shared with microbial study (${formatFixed(already * 100.0, 0)} % already closed)" else "shares the water gap with microbial study" in
+    {
+      waterDelta: gapRemaining(waterNow) * add,
+      gardenDelta: 0.0,
+      newBrineWaterBuilt: maxF(ts.brineWaterBuilt, spec.gapShareWater),
+      newElectroGardenBuilt: ts.electroGardenBuilt,
+      newComplexGardenBuilt: ts.complexGardenBuilt,
+      newComplexWaterBuilt: ts.complexWaterBuilt,
+      sharedNote: note
+    }
+  else if spec.id == "electro_food" then
+    let already = maxF(ts.electroGardenBuilt, studyGardenClosed(lessons, "microbial")) in
+    let add = maxF(0.0, spec.gapShareGarden - already) in
+    let note = if already > 0.0 then "shared with microbial study (${formatFixed(already * 100.0, 0)} % already closed)" else "shares the garden gap with microbial study" in
+    {
+      waterDelta: 0.0,
+      gardenDelta: gapRemaining(gardenNow) * add,
+      newBrineWaterBuilt: ts.brineWaterBuilt,
+      newElectroGardenBuilt: maxF(ts.electroGardenBuilt, spec.gapShareGarden),
+      newComplexGardenBuilt: ts.complexGardenBuilt,
+      newComplexWaterBuilt: ts.complexWaterBuilt,
+      sharedNote: note
+    }
+  else if spec.id == "light_to_food" then
+    let alreadyW = maxF(ts.complexWaterBuilt, studyWaterClosed(lessons, "complex")) in
+    let alreadyG = maxF(ts.complexGardenBuilt, studyGardenClosed(lessons, "complex")) in
+    let addW = maxF(0.0, spec.gapShareWater - alreadyW) in
+    let addG = maxF(0.0, spec.gapShareGarden - alreadyG) in
+    {
+      waterDelta: gapRemaining(waterNow) * addW,
+      gardenDelta: gapRemaining(gardenNow) * addG,
+      newBrineWaterBuilt: ts.brineWaterBuilt,
+      newElectroGardenBuilt: ts.electroGardenBuilt,
+      newComplexGardenBuilt: maxF(ts.complexGardenBuilt, spec.gapShareGarden),
+      newComplexWaterBuilt: maxF(ts.complexWaterBuilt, spec.gapShareWater),
+      sharedNote: "shares the ecology gap with complex study"
+    }
+  else
+    {
+      waterDelta: 0.0,
+      gardenDelta: 0.0,
+      newBrineWaterBuilt: ts.brineWaterBuilt,
+      newElectroGardenBuilt: ts.electroGardenBuilt,
+      newComplexGardenBuilt: ts.complexGardenBuilt,
+      newComplexWaterBuilt: ts.complexWaterBuilt,
+      sharedNote: ""
+    }
+
+pure func progItemById(ts: TechState, id: string) -> Option[ProgrammeItem] =
+  find(\it. it.id == id, ts.programme)
+
+export pure func canBuildItem(ts: TechState, id: string, freeMassKg: float) -> bool =
+  match (techSpecById(id), progItemById(ts, id)) {
+    (Some(sp), Some(it)) => sp.reachable && sp.buildKg > 0.0 && it.received && not it.built && freeMassKg >= sp.buildKg,
+    _ => false
+  }
+
+-- Legal build actions with fully bound D-21 costs and reasons (AC-T9). Keys are "u.<id>" so they
+-- never collide with pre-D-197 "u" (hot radiators).
+export pure func buildActions(ts: TechState, lessons: Lessons, waterNow: float, gardenNow: float, freeMassKg: float) -> [Action] =
+  let eligible = filter(\it. canBuildItem(ts, it.id, freeMassKg), ts.programme) in
+  map(\it. match techSpecById(it.id) {
+    Some(sp) =>
+      let eff = sharedGapEffect(ts, sp, lessons, waterNow, gardenNow) in
+      let wLine = if sp.gapShareWater > 0.0 then ["water: ${formatFixed(waterNow * 100.0, 0)} % -> ${formatFixed((waterNow + eff.waterDelta) * 100.0, 0)} %"] else [] in
+      let gLine = if sp.gapShareGarden > 0.0 then ["garden: ${formatFixed(gardenNow * 100.0, 0)} % -> ${formatFixed((gardenNow + eff.gardenDelta) * 100.0, 0)} %"] else [] in
+      {
+        key: buildKeyOf(sp.id),
+        kind: "build",
+        label: "build ${sp.name}",
+        target: sp.id,
+        choice: "",
+        cost: { noCost() | massKg: sp.buildKg },
+        reasons: wLine ++ gLine ++ [
+          "cost: ${formatFixed(sp.buildKg, 0)} kg free mass (final)",
+          "catch: ${sp.catchText}"
+        ] ++ (if eff.sharedNote == "" then [] else [eff.sharedNote])
+      },
+    None => { key: "", kind: "build", label: "", target: "", choice: "", cost: noCost(), reasons: [] }
+  }, eligible)
+
+export type BuildResult = {
+  state: TechState,
+  waterAfter: float,
+  gardenAfter: float,
+  spentKg: float,
+  events: [Event]
+}
+
+export pure func buildTech(
+  ts: TechState,
+  id: string,
+  lessons: Lessons,
+  waterNow: float,
+  gardenNow: float,
+  freeMassKg: float,
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  newestLight: float
+) -> Result[BuildResult, string] =
+  match techSpecById(id) {
+    None => Err("unknown tech: ${id}"),
+    Some(sp) =>
+      if not sp.reachable || sp.buildKg <= 0.0 then Err("${sp.name} cannot be built yet")
+      else match progItemById(ts, id) {
+        None => Err("${sp.name} has not been received"),
+        Some(it) =>
+          if not it.received then Err("${sp.name} is still in transit")
+          else if it.built then Err("${sp.name} is already built")
+          else if freeMassKg < sp.buildKg then Err("needs ${formatFixed(sp.buildKg, 0)} kg free mass")
+          else
+            let eff = sharedGapEffect(ts, sp, lessons, waterNow, gardenNow) in
+            let prog2 = map(\p. if p.id == id then { p | built: true, builtAtShipY: Some(shipYears) } else p, ts.programme) in
+            let ev = {
+              shipYears: shipYears,
+              earthYears: earthYears,
+              captainAge: captainAge,
+              newestLightYears: newestLight,
+              sentYears: it.receivedAtEarthY,
+              kind: "build",
+              title: "Built ${sp.name}",
+              text: "Spent ${formatFixed(sp.buildKg, 0)} kg free mass.",
+              needsDecision: false
+            } in
+            Ok({
+              state: { ts |
+                programme: prog2,
+                brineWaterBuilt: eff.newBrineWaterBuilt,
+                electroGardenBuilt: eff.newElectroGardenBuilt,
+                complexGardenBuilt: eff.newComplexGardenBuilt,
+                complexWaterBuilt: eff.newComplexWaterBuilt
+              },
+              waterAfter: waterNow + eff.waterDelta,
+              gardenAfter: gardenNow + eff.gardenDelta,
+              spentKg: sp.buildKg,
+              events: [ev]
+            })
+      }
+  }
+
+-- ------------------------------------------------------------------ D-68 TechView projection (AC-T8, AC-T15)
+
+pure func finishTimeYears(bitsLeft: float, distanceLy: float, doppler: float, beaming: bool) -> Option[float] =
+  if not beaming || bitsLeft <= 0.0 then None
+  else if doppler <= 0.0 then None
+  else
+    let y = deliveryShipYears(distanceLy, doppler, bitsLeft) in
+    if y > 1.0e6 then None else Some(y)
+
+-- Latest Earth news (upheaval or fate) strictly at or before emission time `te` (D-68 light cone!).
+pure func visibleEarthNews(ts: TechState, te: float) -> (Option[string], Option[float]) =
+  let fateOpt = match (ts.earthEndedAt, ts.earthFateKind) {
+    (Some(n), Some(f)) =>
+      if n <= te && f != "saved" then Some(("Earth lost: ${f}", n)) else None,
+    _ => None
+  } in
+  match fateOpt {
+    Some((msg, ny)) => (Some(msg), Some(ny)),
+    None =>
+      let vis = filter(\u. u.year <= te, ts.earthUpheavals) in
+      match foldl(\acc u. match acc { Some(prev) => if u.year >= prev.year then Some(u) else acc, None => Some(u) }, None, vis) {
+        Some(latest) => (Some(latest.words), Some(latest.year)),
+        None => (None, None)
+      }
+  }
+
+pure func effectLabels(sp: TechSpec, waterNow: float, gardenNow: float, baskKgPerYear: float, eff: BuildEffect, studiedShare: float) -> (string, string) =
+  if sp.id == "basking" then
+    ("+${formatFixed(baskKgPerYear, 3)} kg/y · ${formatFixed(baseRadiatorK(), 0)} K", "")
+  else if sp.id == "brine_membranes" then
+    ("water ${formatFixed(waterNow * 100.0, 0)} %", "water ${formatFixed(waterNow * 100.0, 0)}->${formatFixed((waterNow + eff.waterDelta) * 100.0, 0)} %")
+  else if sp.id == "electro_food" then
+    ("garden ${formatFixed(gardenNow * 100.0, 0)} %", "garden ${formatFixed(gardenNow * 100.0, 0)}->${formatFixed((gardenNow + eff.gardenDelta) * 100.0, 0)} %")
+  else if sp.id == "light_to_food" then
+    if studiedShare > 0.0 then ("study ${formatFixed(studiedShare * 100.0, 0)} %", "") else ("complex life study", "")
+  else if not sp.reachable then
+    ("no effect yet", "")
+  else ("", "")
+
+pure func itemViewOf(
+  ts: TechState,
+  sp: TechSpec,
+  lessons: Lessons,
+  waterNow: float,
+  gardenNow: float,
+  baskKgPerYear: float,
+  distanceLy: float,
+  dopplerLeg: float,
+  beamingVisible: bool,
+  progVisible: bool
+) -> TechItemView =
+  let eff = sharedGapEffect(ts, sp, lessons, waterNow, gardenNow) in
+  let studyShare = if sp.sharesWithStudy == "" then 0.0 else learnedOf(lessons, sp.sharesWithStudy) in
+  let labels = effectLabels(sp, waterNow, gardenNow, baskKgPerYear, eff, studyShare) in
+  let effNow = match labels { (a, _) => a } in
+  let effNext = match labels { (_, b) => b } in
+  if sp.id == "basking" then {
+    id: sp.id, name: sp.name, section: "built", source: sp.source, sourceGlyph: sp.sourceGlyph,
+    effectNow: effNow, effectNext: "", massKg: 0.0, readyYear: None,
+    bitsShare: 1.0, bitsTotal: 0.0, toFinishAtRestYears: None, toFinishOnLegYears: None,
+    catchText: sp.catchText, sharedGapNote: "", reachable: true, buildKey: ""
+  } else match (if progVisible then progItemById(ts, sp.id) else None) {
+    Some(it) =>
+      if it.built then {
+        id: sp.id, name: sp.name, section: "built", source: sp.source, sourceGlyph: sp.sourceGlyph,
+        effectNow: effNow, effectNext: "", massKg: sp.buildKg, readyYear: Some(it.readyYear),
+        bitsShare: 1.0, bitsTotal: it.bitsTotal, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: sp.reachable, buildKey: ""
+      } else if it.received && sp.reachable then {
+        id: sp.id, name: sp.name, section: "can_build", source: sp.source, sourceGlyph: sp.sourceGlyph,
+        effectNow: effNow, effectNext: effNext, massKg: sp.buildKg, readyYear: Some(it.readyYear),
+        bitsShare: 1.0, bitsTotal: it.bitsTotal, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: sp.reachable, buildKey: buildKeyOf(sp.id)
+      } else if it.received && not sp.reachable then {
+        id: sp.id, name: sp.name, section: "not_found", source: sp.source, sourceGlyph: sp.sourceGlyph,
+        effectNow: "received · no effect yet", effectNext: "", massKg: sp.buildKg, readyYear: Some(it.readyYear),
+        bitsShare: 1.0, bitsTotal: it.bitsTotal, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: false, buildKey: ""
+      } else {
+        let left = if it.bitsTotal > it.bitsReceived then it.bitsTotal - it.bitsReceived else 0.0 in
+        let share = if it.bitsTotal > 0.0 then it.bitsReceived / it.bitsTotal else 0.0 in
+        let restT = if beamingVisible then finishTimeYears(left, distanceLy, 1.0, true) else None in
+        let legT = if beamingVisible then finishTimeYears(left, distanceLy, dopplerLeg, true) else None in
+        {
+          id: sp.id, name: sp.name, section: "coming", source: sp.source, sourceGlyph: sp.sourceGlyph,
+          effectNow: effNow, effectNext: effNext, massKg: sp.buildKg, readyYear: Some(it.readyYear),
+          bitsShare: share, bitsTotal: it.bitsTotal, toFinishAtRestYears: restT, toFinishOnLegYears: legT,
+          catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: sp.reachable, buildKey: ""
+        }
+      },
+    None =>
+      if sp.id == "light_to_food" && studyShare > 0.0 then {
+        id: sp.id, name: sp.name, section: "built", source: sp.source, sourceGlyph: sp.sourceGlyph,
+        effectNow: effNow, effectNext: "", massKg: sp.buildKg, readyYear: None,
+        bitsShare: studyShare, bitsTotal: 0.0, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: true, buildKey: ""
+      } else {
+        id: sp.id, name: sp.name, section: "not_found", source: sp.source, sourceGlyph: sp.sourceGlyph,
+        effectNow: effNow, effectNext: "", massKg: sp.buildKg, readyYear: None,
+        bitsShare: 0.0, bitsTotal: 0.0, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: sp.catchText, sharedGapNote: eff.sharedNote, reachable: sp.reachable, buildKey: ""
+      }
+  }
+
+-- Project TechState into a D-68-clean TechView.
+-- GUARANTEES:
+--   * NO sigma / support / faction / future upheaval / future fate field crosses into TechView.
+--   * sendingAt(t_e) and news are evaluated strictly at newest light te = seenAt(t, pos, Sol).
+--   * lastWordArrivedYear is the ship's own geometry knowledge (contacts with arrivedYear <= t).
+export pure func observeTech(
+  ts: TechState,
+  link: Link,
+  t: float,
+  pos: Vec3,
+  leg: Option[LinkLeg],
+  dopplerLeg: float,
+  lessons: Lessons,
+  waterNow: float,
+  gardenNow: float,
+  freeMassKg: float,
+  baskKgPerYear: float,
+  mindsBelieved: int,
+  beamEventNote: string
+) -> TechView =
+  let te = seenAt(t, pos, { x: 0.0, y: 0.0, z: 0.0 }) in
+  let dLy = norm(pos) in
+  let inB = earthInBeamAt(link, ts, t, pos, leg) in
+  let why = if inB then "in beam" else match earthOutReasonAt(link, ts, t, pos, leg) { Some(r) => r, None => "silent" } in
+  let winY = match leg { Some(g) => earthWindowYears(link, g), None => 0.0 } in
+  let newsPair = visibleEarthNews(ts, te) in
+  let newsMsg = match newsPair { (m, _) => m } in
+  let newsYr = match newsPair { (_, y) => y } in
+  let lastWord = foldl(
+    \acc c.
+      let vis = if c.kind == "relay" then c.arrivedYear <= te else c.arrivedYear <= t in
+      if vis then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
+    None,
+    ts.earthContacts
+  ) in
+  let progVisible = match ts.announcedAtEarthY { Some(ay) => ay <= te, None => false } in
+  let earthBeam: BeamView = {
+    sender: "Earth",
+    senderGlyph: "☉",
+    inBeam: inB,
+    reason: why,
+    doppler: dopplerLeg,
+    newestLightYear: te,
+    photonsPerS: photonRate(dLy, dopplerLeg),
+    distanceLy: dLy,
+    windowYears: winY,
+    lastBeamYear: ts.lastBeamYear,
+    lastWordArrivedYear: lastWord,
+    news: newsMsg,
+    newsYear: newsYr
+  } in
+  let items = map(\sp. itemViewOf(ts, sp, lessons, waterNow, gardenNow, baskKgPerYear, dLy, dopplerLeg, inB, progVisible), techCatalogue()) in
+  {
+    beams: [earthBeam],
+    items: items,
+    notInTree: notInTree(),
+    notInTreeReason: hotRadiatorsArchiveReason(),
+    freeMassKg: freeMassKg,
+    mindsBelieved: mindsBelieved,
+    beamEventNote: beamEventNote
+  }

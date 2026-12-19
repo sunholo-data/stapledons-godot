@@ -66,7 +66,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -91,7 +91,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tui session picture media scope viewbank catalogue counsel advice"
+  allowed="types record draw screens hunt_screens tech_screens tui session picture media scope viewbank catalogue counsel advice"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -166,6 +166,9 @@ for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
 hunt="sim/loop/hunt.ail"
 [ -f "$hunt" ] || { echo "loop-firewall: FAIL $hunt is missing"; fail=1; }
 client "$hunt" || fail=1
+tech="sim/loop/tech.ail"
+[ -f "$tech" ] || { echo "loop-firewall: FAIL $tech is missing"; fail=1; }
+r1 "$tech" || fail=1; r2 "$tech" || fail=1; r3 "$tech" || fail=1; r10 "$tech" || fail=1; r11 "$tech" || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|sim/loop/step.ail|*_test.ail) continue ;; esac
   r8 "$f" || fail=1
@@ -283,6 +286,12 @@ control "view.ail calling drawGeoSurface (R14)" client "$scratch/firewall-view-g
 control "viewbank.ail calling observeLightCurve (R14)" renderer "$scratch/firewall-viewbank-geo.ail"
 { cat sim/loop/types.ail; printf '%s\n' 'export type BadGeoView = { geoSurface: string }'; } > "$scratch/firewall-types-geo.ail"
 control "types.ail declaring a geoSurface View field (R14)" r14_types "$scratch/firewall-types-geo.ail"
+{ cat sim/loop/tech_screens.ail; printf '%s\n' 'import ./tech (TechState)'; } > "$scratch/firewall-techscreens-kernel.ail"
+control "tech_screens.ail importing the kernel's tech" r5 "$scratch/firewall-techscreens-kernel.ail"
+{ cat sim/loop/tech_screens.ail; printf '%s\n' 'import ./society (ScalarSupport)'; } > "$scratch/firewall-techscreens-society.ail"
+control "tech_screens.ail importing society" r12 "$scratch/firewall-techscreens-society.ail"
+{ cat sim/loop/tech.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-tech-truth.ail"
+control "tech.ail importing truth" r1 "$scratch/firewall-tech-truth.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))

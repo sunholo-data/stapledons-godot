@@ -1,0 +1,243 @@
+module stapledons/sim/loop/tech_screens
+
+-- R3-LOOP-TECH T1 / T2 / T2s (design_docs/planned/r3/loop-tech.md §6; D-21, D-68, D-197, D-198):
+-- pure Tech & Beams panel renderer and BEAMS strip for 48 to 160 columns.
+--
+-- THE FIREWALL (D-68). Imports ONLY ./types, ./draw, and std/*. NEVER imports tech.ail,
+-- society.ail, state.ail, truth.ail, or any truth module. Verified by tools/loop_firewall.sh.
+--
+-- KEYBINDING NOTE: key `k` (and `K`) are already bound to the Chart lens & sort bar on
+-- play/loop-lab, and `T` is reserved for Transmit (L3). This panel uses `B` (Beams & Tech).
+
+import ./types (BeamView, TechItemView, TechView)
+import ./draw (
+  Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap,
+  Span, sp, tx, fit, padText, bar, keycap, lineCells, renderLines, thousands, kilograms, fixed
+)
+import std/list (map, filter, length, drop, foldl, flatMap, enumerate)
+import std/option (Option, Some, None)
+import std/string (formatFixed, repeat, join)
+import std/math (maxInt, minInt)
+
+export pure func techPanelKey() -> string = "B"
+
+-- Single-cell glyphs used by this panel (verified against draw.cellOf == 1 in tech_test.ail).
+export pure func techGlyphs() -> [string] = [
+  "■", "◆", "◷", "○", "☉", "✧", "❀", "†", "⇄", "◈", "●", "☀", "▸", "▰", "▱", "█", "░", "─", "│", "┬", "┴", "▶"
+]
+
+pure func sectionGlyph(sec: string) -> Span = match sec {
+  "built" => sp(Good, "■"),
+  "can_build" => sp(Key, "◆"),
+  "coming" => sp(Earth, "◷"),
+  _ => sp(Dim, "○")
+}
+
+pure func sourceTone(src: string) -> Tone = match src {
+  "earth" => Earth,
+  "civ" => Light,
+  "bio_microbial" => Good,
+  "bio_complex" => Good,
+  "remnant" => Warn,
+  "spire" => Spire,
+  "known" => Ship,
+  _ => Dim
+}
+
+pure func fmtRate(r: float) -> string =
+  if r >= 1.0e9 then "${formatFixed(r / 1.0e9, 1)}G ph/s"
+  else if r >= 1.0e6 then "${formatFixed(r / 1.0e6, 1)}M ph/s"
+  else if r >= 1.0e3 then "${formatFixed(r / 1.0e3, 0)}k ph/s"
+  else "${formatFixed(r, 0)} ph/s"
+
+pure func fmtDuration(y: float) -> string =
+  if y < 1.0 / 365.25 then "${formatFixed(y * 365.25 * 24.0, 1)} h"
+  else if y < 0.25 then "${formatFixed(y * 365.25, 0)} d"
+  else if y < 10.0 then "${formatFixed(y, 1)} y"
+  else "${formatFixed(y, 0)} y"
+
+pure func countSection(sec: string, xs: [TechItemView], acc: int) -> int = match xs {
+  [] => acc,
+  h :: rest => countSection(sec, rest, if h.section == sec then acc + 1 else acc)
+}
+
+pure func filterSection(sec: string, xs: [TechItemView]) -> [TechItemView] = match xs {
+  [] => [],
+  h :: rest => if h.section == sec then h :: filterSection(sec, rest) else filterSection(sec, rest)
+}
+
+-- Compact action bar hint for every panel: [B] tech ◆1 ◷2 ●☉
+export pure func techBarHint(tv: TechView) -> [Span] = {
+  let canN = countSection("can_build", tv.items, 0);
+  let comN = countSection("coming", tv.items, 0);
+  let earthDot = match tv.beams {
+    b :: _ => if b.inBeam then sp(Good, "●${b.senderGlyph}") else sp(Warn, "○${b.senderGlyph}"),
+    [] => sp(Dim, "○☉")
+  };
+  [keycap(techPanelKey()), tx(" tech "), sp(if canN > 0 then Key else Dim, "◆${show(canN)} "), sp(if comN > 0 then Earth else Dim, "◷${show(comN)} "), earthDot]
+}
+
+pure func renderOneBeam(b: BeamView, w: int) -> [[Span]] = {
+  let dot = if b.inBeam then sp(Good, "● in beam") else sp(Warn, "○ out (${b.reason})");
+  let lightStr = "E.Y. ${formatFixed(b.newestLightYear, 0)}";
+  let l1 =
+    if w >= 92 then
+      [sp(Title, " BEAMS  "), sp(Earth, "${b.senderGlyph} ${b.sender} "), dot,
+       sp(Dim, " · D "), sp(Ship, formatFixed(b.doppler, 2)),
+       sp(Dim, " · light "), sp(Earth, lightStr),
+       sp(Dim, " · ${fmtRate(b.photonsPerS)} (${formatFixed(b.distanceLy, 0)} ly)")]
+    else
+      [sp(Title, " BEAMS "), sp(Earth, "${b.senderGlyph} ${b.sender} "), dot,
+       sp(Dim, " · D "), sp(Ship, formatFixed(b.doppler, 2)),
+       sp(Dim, " · "), sp(Earth, lightStr)];
+  let wordPart = match b.lastWordArrivedYear {
+    Some(wy) => "our word reached Sol E.Y. ${formatFixed(wy, 0)}",
+    None => "no word sent yet"
+  };
+  let beamPart = match b.lastBeamYear {
+    Some(by) => " · last beam E.Y. ${formatFixed(by, 0)}",
+    None => ""
+  };
+  let newsPart = match b.news {
+    Some(msg) => " · news: ${msg}",
+    None => ""
+  };
+  let l2 =
+    if w >= 92 then
+      [sp(Dim, "        ${wordPart}${beamPart}"), sp(Warn, newsPart)]
+    else
+      [sp(Dim, "       ${wordPart}"), sp(Warn, newsPart)];
+  [fit(l1, w), fit(l2, w)]
+}
+
+pure func renderBeamsList(beams: [BeamView], w: int) -> [[Span]] = match beams {
+  [] => [],
+  b :: rest => renderOneBeam(b, w) ++ renderBeamsList(rest, w)
+}
+
+-- BEAMS strip (D-68: shows ONLY beam geometry, Doppler, newest light, last beam year,
+-- last word arrived year, and light-cone-gated news).
+export pure func renderBeamsStrip(beams: [BeamView], mindsBelieved: int, width: int) -> [[Span]] = {
+  let w = if width < 48 then 48 else width;
+  let rows = match beams {
+    [] => [fit([sp(Title, " BEAMS "), sp(Dim, "none")], w)],
+    _ => renderBeamsList(beams, w)
+  };
+  let civLine =
+    if w >= 92 then
+      fit([sp(Dim, "        "), sp(Light, "✧"), sp(Dim, " no civilisation broadcasts yet: contact first (minds believed: ${show(mindsBelieved)})")], w)
+    else
+      fit([sp(Dim, "       "), sp(Light, "✧"), sp(Dim, " none yet: contact first")], w);
+  rows ++ [civLine]
+}
+
+pure func rowLine(it: TechItemView, isSel: bool, width: int) -> [Span] = {
+  let cur = if isSel then sp(Key, "▸ ") else tx("  ");
+  let gSec = sectionGlyph(it.section);
+  let gSrc = sp(sourceTone(it.source), it.sourceGlyph);
+  let right =
+    if it.section == "can_build" then sp(Mass, " ${formatFixed(it.massKg, 0)} kg")
+    else if it.section == "coming" then {
+      let eta = match it.toFinishAtRestYears { Some(y) => fmtDuration(y), None => "silent" };
+      let ry = match it.readyYear { Some(r) => "E.Y. ${formatFixed(r, 0)} ", None => "" };
+      sp(Earth, " ${ry}${eta}")
+    }
+    else if it.section == "built" then sp(Good, " ${it.effectNow}")
+    else sp(Dim, " ${it.effectNow}");
+  let nameW = maxInt(10, minInt(18, width - 22));
+  fit([cur, gSec, gSrc, tx(" "), sp(if isSel then Strong else Plain, padText(it.name, nameW)), right], width)
+}
+
+pure func mapRows(xs: [TechItemView], selectedId: string, width: int) -> [[Span]] = match xs {
+  [] => [],
+  it :: rest => rowLine(it, it.id == selectedId, width) :: mapRows(rest, selectedId, width)
+}
+
+pure func sectionLines(tv: TechView, sec: string, title: string, glyph: Span, selectedId: string, width: int) -> [[Span]] = {
+  let xs = filterSection(sec, tv.items);
+  if length(xs) == 0 then []
+  else [fit([tx(" "), glyph, sp(Title, " ${title}")], width)] ++ mapRows(xs, selectedId, width)
+}
+
+-- Detailed card for one TechItemView, formatted to exact `width` cells.
+export pure func renderTechDetail(it: TechItemView, width: int) -> [[Span]] = {
+  let w = if width < 28 then 28 else width;
+  let gSec = sectionGlyph(it.section);
+  let gSrc = sp(sourceTone(it.source), it.sourceGlyph);
+  let head = fit([tx(" "), gSec, gSrc, sp(Title, " ${it.name}")], w);
+  let srcLine = fit([sp(Dim, "   from    "), sp(sourceTone(it.source), it.source)], w);
+  let effLine =
+    if it.effectNext != "" then fit([sp(Dim, "   effect  "), sp(Good, it.effectNext)], w)
+    else fit([sp(Dim, "   effect  "), sp(Plain, it.effectNow)], w);
+  let costLine =
+    if it.massKg > 0.0 then [fit([sp(Dim, "   cost    "), sp(Mass, "${formatFixed(it.massKg, 0)} kg free mass")], w)]
+    else [];
+  let clockLines =
+    if it.section == "coming" then {
+      let ready = match it.readyYear { Some(r) => "ready E.Y. ${formatFixed(r, 0)}", None => "unscheduled" };
+      let pct = formatFixed(it.bitsShare * 100.0, 0);
+      let barW = maxInt(6, minInt(16, w - 26));
+      let restS = match it.toFinishAtRestYears { Some(y) => fmtDuration(y), None => "never (silent)" };
+      let legS = match it.toFinishOnLegYears { Some(y) => fmtDuration(y), None => "never" };
+      [
+        fit([sp(Dim, "   clock   "), sp(Earth, ready)], w),
+        fit([sp(Dim, "   bits    ")] ++ bar(Ship, it.bitsShare, barW) ++ [tx(" ${pct} %")], w),
+        fit([sp(Dim, "   finish  "), sp(Ship, "rest ${restS}"), sp(Dim, " · leg ${legS}")], w)
+      ]
+    }
+    else [];
+  let catchLine = [fit([sp(Dim, "   catch   "), tx(it.catchText)], w)];
+  let shareLine = if it.sharedGapNote == "" then [] else [fit([sp(Dim, "   shares  "), tx(it.sharedGapNote)], w)];
+  let actionLine =
+    if it.buildKey != "" then [fit([tx("   "), keycap("u"), tx(" build · "), keycap("y"), sp(Bad, " final")], w)]
+    else [];
+  [head, srcLine, effLine] ++ costLine ++ clockLines ++ catchLine ++ shareLine ++ actionLine
+}
+
+pure func zipPane(left: [[Span]], right: [[Span]], lw: int, rw: int, rows: int) -> [[Span]] =
+  if rows <= 0 then []
+  else {
+    let l = match left { x :: _ => x, [] => fit([], lw) };
+    let r = match right { x :: _ => x, [] => fit([], rw) };
+    let lRest = match left { _ :: xs => xs, [] => [] };
+    let rRest = match right { _ :: xs => xs, [] => [] };
+    (l ++ [sp(Dim, " │ ")] ++ r) :: zipPane(lRest, rRest, lw, rw, rows - 1)
+  }
+
+-- Full Tech & Beams panel renderer for 48 to 160 columns.
+export pure func renderTechPanel(tv: TechView, selected: int, width: int) -> [[Span]] = {
+  let w = if width < 48 then 48 else width;
+  let nItems = length(tv.items);
+  let selIdx = if nItems == 0 then 0 else ((selected % nItems) + nItems) % nItems;
+  let selOpt = match drop(selIdx, tv.items) { x :: _ => Some(x), [] => None };
+  let selId = match selOpt { Some(x) => x.id, None => "" };
+  let header = fit([sp(Title, " ${techPanelKey()} Tech · what the ship knows"), sp(Dim, "   "), sp(Mass, "free ${kilograms(tv.freeMassKg)}")], w);
+  let beams = renderBeamsStrip(tv.beams, tv.mindsBelieved, w);
+  let sep = fit([sp(Dim, repeat("─", w))], w);
+  let noLine = fit([sp(Dim, " no: ${join(", ", tv.notInTree)}")], w);
+  let footer = fit([tx(" "), keycap("u"), tx(" build  "), keycap("↑↓"), tx(" choose  "), keycap("Esc"), tx(" Bridge")], w);
+  let body =
+    if w >= 88 then {
+      let leftW = (w - 3) / 2;
+      let rightW = w - 3 - leftW;
+      let left =
+        sectionLines(tv, "built", "BUILT", sp(Good, "■"), selId, leftW) ++
+        sectionLines(tv, "can_build", "CAN BUILD", sp(Key, "◆"), selId, leftW) ++
+        sectionLines(tv, "coming", "COMING", sp(Earth, "◷"), selId, leftW) ++
+        sectionLines(tv, "not_found", "NOT YET FOUND", sp(Dim, "○"), selId, leftW);
+      let right = match selOpt {
+        Some(it) => renderTechDetail(it, rightW),
+        None => [fit([sp(Dim, " no items")], rightW)]
+      };
+      let total = maxInt(length(left), length(right));
+      zipPane(left, right, leftW, rightW, total)
+    }
+    else
+      sectionLines(tv, "built", "BUILT", sp(Good, "■"), selId, w) ++
+      sectionLines(tv, "can_build", "CAN BUILD", sp(Key, "◆"), selId, w) ++
+      sectionLines(tv, "coming", "COMING", sp(Earth, "◷"), selId, w) ++
+      sectionLines(tv, "not_found", "NOT YET FOUND", sp(Dim, "○"), selId, w) ++
+      [sep] ++
+      (match selOpt { Some(it) => renderTechDetail(it, w), None => [] });
+  [header] ++ beams ++ [sep] ++ body ++ [noLine, sep, footer]
+}
