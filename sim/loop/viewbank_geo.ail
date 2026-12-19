@@ -51,12 +51,12 @@ pure func geoU(seed: int, world: string, slot: int) -> float =
   unit53(keyed(seed, geoDomain(), idHash(world), slot))
 
 -- Base surface albedo from water class and draw uniforms (ocean ~0.06-0.10, ice ~0.55-0.75,
--- land ~0.16-0.36; Tian & Ida class shares, Design).
+-- land ~0.16-0.36; Tian & Ida class shares, Design; biosphere emits "dune" for dry worlds).
 pure func cellBaseAlbedo(waterClass: string, oceanFrac: float, uKind: float, uVar: float) -> float = {
   let oFrac = clampF(oceanFrac, 0.0, 1.0);
   if waterClass == "ice" then 0.55 + 0.20 * uVar
   else if uKind < oFrac then 0.06 + 0.04 * uVar
-  else if waterClass == "arid" then 0.28 + 0.14 * uVar
+  else if waterClass == "dune" || waterClass == "arid" then 0.28 + 0.14 * uVar
   else if waterClass == "ocean" then 0.14 + 0.10 * uVar
   else 0.16 + 0.18 * uVar
 }
@@ -116,25 +116,36 @@ export pure func surfaceSliceAlbedo(g: GeoSurface, lon: int) -> float = {
 export pure func rawLongitudeAlbedos(g: GeoSurface) -> [float] =
   map(\lon. surfaceSliceAlbedo(g, lon), range(0, g.lonSlices))
 
+-- Slice-averaged kernel weight centered at offset = 0 (kernelWeight peaks at phi = phase / 2).
+-- Sub-samples 5 midpoints across slice width `sliceW` so the 60-deg FWHM kernel at quadrature
+-- smoothly weights adjacent 45-deg slices instead of vanishing at discrete centers +-pi/4.
+pure func sliceKernelWeight(offsetRad: float, sliceW: float, phaseRad: float) -> float = {
+  let halfPhase = phaseRad / 2.0;
+  let offs = [-0.4, -0.2, 0.0, 0.2, 0.4];
+  let total = foldl(\acc f. acc + kernelWeight(offsetRad + f * sliceW + halfPhase, phaseRad), 0.0, offs);
+  total / 5.0
+}
+
 -- Smooth the 8 longitude slices with observe/imaging.kernelWeight (OB-225, Cowan et al. 2009).
+-- Centered on slice `i` (peak at offset 0) and sub-sampled across each slice's angular width.
 -- For a tidally locked world, weights the permanent day side terminator-to-terminator.
 export pure func smoothAlbedoSlices(g: GeoSurface, phaseRad: float) -> [float] = {
   let n = g.lonSlices;
   let raw = rawLongitudeAlbedos(g);
   let clampedPhase = clampF(phaseRad, 0.0, pi());
+  let sliceW = if g.locked then pi() / intToFloat(n) else 2.0 * pi() / intToFloat(n);
   map(\i. {
     let accPair = foldl(\acc j. {
       let (wTot, vTot) = acc;
-      let dLon = if g.locked
-        then (intToFloat(j - i) / intToFloat(n)) * pi()
+      let offsetRad = if g.locked
+        then intToFloat(j - i) * sliceW
         else {
-          let rawDiff = intToFloat(j - i) * 2.0 * pi() / intToFloat(n);
-          let centered = if rawDiff > pi() then rawDiff - 2.0 * pi()
-            else if rawDiff < 0.0 - pi() then rawDiff + 2.0 * pi()
-            else rawDiff;
-          centered
+          let rawDiff = intToFloat(j - i) * sliceW;
+          if rawDiff > pi() then rawDiff - 2.0 * pi()
+          else if rawDiff < 0.0 - pi() then rawDiff + 2.0 * pi()
+          else rawDiff
         };
-      let w = kernelWeight(dLon, clampedPhase);
+      let w = sliceKernelWeight(offsetRad, sliceW, clampedPhase);
       (wTot + w, vTot + w * nthOr(raw, j, 0.25))
     }, (0.0, 0.0), range(0, n));
     let (wTot, vTot) = accPair;
@@ -167,7 +178,8 @@ export pure func observeLightCurve(
   else {
     let wholeTurns = floatToInt(floor(req.turnsCovered + 1.0e-9));
     let safeTurns = if wholeTurns < req.wholeTurns then req.wholeTurns else wholeTurns;
-    let snrPerSlice = req.hourSnr * sqrt(req.turnsCovered / intToFloat(req.wholeTurns));
+    -- Fold over ALL covered turns (OB-224): S/N grows by sqrt(turnsCovered).
+    let snrPerSlice = req.hourSnr * sqrt(req.turnsCovered);
     let photonErr = if snrPerSlice <= 0.0 then 0.10 else 1.0 / snrPerSlice;
     -- Cowan 2009: ~2% 24-hour cloud variability averaged down across turns.
     let cloudErr = 0.02 / sqrt(intToFloat(if safeTurns < 1 then 1 else safeTurns));

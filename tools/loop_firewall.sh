@@ -52,6 +52,10 @@
 #      or names society-truth support/sigma/faction/bloc helpers or fields, and types.ail declares no
 #      View field named sigma, support, factionPower, factionUnrest, worldUnrest, worldSigma, bloc or
 #      blocs (crew unrest in CrewView.unrest and astrometric sigmaMas stay distinct).
+#   R14 (R3-LOOP-VIEW-BANK M9, D-68, AC19) viewbank_geo is truth: no client (the projection, every
+#      renderer, knowledge.ail, catalogue.ail, hunt.ail, counsel.ail) imports viewbank_geo by any path
+#      or names GeoSurface, drawGeoSurface, surfaceSliceAlbedo, rawLongitudeAlbedos, smoothAlbedoSlices,
+#      observeLightCurve or geoDomain, and types.ail declares no GeoSurface/geoSurface field.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail and society.ail read histories.
 #
@@ -127,8 +131,20 @@ r12_types() {
   hits=$(code "$1" | grep -E "$re_soc_type") && { echo "$1: declares a society-truth field on the client contract (R12): $hits"; return 1; }
   return 0
 }
+re_geo_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?viewbank_geo[[:space:](]'
+re_geo_name='(^|[^[:alnum:]_])(GeoSurface|drawGeoSurface|surfaceSliceAlbedo|rawLongitudeAlbedos|smoothAlbedoSlices|observeLightCurve|geoDomain)([^[:alnum:]_]|$)'
+re_geo_type='(^|[^[:alnum:]_])(GeoSurface|geoSurface)([[:space:]:]|$)'
+r14() {
+  hits=$(code "$1" | grep -E "$re_geo_import") && { echo "$1: imports the hidden geo surface module (R14): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_geo_name") && { echo "$1: names hidden geo surface types/helpers (R14): $hits"; return 1; }
+  return 0
+}
+r14_types() {
+  hits=$(code "$1" | grep -E "$re_geo_type") && { echo "$1: declares a hidden geo surface field on the client contract (R14): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r14 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -164,6 +180,7 @@ client "$counsel" || fail=1
 r9 "$counsel" || fail=1
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 r12_types sim/loop/types.ail || fail=1
+r14_types sim/loop/types.ail || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
@@ -256,8 +273,16 @@ control "view.ail naming σ" r12 "$scratch/firewall-view-glyph-sigma.ail"
 control "types.ail declaring a support View field" r12_types "$scratch/firewall-types-support.ail"
 { cat sim/loop/types.ail; printf '%s\n' 'export type BadView2 = { bloc: string }'; } > "$scratch/firewall-types-bloc.ail"
 control "types.ail declaring a bloc View field" r12_types "$scratch/firewall-types-bloc.ail"
+control "absolute viewbank_geo import" r14 "$(c geo-abs 'import stapledons/sim/loop/viewbank_geo (GeoSurface)')"
+control "relative ./viewbank_geo import" r14 "$(c geo-rel 'import ./viewbank_geo (drawGeoSurface)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let g = drawGeoSurface(7, "w", "ocean", 0.7, 0.5, 24.0, false)'; } > "$scratch/firewall-view-geo.ail"
+control "view.ail calling drawGeoSurface (R14)" client "$scratch/firewall-view-geo.ail"
+{ cat sim/loop/viewbank.ail; printf '%s\n' '  let lc = observeLightCurve(g, 4.0, 259200.0, true, inp, 0.0, 1.57)'; } > "$scratch/firewall-viewbank-geo.ail"
+control "viewbank.ail calling observeLightCurve (R14)" renderer "$scratch/firewall-viewbank-geo.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadGeoView = { geoSurface: string }'; } > "$scratch/firewall-types-geo.ail"
+control "types.ail declaring a geoSurface View field (R14)" r14_types "$scratch/firewall-types-geo.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); $n controls caught)"
