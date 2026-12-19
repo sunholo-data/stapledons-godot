@@ -1,0 +1,136 @@
+module stapledons/sim/loop/landing
+
+-- R3-LOOP-LANDING-CONTACT M2 (design_docs/planned/r3/loop-landing-contact.md §§0-1, §9-§10;
+-- AC4, AC17; ledger D-69, D-203, D-207): pure helpers for the bubble's effective mass (m_eff),
+-- the at-rest rule, ceiling (c), and altitude validation.
+--
+-- Pure and strict-bytecode clean: imports only std/* and sunholo/relativity/bubble (gate 3).
+-- No truth import, no state.ail import, no I/O. M3+ (landing/lift cards, strikes, screens) builds
+-- on these helpers without modifying the M2 contract.
+
+import pkg/sunholo/relativity/bubble (displacedVolume, floatDensity)
+import std/list (any)
+import std/result (Result, Ok, Err)
+import std/string (formatFixed)
+
+-- The contact rules version a new game plays (Setup.contactRules, header "contact_rules").
+-- Runs recorded before M2 omit the field, decode as 0, and replay unchanged with m_eff fixed at
+-- 1 kg and no landing/m_eff changes permitted.
+export pure func contactRulesNow() -> int = 1
+
+-- Canon baseline effective mass (D-69): 1 kg until lowered by a future discovery.
+export pure func defaultMeffKg() -> float = 1.0
+
+-- Floor on m_eff (D-69; §1): 1 kg until lowered by a discovery.
+export pure func meffFloorKg() -> float = 1.0
+
+-- Nominal total contents mass M_true (bubble-resources §4a; §1): ~200 t (200,000 kg),
+-- falling as free mass is spent.
+export pure func contentsMassKg() -> float = 200000.0
+
+-- Design factor for ceiling (c) (D-207, OQ-L1): m_eff <= max(M_true, 2 * rho_local * V).
+export pure func ceilingDisplacementFactor() -> float = 2.0
+
+-- Canon bubble radius (HB-1): 100 m.
+export pure func defaultBubbleRadiusM() -> float = 100.0
+
+-- Earth twin sea-level air density, US Standard Atmosphere 1976 (kg/m^3; §2.1).
+export pure func earthSeaLevelDensity() -> float = 1.225
+
+-- Valid altitude states (§10).
+export pure func allAltitudes() -> [string] = ["orbit1000", "orbit400", "float", "ground", "descending"]
+
+-- Default altitude at game start and on arrival in orbit (D-204, §10).
+export pure func defaultAltitude() -> string = "orbit1000"
+
+export pure func isValidAltitude(alt: string) -> bool = any(\a. a == alt, allAltitudes())
+
+-- An altitude counts as at-rest only when valid and not mid-descent.
+export pure func isRestAltitude(alt: string) -> bool = isValidAltitude(alt) && alt != "descending"
+
+-- Only the docked phase (no cruise, plan, survey, council decision, or ended run) is at rest.
+export pure func isRestPhase(phase: string) -> bool = phase == "docked"
+
+export pure func validateAltitude(alt: string) -> Result[string, string] =
+  if isValidAltitude(alt) then Ok(alt)
+  else Err("unknown altitude: ${alt}")
+
+-- Remaining ship contents mass M_true (kg): starts at contentsMassKg() (200 t) when
+-- freeMassKg == startFreeMassKg (50 t) and falls as free mass is spent (or rises by
+-- basking mass-energy). Dry structure/crew mass is floored at 0.
+export pure func shipContentsKg(freeMassKg: float, startFreeMassKg: float) -> float = {
+  let dry = if contentsMassKg() > startFreeMassKg then contentsMassKg() - startFreeMassKg else 0.0;
+  let free = if freeMassKg > 0.0 && freeMassKg == freeMassKg then freeMassKg else 0.0;
+  dry + free
+}
+
+pure func inRadiusDomain(r: float) -> bool = r == r && r >= 1.0e-12 && r <= 1.0e40
+
+pure func inMassDomain(m: float) -> bool = m == m && m >= 1.0e-12 && m <= 1.0e40
+
+-- Touchdown mass rho_ground * V (kg; HB-150: 5,131 t for Earth sea-level air at R = 100 m).
+export pure func touchdownMassKg(rhoGround: float, radiusM: float) -> float =
+  if rhoGround == rhoGround && rhoGround > 0.0 && rhoGround <= 1.0e40 && inRadiusDomain(radiusM)
+  then rhoGround * displacedVolume(radiusM)
+  else 0.0
+
+-- Ceiling (c) (D-207, OQ-L1; §1): max(M_true, 2 * rho_local * V).
+-- In vacuum/space (rho_local == 0), this is M_true. On the ground, it is the larger of M_true
+-- and twice the mass of the displaced local air.
+export pure func meffCeilingWith(contentsKg: float, rhoLocal: float, radiusM: float) -> float = {
+  let base = if contentsKg == contentsKg && contentsKg > 0.0 && contentsKg <= 1.0e40 then contentsKg else 0.0;
+  let disp = ceilingDisplacementFactor() * touchdownMassKg(rhoLocal, radiusM);
+  if disp > base then disp else base
+}
+
+export pure func meffCeilingKg(rhoLocal: float, radiusM: float) -> float =
+  meffCeilingWith(contentsMassKg(), rhoLocal, radiusM)
+
+-- Ambient medium density (kg/m^3) for ceiling (c) from the ship's altitude:
+--   orbit1000 / orbit400 : 0.0 (space; ceiling is M_true)
+--   ground               : max(0, rhoGround)
+--   float                : bubble.floatDensity(meffKg, radiusM) (neutral buoyancy: 2*rho*V == 2*meffKg)
+--   descending / unknown : 0.0 (mid-descent m_eff changes are refused before ceiling check)
+export pure func altitudeDensityKgM3(alt: string, rhoGround: float, meffKg: float, radiusM: float) -> float =
+  if alt == "ground" then (if rhoGround == rhoGround && rhoGround > 0.0 && rhoGround <= 1.0e40 then rhoGround else 0.0)
+  else if alt == "float" then (if inMassDomain(meffKg) && inRadiusDomain(radiusM) then floatDensity(meffKg, radiusM) else 0.0)
+  else 0.0
+
+-- Enforce the at-rest rule (D-203 (2), AC4) and rules versioning (AC17).
+export pure func checkAtRestForMeff(contactRules: int, phase: string, altitude: string) -> Result[bool, string] =
+  if contactRules < 1 then Err("effective mass changes are disabled in runs recorded before contact_rules")
+  else if phase == "ended" then Err("cannot change effective mass: the run has ended")
+  else if phase == "in_flight" then Err("cannot change effective mass in flight: m_eff changes only at rest in the local frame (D-203)")
+  else if phase != "docked" then Err("cannot change effective mass while ${phase}: m_eff changes only at rest in the local frame (D-203)")
+  else if not isValidAltitude(altitude) then Err("cannot change effective mass: unknown altitude ${altitude}")
+  else if altitude == "descending" then Err("cannot change effective mass mid-descent: m_eff changes only at rest in the local frame (D-203)")
+  else Ok(true)
+
+-- Full M2 validation for changing m_eff:
+--   1. contact_rules >= 1 (old runs replay unchanged)
+--   2. at-rest rule: phase == "docked" and valid altitude != "descending"
+--   3. finite/domain checks on inputs
+--   4. floor: targetKg >= 1.0 kg (D-69)
+--   5. ceiling (c): targetKg <= max(contentsKg, 2 * rhoLocal * V)
+export pure func validateMeffChange(contactRules: int, phase: string, altitude: string, contentsKg: float, rhoLocal: float, radiusM: float, targetKg: float) -> Result[float, string] =
+  match checkAtRestForMeff(contactRules, phase, altitude) {
+    Err(e) => Err(e),
+    Ok(_) =>
+      if targetKg != targetKg || contentsKg != contentsKg || rhoLocal != rhoLocal || radiusM != radiusM then Err("effective mass inputs must be finite")
+      else if rhoLocal < 0.0 || rhoLocal > 1.0e40 then Err("local ambient density out of bounds")
+      else if contentsKg < 0.0 || contentsKg > 1.0e40 then Err("ship contents mass out of bounds")
+      else if not inRadiusDomain(radiusM) then Err("bubble radius out of bounds")
+      else if targetKg < meffFloorKg() then Err("effective mass ${formatFixed(targetKg, 2)} kg is below the ${formatFixed(meffFloorKg(), 0)} kg floor (D-69)")
+      else {
+        let ceilKg = meffCeilingWith(contentsKg, rhoLocal, radiusM);
+        if targetKg > ceilKg then Err("effective mass ${formatFixed(targetKg, 1)} kg exceeds ceiling ${formatFixed(ceilKg, 1)} kg (max of ship contents and 2x displaced medium)")
+        else Ok(targetKg)
+      }
+  }
+
+-- Minimal M2 altitude validation (no M3 landing/lift cards or descent steps yet).
+export pure func validateAltitudeAt(contactRules: int, phase: string, alt: string) -> Result[string, string] =
+  if contactRules < 1 then Err("altitude changes are disabled in runs recorded before contact_rules")
+  else if phase == "ended" then Err("cannot change altitude: the run has ended")
+  else if phase == "in_flight" then Err("cannot change altitude in flight")
+  else validateAltitude(alt)

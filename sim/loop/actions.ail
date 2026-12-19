@@ -6,10 +6,11 @@ module stapledons/sim/loop/actions
 -- and finder.candidate). legal(s) lists the actions legal now; every cost is copied from those
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
-import stapledons/sim/loop/types (Action, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
-import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin, chartedMax)
+import stapledons/sim/loop/types (Action, Refusal, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
+import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, startMassKg, origin, chartedMax)
+import stapledons/sim/loop/landing (shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange)
 import stapledons/sim/loop/truth (WorldPos)
-import stapledons/sim/loop/knowledge (Knowledge, predictAt)
+import stapledons/sim/loop/knowledge (Knowledge, predictAt, sweepProspect, watchProspect, sweepForecastLine, watchForecastLine)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/evidence (WorldBelief, detections, quantityName, technoStatus, toWorldsBelief, narrowbandStatus, tvReachLy, radarReachLy, radarCrossingChance)
 import stapledons/sim/data/detect (shipSuite)
@@ -19,7 +20,8 @@ import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, Conserve
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find, nth)
 import pkg/sunholo/observe/survey (tourOrder, nnTourLengthEstimate, hopMassKg, hopTimeS)
-import pkg/sunholo/observe/constants (auM)
+import pkg/sunholo/observe/constants (auM, pi)
+import pkg/sunholo/observe/microlens (shellNewShare)
 import stapledons/sim/universe (canonDisc)
 import pkg/sunholo/worlds/disc (starsWithin)
 import std/math (sqrt)
@@ -1073,7 +1075,34 @@ pure func thousandsText(x: float) -> string = {
 export pure func presetLine(p: SweepPlan) -> string =
   "${p.preset.key} ${p.preset.name}: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c, ${formatFixed(p.cost.shipYears, 1)} ship y, ${formatFixed(p.cost.earthYears, 1)} Earth y, ${thousandsText(p.cost.massKg)} kg"
 
--- The card (D-21): what is swept, how, what a stop reads, every preset's costs, what a find is.
+-- Overlap fraction of sphere (centre s.pos, radius r) with sphere (radius bigR, distance d):
+-- uses OB-242 shellNewShare when radii match, exact spherical-lens volume otherwise.
+pure func sphereOverlap(r: float, bigR: float, d: float) -> float =
+  if r <= 0.0 || bigR <= 0.0 || d >= r + bigR then 0.0
+  else if d + r <= bigR then 1.0
+  else if d + bigR <= r then (bigR * bigR * bigR) / (r * r * r)
+  else if r == bigR then 1.0 - shellNewShare(r, d)
+  else {
+    let s = r + bigR - d;
+    let v = pi() * s * s * (d * d + 2.0 * d * (r + bigR) - 3.0 * (r - bigR) * (r - bigR)) / (12.0 * d);
+    let f = v / (4.0 / 3.0 * pi() * r * r * r);
+    if f < 0.0 then 0.0 else if f > 1.0 then 1.0 else f
+  }
+
+-- FGK stars in this sweep's sphere not yet checked by any sweep (here or at another lens, §B1).
+export pure func unsweptFgk(s: GameState, p: SweepPlan) -> float = {
+  let r = p.preset.radiusLy;
+  let hereLeft = if p.done >= 1.0 then 0.0 else 1.0 - p.done;
+  let otherCov = foldl(\m w. if w.lensAt == s.at || w.done <= 0.0 then m else {
+    let c = w.done * sphereOverlap(r, w.radiusLy, norm(sub(s.pos, w.from)));
+    if c > m then c else m
+  }, 0.0, s.sweeps);
+  let rem = hereLeft * (1.0 - otherCov);
+  if rem <= 0.0 then 0.0 else p.stars.fgk * rem
+}
+
+-- The card (D-21): what is swept, how, what a stop reads, every preset's costs, the ship's forecast
+-- (H7, §B1, OQ-H11: expected finds and P(>=1), never "recommended"), what a find is.
 export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
   ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)${measuredWords(p.stars)}",
    "hover ${formatFixed(holeRadiusM(p.dl) / auM(), 1)} AU from the hole on each star's focal line; hops of ${formatFixed(p.hopAu, 3)} AU at ${formatFixed(p.preset.beta, 3)} c, ${thousandsText(p.tourAu)} AU in all (nearest neighbour, estimated)",
@@ -1083,6 +1112,7 @@ export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
   ++ (if s.setup.sweepCards then ["a crew card pauses the sweep: answering it goes on; the card also offers to stop the sweep there"] else [])
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
+  ++ [sweepForecastLine(sweepProspect(s.knowledge, unsweptFgk(s, p), s.setup.surveyRules >= 2))]
   ++ ["a find is a candidate: a single look (g) at it confirms"]
 
 pure func leftPct(x: float) -> string = if x > 0.0 && x < 0.095 then "${formatFixed(100.0 * x, 1)}%" else "${formatFixed(100.0 * x, 0)}%"
@@ -1215,7 +1245,41 @@ pure func watchAction(s: GameState, pr: WatchPreset) -> Action = {
     reasons: ["hold still and measure where the stars are: a hole passing in front of a distant star nudges it, and the nudge shows",
       "a star counts when its shift passes ${formatFixed(passageSigmas(), 0)} times its position precision (Gaia's, as flown)",
       "already watched from here: ${formatFixed(f.base, 1)} y"] ++ forecastLines(f) ++
-      ["the range is how many holes there might be; finds will narrow it",
+      [watchForecastLine(watchProspect(s.knowledge, s.pos, left)),
+       "the range is how many holes there might be; finds will narrow it",
        "a crew card pauses the watch: answering it goes on; the card also offers to stop the watch there"] ++ baskReasons(s, left)
+  }
+}
+
+-- ------------------------------------------------------------------ landing & m_eff (R3-LOOP-LANDING-CONTACT M2)
+
+-- Explicit phase label for the at-rest rule: distinguishes InFlight from Council (phaseName maps
+-- both to "decision").
+export pure func meffPhase(p: Phase) -> string =
+  match p {
+    Docked => "docked",
+    Planned(_) => "planned",
+    InFlight(_) => "in_flight",
+    Survey(_) => "survey",
+    Council(_) => "council",
+    Over(_) => "ended"
+  }
+
+export pure func meffAtRestAllowed(s: GameState) -> Result[bool, Refusal] =
+  match checkAtRestForMeff(s.setup.contactRules, meffPhase(s.phase), s.altitude) {
+    Ok(ok) => Ok(ok),
+    Err(reason) => Err({ key: "meff", reason: reason })
+  }
+
+-- Effective-mass ceiling (c) at the ship's current altitude and local ground density (kg).
+-- In orbit1000 / orbit400, altitudeDensityKgM3 is 0 so the ceiling is M_true (shipContentsKg).
+export pure func localMeffCeilingKg(s: GameState, rhoGround: float) -> float =
+  meffCeilingWith(shipContentsKg(s.ledger.freeMassKg, startMassKg()), altitudeDensityKgM3(s.altitude, rhoGround, s.meffKg, s.params.bubbleRadiusM), s.params.bubbleRadiusM)
+
+export pure func checkMeffChange(s: GameState, targetKg: float, rhoGround: float) -> Result[float, Refusal] = {
+  let rhoLocal = altitudeDensityKgM3(s.altitude, rhoGround, s.meffKg, s.params.bubbleRadiusM);
+  match validateMeffChange(s.setup.contactRules, meffPhase(s.phase), s.altitude, shipContentsKg(s.ledger.freeMassKg, startMassKg()), rhoLocal, s.params.bubbleRadiusM, targetKg) {
+    Ok(m) => Ok(m),
+    Err(reason) => Err({ key: "meff", reason: reason })
   }
 }

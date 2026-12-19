@@ -9,7 +9,10 @@ import stapledons/sim/loop/hunt (Hunt, Watch, FoundHole, DarkLensRec, emptyHunt,
 import stapledons/sim/loop/types (Event, Setup, View, defaultSetup, canonSetup)
 import stapledons/sim/loop/state (GameState, Phase, Docked, Council)
 import stapledons/sim/loop/step (newGame, stepKey, legal, isStopWatch, stopWatchId)
-import stapledons/sim/loop/actions (refreshOptions)
+import stapledons/sim/loop/actions (refreshOptions, unsweptFgk, sweepPlanOf, sweepPresets, sweepReasons, catalogueStars)
+import stapledons/sim/loop/knowledge (Knowledge, Prospect, SweepProspect, WatchProspect, WorldProspect, NoProspect, literature, sweepProspect, watchProspect, prospectOf, prospectBand, sweepForecastLine, watchForecastLine, baseGasFades)
+import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, HostFGK)
+import stapledons/sim/universe (hzWorldsPerStar)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/record (Input, input, inputLine, replay, replayDigest, headerLine, decodeRun, encodeRun, replayRun)
 import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
@@ -21,7 +24,7 @@ import pkg/sunholo/observe/microlens (lensMassSun)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale, dot)
 import std/list (map, filter, foldl, length, range, all, any, find, last, take, nth)
 import std/string (formatFixed, join, contains, toLower, lines)
-import std/math (sqrt, intToFloat)
+import std/math (sqrt, exp, intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -306,6 +309,124 @@ export pure func destinationProbe(seed: int) -> string = match nearestLone(seed)
   }
 }
 
+-- ------------------------------------------------------------------ H7: prospectOf & forecast cards (AC-H9)
+
+pure func dot8(a: [float], b: [float]) -> float =
+  foldl(\acc i. acc + (match nth(a, i) { Some(x) => x, None => 0.0 }) * (match nth(b, i) { Some(y) => y, None => 0.0 }), 0.0, range(0, 8))
+
+-- A fully swept sphere forecasts 0 new stars, 0 expected finds, and 0% P(>=1), both directly
+-- through sweepProspect, through prospectOf, and on the sweep card at the canon hole; at a
+-- second hole 300 ly away from a finished G1, OB-242 gives 68.75% new stars.
+export pure func checkProspectSwept(seed: int) -> bool = {
+  let k = literature();
+  let zeroTrue = match sweepProspect(k, 0.0, true) { SweepProspect(n, e, p) => n == 0.0 && e == 0.0 && p == 0.0, _ => false };
+  let zeroFalse = match sweepProspect(k, 0.0, false) { SweepProspect(n, e, p) => n == 0.0 && e == 0.0 && p == 0.0, _ => false };
+  let zeroLine = sweepForecastLine(SweepProspect(0.0, 0.0, 0.0)) == "forecast (makers' gas): expected 0 finds, P(>=1) 0% (0 unswept stars)";
+  let zeroAct = { key: "G1", kind: "deepsurvey", label: "", target: "hole", choice: "",
+    cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] };
+  let zeroViaApi = match prospectOf(k, zeroAct) { SweepProspect(n, e, p) => n == 0.0 && e == 0.0 && p == 0.0, _ => false };
+  let g1 = match find(\pr. pr.key == "G1", sweepPresets()) { Some(pr) => pr, None => { key: "G1", radiusLy: 300.0, beta: 0.01, name: "near" } };
+  let sAtHole = { newGame(seed, { canonSetup("standard") | life: false }) | at: "hole", atName: "Rogue black hole", pos: sol() };
+  let swDone = { lensAt: "hole", radiusLy: 300.0, done: 1.0, checked: 46036.0, found: [], signs: [], lifeChecked: 0.0,
+    from: sol(), shipYears: 0.0, earthYears: 0.0 };
+  let sSwept = { sAtHole | sweeps: [swDone] };
+  let pSwept = sweepPlanOf(sSwept, g1);
+  let sweptZero = unsweptFgk(sSwept, pSwept) == 0.0
+    && any(\l. contains(l, "expected 0 finds, P(>=1) 0%"), sweepReasons(sSwept, pSwept));
+  let sSecond = { sAtHole | at: "dl1", atName: "Dark lens 1", pos: { x: 300.0, y: 0.0, z: 0.0 }, sweeps: [swDone] };
+  let pSecond = sweepPlanOf(sSecond, g1);
+  let wantNew = pSecond.stars.fgk * 0.6875;
+  let overlapOk = absF(unsweptFgk(sSecond, pSecond) - wantNew) <= 0.01;
+  zeroTrue && zeroFalse && zeroLine && zeroViaApi && sweptZero && overlapOk
+}
+
+-- A fresh sphere's forecast equals the exact posterior mixture computed by hand on a 2-universe
+-- fixture (both constant gas rows and D-201 faded gas rows), and prospectOf dispatches cleanly.
+export pure func checkProspectFixture(_u: int) -> bool = {
+  let base = literature();
+  match (nth(base.nodes, 0), nth(base.nodes, 1)) {
+    (Some(n0), Some(n1)) => {
+      let s0 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+      let s1 = [0.5, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0];
+      let sRem = [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+      let fixConst = { base | nodes: [{ n0 | weight: 0.3 }, { n1 | weight: 0.7 }], weights: [0.3, 0.7], shares: [s0, s1] };
+      let eta = hzWorldsPerStar();
+      let nStars = 1000.0;
+      let gas = likelihoodRow(IndustrialGas, HostFGK);
+      let lam0 = nStars * eta * dot8(s0, gas);
+      let lam1 = nStars * eta * dot8(s1, gas);
+      let expHand = 0.3 * lam0 + 0.7 * lam1;
+      let pHand = 0.3 * (1.0 - exp(0.0 - lam0)) + 0.7 * (1.0 - exp(0.0 - lam1));
+      let constOk = match sweepProspect(fixConst, nStars, false) {
+        SweepProspect(n, e, p) => n == nStars && absF(e - expHand) <= 1.0e-12 && absF(p - pHand) <= 1.0e-12 && e > 0.0 && p > 0.0 && p < 1.0,
+        _ => false
+      };
+      let fixFade = { fixConst | shares: [s0, sRem] };
+      let fades = baseGasFades(fixFade);
+      let fadeOk = match (nth(fades, 0), nth(fades, 1)) {
+        (Some(f0), Some(f1)) => {
+          let gasFade0 = likelihoodRowFaded(IndustrialGas, HostFGK, f0);
+          let gasFade1 = likelihoodRowFaded(IndustrialGas, HostFGK, f1);
+          let lamFade0 = nStars * eta * dot8(s0, gasFade0);
+          let lamFade1 = nStars * eta * dot8(sRem, gasFade1);
+          let expFadeHand = 0.3 * lamFade0 + 0.7 * lamFade1;
+          let pFadeHand = 0.3 * (1.0 - exp(0.0 - lamFade0)) + 0.7 * (1.0 - exp(0.0 - lamFade1));
+          match (sweepProspect(fixFade, nStars, false), sweepProspect(fixFade, nStars, true)) {
+            (SweepProspect(_, eConst, _), SweepProspect(n, eFade, pFade)) =>
+              n == nStars && absF(eFade - expFadeHand) <= 1.0e-12 && absF(pFade - pFadeHand) <= 1.0e-12 && eFade < eConst,
+            _ => false
+          }
+        },
+        _ => false
+      };
+      let g1Act = { key: "G1", kind: "deepsurvey", label: "", target: "hole", choice: "",
+        cost: { shipYears: 3.8, earthYears: 3.8, massKg: 921.0, lightAgeOnArrivalYears: None }, reasons: [] };
+      let g1ApiOk = match (prospectOf(base, g1Act), sweepProspect(base, (catalogueStars(300.0)).fgk, true)) {
+        (SweepProspect(n1a, e1a, p1a), SweepProspect(n2a, e2a, p2a)) =>
+          n1a == n2a && absF(e1a - e2a) <= 1.0e-12 && absF(p1a - p2a) <= 1.0e-12,
+        _ => false
+      };
+      let watchAct = { key: "H5", kind: "holewatch", label: "", target: "Sol", choice: "",
+        cost: { shipYears: 5.0, earthYears: 5.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] };
+      let watchApiOk = match (prospectOf(base, watchAct), watchProspect(base, sol(), 5.0)) {
+        (WatchProspect(fa), WatchProspect(fb)) => fa.chanceLo == fb.chanceLo && fa.chanceHi == fb.chanceHi && fa.depthLy == fb.depthLy,
+        _ => false
+      };
+      let waitAct = { key: "w", kind: "wait", label: "", target: "", choice: "",
+        cost: { shipYears: 1.0, earthYears: 1.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] };
+      let waitNone = match prospectOf(base, waitAct) { NoProspect => true, _ => false };
+      let bandOk = prospectBand(0.0) == "none" && prospectBand(0.05) == "long shot"
+        && prospectBand(0.2) == "fair odds" && prospectBand(0.5) == "likely" && prospectBand(0.9) == "near certain";
+      constOk && fadeOk && g1ApiOk && watchApiOk && waitNone && bandOk
+    },
+    _ => false
+  }
+}
+
+-- Forecast lines appear on sweep cards (G1, G2, G3) and watch cards (H1, H5, H10), with expected
+-- finds and P(>=1), never labelled "recommended" (OQ-H11), and preset order stays unchanged.
+export pure func checkForecastCards(seed: int) -> bool = {
+  let sHole = press(press(newGame(seed, { canonSetup("standard") | life: false }), "1s"), "y");
+  let sweeps = filter(\a. a.kind == "deepsurvey", legal(sHole));
+  let sweepOrderOk = map(\a. a.key, sweeps) == ["G1", "G2", "G3"];
+  let sweepLinesOk = all(\a.
+    any(\l. contains(l, "forecast (makers' gas") && contains(l, "expected ") && contains(l, "P(>=1) "), a.reasons)
+      && all(\l. not contains(toLower(l), "recommend"), a.reasons), sweeps);
+  let sSol = newGame(seed, defaultSetup());
+  let watches = filter(\a. a.kind == "holewatch", legal(sSol));
+  let watchLinesOk = length(watches) == 3 && all(\a.
+    any(\l. contains(l, "forecast (100 ly") && contains(l, "expected ") && contains(l, "P(>=1) "), a.reasons)
+      && all(\l. not contains(toLower(l), "recommend"), a.reasons), watches);
+  let watchScreenOk = match (observe(sSol)).hunt {
+    Some(h) => {
+      let txt = join("\n", textOf(watchCard(observe(sSol), h, "H5", false, faceGlyph, 60)));
+      contains(txt, "P(>=1) within 100 ly") && not contains(toLower(txt), "recommend")
+    },
+    None => false
+  };
+  sweepOrderOk && sweepLinesOk && watchLinesOk && watchScreenOk
+}
+
 export pure func huntVm(_u: int) -> string =
   verdict([
     ("holePopulation", checkHolePopulation(7) && checkHolePopulation(11) && checkHolePopulation(126)),
@@ -315,7 +436,10 @@ export pure func huntVm(_u: int) -> string =
     ("darkLensRecords", checkDarkLensRecords(7) && checkDarkLensRecords(11)),
     ("watchCardBound", checkWatchCardBound(7)),
     ("foundHoleDestination", checkFoundHoleDestination(7)),
-    ("foundHoleRange", checkFoundHoleRange(7))
+    ("foundHoleRange", checkFoundHoleRange(7)),
+    ("prospectSwept", checkProspectSwept(7)),
+    ("prospectFixture", checkProspectFixture(7)),
+    ("forecastCards", checkForecastCards(7))
   ])
 
 -- ------------------------------------------------------------------ captures (for review)

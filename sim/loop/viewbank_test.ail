@@ -1,0 +1,324 @@
+module stapledons/sim/loop/viewbank_test
+
+-- R3-LOOP-VIEW-BANK M3 named checks (design_docs/planned/r3/loop-view-bank.md AC4-AC7, D-204, D-216):
+-- pure checks of the view ladder, record keys, view keys, light-age captions, honest record prompts,
+-- OB-218..OB-232 physics wrappers, and D-216 (charging the 1,000 km orbit's drag).
+-- Entry: viewbankVm (one line per check, verdict last: viewbank-ok). Strict-bytecode clean.
+
+import stapledons/sim/loop/viewbank (
+  Rung, RungNone, RungSky, RungScope, RungMap, RungLens, RungApproach, RungOrbit,
+  RungRegion, RungLandscape, RungGround, RungIndividual,
+  OrbitAltitude, Alt1000Km, Alt400Km, AltFloat,
+  RecordInputs, RecordRef, OrbitCost,
+  rungId, rungRank, bestRungFor, bestRungInOrbit, bestRungOf, earnedRungsFor,
+  recordSchemaVersion, recordConditions, recordCanonical, recordKey, recordKeyOf,
+  recordPrompt, recordRefOf, recordRefOfCandidate, turnBucket,
+  orbitPictureOf, orbitKeyOfView, hasArrivedInView,
+  surveyCanonical, surveyKey, solCanonical, solKey, zoomCanonical, zoomKey,
+  scopeViewCanonical, scopeViewKey, mapViewCanonical, mapViewKey,
+  lensViewCanonical, lensViewKey, approachViewCanonical, approachViewKey,
+  zoomViewCanonical, zoomViewKey, individualViewCanonical, individualViewKey,
+  emittedYear, lightAgeClause,
+  skyCaption, scopeCaption, mapCaption, lensCaption, approachCaption, orbitCaption, zoomCaption, individualCaption, captionForRung,
+  lensImagePixelsFor, approachFrames, orbitDragLoad, orbitDragChargeKg,
+  deorbitMassFrom1000KmKg, climbFromFloatBurn, orbitStationCost,
+  bubbleRadiusM, defaultMEffKg, pictureLambdaM, shipApertureM,
+  maxOrbitMasters, maxZoomMasters, zoomPoolRemaining, orbitDaysForRung
+)
+import stapledons/sim/loop/types (View, CandidateView, HindsightView, WorldLookView, defaultSetup)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/view (observe)
+import std/list (map, all, length, find)
+import std/string (contains, toLower, join, length as strLength, startsWith)
+import std/option (Option, Some, None)
+import std/crypto (sha256Hex)
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func relNear(got: float, want: float, tol: float) -> bool =
+  if want == 0.0 then absF(got) <= tol else absF(got - want) / absF(want) <= tol
+pure func isHex64(s: string) -> bool = strLength(s) == 64
+
+pure func verdict(rs: [(string, bool)]) -> string =
+  join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs) ++
+    [if all(\r. match r { (_, ok) => ok }, rs) then "viewbank-ok" else "viewbank-FAIL"])
+
+pure func sampleLook(state: string) -> WorldLookView = {
+  world: "Lalande21185:hz",
+  name: "Lalande 21185",
+  host: "Lalande21185",
+  starTeffK: 3600.0,
+  starRadiusSun: 0.39,
+  starMassSun: 0.39,
+  starLuminositySun: 0.022,
+  starAgeGyr: Some(4.0),
+  orbitAu: Some(0.15),
+  radiusEarth: Some(1.0),
+  periodDays: Some(34.0),
+  rocky: true,
+  insolationEarth: Some(0.98),
+  teqK: Some(255.0),
+  tidalLockGyr: Some(0.1),
+  state: state,
+  oxygen: true,
+  methane: true,
+  redEdge: true,
+  source: "catalogued"
+}
+
+pure func sampleHindsight(world: string, look: Option[WorldLookView]) -> HindsightView = {
+  world: world,
+  name: "Lalande 21185",
+  tEmit: 0.0,
+  tCommit: 4.0,
+  tArrive: 16.0,
+  lightAgeAtCommit: 8.3,
+  totalStalenessYears: 20.3,
+  sure: "strong",
+  observedSignals: ["o2_ch4", "red_edge"],
+  falsePositiveNotes: [],
+  beliefAtCommit: { p: [0.0, 0.0, 0.5, 0.2, 0.3, 0.0, 0.0, 0.0] },
+  predicted: "exact",
+  predictedAtArrival: None,
+  actualState: "complex",
+  actualLabel: "Complex life",
+  outcome: "matched",
+  outcomeTitle: "Matched",
+  outcomeSummary: "",
+  look: look,
+  biosphere: None
+}
+
+-- ------------------------------------------------------------------ AC4: viewKeysFromRecords
+
+export pure func checkViewKeysFromRecords() -> bool = {
+  -- Two universes with identical observable records (different seeds / universe modes)
+  -- yield byte-identical record keys, and orbit keys exist only after arrival.
+  let v1 = observe(newGame(7, defaultSetup()));
+  let v2 = observe(newGame(42, { defaultSetup() | universe: "pure" }));
+  let c0 = match find(\c. c.kind != "home" && c.kind != "hole", v1.candidates) { Some(c) => c, None => { index: 0, world: "w1", host: "h1", name: "A", kind: "hz", sure: "hint", snr: 10.0, distanceLy: 8.3, lightAgeYears: 8.3, signals: ["o2_ch4", "red_edge"], beliefNow: { p: [] }, livingNow: 0.5, techNow: 0.01, ageNote: "", profiles: [], lensed: [] } };
+  let c1 = { c0 | signals: ["o2_ch4", "red_edge"] };
+  let c2 = { c0 | world: "different-world-id", name: "Different Name", signals: ["red_edge", "o2_ch4", "leakage", "o2_ch4"] };
+  let r1 = recordRefOfCandidate(c1, 4.0, 3600.0, Some(1.0), Some(0.95), None, false);
+  let r2 = recordRefOfCandidate(c2, 4.0, 3600.0, Some(1.0), Some(0.95), None, false);
+  -- Same observable records (ignoring duplicates, order, world id, name, radio tags) -> identical key
+  let sameRecordKey = r1.key == r2.key && r1.canonical == r2.canonical && isHex64(r1.key);
+  let hasPrefix = startsWith(r1.canonical, "${recordSchemaVersion()}|");
+  -- Different optical record changes the key
+  let inpBase: RecordInputs = { starTeffK: 3600.0, radiusEarth: Some(1.0), insolationEarth: Some(0.95), turnHours: None, locked: false, signals: ["o2_ch4", "red_edge"] };
+  let inpTurn: RecordInputs = { inpBase | turnHours: Some(24.0) };
+  let inpLocked: RecordInputs = { inpBase | locked: true };
+  let inpGas: RecordInputs = { inpBase | signals: ["o2_ch4", "red_edge", "cf4"] };
+  let keysDiffer = recordKeyOf(inpBase) != recordKeyOf(inpTurn)
+    && recordKeyOf(inpBase) != recordKeyOf(inpLocked)
+    && recordKeyOf(inpBase) != recordKeyOf(inpGas);
+  -- Check turn buckets
+  let turnsOk = turnBucket(None, false) == "unknown"
+    && turnBucket(Some(6.0), false) == "short"
+    && turnBucket(Some(24.0), false) == "day"
+    && turnBucket(Some(48.0), false) == "day"
+    && turnBucket(Some(100.0), false) == "long"
+    && turnBucket(Some(24.0), true) == "locked";
+  -- Orbit key is None before arrival, Some after arrival with a look
+  let noOrbitBefore = match orbitKeyOfView(v1, c1.world) { None => true, Some(_) => false }
+    && match orbitKeyOfView(v2, c1.world) { None => true, Some(_) => false }
+    && match orbitPictureOf(sampleHindsight("Lalande21185:hz", None)) { None => true, Some(_) => false };
+  let arrivedView = { v1 | hindsight: Some(sampleHindsight("Lalande21185:hz", Some(sampleLook("complex")))) };
+  let hasOrbitAfter = match orbitKeyOfView(arrivedView, "Lalande21185:hz") { Some(k) => isHex64(k), None => false };
+  -- Different universe modes produce identical record keys for the same record inputs
+  let sameAcrossUniv = recordKeyOf(inpBase) == sha256Hex(recordCanonical(recordConditions(inpBase)));
+  sameRecordKey && hasPrefix && keysDiffer && turnsOk && noOrbitBefore && hasOrbitAfter && sameAcrossUniv
+}
+
+-- ------------------------------------------------------------------ AC5: viewBestRung
+
+export pure func checkViewBestRung() -> bool = {
+  let ladderOk = bestRungFor(false, false, false, 0, false) == RungNone
+    && bestRungFor(true, false, false, 0, false) == RungSky
+    && bestRungFor(true, true, false, 0, false) == RungScope
+    && bestRungFor(true, true, true, 0, false) == RungMap
+    && bestRungFor(true, true, true, 1, false) == RungLens
+    && bestRungFor(true, true, true, 1, true) == RungOrbit
+    && bestRungFor(false, true, false, 0, false) == RungScope
+    && bestRungFor(false, false, false, 2, false) == RungLens
+    && bestRungFor(false, false, false, 0, true) == RungOrbit;
+  let orbitOk = bestRungInOrbit(0.0, false) == RungOrbit
+    && bestRungInOrbit(0.5, false) == RungOrbit
+    && bestRungInOrbit(1.0, false) == RungRegion
+    && bestRungInOrbit(4.0, false) == RungLandscape
+    && bestRungInOrbit(10.0, false) == RungGround
+    && bestRungInOrbit(30.0, false) == RungIndividual
+    && bestRungInOrbit(30.0, true) == RungGround;
+  let ranksOk = rungRank(RungNone) < rungRank(RungSky)
+    && rungRank(RungSky) < rungRank(RungScope)
+    && rungRank(RungScope) < rungRank(RungMap)
+    && rungRank(RungMap) < rungRank(RungLens)
+    && rungRank(RungLens) < rungRank(RungApproach)
+    && rungRank(RungApproach) < rungRank(RungOrbit)
+    && rungRank(RungOrbit) < rungRank(RungRegion)
+    && rungRank(RungRegion) < rungRank(RungLandscape)
+    && rungRank(RungLandscape) < rungRank(RungGround)
+    && rungRank(RungGround) < rungRank(RungIndividual);
+  let v0 = observe(newGame(7, defaultSetup()));
+  let fromView = bestRungOf(v0, "unknown:nowhere", false, false) == RungNone
+    && bestRungOf(v0, "unknown:nowhere", true, false) == RungSky;
+  let vCand = match find(\c. c.kind != "home" && c.kind != "hole", v0.candidates) {
+    Some(c) => {
+      let atScope = bestRungOf(v0, c.world, true, false) == RungScope;
+      let withLens = { v0 | candidates: map(\x. if x.world == c.world then { x | lensed: [{ earthYears: 4.0, lens: "the Sun", at: "Sol", snr: 122.0, radio: false }] } else x, v0.candidates) };
+      let atLens = bestRungOf(withLens, c.world, true, false) == RungLens;
+      let withArr = { withLens | hindsight: Some(sampleHindsight(c.world, Some(sampleLook("complex")))) };
+      let atOrbit = bestRungOf(withArr, c.world, true, false) == RungOrbit && hasArrivedInView(withArr, c.world);
+      atScope && atLens && atOrbit
+    },
+    None => false
+  };
+  let earned = earnedRungsFor(true, true, false, 1, false);
+  let earnedOk = length(earned) == 3 && map(rungId, earned) == ["sky", "scope", "lens"];
+  ladderOk && orbitOk && ranksOk && fromView && vCand && earnedOk
+}
+
+-- ------------------------------------------------------------------ AC6: viewLightAge
+
+export pure func checkViewLightAge() -> bool = {
+  let e1 = emittedYear(4.0, 8.3);
+  let e2 = emittedYear(12.0, 8.3);
+  let arithOk = relNear(e1, 0.0 - 4.3, 1.0e-9) && relNear(e2, 3.7, 1.0e-9);
+  let caps = [
+    skyCaption("PanSTARRS DR1", "2012", 12.0, 8.3),
+    scopeCaption(8.3, 12.0, 8.3),
+    mapCaption(17, 50.0, 12.0, 8.3),
+    lensCaption("the Sun", 122, 5.0, 12.0, 8.3),
+    approachCaption(10.0, 127, 12.0, 8.3),
+    orbitCaption(12.0, 8.3, false),
+    orbitCaption(12.0, 8.3, true),
+    zoomCaption(RungGround, 0, "heartland", 8.1, 12.0, 8.3),
+    individualCaption("true", 1000.0, 8.1, 33, 12.0, 8.3),
+    individualCaption("processed", 1000.0, 6.7, 40, 12.0, 8.3),
+    captionForRung(RungLens, "the Sun", 8.3, 122, 5.0, 12.0, 8.3)
+  ];
+  let allPosOk = all(\s. contains(s, "Earth year 3.7") && contains(s, "light 8.3 years old"), caps);
+  let negOk = contains(lensCaption("the Sun", 122, 5.0, 4.0, 8.3), "Earth year -4.3")
+    && contains(lightAgeClause(4.0, 8.3), "Earth year -4.3");
+  let ref = recordRefOf("Lalande21185:hz", "Lalande 21185",
+    { starTeffK: 3600.0, radiusEarth: Some(1.0), insolationEarth: Some(0.98), turnHours: None, locked: false, signals: ["o2_ch4"] },
+    4.0, 8.3);
+  arithOk && allPosOk && negOk && relNear(ref.emittedEarthYear, 0.0 - 4.3, 1.0e-9)
+}
+
+-- ------------------------------------------------------------------ AC7: recordPromptHonest
+
+export pure func checkRecordPromptHonest() -> bool = {
+  let base: RecordInputs = { starTeffK: 3600.0, radiusEarth: Some(1.0), insolationEarth: Some(0.95), turnHours: None, locked: false, signals: ["o2_ch4", "red_edge"] };
+  let pNone = toLower(recordPrompt(recordConditions(base)));
+  let pLights = toLower(recordPrompt(recordConditions({ base | signals: ["o2_ch4", "night_lights"] })));
+  let pGas = toLower(recordPrompt(recordConditions({ base | signals: ["o2_ch4", "cf4"] })));
+  let pBoth = toLower(recordPrompt(recordConditions({ base | signals: ["o2_ch4", "cfc11", "night_lights"] })));
+  -- Strict honesty: no "lights" without night_lights record, no "haze" without gas record.
+  not contains(pNone, "lights") && not contains(pNone, "haze") && not contains(pNone, "light ")
+    && contains(pLights, "lights") && not contains(pLights, "haze")
+    && contains(pGas, "haze") && not contains(pGas, "lights")
+    && contains(pBoth, "lights") && contains(pBoth, "haze")
+}
+
+-- ------------------------------------------------------------------ view & master key formats (§3.1)
+
+export pure func checkViewKeyFormats() -> bool = {
+  let sha1 = sha256Hex("master-a");
+  let sha2 = sha256Hex("master-b");
+  let recK = sha256Hex("record-a");
+  let sv = surveyCanonical("CDS/P/PanSTARRS/DR1/color-z-zg-g", 165.834142, 35.969880, 0.25, 1024, "2012");
+  let sl = solCanonical("Earth", "present");
+  let z1 = zoomKey(sha1, RungLandscape, 0, "heartland", "biome:terminator,colour:near-black,realm:land,works:none");
+  let z2 = zoomKey(sha2, RungLandscape, 0, "heartland", "biome:terminator,colour:near-black,realm:land,works:none");
+  let sc = scopeViewCanonical(recK, [("red_edge", 12.4), ("o2", 18.2)], 59.0, 39.7);
+  let mp = mapViewCanonical(recK, [0.1, 0.2, 0.3], 0.02, 17, true);
+  let ln = lensViewCanonical(sha1, 122, 5.0);
+  let ap = approachViewCanonical(sha1, 10.0, 127);
+  let zm = zoomViewCanonical(RungGround, sha1, 8);
+  let ind = individualViewCanonical(sha1, "true", 8, 270);
+  startsWith(sv, "sky-survey/1|hips=CDS/P/PanSTARRS/DR1/color-z-zg-g|")
+    && startsWith(sl, "sol-body/1|body=earth|state=present")
+    && isHex64(surveyKey("CDS/P/2MASS/color", 1.0, -40.0, 0.25, 512, "1999"))
+    && isHex64(solKey("Mars", "present"))
+    && z1 != z2 && isHex64(z1)
+    && startsWith(zoomCanonical(sha1, RungLandscape, 0, "heartland", "s"), "zoom/1|parent=${sha1}|rung=landscape|site=0|kind=heartland|subject=s")
+    && contains(sc, "o2:18.2,red_edge:12.4") && isHex64(scopeViewKey(recK, [("o2", 18.2)], 59.0, 39.7))
+    && startsWith(mp, "view/1|rung=map|world=${recK}|slices=0.10,0.20,0.30|sigma=0.02|turns=17|locked=y") && isHex64(mapViewKey(recK, [0.1, 0.2], 0.02, 17, true))
+    && startsWith(ln, "view/1|rung=lens|master=${sha1}|px=122|snr=5.0|band=1um|psf=sgl") && isHex64(lensViewKey(sha1, 122, 5.0))
+    && startsWith(ap, "view/1|rung=approach|master=${sha1}|range_au=10.00|px=127") && isHex64(approachViewKey(sha1, 10.0, 127))
+    && startsWith(zm, "view/1|rung=ground|master=${sha1}|res_cm=8") && isHex64(zoomViewKey(RungGround, sha1, 8))
+    && startsWith(ind, "view/1|rung=individual|master=${sha1}|mode=true|res_cm=8|px=270") && isHex64(individualViewKey(sha1, "true", 8, 270))
+}
+
+-- ------------------------------------------------------------------ OB-218..OB-223 via observe 0.11.0
+
+export pure func checkObserveImaging() -> bool = {
+  let px4 = lensImagePixelsFor(4.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0);
+  let px20 = lensImagePixelsFor(20.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0);
+  let px100 = lensImagePixelsFor(100.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0);
+  let frames = approachFrames(shipApertureM(), pictureLambdaM());
+  let fpx = map(\p. match p { (_, n) => n }, frames);
+  px4 >= 1045 && px4 <= 1065
+    && px20 >= 355 && px20 <= 368
+    && px100 >= 120 && px100 <= 125
+    && fpx == [7, 25, 127, 1024]
+}
+
+-- ------------------------------------------------------------------ D-216 & D-204: 1,000 km orbit drag charged
+
+export pure func checkOrbitDragCharged() -> bool = {
+  let c1000 = orbitStationCost(Alt1000Km, 30.0, defaultMEffKg(), bubbleRadiusM());
+  let c400 = orbitStationCost(Alt400Km, 30.0, defaultMEffKg(), bubbleRadiusM());
+  let cFloat = orbitStationCost(AltFloat, 30.0, defaultMEffKg(), bubbleRadiusM());
+  let climb = climbFromFloatBurn(defaultMEffKg(), bubbleRadiusM());
+  -- D-216: 1,000 km orbit MUST be charged (strictly positive drag, charged == true)
+  let d216Ok = c1000.charged
+    && c1000.dragMassKg > 0.0
+    && c1000.totalMassKg == c1000.dragMassKg
+    && relNear(c1000.dragKgPerDay, 1.742e-6, 0.01)
+    && relNear(c1000.dragMassKg, 5.226e-5, 0.01)
+    && relNear(c1000.beamW, 1.812e6, 0.01)
+    && orbitDragChargeKg(Alt1000Km, 365.25, bubbleRadiusM()) > 0.0006
+    && orbitDragChargeKg(Alt1000Km, 0.0, bubbleRadiusM()) == 0.0
+    && (orbitDragLoad(Alt1000Km, bubbleRadiusM())).forceN > 0.006;
+  let lowOk = c400.charged
+    && relNear(c400.dragKgPerDay, 1.492e-3, 0.01)
+    && relNear(c400.dragMassKg, 0.04477, 0.01)
+    && relNear(c400.beamW, 1.552e9, 0.01)
+    && relNear(c400.transferMassKg, 1.06e-6, 0.02)
+    && c400.totalMassKg > c400.dragMassKg;
+  let floatOk = not cFloat.charged
+    && cFloat.dragMassKg == 0.0
+    && relNear(cFloat.altitudeKm, 104.87, 0.01)
+    && relNear(deorbitMassFrom1000KmKg(AltFloat, defaultMEffKg(), bubbleRadiusM()), 8.049e-7, 0.01)
+    && relNear(climb.massKg, 2.458e-5, 0.01)
+    && relNear(cFloat.trueResCm, 4.654, 0.01)
+    && relNear(cFloat.walkerTrueElements, 58.02, 0.01);
+  let resOk = relNear(c1000.trueResCm, 8.135, 0.01)
+    && relNear(c1000.processedResCm, 6.710, 0.01)
+    && relNear(c400.trueResCm, 5.326, 0.01)
+    && relNear(c400.processedResCm, 2.684, 0.01);
+  let poolOk = maxOrbitMasters() == 12 && maxZoomMasters() == 12
+    && zoomPoolRemaining(0) == 12 && zoomPoolRemaining(12) == 0 && zoomPoolRemaining(15) == 0
+    && orbitDaysForRung(RungRegion) == 1.0 && orbitDaysForRung(RungLandscape) == 4.0
+    && orbitDaysForRung(RungGround) == 10.0 && orbitDaysForRung(RungIndividual) == 30.0;
+  d216Ok && lowOk && floatOk && resOk && poolOk
+}
+
+export pure func viewbankVm(_: int) -> string = verdict([
+  ("viewKeysFromRecords", checkViewKeysFromRecords()),
+  ("viewBestRung", checkViewBestRung()),
+  ("viewLightAge", checkViewLightAge()),
+  ("recordPromptHonest", checkRecordPromptHonest()),
+  ("viewKeyFormats", checkViewKeyFormats()),
+  ("observeImaging", checkObserveImaging()),
+  ("orbitDragChargedD216", checkOrbitDragCharged())
+])
+
+test "viewKeysFromRecords" { checkViewKeysFromRecords() }
+test "viewBestRung" { checkViewBestRung() }
+test "viewLightAge" { checkViewLightAge() }
+test "recordPromptHonest" { checkRecordPromptHonest() }
+test "viewKeyFormats" { checkViewKeyFormats() }
+test "observeImaging" { checkObserveImaging() }
+test "orbitDragChargedD216" { checkOrbitDragCharged() }

@@ -531,6 +531,44 @@ After the seed, a near-Sol arrival should hit the corpus at about 90 % or more. 
 
 **Zoom masters are not seeded.** Each orbit key can have at most 3 sites × 4 rungs = 12 zoom keys. Over 180 to 300 near-Sol orbit keys that is 2,160 to 3,600 possible masters, US$84 to 140 if every one were painted. They are painted only when a game earns them, so the spend follows play. M0 adds the zoom keys a 200-seed sweep would earn, under the bots' survey and study choices.
 
+##### M0 finding: 200-seed picture census (2026-12-19, finding, not a gate)
+
+Measured with `sim/tools/loop_pictures.ail` (pinned AILANG v1.0.0, `universe: "select"`, `near: 100.0`, living worlds at Earth year 0), sharded across four 50-seed runs (`seeds 1..50`, `51..100`, `101..150`, `151..200`) using the streaming `dump` entry. Zoom counts are the upper bound if every living world were surveyed (`site 0`, 4 rungs) or also studied for a year (`sites 0..2`, 12 rungs); record keys use `world-record/1` with `turn=unknown`, `lights=none`, `gas=none` and the world's `o2`/`o2-ch4`/`red-edge` signals.
+
+**Within 100 ly (real stars, excluding far-field template): 1,810 living worlds**
+
+| Seeds | Worlds | Orbit, no traits (hit) | Orbit, traits D-194 (hit) | Record `world-record/1` (hit) | Zoom, site 0 / 4r (hit) | Zoom, 3 sites / 12r (hit) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 9 | 9 (0.0%) | 9 (0.0%) | 9 (0.0%) | 36 (0.0%) | 108 (0.0%) |
+| 2 | 17 | 17 (0.0%) | 17 (0.0%) | 15 (11.8%) | 68 (0.0%) | 204 (0.0%) |
+| 4 | 35 | 30 (14.3%) | 34 (2.9%) | 23 (34.3%) | 138 (1.4%) | 414 (1.4%) |
+| 8 | 68 | 55 (19.1%) | 66 (2.9%) | 36 (47.1%) | 267 (1.8%) | 801 (1.8%) |
+| 16 | 138 | 86 (37.7%) | 130 (5.8%) | 53 (61.6%) | 526 (4.7%) | 1,578 (4.7%) |
+| 25 | 223 | 118 (47.1%) | 198 (11.2%) | 60 (73.1%) | 809 (9.3%) | 2,427 (9.3%) |
+| 50 | 467 | 176 (62.3%) | 383 (18.0%) | 79 (83.1%) | 1,577 (15.6%) | 4,731 (15.6%) |
+| 100 | 913 | 240 (73.7%) | 656 (28.1%) | 93 (89.8%) | 2,769 (24.2%) | 8,307 (24.2%) |
+| 150 | 1,374 | 280 (79.6%) | 896 (34.8%) | 97 (92.9%) | 3,828 (30.3%) | 11,484 (30.3%) |
+| 200 | 1,810 | **312 (82.8%)** | **1,100 (39.2%)** | **103 (94.3%)** | **4,762 (34.2%)** | **14,286 (34.2%)** |
+
+Marginal hit rate in seeds 151..200 (436 worlds): orbit no-traits **92.7%**, orbit with traits **53.2%**, record **98.6%**, zoom site 0 **46.4%**, zoom 3 sites **46.4%**.
+
+**All worlds (including far-field template): 45,803 living worlds** (43,993 template + 1,810 near-Sol)
+
+| Seeds | Worlds | Orbit, no traits (hit) | Orbit, traits D-194 (hit) | Record `world-record/1` (hit) | Zoom, site 0 / 4r (hit) | Zoom, 3 sites / 12r (hit) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 955 | 28 (97.1%) | 195 (79.6%) | 19 (98.0%) | 1,332 (65.1%) | 3,996 (65.1%) |
+| 16 | 4,403 | 133 (97.0%) | 479 (89.1%) | 59 (98.7%) | 3,558 (79.8%) | 10,674 (79.8%) |
+| 50 | 13,403 | 221 (98.4%) | 897 (93.3%) | 82 (99.4%) | 6,570 (87.7%) | 19,710 (87.7%) |
+| 100 | 24,254 | 293 (98.8%) | 1,309 (94.6%) | 95 (99.6%) | 9,331 (90.4%) | 27,993 (90.4%) |
+| 200 | 45,803 | **367 (99.2%)** | **1,902 (95.8%)** | **104 (99.8%)** | **13,252 (92.8%)** | **39,756 (92.8%)** |
+
+Marginal hit rate in seeds 151..200 (11,229 worlds): orbit no-traits **99.7%**, orbit with traits **97.5%**, record **99.9%**, zoom site 0 **95.8%**, zoom 3 sites **95.8%**. The far-field template alone contributes only 12 distinct record keys (11 of which overlap near-Sol), 65 no-trait orbit keys, and 826 trait orbit keys.
+
+**Implications for OQ6 (at US$0.039 per paint).**
+- **Record masters saturate fast and are cheap to seed:** 103 near-Sol / 104 all-worlds keys (~**US$4.06 once** for **98.6%** near-Sol / **99.9%** all-worlds marginal hit rate).
+- **Orbit masters with D-194 traits are 3.7–6.1× larger than the pre-M0 estimate (180–300 keys):** 1,100 distinct near-Sol keys (~US$42.90 to paint every one seen in 200 seeds) and still missing ~47% of new near-Sol arrivals in seeds 151–200. Seeding only the commonest keys (or painting lazily on play with `nearest` stand-ins and M1 late adoption) is far more efficient than pre-seeding the full near-Sol tail.
+- **Zoom masters confirm the non-seeding rule:** 4,762 (site 0) to 14,286 (3 sites) distinct near-Sol keys (~US$186 to US$557 if all painted), and 13,252 to 39,756 across all worlds.
+
 #### 3.8 Zoom masters: keys, sharing and re-keying
 
 ```

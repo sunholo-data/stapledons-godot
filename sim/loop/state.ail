@@ -151,6 +151,10 @@ export type GameState = {
   -- oldest first, at most chartedMax(): each is a destination beside the chart's own while the ship
   -- may still go there (actions.refreshOptions). UI choices the run records; never the truth.
   charted: [string],
+  -- R3-LOOP-LANDING-CONTACT M2 (D-69, D-203, D-207; sim/loop/landing.ail): effective mass (kg,
+  -- 1.0 default) and local altitude ("orbit1000" | "orbit400" | "float" | "ground" | "descending").
+  meffKg: float,
+  altitude: string,
   truth: Truth
 }
 

@@ -453,11 +453,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge  m Chart  o Plans  f Crew  r Timeline 
  i Hindsight  l Log  j Notes  ? Help            
 ────────────────────────────────────────────────
- [k]  destinations 6 ▸every find 2,000  heard 86
-   lens & sweep 321  arrived 1                  
- [K] by most interesting  [F] all kinds  [H] all
-   stars  [D] all  [/] search   2,000 of 2,000  
-                                                
+  ↑ more above: PgUp                            
  ◆ minds  ··1·11131122234543334334635864        
  ● life   ·12255565666789+++9+++++++++++        
  ○ HZ     ·3++++++++++++++++++++++++++++        
@@ -468,6 +464,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
     2 ◆ Gaia DR3 4769836   32.4       30%  ≈    
 ▶   3 ◆ Gaia DR3 4937894   56.4       30%  ≈    
         ≈ heard by radio · FGK star · 57.4 ly   
+          from Sol · light 99.4 y old           
+        seen: leakage  ◆ makers? candidate      
+        [Enter] put it on the chart: its burns  
+          priced, no clock moves                
   ↓ more below: PgDn (A− on the page fits more) 
 ────────────────────────────────────────────────
  ▶ GO    [1-2000] find  [Enter] chart it        
@@ -483,9 +483,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
  l Log  j Notes  ? Help                                     
 ────────────────────────────────────────────────────────────
- [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
-   sweep 321  arrived 1                                     
- [K] by most interesting  [F] all kinds  [H] all stars  [D] 
+  ↑ more above: PgUp                                        
    all  [/] search   2,000 of 2,000                         
                                                             
  ◆ minds  ····1·1·1211112111233432222332232352336642        
@@ -500,6 +498,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
         ≈ heard by radio · FGK star · 57.4 ly from Sol ·    
           light 99.4 y old                                  
         seen: leakage  ◆ makers? candidate                  
+        [Enter] put it on the chart: its burns priced, no   
+          clock moves                                       
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find  [Enter] chart it                   
@@ -615,8 +615,6 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  b Bridge m Chart o Plans f Crew r Timeline i Hindsight l Log j Notes ? Help    
 ────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                            
- 1492 ○ Gliese 610 b                   187.8    197.8       13%  1 in 40k  ·    
- 1493 ○ Gaia DR3 42491133 · HZ world    61.7     94.7       12%  1 in 40k  ⊙    
  1494 ○ Gliese 425 b                   139.2    164.2       12%  1 in 40k  ·    
  1495 ○ Gaia DR3 38199661 · HZ world   221.7    232.7       12%  1 in 40k  ·    
  1496 ○ Gaia DR3 46347948 · HZ world    13.1     61.1       11%  1 in 40k  ·    
@@ -625,6 +623,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  1499 ○ Gaia DR3 63322712 · HZ world   255.6    267.6       11%  1 in 40k  ·    
 ▶1500 ○ Gaia DR3 35701943 · HZ world    52.0     95.0       10%  1 in 40k  ·    
         · imaged at rest · FGK star · 53.0 ly from Sol · light 95.0 y old       
+        seen: the world itself                                                  
+        [Enter] put it on the chart: its burns priced, no clock moves           
   ↓ more below: PgDn (A− on the page fits more)                                 
 ────────────────────────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                   ◷ REST   [w] 1 y                      
@@ -739,13 +739,7 @@ route · 20 ly across           reach · √ ly from Sol
  b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
  i Hindsight  l Log  j Notes  ? Help                        
 ────────────────────────────────────────────────────────────
- [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
-   sweep 321  arrived 3  voyage 4                           
- [K] by most interesting  [F] all kinds  [H] all stars  [D] 
-   all  [/] search   2,000 of 2,000                         
-                                                            
- ◆ minds  ····1·1·1211112111233432222332232342336642        
- ● life   1·121243444444355565786788798+9++9++++9+++        
+  ↑ more above: PgUp                                        
  ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
  ◎ visit  1········1························1·······        
           0         21         82        186     330 ly (√) 
@@ -756,6 +750,12 @@ route · 20 ly across           reach · √ ly from Sol
           technological minds confirmed                     
         what arriving found: Technological · life ✓ · minds 
           ◆ found                                           
+        the light says now: life 10% · minds 30% (light 41.0
+          y old; the ship's estimate, not what it found)    
+        FGK star · 19.0 ly from Sol                         
+        seen: leakage  ◆ makers? candidate                  
+        the ship was there: its report is in Hindsight (i)  
+          and the Chronicle                                 
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                                     
@@ -801,12 +801,6 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  i Hindsight  l Log  j Notes  ? Help                        
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
- 1990 ○ Gaia DR3 51604454 · HZ world   88.2        0%  ·    
- 1991 ○ Gaia DR3 17654926 · HZ world  253.2        0%  ·    
- 1992 ○ Gaia DR3 258021213 · HZ worl   44.6        0%  ·    
- 1993 ○ Gaia DR3 59752741 · HZ world  204.6        0%  ◉    
- 1994 ○ Gaia DR3 42777977 · HZ world  287.1        0%  ·    
- 1995 ○ Gaia DR3 01972 · HZ world       1.0        0%  ·    
  1996 ○ Gaia DR3 509251264 · HZ worl   78.5        0%  ·    
  1997 ○ Gliese 1500 b                 161.0        0%  ·    
  1998 ○ Gaia DR3 679001028 · HZ worl  321.0        0%  ·    
@@ -817,6 +811,12 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
         what arriving found: Microbes · life ✓ · minds none 
           seen                                              
         the light says now: life 11% · minds 1 in 18k (light
+          103.6 y old; the ship's estimate, not what it     
+          found)                                            
+        FGK star · 99.6 ly from Sol                         
+        seen: the world itself                              
+        the ship was there: its report is in Hindsight (i)  
+          and the Chronicle                                 
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                                     

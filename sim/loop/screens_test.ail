@@ -1000,6 +1000,53 @@ pure func checkPlansMinds() -> bool = {
 }
 test "plansMinds: the Plans rows show each destination's chance of minds in a game ranked by interest, at 100, 60 and 48 columns, never cut" { checkPlansMinds() }
 
+-- LL-16 (a): a world whose displayed chance of life is 0% never shows the biosignature glyph ● on
+-- the destinations chart, its reason card, Plans rows, or the finds lens.
+pure func checkZeroLifeGlyph() -> bool = {
+  let zeroCand = { cand(4, "Dry World", "bio", "hint", 9.0, 9.0) | livingNow: 0.0, techNow: 0.0 }
+  let liveCand = { cand(5, "Wet World", "bio", "hint", 10.0, 10.0) | livingNow: 0.42, techNow: 0.0 }
+  let v0 = { baseView() | candidates: [zeroCand, liveCand] }
+  let chartText = frame(defaultProfile(), ui(Chart), v0, 100, 0)
+  let zeroLines = filter(\l. contains(l, "Dry World"), split(chartText, "\n"))
+  let liveLines = filter(\l. contains(l, "Wet World"), split(chartText, "\n"))
+  let plansText = frameOf(defaultProfile(), Plans, v0, 0, 100, 0)
+  let zeroPlanLines = filter(\l. contains(l, "Dry World"), split(plansText, "\n"))
+  let zeroFind: FindView = {
+    world: "w0", host: "h0", name: "Dry Find", kind: "bio", sure: "hint", hostClass: "M",
+    via: "imaged", signals: ["planet", "o2"], distanceLy: 9.0, fromSolLy: 9.0, lightAgeYears: 9.0,
+    livingNow: 0.0, techNow: 0.0, chart: 0, found: None
+  }
+  let liveFind: FindView = { zeroFind | world: "w1", name: "Wet Find", livingNow: 0.42 }
+  allOf([
+    length(zeroLines) == 1 && all(\l. not contains(l, "●") && contains(l, "○"), zeroLines),
+    length(liveLines) == 1 && all(\l. contains(l, "●"), liveLines),
+    length(zeroPlanLines) == 1 && all(\l. not contains(l, "●") && contains(l, "○"), zeroPlanLines),
+    findClass(zeroFind) == "hz",
+    findClass(liveFind) == "life"
+  ])
+}
+test "zeroLifeGlyph: a world with 0% displayed life chance never shows ● on chart, plans, or finds" { checkZeroLifeGlyph() }
+
+-- LL-16 (b): on the finds lens, when the picked row sits on the last row(s) of a page so its
+-- detail lines would fall off the bottom, renderScrolled adjusts the visible window so both the
+-- picked row and all of its detail lines fit cleanly on the screen.
+pure func checkFindsLastRowDetail() -> bool = {
+  let v = findsView()
+  let u = findsUi()
+  -- Try several row positions across a page boundary on 80x24: every one must keep both ▶ and
+  -- its detail lines (including "seen: " and the closing Enter/arrived line) visible together.
+  let okAt = \idx. {
+    let pick = { u | chart: { u.chart | find: worldAt(u, idx) } }
+    let page = focusPage(defaultProfile(), uiView(pick), v, 80, 24)
+    let shown = frameText(renderScrolled(defaultProfile(), uiView(pick), v, 80, 24, page))
+    let lines = split(shown, "\n")
+    let hasTail = contains(shown, "[Enter] ") || contains(shown, "the ship was there:") || contains(shown, "a find goes on the chart")
+    length(lines) <= 24 && any(\l. startsWith(l, "▶") && contains(l, "${show(idx)} "), lines) && contains(shown, "seen: ") && hasTail
+  }
+  allOf(map(okAt, [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 25, 30, 1500]))
+}
+test "findsLastRowDetail: a picked row near the bottom of a finds page keeps its detail lines visible" { checkFindsLastRowDetail() }
+
 export pure func screensVm(n: int) -> string =
-  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds()
+  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds() && checkZeroLifeGlyph() && checkFindsLastRowDetail()
   then "screens-ok" else "screens-BAD"
