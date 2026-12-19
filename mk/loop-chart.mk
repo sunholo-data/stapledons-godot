@@ -71,7 +71,7 @@ loop-real-chart: ## loop-real-chart M1: pairs vs stars.json, a scripted reach-10
 	@grep -q "identical" $(LOOP_CHART_OUT)/m3/replay.log || { cat $(LOOP_CHART_OUT)/m3/replay.log; echo "loop-real-chart: FAIL the reach-100pc-3 replay differs"; exit 1; }
 	@echo "loop-real-chart: a reach-100pc-3 game (seed 7, canon-standard, 60 columns) records its catalogue and replays to the same screens ($(LOOP_CHART_OUT)/m3/chart-7.md)"
 	@out=$$($(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json '{"what":"cellcheck","seed":7}' sim/tools/loop_chart_probe.ail | tail -1); \
-	  pin="cellcheck far=0 farIds=0 pool=PIN heardNow=PIN ball400=PIN"; \
+	  pin="cellcheck far=0 farIds=0 pool=6 heardNow=0 ball400=377"; \
 	  case "$$pin" in *PIN*) echo "$$out"; echo "loop-real-chart: FAIL CC-16 cellcheck pin still has placeholder ($$pin)"; exit 1 ;; esac; \
 	  test "$$out" = "$$pin" || { echo "$$out"; echo "loop-real-chart: FAIL CC-16 cellcheck"; exit 1; }; \
 	  echo "loop-real-chart: $$out"
