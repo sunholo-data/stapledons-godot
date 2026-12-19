@@ -1,7 +1,7 @@
 {
-  "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-18T17:36:52.830677Z",
-  "generator": "ailang lock v1.0.0",
+  "ailang_version": "v1.0.2-37-g5129fbd28",
+  "generated_at": "2026-12-19T11:10:41.572199Z",
+  "generator": "ailang lock v1.0.2-37-g5129fbd28",
   "packages": [
     {
       "ailang": ">=0.64.0",
@@ -57,7 +57,7 @@
     },
     {
       "ailang": ">=0.56.1",
-      "content_hash": "sha256:694c77181c702f5747b8513443121cc079ab0208f77923b60674b5232c39f17b",
+      "content_hash": "sha256:8bc6a80e5ddb42a05a98318e81c5ae5bc2d6f6b46eca6eacd43278fcad613dd5",
       "effects": [
         "IO"
       ],
@@ -79,7 +79,7 @@
       "interface_hash": "sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4",
       "name": "sunholo/crew_core",
       "source": "registry",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "ailang": ">=0.40.0",
@@ -166,7 +166,7 @@
     },
     {
       "ailang": ">=0.52.0",
-      "content_hash": "sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688",
+      "content_hash": "sha256:3f13fa0d58a6159e7158182bd0b503c3991cc28e4c3db8c92ba2deaaaad29705",
       "effects": [
         "IO"
       ],
@@ -174,6 +174,7 @@
         "sunholo/social_dynamics/conditions",
         "sunholo/social_dynamics/engine",
         "sunholo/social_dynamics/indicators",
+        "sunholo/social_dynamics/influence",
         "sunholo/social_dynamics/model",
         "sunholo/social_dynamics/personality",
         "sunholo/social_dynamics/proposals",
@@ -181,10 +182,10 @@
         "sunholo/social_dynamics/tasks",
         "sunholo/social_dynamics/wire"
       ],
-      "interface_hash": "sha256:9b3a358aa0d8e54d50343eebc1fb0cdea4824749e0110e331ad596545d1d9ed2",
+      "interface_hash": "sha256:8c84d91d6209cabd7e4c03ecaf2b23a762eccdc91501dbb66f150e377c8c7ec1",
       "name": "sunholo/social_dynamics",
       "source": "registry",
-      "version": "0.4.1"
+      "version": "0.5.0"
     },
     {
       "ailang": ">=0.54.0",

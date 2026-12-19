@@ -1,0 +1,418 @@
+module stapledons/sim/loop/society
+
+-- R3-LOOP-WORLD-MINDS WM1 (design_docs/planned/r3/loop-world-minds.md §0-§5, §10, §14, §15;
+-- D-206, D-208, D-198): the pure integer-ppm Friedkin-Johnsen society kernel and D-198 scalar
+-- support sigma, built directly on sunholo/social_dynamics/influence 0.5.0.
+--
+-- THE FIREWALL (D-68). This module is a kernel TRUTH module alongside sim/loop/truth.ail.
+-- No client (view.ail, screens, draw, tui, session, loop_play, knowledge, catalogue, hunt,
+-- counsel, agent harness) may import it or expose sigma, support, faction power, unrest, or
+-- bloc membership in a View. tools/loop_firewall.sh (R11) enforces this with failing controls.
+--
+-- Scope of WM1 (loop-world-minds.md §14-§15):
+--   - Integer-ppm scale S = 1,000,000 from sunholo/social_dynamics/influence.
+--   - Setup.societyRules versioning (0: D-198 scalar alone, 1: FJ societies).
+--   - D-198 ScalarSupport (compatible with loop-tech T2s: contacts, upheavals, end, half-life
+--     decay via influence.decay, and emission-time beaming/answering queries).
+--   - Society (coupled FJ network, lazy views computed from last commit without mutation,
+--     commits only at events).
+--   - Exact bit-for-bit 1-faction reduction: a 1-faction Society matches ScalarSupport on
+--     every event stream and every query day.
+--   - SD-1..SD-8, SD-9 (D-198 SUP-1..4 in fixed point), SD-10..SD-13b check helpers.
+--   - SD-14 (upheavals with unrest thinning) awaits sunholo/worlds 0.7.0 (WM3).
+--   - SD-15 (strike witness) and SD-16 (cost bound) await WM2/WM5 per D-215.
+--
+-- Pure, total, strict-bytecode clean: integer arithmetic only on the hot path, identical on
+-- the strict VM and the interpreter.
+
+import pkg/sunholo/social_dynamics/influence (
+  Net, scale, coupled, settle, weighted, gain, hit, decay
+)
+import std/list (length, map, foldl)
+import std/math (floor, round, floatToInt, intToFloat)
+import std/result (Result, Ok, Err)
+
+-- ------------------------------------------------------------------ rule versions
+
+-- Setup.societyRules (run header key "society_rules", absent = 0):
+--   0: D-198 scalar support alone (WM1 default until WM2 wires societies into step.ail).
+--   1: Friedkin-Johnsen societies (loop-world-minds.md).
+export pure func societyRulesScalar() -> int = 0
+export pure func societyRulesFactions() -> int = 1
+export pure func societyRulesNow() -> int = 1
+export pure func useFactions(societyRules: int) -> bool = societyRules >= 1
+
+-- ------------------------------------------------------------------ constants (ppm, S = 1,000,000)
+
+export pure func ppmScale() -> int = scale()
+export pure func daysPerYear() -> float = 365.25
+
+-- Julian-year conversion to integer galaxy-clock days (design §3.1: floor(365.25 * t)).
+export pure func daysOfYears(years: float) -> int =
+  if years <= 0.0 then 0 else floatToInt(floor(years * 365.25))
+
+export pure func yearsOfDays(days: int) -> float =
+  intToFloat(days) / 365.25
+
+-- D-198 / OQ-S1: Earth's half-life is 100 Julian years (36,525 days).
+export pure func defaultHalfLifeDays() -> int = 36525
+
+-- D-198 / OQ-S3: beaming and answering thresholds in ppm.
+export pure func beamThresholdPpm() -> int = 200000       -- 0.2
+export pure func answerThresholdPpm() -> int = 500000     -- 0.5
+export pure func programmeThresholdPpm() -> int = 500000  -- 0.5
+
+-- Design §2.5 / SD-7: 0.8^64 * 10^6 = 0.63 ppm.
+export pure func settleCap() -> int = 64
+
+-- Design §4.1: one FJ argument round is one month (30 days).
+export pure func roundDays() -> int = 30
+
+-- D-198 / OQ-S2 contact gains (ppm).
+export pure func gainPlanPpm() -> int = 250000     -- 0.25
+export pure func gainRelayPpm() -> int = 500000    -- 0.50
+export pure func gainArrivalPpm() -> int = 800000  -- 0.80
+
+-- D-198 upheaval severities (ppm).
+export pure func hitDisasterPpm() -> int = 300000    -- 0.30
+export pure func hitRevolutionPpm() -> int = 500000  -- 0.50
+
+-- D-198 contact kind lookup. A one-faction world appraises only these three kinds at r = S
+-- and ignores all others (design §5.2).
+export pure func contactGainOf(kind: string) -> int =
+  if kind == "plan" then gainPlanPpm()
+  else if kind == "relay" then gainRelayPpm()
+  else if kind == "arrival" then gainArrivalPpm()
+  else 0
+
+-- D-198 upheaval severity lookup.
+export pure func upheavalHitOf(kind: string) -> int =
+  if kind == "disaster" then hitDisasterPpm()
+  else if kind == "revolution" then hitRevolutionPpm()
+  else 0
+
+-- ------------------------------------------------------------------ ppm helpers
+
+export pure func clampPpm(v: int) -> int =
+  let s = scale() in
+  if v < 0 then 0 else if v > s then s else v
+
+export pure func clampSignedPpm(v: int) -> int =
+  let s = scale() in
+  if v < 0 - s then 0 - s else if v > s then s else v
+
+export pure func ppmToFloat(v: int) -> float =
+  intToFloat(v) / 1000000.0
+
+export pure func floatToPpm(x: float) -> int =
+  clampPpm(floatToInt(round(x * 1000000.0)))
+
+-- Safe wrapper over influence.decay:
+--   - dt <= 0 returns v unchanged.
+--   - halfLifeDays <= 0 is the D-198 pure option (no time decay; only upheavals and ends).
+export pure func decayPpm(v: int, dtDays: int, halfLifeDays: int) -> int =
+  let cv = clampPpm(v) in
+  if dtDays <= 0 || halfLifeDays <= 0 then cv
+  else decay(cv, dtDays, halfLifeDays)
+
+pure func repeatInt(val: int, count: int) -> [int] =
+  if count <= 0 then [] else val :: repeatInt(val, count - 1)
+
+pure func allInPpm(xs: [int]) -> bool = match xs {
+  [] => true,
+  h :: t => h >= 0 && h <= scale() && allInPpm(t)
+}
+
+pure func sumInt(xs: [int], acc: int) -> int = match xs {
+  [] => acc,
+  h :: t => sumInt(t, acc + h)
+}
+
+pure func validSquareStochasticRows(rows: [[int]], n: int) -> bool = match rows {
+  [] => true,
+  r :: rt => length(r) == n && allInPpm(r) && sumInt(r, 0) == scale() && validSquareStochasticRows(rt, n)
+}
+
+pure func applyAppraisals(us: [int], g: int, rs: [int]) -> [int] = match (us, rs) {
+  ([], _) => [],
+  (u :: ut, r :: rt) => gain(clampPpm(u), clampPpm(g), clampSignedPpm(r)) :: applyAppraisals(ut, g, rt),
+  (u :: ut, []) => clampPpm(u) :: applyAppraisals(ut, g, [])
+}
+
+pure func hitAll(xs: [int], h: int) -> [int] =
+  map(\v. hit(clampPpm(v), clampPpm(h)), xs)
+
+pure func decayAll(xs: [int], dtDays: int, halfLifeDays: int) -> [int] =
+  map(\v. decayPpm(v, dtDays, halfLifeDays), xs)
+
+-- ------------------------------------------------------------------ D-198 support events
+
+-- Shared event stream consumed identically by ScalarSupport and Society (AC-W2, loop-tech §3.6).
+export type SupportEventKind = Contact(string) | Upheaval(string) | EndSender deriving (Eq)
+export type SupportEvent = { day: int, kind: SupportEventKind } deriving (Eq)
+
+-- ------------------------------------------------------------------ D-198 scalar support (T2s-compatible)
+
+-- ScalarSupport holds only the last committed state; queries at any day >= tDay are lazy
+-- closed-form views and never mutate state.
+export type ScalarSupport = {
+  sigma: int,         -- ppm in [0, 1,000,000]
+  tDay: int,          -- last commit day on the sender's clock
+  halfLifeDays: int,  -- <= 0 disables time decay (D-198 pure option)
+  alive: bool         -- false after EndSender (permanent: sigma = 0 for good)
+} deriving (Eq)
+
+export pure func newScalarSupport(initialSigma: int, tDay: int, halfLifeDays: int) -> ScalarSupport = {
+  sigma: clampPpm(initialSigma),
+  tDay: tDay,
+  halfLifeDays: halfLifeDays,
+  alive: true
+}
+
+-- D-198: Earth starts at sigma = 1 (it built the ship and is waiting for it), H = 100 y.
+export pure func earthScalarSupport() -> ScalarSupport =
+  newScalarSupport(scale(), 0, defaultHalfLifeDays())
+
+-- Lazy emission-time query of scalar sigma (ppm).
+export pure func scalarAt(s: ScalarSupport, day: int) -> int =
+  if not s.alive then 0
+  else decayPpm(s.sigma, day - s.tDay, s.halfLifeDays)
+
+-- D-198 threshold predicates.
+export pure func isBeaming(sigma: int, alive: bool) -> bool =
+  alive && sigma >= beamThresholdPpm()
+
+export pure func canAnswer(sigma: int, alive: bool) -> bool =
+  alive && sigma >= answerThresholdPpm()
+
+-- Emission-time beaming / answering predicates (D-68 / loop-tech T2s sendingAt(t_e)):
+-- callers MUST pass the emission time t_e, never the ship's present time.
+export pure func scalarBeamingAt(s: ScalarSupport, emitDay: int) -> bool =
+  isBeaming(scalarAt(s, emitDay), s.alive)
+
+export pure func scalarAnsweringAt(s: ScalarSupport, emitDay: int) -> bool =
+  canAnswer(scalarAt(s, emitDay), s.alive)
+
+export pure func scalarBeamingAtYears(s: ScalarSupport, tEmitYears: float) -> bool =
+  scalarBeamingAt(s, daysOfYears(tEmitYears))
+
+export pure func scalarAnsweringAtYears(s: ScalarSupport, tEmitYears: float) -> bool =
+  scalarAnsweringAt(s, daysOfYears(tEmitYears))
+
+-- Apply one D-198 event to scalar support (commits at ev.day).
+export pure func scalarApply(s: ScalarSupport, ev: SupportEvent) -> ScalarSupport =
+  let nextDay = if ev.day > s.tDay then ev.day else s.tDay in
+  if not s.alive then { s | sigma: 0, tDay: nextDay }
+  else
+    let base = decayPpm(s.sigma, ev.day - s.tDay, s.halfLifeDays) in
+    match ev.kind {
+      Contact(k) =>
+        let g = contactGainOf(k) in
+        let nextSigma = if g > 0 then gain(base, g, scale()) else base in
+        { s | sigma: nextSigma, tDay: nextDay },
+      Upheaval(k) =>
+        let h = upheavalHitOf(k) in
+        let nextSigma = if h > 0 then hit(base, h) else base in
+        { s | sigma: nextSigma, tDay: nextDay },
+      EndSender =>
+        { s | sigma: 0, tDay: nextDay, alive: false }
+    }
+
+export pure func scalarRun(s: ScalarSupport, evs: [SupportEvent]) -> ScalarSupport =
+  foldl(scalarApply, s, evs)
+
+pure func scalarTraceAcc(s: ScalarSupport, evs: [SupportEvent], acc: [int]) -> [int] = match evs {
+  [] => acc,
+  ev :: rest =>
+    let s2 = scalarApply(s, ev) in
+    scalarTraceAcc(s2, rest, acc ++ [s2.sigma])
+}
+
+-- Returns sigma (ppm) immediately after each event.
+export pure func scalarTrace(s: ScalarSupport, evs: [SupportEvent]) -> [int] =
+  scalarTraceAcc(s, evs, [])
+
+-- ------------------------------------------------------------------ FJ society (WM1 core)
+
+-- Committed state of a world's society (design §4.1). Only commits update this record;
+-- views at intermediate times are computed by societyViewAt / societySupportAt and never stored.
+export type Society = {
+  net: Net,
+  power: [int],          -- sums to S = 1,000,000
+  anchor: [int],         -- u (ppm) per faction
+  xPre: [int],           -- pre-settle opinion vector at commit (ppm)
+  xSettled: [int],       -- settled opinion vector at commit (ppm)
+  tDay: int,             -- last commit day
+  halfLifeDays: int,     -- one H per world so decay is an exact uniform scaling (OQ-M2)
+  alive: bool,           -- false after EndSender
+  startedProgramme: bool -- D-198: true once sigma first reached 0.5
+} deriving (Eq)
+
+-- Construct a 1-faction society: W = [[S]], lambda = [0], power = [S].
+-- Reduces bit-for-bit to D-198 ScalarSupport for every event stream and query day (SD-5, AC-W2).
+export pure func oneFactionSociety(initialSigma: int, tDay: int, halfLifeDays: int) -> Society =
+  let s = scale() in
+  let v = clampPpm(initialSigma) in
+  let net = coupled([[s]]) in
+  {
+    net: net,
+    power: [s],
+    anchor: [v],
+    xPre: [v],
+    xSettled: [v],
+    tDay: tDay,
+    halfLifeDays: halfLifeDays,
+    alive: true,
+    startedProgramme: v >= programmeThresholdPpm()
+  }
+
+-- Validate and construct a coupled multi-faction Society, settling initial opinions from anchor.
+export pure func makeSociety(w: [[int]], power: [int], anchor: [int], tDay: int, halfLifeDays: int) -> Result[Society, string] =
+  let n = length(w) in
+  if n == 0 then Err("empty_matrix")
+  else if not validSquareStochasticRows(w, n) then Err("invalid_row_stochastic_matrix")
+  else if length(power) != n then Err("power_length_mismatch")
+  else if not allInPpm(power) || sumInt(power, 0) != scale() then Err("invalid_power_weights")
+  else if length(anchor) != n then Err("anchor_length_mismatch")
+  else if not allInPpm(anchor) then Err("anchor_out_of_range")
+  else
+    let net = coupled(w) in
+    let res = settle(net, anchor, anchor, settleCap()) in
+    let sigma = weighted(power, res.x) in
+    Ok({
+      net: net,
+      power: power,
+      anchor: anchor,
+      xPre: anchor,
+      xSettled: res.x,
+      tDay: tDay,
+      halfLifeDays: halfLifeDays,
+      alive: true,
+      startedProgramme: sigma >= programmeThresholdPpm()
+    })
+
+-- Lazy view of faction opinions at `day` (never stored, design §4.1).
+-- Scales anchor and xPre by the uniform half-life factor and runs min(dt / 30, 64) FJ rounds.
+export pure func societyViewAt(s: Society, day: int) -> [int] =
+  if not s.alive then repeatInt(0, s.net.n)
+  else
+    let dt = if day > s.tDay then day - s.tDay else 0 in
+    if dt == 0 then s.xSettled
+    else
+      let uDec = decayAll(s.anchor, dt, s.halfLifeDays) in
+      let xDec = decayAll(s.xPre, dt, s.halfLifeDays) in
+      let roundsRaw = dt / roundDays() in
+      let rounds = if roundsRaw > settleCap() then settleCap() else roundsRaw in
+      if rounds <= 0 then xDec
+      else (settle(s.net, uDec, xDec, rounds)).x
+
+-- D-198 output support sigma_X(t) = sum_i p_i * tau_i(t) / S (design §5.1).
+export pure func societySupportAt(s: Society, day: int) -> int =
+  if not s.alive then 0
+  else weighted(s.power, societyViewAt(s, day))
+
+export pure func societyBeamingAt(s: Society, emitDay: int) -> bool =
+  isBeaming(societySupportAt(s, emitDay), s.alive)
+
+export pure func societyAnsweringAt(s: Society, emitDay: int) -> bool =
+  canAnswer(societySupportAt(s, emitDay), s.alive)
+
+-- Commit one SupportEvent with explicit per-faction appraisals r_i in [-S, S] for Contacts.
+-- Upheavals are uniform scalings (preserve FJ fixed point without re-settling, design §4.1).
+-- Contacts decay to ev.day, bend anchors by gain(u_i, g, r_i), and settle up to settleCap().
+export pure func societyApplyWith(s: Society, ev: SupportEvent, appraisals: [int]) -> Society =
+  let nextDay = if ev.day > s.tDay then ev.day else s.tDay in
+  let dt = if ev.day > s.tDay then ev.day - s.tDay else 0 in
+  if not s.alive then
+    { s | anchor: repeatInt(0, s.net.n), xPre: repeatInt(0, s.net.n), xSettled: repeatInt(0, s.net.n), tDay: nextDay }
+  else
+    let uDec = decayAll(s.anchor, dt, s.halfLifeDays) in
+    let xPreDec = decayAll(s.xPre, dt, s.halfLifeDays) in
+    let xSetDec = decayAll(s.xSettled, dt, s.halfLifeDays) in
+    match ev.kind {
+      Contact(k) =>
+        let g = contactGainOf(k) in
+        if g <= 0 then
+          { s | anchor: uDec, xPre: xPreDec, xSettled: xSetDec, tDay: nextDay }
+        else
+          let uNew = applyAppraisals(uDec, g, appraisals) in
+          let res = settle(s.net, uNew, xSetDec, settleCap()) in
+          let sigma = weighted(s.power, res.x) in
+          { s |
+            anchor: uNew,
+            xPre: res.x,
+            xSettled: res.x,
+            tDay: nextDay,
+            startedProgramme: s.startedProgramme || sigma >= programmeThresholdPpm()
+          },
+      Upheaval(k) =>
+        let h = upheavalHitOf(k) in
+        if h <= 0 then
+          { s | anchor: uDec, xPre: xPreDec, xSettled: xSetDec, tDay: nextDay }
+        else
+          -- Uniform scaling preserves FJ fixed point; no re-settle needed (§4.1).
+          let uNew = hitAll(uDec, h) in
+          let xPreNew = hitAll(xPreDec, h) in
+          let xSetNew = hitAll(xSetDec, h) in
+          { s | anchor: uNew, xPre: xPreNew, xSettled: xSetNew, tDay: nextDay },
+      EndSender =>
+        let zs = repeatInt(0, s.net.n) in
+        { s | anchor: zs, xPre: zs, xSettled: zs, tDay: nextDay, alive: false }
+    }
+
+-- Apply a D-198 event uniformly (r = +S for every faction).
+-- For a 1-faction society this equals scalarApply bit for bit.
+export pure func societyApply(s: Society, ev: SupportEvent) -> Society =
+  societyApplyWith(s, ev, repeatInt(scale(), s.net.n))
+
+export pure func societyRun(s: Society, evs: [SupportEvent]) -> Society =
+  foldl(societyApply, s, evs)
+
+pure func societyTraceAcc(s: Society, evs: [SupportEvent], acc: [int]) -> [int] = match evs {
+  [] => acc,
+  ev :: rest =>
+    let s2 = societyApply(s, ev) in
+    let sig = if s2.alive then weighted(s2.power, s2.xSettled) else 0 in
+    societyTraceAcc(s2, rest, acc ++ [sig])
+}
+
+-- Returns sigma (ppm) immediately after each event.
+export pure func societyTrace(s: Society, evs: [SupportEvent]) -> [int] =
+  societyTraceAcc(s, evs, [])
+
+-- Rule-versioned support selection (Setup.societyRules: 0 = scalar, >= 1 = society).
+export pure func effectiveSigma(societyRules: int, sc: ScalarSupport, soc: Society, day: int) -> int =
+  if societyRules >= 1 then societySupportAt(soc, day)
+  else scalarAt(sc, day)
+
+-- ------------------------------------------------------------------ D-198 / SD-9 steady-state helper
+
+export type SteadyState = { after: int, before: int } deriving (Eq)
+
+pure func steadyLoop(cur: int, periodDays: int, gPpm: int, halfLifeDays: int, stepsLeft: int) -> SteadyState =
+  let bef = decayPpm(cur, periodDays, halfLifeDays) in
+  let aft = gain(bef, gPpm, scale()) in
+  if stepsLeft <= 1 || aft == cur then { after: aft, before: bef }
+  else steadyLoop(aft, periodDays, gPpm, halfLifeDays, stepsLeft - 1)
+
+-- Periodic contact steady state in integer fixed point (reproduces SD-9 / D-198 SUP-1..4).
+export pure func periodicSteadyState(periodYears: float, gPpm: int, halfLifeDays: int) -> SteadyState =
+  let pd = daysOfYears(periodYears) in
+  steadyLoop(scale(), pd, clampPpm(gPpm), halfLifeDays, 200)
+
+-- Days from initial sigma to the first day strictly below threshold (binary search, O(log maxDay);
+-- valid because influence.decay is monotone non-increasing in days).
+pure func firstBelowSearch(initialSigma: int, halfLifeDays: int, threshold: int, lo: int, hi: int) -> int =
+  if lo >= hi then lo
+  else
+    let mid = lo + (hi - lo) / 2 in
+    if decayPpm(initialSigma, mid, halfLifeDays) < threshold then
+      firstBelowSearch(initialSigma, halfLifeDays, threshold, lo, mid)
+    else
+      firstBelowSearch(initialSigma, halfLifeDays, threshold, mid + 1, hi)
+
+export pure func firstDayBelow(initialSigma: int, halfLifeDays: int, threshold: int, maxDay: int) -> int =
+  let v0 = clampPpm(initialSigma) in
+  let th = clampPpm(threshold) in
+  if maxDay < 0 || decayPpm(v0, maxDay, halfLifeDays) >= th then 0 - 1
+  else firstBelowSearch(v0, halfLifeDays, th, 0, maxDay)

@@ -1,0 +1,366 @@
+module stapledons/sim/loop/society_test
+
+-- R3-LOOP-WORLD-MINDS WM1 checks (design_docs/planned/r3/loop-world-minds.md §5, §14, AC-W2;
+-- D-198, D-206, D-208): strict-VM tests for sim/loop/society.ail and Setup.societyRules.
+-- SD-14 (worlds 0.7.0 unrest thinning), SD-15 (strike witness), SD-16 (cost bound) await WM2/WM3/WM5
+-- per D-215.
+--
+-- Usage:
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail
+--   make loop-society-test
+
+import stapledons/sim/loop/types (defaultSetup, canonSetup)
+import stapledons/sim/loop/record (headerLine, decodeRun, encodeRun)
+import stapledons/sim/loop/society (
+  Society, ScalarSupport, SupportEvent, SupportEventKind, Contact, Upheaval, EndSender,
+  societyRulesScalar, societyRulesFactions, societyRulesNow, useFactions,
+  ppmScale, defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm, settleCap,
+  gainPlanPpm, gainRelayPpm, gainArrivalPpm,
+  newScalarSupport, earthScalarSupport, scalarAt, scalarApply, scalarRun, scalarTrace,
+  scalarBeamingAt, scalarAnsweringAt, scalarBeamingAtYears, scalarAnsweringAtYears,
+  oneFactionSociety, makeSociety, societyViewAt, societySupportAt,
+  societyBeamingAt, societyAnsweringAt, societyApply, societyApplyWith, societyRun, societyTrace,
+  effectiveSigma, periodicSteadyState, firstDayBelow, decayPpm, daysOfYears
+)
+import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
+import std/list (length, map, foldl, all, zip, range)
+import std/result (Result, Ok, Err)
+import std/string (join, contains)
+
+pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
+pure func near(a: int, b: int, tol: int) -> bool = absInt(a - b) <= tol
+
+pure func nth(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nth(t, idx - 1)
+}
+
+-- ------------------------------------------------------------------ deterministic LCG for random stream
+
+pure func lcgNext(state: int) -> int =
+  let raw = (state * 1103515245 + 12345) % 2147483647 in
+  if raw < 0 then raw + 2147483647 else raw
+
+pure func eventStreamAcc(rng: int, curDay: int, count: int, acc: [SupportEvent]) -> [SupportEvent] =
+  if count <= 0 then acc
+  else
+    let r1 = lcgNext(rng) in
+    let r2 = lcgNext(r1) in
+    let dt = (r1 % 25000) in
+    let nextDay = curDay + dt in
+    let k = r2 % 8 in
+    let kind =
+      if k == 0 then Contact("plan")
+      else if k == 1 then Contact("relay")
+      else if k == 2 then Contact("arrival")
+      else if k == 3 then Contact("ignored_kind")
+      else if k == 4 then Upheaval("disaster")
+      else if k == 5 then Upheaval("revolution")
+      else if k == 6 then Upheaval("minor_noise")
+      else EndSender
+    in
+    -- Avoid terminating on the very first few steps so we exercise long streams.
+    let finalKind = if k == 7 && count > 10 then Contact("plan") else kind in
+    eventStreamAcc(r2, nextDay, count - 1, acc ++ [{ day: nextDay, kind: finalKind }])
+
+pure func keyedStream(seed: int, n: int) -> [SupportEvent] =
+  eventStreamAcc(seed, 0, n, [])
+
+-- ------------------------------------------------------------------ SD-1..SD-4
+
+pure func checkSd1AndSd2() -> bool =
+  let w = [[600000, 400000], [200000, 800000]] in
+  let net = coupled(w) in
+  let u = [900000, 100000] in
+  let fromU = settle(net, u, u, 64) in
+  let from0 = settle(net, u, [0, 0], 64) in
+  let p = [700000, 300000] in
+  let sig = weighted(p, fromU.x) in
+  let anchorMean = weighted(p, u) in
+  fromU.x == [737974, 130379]
+    && fromU.rounds == 10
+    && from0.x == [737974, 130379]
+    && from0.rounds == 12
+    -- Rational sigma = 439/790 = 0.555696; integer floor on [737974, 130379] is 555695.
+    && sig == 555695
+    && anchorMean == 660000
+
+pure func checkSd3ThresholdCross() -> bool =
+  let w = [
+    [500000, 300000, 200000],
+    [250000, 500000, 250000],
+    [0, 100000, 900000]
+  ] in
+  let net = coupled(w) in
+  let u = [800000, 500000, 100000] in
+  let p = [500000, 300000, 200000] in
+  let res = settle(net, u, u, 64) in
+  let sig = weighted(p, res.x) in
+  let anchorMean = weighted(p, u) in
+  near(nth(res.x, 0), 638608, 5)
+    && near(nth(res.x, 1), 457089, 5)
+    && near(nth(res.x, 2), 103924, 5)
+    && sig == 477214
+    && sig < answerThresholdPpm()
+    && anchorMean == 570000
+    && anchorMean >= answerThresholdPpm()
+
+pure func checkSd4DeGrootLimit() -> bool =
+  -- Uncoupled DeGroot: lambda = [1, 1], W from SD-1, x(0) = (0.9, 0.1) -> consensus 11/30 = 366667.
+  let net = { n: 2, w: [[600000, 400000], [200000, 800000]], lambda: [1000000, 1000000] } in
+  let res = settle(net, [0, 0], [900000, 100000], 64) in
+  near(nth(res.x, 0), 366667, 5) && near(nth(res.x, 1), 366667, 5)
+
+-- ------------------------------------------------------------------ SD-5: bit-for-bit 1-faction reduction
+
+pure func streamMatches(seed: int, initial: int, halfLife: int, n: int) -> bool =
+  let evs = keyedStream(seed, n) in
+  let sc0 = newScalarSupport(initial, 0, halfLife) in
+  let soc0 = oneFactionSociety(initial, 0, halfLife) in
+  let scTrace = scalarTrace(sc0, evs) in
+  let socTrace = societyTrace(soc0, evs) in
+  let scEnd = scalarRun(sc0, evs) in
+  let socEnd = societyRun(soc0, evs) in
+  -- Also query at intermediate days including dt = 0, 1, 15, 29, 30, 500, 50000 after end.
+  let probeOffsets = [0, 1, 15, 29, 30, 500, 36525, 84893] in
+  let probesOk = all(\d. scalarAt(scEnd, scEnd.tDay + d) == societySupportAt(socEnd, socEnd.tDay + d)
+    && scalarBeamingAt(scEnd, scEnd.tDay + d) == societyBeamingAt(socEnd, socEnd.tDay + d)
+    && scalarAnsweringAt(scEnd, scEnd.tDay + d) == societyAnsweringAt(socEnd, socEnd.tDay + d), probeOffsets) in
+  let midStepOk = match evs {
+    [] => true,
+    ev :: _ =>
+      let sc1 = scalarApply(sc0, ev) in
+      let soc1 = societyApply(soc0, ev) in
+      all(\d. scalarAt(sc1, sc1.tDay + d) == societySupportAt(soc1, soc1.tDay + d), probeOffsets)
+  } in
+  scTrace == socTrace
+    && scEnd.sigma == weighted(socEnd.power, socEnd.xSettled)
+    && scEnd.alive == socEnd.alive
+    && scEnd.tDay == socEnd.tDay
+    && probesOk
+    && midStepOk
+
+pure func checkSd5ScalarReduction() -> bool =
+  -- Test multiple seeds, half-lives (including pure option H = 0), and initial sigmas.
+  let streamsOk = streamMatches(7, 1000000, defaultHalfLifeDays(), 40)
+    && streamMatches(42, 350000, 3652, 40)
+    && streamMatches(99, 800000, 365250, 40)
+    && streamMatches(1234, 600000, 0, 40)
+  in
+  -- Secondary control: 3 identical-anchor factions settle to the scalar value for every event.
+  let w3 = [[500000, 300000, 200000], [200000, 600000, 200000], [100000, 300000, 600000]] in
+  let p3 = [500000, 300000, 200000] in
+  let evs = keyedStream(77, 12) in
+  let uniformOk = match makeSociety(w3, p3, [600000, 600000, 600000], 0, defaultHalfLifeDays()) {
+    Err(_) => false,
+    Ok(s3) =>
+      let sc = newScalarSupport(600000, 0, defaultHalfLifeDays()) in
+      let tr3 = societyTrace(s3, evs) in
+      let tr1 = scalarTrace(sc, evs) in
+      -- Integer floor in dot products can differ by at most 2 ppm across 3 weighted rows.
+      length(tr3) == length(tr1) && all(\pair. match pair { (a, b) => near(a, b, 2) }, zip(tr3, tr1))
+  } in
+  -- Permanent end: contact after EndSender cannot revive either scalar or 1-faction society.
+  let endEvs = [{ day: 100, kind: EndSender }, { day: 200, kind: Contact("arrival") }] in
+  let scDead = scalarRun(earthScalarSupport(), endEvs) in
+  let socDead = societyRun(oneFactionSociety(1000000, 0, defaultHalfLifeDays()), endEvs) in
+  streamsOk && uniformOk && not scDead.alive && scDead.sigma == 0 && not socDead.alive && societySupportAt(socDead, 250) == 0
+
+-- ------------------------------------------------------------------ SD-6, SD-7, SD-8
+
+pure func checkSd6AndSd7() -> bool =
+  -- Maximum lambda = 0.8 from extreme start [1, 0] converges within 64 rounds and within 5 ppm.
+  let w = [[200000, 800000], [800000, 200000]] in
+  let net = coupled(w) in
+  let u = [900000, 100000] in
+  let res = settle(net, u, [0, 1000000], settleCap()) in
+  -- Exact rational solution for W=[[0.2,0.8],[0.8,0.2]], lambda=0.8, u=(0.9,0.1):
+  -- x1 - 0.16 x1 - 0.64 x2 = 0.18, x2 - 0.64 x1 - 0.16 x2 = 0.02
+  -- sum: 0.2(x1+x2) = 0.2 => x1+x2 = 1; diff: 1.48(x1-x2) = 0.16 => x1-x2 = 4/37 = 0.108108
+  -- x* = (0.554054, 0.445946) = (554054, 445946) ppm.
+  res.rounds <= settleCap()
+    && near(nth(res.x, 0), 554054, 5)
+    && near(nth(res.x, 1), 445946, 5)
+
+pure func checkSd8HalfLife() -> bool =
+  let h = defaultHalfLifeDays() in
+  let at100 = decayPpm(1000000, h, h) in
+  let at50 = decayPpm(1000000, 18262, h) in
+  let below200 = firstDayBelow(1000000, h, beamThresholdPpm(), 100000) in
+  let noDecay = decayPpm(777777, 50000, 0) in
+  at100 == 500000 && at50 == 709024 && below200 == 84893 && noDecay == 777777
+
+-- ------------------------------------------------------------------ SD-9: D-198 SUP-1..4
+
+pure func checkSd9SupRows() -> bool =
+  let h = defaultHalfLifeDays() in
+  let p10 = periodicSteadyState(10.0, gainPlanPpm(), h) in
+  let r10 = periodicSteadyState(10.0, gainRelayPpm(), h) in
+  let p50 = periodicSteadyState(50.0, gainPlanPpm(), h) in
+  let r50 = periodicSteadyState(50.0, gainRelayPpm(), h) in
+  let p200 = periodicSteadyState(200.0, gainPlanPpm(), h) in
+  let r200 = periodicSteadyState(200.0, gainRelayPpm(), h) in
+  let p1000 = periodicSteadyState(1000.0, gainPlanPpm(), h) in
+  let r1000 = periodicSteadyState(1000.0, gainRelayPpm(), h) in
+  -- SD-9 values (all within 0.01 = 10,000 ppm of D-198 SUP-1..4):
+  near(p10.after, 836000, 2000) && near(p10.before, 781000, 2000)
+    && near(r10.after, 939000, 2000) && near(r10.before, 877000, 2000)
+    && near(p50.after, 534000, 2000) && near(p50.before, 379000, 2000)
+    && near(r50.after, 775000, 2000) && near(r50.before, 549000, 2000)
+    && near(p200.after, 308000, 2000) && near(p200.before, 77000, 2000)
+    && near(r200.after, 571000, 2000) && near(r200.before, 143000, 2000)
+    && near(p1000.after, 250000, 2000) && near(p1000.before, 0, 2000)
+    && near(r1000.after, 500000, 2000) && near(r1000.before, 0, 2000)
+
+-- ------------------------------------------------------------------ SD-10..SD-13b
+
+pure func checkSd10Polarisation() -> bool =
+  let wAll = [[600000, 200000, 200000], [200000, 600000, 200000], [200000, 200000, 600000]] in
+  let wCut = [[600000, 400000, 0], [200000, 600000, 200000], [0, 400000, 600000]] in
+  let p = [400000, 400000, 200000] in
+  let initU = [500000, 500000, 500000] in
+  let r = [800000, 200000, 0 - 600000] in
+  match (makeSociety(wAll, p, initU, 0, 0), makeSociety(wCut, p, initU, 0, 0)) {
+    (Ok(sAll), Ok(sCut)) =>
+      let a2 = societyApplyWith(sAll, { day: 1, kind: Contact("arrival") }, r) in
+      let c2 = societyApplyWith(sCut, { day: 1, kind: Contact("arrival") }, r) in
+      let spreadAll = nth(a2.xSettled, 0) - nth(a2.xSettled, 2) in
+      let spreadCut = nth(c2.xSettled, 0) - nth(c2.xSettled, 2) in
+      a2.anchor == [820000, 580000, 260000]
+        && near(nth(a2.xSettled, 0), 743800, 50)
+        && near(nth(a2.xSettled, 1), 572400, 50)
+        && near(nth(a2.xSettled, 2), 343800, 50)
+        && near(weighted(p, a2.xSettled), 595200, 100)
+        && near(spreadAll, 400000, 100)
+        && near(nth(c2.xSettled, 0), 768000, 50)
+        && near(nth(c2.xSettled, 1), 573000, 50)
+        && near(nth(c2.xSettled, 2), 325900, 50)
+        && near(weighted(p, c2.xSettled), 601600, 100)
+        && near(spreadCut, 442100, 100),
+    _ => false
+  }
+
+pure func checkSd11VirtualSource() -> bool =
+  let wb = [[600000, 400000], [300000, 700000]] in
+  let netB = coupled(wb) in
+  let uB = [200000, 600000] in
+  let without = settle(netB, uB, uB, 64) in
+  match withSources(netB, uB, uB, [900000], [[200000], [0]], 500000) {
+    Err(_) => false,
+    Ok(src) =>
+      let withA = settle(src.net, src.u, src.x, 64) in
+      near(nth(without.x, 0), 276451, 5)
+        && near(nth(without.x, 1), 563140, 5)
+        && near(nth(withA.x, 0), 312340, 5)
+        && near(nth(withA.x, 1), 567229, 5)
+  }
+
+pure func checkSd12AndSd13b() -> bool =
+  let net12 = coupled([[700000, 300000], [500000, 500000]]) in
+  let r12 = settle(net12, [900000, 200000], [900000, 200000], 64) in
+  let net13b = coupled([
+    [600000, 200000, 200000],
+    [300000, 400000, 300000],
+    [100000, 100000, 800000]
+  ]) in
+  let r13b = settle(net13b, [875000, 375000, 625000], [875000, 375000, 625000], 64) in
+  near(nth(r12.x, 0), 844737, 5)
+    && near(nth(r12.x, 1), 414912, 5)
+    && near(nth(r13b.x, 0), 813535, 5)
+    && near(nth(r13b.x, 1), 538650, 5)
+    && near(nth(r13b.x, 2), 627433, 5)
+
+-- ------------------------------------------------------------------ Setup.societyRules & replay versioning
+
+pure func checkVersioning() -> bool =
+  let s0 = defaultSetup() in
+  let sc = canonSetup("standard") in
+  let s1 = { s0 | societyRules: societyRulesFactions() } in
+  let h0 = headerLine(7, s0) in
+  let h1 = headerLine(7, s1) in
+  let dec0 = match decodeRun(h0) { Ok(r) => r.societyRules == 0, Err(_) => false } in
+  let dec1 = match decodeRun(h1) { Ok(r) => r.societyRules == 1, Err(_) => false } in
+  let legacy = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"select\"}" in
+  let decLegacy = match decodeRun(legacy) { Ok(r) => r.societyRules == 0, Err(_) => false } in
+  -- effectiveSigma routes rule 0 to ScalarSupport and rule 1 to Society.
+  let scSup = newScalarSupport(400000, 0, 0) in
+  let socSup = oneFactionSociety(800000, 0, 0) in
+  s0.societyRules == 0
+    && sc.societyRules == 0
+    && societyRulesScalar() == 0
+    && societyRulesNow() == 1
+    && not useFactions(0)
+    && useFactions(1)
+    && not contains(h0, "society_rules")
+    && contains(h1, "\"society_rules\":1")
+    && dec0 && dec1 && decLegacy
+    && effectiveSigma(0, scSup, socSup, 0) == 400000
+    && effectiveSigma(1, scSup, socSup, 0) == 800000
+
+-- ------------------------------------------------------------------ emission-time queries & programme latch
+
+pure func checkEmissionAndLatch() -> bool =
+  let earth = earthScalarSupport() in
+  let beamAt232 = scalarBeamingAt(earth, 84892) in
+  let silentAt233 = not scalarBeamingAt(earth, 84893) in
+  -- 256-entry table has bucket width 36525/256 = 142.68 d, so 500000 holds until day 36667
+  -- and first drops below 500000 on day 36668 (within the H/256 lag of §2.5).
+  let ansAt100 = scalarAnsweringAt(earth, 36525) in
+  let ansAtBucketEnd = scalarAnsweringAt(earth, 36667) in
+  let noAnsAtNextBucket = not scalarAnsweringAt(earth, 36668) in
+  let yrOk = scalarBeamingAtYears(earth, 232.0) && not scalarBeamingAtYears(earth, 233.0)
+    && scalarAnsweringAtYears(earth, 100.0) && not scalarAnsweringAtYears(earth, 101.0) in
+  -- Programme latch turns on when sigma first crosses 0.5 and stays true after decay.
+  let lowSoc = oneFactionSociety(300000, 0, defaultHalfLifeDays()) in
+  let lifted = societyApply(lowSoc, { day: 1, kind: Contact("relay") }) in
+  let decayed = societyApply(lifted, { day: 50000, kind: Upheaval("disaster") }) in
+  -- Invalid matrix / power / anchor rejected cleanly.
+  let badMat = match makeSociety([[500000, 400000], [500000, 500000]], [500000, 500000], [500000, 500000], 0, 100) {
+    Err(_) => true, Ok(_) => false
+  } in
+  let badPow = match makeSociety([[500000, 500000], [500000, 500000]], [500000, 400000], [500000, 500000], 0, 100) {
+    Err(_) => true, Ok(_) => false
+  } in
+  beamAt232 && silentAt233 && ansAt100 && ansAtBucketEnd && noAnsAtNextBucket && yrOk
+    && not lowSoc.startedProgramme
+    && lifted.startedProgramme
+    && decayed.startedProgramme
+    && societySupportAt(decayed, 50000) < beamThresholdPpm()
+    && badMat && badPow
+
+-- ------------------------------------------------------------------ named test blocks & VM entry
+
+test "SD-1 and SD-2 two-faction FJ and support" { assert(checkSd1AndSd2()) }
+test "SD-3 three-faction FJ crosses 0.5 threshold" { assert(checkSd3ThresholdCross()) }
+test "SD-4 DeGroot consensus limit" { assert(checkSd4DeGrootLimit()) }
+test "SD-5 bit-for-bit 1-faction scalar reduction" { assert(checkSd5ScalarReduction()) }
+test "SD-6 and SD-7 rounding bound and settle cap" { assert(checkSd6AndSd7()) }
+test "SD-8 half-life table and pure no-decay option" { assert(checkSd8HalfLife()) }
+test "SD-9 D-198 SUP-1..4 steady states" { assert(checkSd9SupRows()) }
+test "SD-10 polarisation by appraisal and cut" { assert(checkSd10Polarisation()) }
+test "SD-11 stubborn virtual source" { assert(checkSd11VirtualSource()) }
+test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
+test "Setup.societyRules versioning and header replay" { assert(checkVersioning()) }
+test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
+
+pure func line(name: string, ok: bool) -> string =
+  if ok then "${name} ok" else "${name} FAIL"
+
+export pure func societyVm(arg: int) -> string =
+  let checks = [
+    ("sd1AndSd2", checkSd1AndSd2()),
+    ("sd3ThresholdCross", checkSd3ThresholdCross()),
+    ("sd4DeGrootLimit", checkSd4DeGrootLimit()),
+    ("sd5ScalarReduction", checkSd5ScalarReduction()),
+    ("sd6AndSd7", checkSd6AndSd7()),
+    ("sd8HalfLife", checkSd8HalfLife()),
+    ("sd9SupRows", checkSd9SupRows()),
+    ("sd10Polarisation", checkSd10Polarisation()),
+    ("sd11VirtualSource", checkSd11VirtualSource()),
+    ("sd12AndSd13b", checkSd12AndSd13b()),
+    ("societyRulesVersioning", checkVersioning()),
+    ("emissionAndLatch", checkEmissionAndLatch())
+  ] in
+  let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
+  let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "society-ok" else "society-FAIL" in
+  join("\n", lines ++ [verdict])
