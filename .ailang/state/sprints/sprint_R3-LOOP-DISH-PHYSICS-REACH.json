@@ -1,0 +1,693 @@
+{
+ "sprint_id": "R3-LOOP-DISH-PHYSICS-REACH",
+ "design_doc": "design_docs/planned/r3/loop-dish-physics-reach.md",
+ "sprint_plan": "design_docs/planned/r3/loop-dish-physics-reach-sprint.md",
+ "charter_row": "LL-18",
+ "iteration": 193,
+ "status": "planned",
+ "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193",
+ "branch": "mission/stapledon-iter193-ll18",
+ "base": "c9073554",
+ "design_head": "205e3469",
+ "pr_target": "play/loop-lab",
+ "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+ "environment": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+ "rulings": [
+  "D-219",
+  "D-224",
+  "D-68",
+  "D-185",
+  "D-187",
+  "D-7",
+  "D-218"
+ ],
+ "syntax": {
+  "ailang_version": "v1.0.0",
+  "ailang_commit": "32083c8",
+  "prompt_version_loaded": "v0.16.21",
+  "showcase_module": false,
+  "contracts": "skip: the design specifies no new verified runtime contract",
+  "effects": "skip: cells.ail, lab_source.ail and truth.ail additions are pure; the probe's existing main ! {IO, FS} effect row does not change",
+  "inline_tests": "include: DR-1..DR-10 (DR-6a, DR-6b), DR-13, DR-14 as named test blocks in sim/loop/chart_test.ail and rows of chartVm; DR-11 is the firewall; DR-12 is the controller's real-data report"
+ },
+ "executor": {
+  "model": "Gemini 4 Neon",
+  "interface": "ailang exec agy",
+  "watchdog": "10-minute silence watchdog: no single command may be silent for 10 minutes; chart-test runs under a 540 s alarm with a 60 s heartbeat",
+  "runs_allowed": 3,
+  "assigned_milestones": [
+   "D1a",
+   "D1b",
+   "D4a",
+   "D2a",
+   "D2b",
+   "D3",
+   "D4b"
+  ],
+  "fixture_only": true,
+  "allowed_local_gates": [
+   "make loop-firewall",
+   "make loop-chart-test"
+  ],
+  "allowed_local_checks": [
+   "ailang check loop/chart_test.ail (from sim/; a compile check, not a gate)",
+   "ailang check tools/loop_chart_probe.ail (D4b)",
+   "git diff --exit-code c9073554 -- tests/fixtures/loop/ (read-only)"
+  ],
+  "controller_only_local_gates": [
+   "make loop-chart-parity",
+   "make play-quick",
+   "make loop-real-chart",
+   "make loop-far-beacons"
+  ],
+  "forbidden_commands": [
+   "make loop-test",
+   "make loop-parity",
+   "make test",
+   "make golden",
+   "make loop-tui-golden",
+   "anything with LONG=1",
+   "any git write (add, commit, stash, checkout, reset, push)"
+  ],
+  "timeout_wrapper": "perl -e 'alarm shift; exec @ARGV' <secs> <cmd>",
+  "git_writes": false,
+  "snapshot_rule": "After every green slice, copy every source file created or modified so far, cumulatively, into .godot/tmp/snap/<slice>/ (git-ignored) with the diff against c9073554, git status --short, commands, log tails, red captures and mutation drill results."
+ },
+ "runs": [
+  {
+   "run": "A",
+   "milestones": [
+    "D1a",
+    "D1b",
+    "D4a"
+   ],
+   "planned_loc": 170,
+   "estimate_min": 30
+  },
+  {
+   "run": "B",
+   "milestones": [
+    "D2a",
+    "D2b",
+    "D3"
+   ],
+   "planned_loc": 300,
+   "estimate_min": 48
+  },
+  {
+   "run": "C",
+   "milestones": [
+    "D4b"
+   ],
+   "planned_loc": 95,
+   "estimate_min": 20
+  }
+ ],
+ "velocity": {
+  "estimated_days": 1,
+  "estimated_total_loc": 565,
+  "design_estimated_loc": 400,
+  "expected_actual_insertions": "about 1,000 (planned LOC ran at 1.8x for LL-9, 2.3x for LL-8)",
+  "estimated_total_min": 98,
+  "controller_time_additional": true,
+  "baseline": {
+   "LL-8 M3 cells (iter 191)": {
+    "planned_loc": 640,
+    "slices": 7,
+    "actual_insertions": 1446,
+    "wall": "about 2 h"
+   },
+   "LL-9 M4 exoplanets (iter 192)": {
+    "planned_loc": 665,
+    "slices": 9,
+    "runs": 3,
+    "actual_insertions": 1189,
+    "range": "0dfffa9b^..1da2b7ec",
+    "wall": "10:12 to 11:21, about 70 min"
+   },
+   "loop-chart-test at 205e3469": "49/49 passed, 2 m 20 s test time, 174 s wall, pinned v1.0.0, load about 6 (planning run, 2026-12-19)",
+   "loop-firewall at 205e3469": "PASS, about 4 s wall"
+  }
+ },
+ "registry_reuse": [
+  {
+   "milestone": "D1a",
+   "package": "sunholo/worlds 0.6.0",
+   "action": "depend",
+   "reason": "The aged iterator's existing historyOf/ageing path; an inner bound adds no formula."
+  },
+  {
+   "milestone": "D1b",
+   "package": "sunholo/worlds 0.6.0",
+   "action": "depend",
+   "reason": "Minds-first order follows historyOf's u0/u1/u3 tests (P8); no new formula."
+  },
+  {
+   "milestone": "D4a",
+   "package": "none",
+   "action": "none",
+   "reason": "Firewall regex and control."
+  },
+  {
+   "milestone": "D2a",
+   "package": "sunholo/observe 0.11.0",
+   "action": "depend",
+   "reason": "List radius and radar hint reach are existing evidence/observe functions (designBeaconTargets); no package bump."
+  },
+  {
+   "milestone": "D2b",
+   "package": "sunholo/observe 0.11.0",
+   "action": "depend",
+   "reason": "Beacon link and beaconAimed unchanged; only the builder list grows."
+  },
+  {
+   "milestone": "D3",
+   "package": "none",
+   "action": "none",
+   "reason": "Tests only."
+  },
+  {
+   "milestone": "D4b",
+   "package": "none",
+   "action": "none",
+   "reason": "Probe, make, contract and changelog wiring."
+  }
+ ],
+ "test_protocol": {
+  "named_rows": 15,
+  "row_ids": [
+   "DR-1",
+   "DR-2",
+   "DR-3",
+   "DR-4",
+   "DR-5",
+   "DR-6a",
+   "DR-6b",
+   "DR-7",
+   "DR-8",
+   "DR-9",
+   "DR-10",
+   "DR-11",
+   "DR-12",
+   "DR-13",
+   "DR-14"
+  ],
+  "chartvm_rows": [
+   "DR-1",
+   "DR-2",
+   "DR-3",
+   "DR-4",
+   "DR-5",
+   "DR-6a",
+   "DR-6b",
+   "DR-7",
+   "DR-8",
+   "DR-9",
+   "DR-10",
+   "DR-13",
+   "DR-14"
+  ],
+  "red_first_rule": "Write each slice's named test \"DR-n ...\" rows first and capture the intended red (missing symbol in ailang check, or the assertion in make loop-chart-test) before implementing; regression pins (DR-1 parent parts, DR-4, DR-5, DR-10) are green on the parent and their red is the mutation drill; DR-5 green before and after the reorder; add each row to chartVm in the slice that writes it.",
+  "mutation_rule": "For every row, apply each listed mutation in the working copy, require a behavioural failure (a compile error is not a kill), revert and confirm green. Never leave a mutant in the tree. A surviving listed mutant is reported with the existing row that kills it (shown failing) or the row is strengthened; never weakened or dropped.",
+  "runtime_budget": "Stop and report if loop-chart-test passes 8 minutes; never drop seeds, radii or cases."
+ },
+ "acceptance_commands": {
+  "AC-1": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+   ],
+   "runner": "executor (DR-2)"
+  },
+  "AC-2": {
+   "commands": [
+    "DR-2 red capture on the parent kernel, logged in .godot/tmp/snap/D2b/"
+   ],
+   "runner": "executor (red capture before D2b's implementation); design V6"
+  },
+  "AC-3": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart"
+   ],
+   "runner": "executor chart-test (DR-1, DR-3); controller loop-real-chart after run C"
+  },
+  "AC-4": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+   ],
+   "runner": "executor (DR-4)"
+  },
+  "AC-5": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+   ],
+   "runner": "executor (DR-5, DR-6a, DR-6b)"
+  },
+  "AC-6": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+   ],
+   "runner": "executor (DR-7, DR-8, DR-9, DR-10)"
+  },
+  "AC-6b": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+   ],
+   "runner": "executor (DR-13, DR-14, DR-1)"
+  },
+  "AC-7": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall"
+   ],
+   "runner": "executor at every slice boundary (DR-11 from run A)"
+  },
+  "AC-8": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 5400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity"
+   ],
+   "runner": "controller after run C; strict VM = interpreter, chart-ok"
+  },
+  "AC-9": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 1800 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-far-beacons"
+   ],
+   "runner": "controller after run C; DR-12; rows, summary and farcost times recorded here and in the PR body"
+  },
+  "fixtures": {
+   "commands": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "runner": "executor at every slice boundary (read-only); empty diff required"
+  }
+ },
+ "controller_post_slice": [
+  {
+   "order": 1,
+   "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 5400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+   "what": "AC-8: chartVm strict VM = interpreter"
+  },
+  {
+   "order": 2,
+   "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 1800 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick",
+   "what": "the loop's quick gate"
+  },
+  {
+   "order": 3,
+   "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart",
+   "what": "AC-3 games: M1-M4 seed 7 select games replay identical; cellcheck and planetcheck pins unchanged"
+  },
+  {
+   "order": 4,
+   "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 1800 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-far-beacons",
+   "what": "AC-9/DR-12: the section-7 contacts report and section-6 costs (recorded, not tuned)"
+  },
+  {
+   "order": 5,
+   "command": "play gates and the GitHub fast tier (make ci-fast) in the background",
+   "what": "merge tier"
+  },
+  {
+   "order": 6,
+   "command": "independent sprint-evaluator (generator != judge)",
+   "what": "evaluation to .ailang/state/evaluations/"
+  }
+ ],
+ "plan_time_verification": {
+  "P6_V25": "cellRareCandidatesNearWith ends sortBy(compare a.world) (cells.ail:880): cellCandidatesNearAged is already world-id ordered",
+  "P11": "BeaconSite carries listRadiusLy (evidence.ail:566); beaconSiteAt sets it to beaconListRadiusLy(tr.priorVec) when living, 0.0 otherwise: farBeaconNeeded(site, radR) = site.living && site.listRadiusLy + inSystemLy() > radR",
+  "P12_disagreement": "longList on the caller's radR turns the memo Sol-centred in CC-13 (radR 120 on a select truth) and fails memoKept120; resolved: radioOnlyTargetsWith uses longList(tr, radarHintReachLy(shipSuite()))",
+  "P13_disagreement": "growCellPool returns (CellPool, [Target]) because DR-14(b) reads the dish list; private record alias usable across modules (scratch probe printed 4 on the strict VM)",
+  "P14_disagreement": "farBeaconLayer gains t: the gate's span test needs seenAt(t, ship, pos)",
+  "P15_disagreement": "DR-5's 'aged fTech' mutant is equivalent (paramsAt leaves fTech; aged <= unaged keeps any aged prefilter exact); replaced by u2-for-u3, swapped thresholds, dropped slot",
+  "P16": "DR-1 gains a posP1 rest (at Sol both memo shapes coincide); DR-3 asserts the layer/region (beaconAimed re-checks L); DR-6 split; DR-13 equality vacuous for seed 18 (V10)"
+ },
+ "milestones": [
+  {
+   "id": "D1a",
+   "title": "Private inner2 on the aged iterator (leaf skip by leafMaxDist2, slot skip dCtr2 <= inner2; -1 from the existing export); cellRareCandidatesNearShellWith; lab_source.cellCandidatesShellAged",
+   "run": "A",
+   "dependencies": [],
+   "files": [
+    "sim/cells.ail",
+    "sim/lab_source.ail",
+    "sim/loop/chart_test.ail"
+   ],
+   "dr_checks": [
+    "DR-6a"
+   ],
+   "tests": [
+    "DR-6a shellSlicesEqualFresh"
+   ],
+   "mutations": {
+    "DR-6a": "leaf skip with leafMinDist2 instead of leafMaxDist2 (seam gap); inner2 = innerLy unsquared (double count); slot skip dCtr2 <= inner2 dropped"
+   },
+   "acceptance_criteria": [
+    "AC-5"
+   ],
+   "criteria": [
+    "cellRareCandidatesNearWith passes inner2 = -1.0 and its output is byte-identical (existing CC-3/CC-4/CC-13 green)",
+    "cellRareCandidatesNearShellWith(seed, p, aged, center, innerLy, radiusLy, maxRadiusLy): same guards plus radiusLy <= innerLy -> [], inner-exclusive, outer-inclusive, world-id sorted",
+    "DR-6a: sortBy(world, shell(Sol,326.1563777,700) ++ shell(Sol,700,1000)) equals cellCandidatesNearAged(7, select p, Sol, 1000) by encodeRareTargetCc; length 21 (a different count is a finding); shell(Sol,1000,1000) == []",
+    "GUI cellRareCandidatesInShell and scanXRange untouched; make loop-firewall and make loop-chart-test green"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "estimated_loc": 80,
+   "estimate_min": 12,
+   "snapshot": ".godot/tmp/snap/D1a/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D1b",
+   "title": "mindsPossibleSlot (u0<fLife && u1<fMinds && u3<fTech on unaged p) tested first in scanCandidateSlotsNearWith; regression pins DR-4, DR-10",
+   "run": "A",
+   "dependencies": [
+    "D1a"
+   ],
+   "files": [
+    "sim/cells.ail",
+    "sim/loop/chart_test.ail"
+   ],
+   "dr_checks": [
+    "DR-5",
+    "DR-4",
+    "DR-10"
+   ],
+   "tests": [
+    "DR-5 mindsFirstExact",
+    "DR-4 leakReachStays",
+    "DR-10 lightConeWindow"
+   ],
+   "mutations": {
+    "DR-5": "u2 for u3; thresholds swapped (u0 < p.fMinds && u1 < p.fLife); slot loop starting at 1. The design's 'aged fTech' drill is an equivalent mutant (plan P15)",
+    "DR-4": "radioRestReachLy returning the beacon S/N-10 reach (scratch edit of evidence.ail, reverted)",
+    "DR-10": "playWindowLoYr() = -2000; playWindowHiYr() = 50000"
+   },
+   "acceptance_criteria": [
+    "AC-4",
+    "AC-5",
+    "AC-6"
+   ],
+   "criteria": [
+    "DR-5 written and green on the unmodified iterator before the reorder (logged in the snapshot), green after",
+    "DR-5: cellCandidatesNearAged(seed, p, (400,0,0), 100) equals the rare-trace filter of cellFullLeafWith(aged hook) over every leaf within 100 ly (ids and histories) for seed 7 dial:teeming (non-empty) and seed 1 select",
+    "DR-4: radioRestReachLy(shipSuite(), stopLookS()) within 1e-9 of 646.3579490434918; same for a 1,000-year listen; tvHintReachLy(1,000 yr) < 25",
+    "DR-10: playWindowLoYr() <= -re3RadiusLy(); earthClockYears <= playWindowHiYr() for defaultSetup and canonSetup standard/hard/harshest"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "estimated_loc": 75,
+   "estimate_min": 12,
+   "snapshot": ".godot/tmp/snap/D1b/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D4a",
+   "title": "Firewall R10 names farBeaconLayer|farNeedLy|cellCandidatesShell (tools/loop_firewall.sh:107) and a view.ail + farBeaconLayer control; CONTRACT.md R10 sentence (moved forward)",
+   "run": "A",
+   "dependencies": [],
+   "files": [
+    "tools/loop_firewall.sh",
+    "sim/loop/CONTRACT.md"
+   ],
+   "dr_checks": [
+    "DR-11"
+   ],
+   "tests": [
+    "DR-11 R10 control"
+   ],
+   "mutations": {
+    "DR-11": "R10 regex without farBeaconLayer: the new control must make make loop-firewall FAIL"
+   },
+   "acceptance_criteria": [
+    "AC-7"
+   ],
+   "criteria": [
+    "Control written first and seen uncaught (red), then regex extended; R1-R12 pass; PASS line names the far beacon layer"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall"
+   ],
+   "estimated_loc": 15,
+   "estimate_min": 6,
+   "snapshot": ".godot/tmp/snap/D4a/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D2a",
+   "title": "truth.ail: longList, farBeaconNeeded (site.listRadiusLy), farNeedLy, growCellPool -> (CellPool, [Target]) with the parent's short branch verbatim and the Sol-centred grow-only long branch; withCellPool(..., long); radioOnlyTargetsWith passes long = longList(tr, radarHintReachLy(shipSuite()))",
+   "run": "B",
+   "dependencies": [
+    "D1a",
+    "D1b",
+    "D4a"
+   ],
+   "files": [
+    "sim/loop/truth.ail",
+    "sim/loop/chart_test.ail"
+   ],
+   "dr_checks": [
+    "DR-6b",
+    "DR-7",
+    "DR-8",
+    "DR-14"
+   ],
+   "tests": [
+    "DR-6b coveredFilterEqualsFresh",
+    "DR-7 farNeededCases",
+    "DR-8 farNeedCases",
+    "DR-14 solMemoGrowsNonVacuous"
+   ],
+   "mutations": {
+    "DR-6b": "covered filter about Sol instead of c; r instead of r*r",
+    "DR-7": ">= for > (exact boundary L + inSystemLy() == radR must be false); inSystemLy dropped; site.living ignored",
+    "DR-8": "|site.star|+L term dropped; |ship|+radR term dropped; 3,000 ly cap dropped",
+    "DR-14": "merge keeps only the new shell; unsorted merge; stored radius r instead of R'; coverage norm(c) <= R instead of norm(c)+r <= R; long ignored"
+   },
+   "acceptance_criteria": [
+    "AC-5",
+    "AC-6",
+    "AC-6b"
+   ],
+   "criteria": [
+    "Short branch of growCellPool is the parent's withCellPool body verbatim (reuse iff sameVec && radiusLy >= radR; norm filter); CC-6, CC-7, CC-13 unchanged and green (plan P12)",
+    "Long branch: covered iff Sol memo and (norm(c)+r <= R or R >= re3RadiusLy()); covered list = filter(dist2(w.pos,c) <= r*r); else R' = min(3000, max(needLy, norm(c)+r)), pool = sortBy(world, old ++ cellCandidatesShellAged(Sol, R, R')) or a fresh Sol ball; record {Sol, R', pool}",
+    "DR-7 design cases plus the exact boundary; longList false for select seeds 1-12 at the radar hint reach",
+    "DR-8: 1,404 -> 1,404; site (500,0,0) L 1,404 -> 1,904; L 465 at Sol -> radR; L 1e6 -> 3,000 (1e-9)",
+    "DR-14 (a)(b)(c) on seed 7 select with long forced true: non-empty, equal to fresh Sol draws to 1,000 and 1,500, dish list equal to the fresh (400,0,0) ball, covered request leaves the record identical"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "estimated_loc": 120,
+   "estimate_min": 18,
+   "snapshot": ".godot/tmp/snap/D2a/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D2b",
+   "title": "truth.ail: farBeaconLayer(tr, seed, site, ship, t, radR, ts) (memo + gate heard rows + m.catalogued in the section-2 region, deduplicated, minus ts ids, world-id sorted, never draws cells); scanAtRest computes the site first, grows the memo once to farNeedLy when longList, appends far to the builders",
+   "run": "B",
+   "dependencies": [
+    "D2a"
+   ],
+   "files": [
+    "sim/loop/truth.ail",
+    "sim/loop/chart_test.ail"
+   ],
+   "dr_checks": [
+    "DR-9",
+    "DR-2",
+    "DR-3"
+   ],
+   "tests": [
+    "DR-9 farLayerFilter",
+    "DR-2 farBeaconHeardFromSol",
+    "DR-3 farBeaconListBound"
+   ],
+   "mutations": {
+    "DR-9": "ts id filter dropped; dedupTargets dropped; |b-S| <= L dropped; |b-x| > radR dropped; catalogue part dropped; the layer drawing cellCandidatesNearAged when the memo does not cover",
+    "DR-2": "++ far dropped from the builders; farBeaconNeeded negated",
+    "DR-3": "farBeaconNeeded returning site.living (L ignored in the region test)"
+   },
+   "acceptance_criteria": [
+    "AC-1",
+    "AC-2",
+    "AC-3",
+    "AC-6"
+   ],
+   "criteria": [
+    "DR-2 red captured on the parent kernel before implementation (AC-2), logged in the snapshot",
+    "DR-2: pure seed 34 (asserts L > 2,000), memo pre-seeded {Sol, 3000, [technologicalLineage(w2000,(2000,0,0),0.006)]}, scanAtRest at Sol t 3.6 look 1: radio holds a QBeacon for w2000",
+    "DR-3: same memo on seed 7 select: no w2000 record, farBeaconNeeded false, farBeaconLayer == [], memo record unchanged",
+    "DR-9: four memo Targets -> only the valid one; c4 catalogued case (in within L, out beyond L); gate case on cdenseCellsTruth(1, cat3) Sol radR 59 L 300 equals radioOnlyTargets' non-syn1 worlds (non-empty)",
+    "Near builders' records unchanged (fold order, keyed draws); make loop-firewall and make loop-chart-test green"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "estimated_loc": 110,
+   "estimate_min": 18,
+   "snapshot": ".godot/tmp/snap/D2b/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D3",
+   "title": "Scan-level regression and one shell per rest; chartVm complete",
+   "run": "B",
+   "dependencies": [
+    "D2b"
+   ],
+   "files": [
+    "sim/loop/chart_test.ail"
+   ],
+   "dr_checks": [
+    "DR-1",
+    "DR-13"
+   ],
+   "tests": [
+    "DR-1 farLayerEmptySelected",
+    "DR-13 oneShellPerRest"
+   ],
+   "mutations": {
+    "DR-1": "scanAtRest growing without the longList guard; radioOnlyTargetsWith passing long = true; builders far ++ near; beaconBuilders over ts0 instead of tsAll (if it survives, name the killing row, e.g. RG-5b)",
+    "DR-13": "long branch storing {at: pos, radiusLy: radR} (ship-centred redraw); storing needLy below cp.radiusLy (shrink)"
+   },
+   "acceptance_criteria": [
+    "AC-3",
+    "AC-6b"
+   ],
+   "criteria": [
+    "DR-1: seeds 1, 7, 12 select and seed 7 dial:stapledon at Sol: memo {Sol, radioR} with the parent's pool; QBeacon records equal beaconsAtRest over ts0 ++ radioOnly; seed 7 select at posP1(): memo {posP1(), radioR} (plan P16a)",
+    "DR-13: pure seed 18 (L > radioR): memo {Sol, L} after the first rest; second rest leaves the record identical; dish filter equals fresh (vacuous, commented)",
+    "chartVm holds DR-1..DR-10 (DR-6a, DR-6b), DR-13, DR-14; sentinel chart-ok; fixture diff empty"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/"
+   ],
+   "estimated_loc": 70,
+   "estimate_min": 12,
+   "snapshot": ".godot/tmp/snap/D3/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  },
+  {
+   "id": "D4b",
+   "title": "Probe entries farbeacons (24 rows + summary) and farcost; make loop-far-beacons (DR-12 row-shape checks, farcost times for pure seeds 18 and 34); CONTRACT.md far-layer paragraph; changelog fragment",
+   "run": "C",
+   "dependencies": [
+    "D3"
+   ],
+   "files": [
+    "sim/tools/loop_chart_probe.ail",
+    "mk/loop-chart.mk",
+    "sim/loop/CONTRACT.md",
+    "changelogs/unreleased/2026-12-19-loop-dish-physics-reach.md"
+   ],
+   "dr_checks": [
+    "DR-12 (instrumentation)"
+   ],
+   "tests": [
+    "DR-12 report shape (controller runs it)"
+   ],
+   "mutations": {
+    "DR-12": "a universe skipped (row count != 24); a select row not reporting region=empty; summary missing"
+   },
+   "acceptance_criteria": [
+    "AC-9 controller",
+    "AC-8 controller",
+    "AC-3 controller (games)"
+   ],
+   "criteria": [
+    "farbeacons: L from beaconListRadiusLy(priorOf(universeFor(s, mode).params)) without a truth; open rows draw the sphere once, pre-seed measured.cells so scanAtRest draws nothing more; row format 'farbeacons seed= mode= L= radR= region=empty|open layer= farBuilders= farRecords='; last line 'farbeacons-summary rows=24 open= farBuilders= farRecords='",
+    "farcost seed=N (pure): newTruthIn + scanAtRest at Sol, prints L, radR, long, memo radius, pool, layer",
+    "mk loop-far-beacons: assets verify/fetch; 24 rows; every mode=select row region=empty; summary line; /usr/bin/time farcost 18 and 34",
+    "Probe passes ailang check; make loop-firewall and make loop-chart-test green; the executor does not run loop-far-beacons"
+   ],
+   "gates": [
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193 && git diff --exit-code c9073554 -- tests/fixtures/loop/",
+    "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193/sim && perl -e 'alarm shift; exec @ARGV' 300 /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check tools/loop_chart_probe.ail"
+   ],
+   "estimated_loc": 95,
+   "estimate_min": 20,
+   "snapshot": ".godot/tmp/snap/D4b/",
+   "status": "pending",
+   "passes": false,
+   "started": null,
+   "completed": null,
+   "notes": null
+  }
+ ],
+ "partial_run_policy": {
+  "snapshot_contents": "Every source file created or modified so far, cumulatively, in .godot/tmp/snap/<slice>/, plus diff against c9073554, status, commands, log tails, red captures and drill results; no Git writes by the executor.",
+  "mid_slice_timeout": "Keep the latest green snapshot; put work in progress in this slice's snapshot; set status blocked with the failing command; claim nothing.",
+  "commit_rule": "The controller commits each green slice; after D3 the kernel is complete with the fixture diff empty; after D4b the controller runs its post-slice list, writes the section-7 report into the PR body and obtains the independent evaluation."
+ },
+ "risks": [
+  "Chart-test runtime grows from 174 s wall (DR-14 Sol balls to 1,000/1,500 ly, DR-6, DR-13's 1,404 ly ball, DR-1's five rests): stop at 8 minutes and report; never drop cases.",
+  "Parity (interpreter) time grows with the same draws: controller's concern, report the time.",
+  "Short-list drift: growCellPool's short branch must be the parent's text; DR-1, CC-6, CC-7, CC-13 and the empty fixture diff pin it.",
+  "Float seam: the leaf skip leafMaxDist2 <= inner2 assumes slots lie inside their leaf box; DR-6a's seam equality is the guard; a mismatch is a finding.",
+  "Strict VM: any VM/interpreter disagreement is an upstream AILANG bug to report (ailang messages, inbox user), never worked around.",
+  "Attended files truth.ail, cells.ail, lab_source.ail: only the section-10 edits; the GUI traversal untouched.",
+  "Rare-life pure openings cost about +30 s on the VM (OQ-D1): measured by farcost, accepted under D-219."
+ ],
+ "planning_decisions": [
+  "radioOnlyTargetsWith decides the memo shape with longList(tr, radarHintReachLy(shipSuite())), never the caller's radR (P12); identical in play.",
+  "growCellPool returns (CellPool, [Target]) (P13); CellPool stays private.",
+  "farBeaconLayer(tr, seed, site, ship, t, radR, ts) (P14); catalogue part = gate heard rows (populated) + m.catalogued; never draws cells.",
+  "farBeaconNeeded(site, radR) reads site.listRadiusLy (P11).",
+  "DR-6 split into DR-6a (D1a) and DR-6b (D2a); DR-1 gains a posP1 rest; DR-3 gains layer/region assertions; DR-5's equivalent mutant replaced (P15, P16).",
+  "D4's firewall half runs first as D4a in run A.",
+  "scanAtRest grows the memo to farNeedLy in a long-list universe whether or not beacons are on (site L is 0 for a non-living site); bounded by the sphere once per game.",
+  "Snapshots in .godot/tmp/snap/<slice>/; chart-test under a 540 s alarm with a 60 s heartbeat."
+ ],
+ "questions_for_controller": [
+  "R10 gains only the design's three names; longList and farBeaconNeeded stay off it (their inputs are a Truth, barred by R2, or a BeaconSite from beaconSiteAt(tr, ...)). Add them if the evaluator asks."
+ ],
+ "out_of_scope": [
+  "Leaks (already at physics reach), mid-IR waste heat (OQ-D2), LL-21's removal of old ids and flags",
+  "reach-100pc and -2 far field, the embedded catalogue, loop fixtures and goldens",
+  "GUI and Universe Lab: cellRareCandidatesInShell and its traversal untouched (OQ-D4)",
+  "Leaf-loop speed-ups beyond minds-first (OQ-D1); persona sweeps on the real chart",
+  "Package bumps, new formulas, lock changes or publication",
+  "Executor real-data, probe, parity or play-quick runs; long suites; Git writes"
+ ]
+}

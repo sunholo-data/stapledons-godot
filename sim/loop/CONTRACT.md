@@ -33,7 +33,9 @@ GameState held by a rendering client only handed back to `stepKey`, `stepVoice`,
 game imports allow-listed, and (R10, `reach-100pc-3`) no client — including `knowledge.ail`,
 `catalogue.ail`, `hunt.ail` and `counsel.ail` — imports `cells` by any path or names the truth-only
 cell and pool helpers listed in `tools/loop_firewall.sh` (including `cellStarLookup`, `cellFullLeaf`
-and `radioOnlyTargetsWith`); each rule has a control that must trip it.
+and `radioOnlyTargetsWith`); each rule has a control that must trip it. Since `loop-dish-physics-reach`
+(D-219) R10 also bars the far beacon layer: no client names `farBeaconLayer`, `farNeedLy` or
+`cellCandidatesShell*`.
 
 **R11 (`reach-100pc-4`, D-68).** Because `catalogue.ail` imports published habitability (`habOf`)
 from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, every renderer,
@@ -284,6 +286,22 @@ technological when the light leaves builds one (Design). A beacon heard is a `QB
 (signal `beacon`), a candidate (`signal`: "A beacon pulse from …"), confirmed when heard again; a
 beacon candidate is looked for again only where its beam points, and not hearing it records
 nothing. The View carries only the beliefs, as for leakage.
+
+**The far beacon layer (`reach-100pc-3`/`-4`, D-219; `loop-dish-physics-reach`).** A beacon is
+heard to its link budget, not only within the dish's leak reach (646.36 ly): on the cells
+catalogues the builders at a rest are the dish's own targets plus every world beyond its ball
+whose list holds the ship's star (within the list radius `L` of the site) inside the cells' 3,000
+ly sphere: the rare candidates, the gate's stars heard now and the catalogued worlds there
+(`truth.farBeaconLayer`). The layer is needed only where the list is long (`L` + 0.1 ly beyond
+the dish's reach, a property of the universe); every selected and dial universe measured has a
+shorter list, so its region is empty, nothing more is drawn, and its records are the ones it made
+before. In a long-list universe the truth's one rare-candidate memo is Sol-centred and only grows,
+in disjoint Sol shells, to the one radius that answers the dish and the list at each rest, so a
+game draws the sphere at most once; the dish's list there is in world-id order (a replacement under
+D-224, not a version: no catalogue id, `Setup` field or header flag). The layer is truth: R10 bars
+clients from naming `farBeaconLayer`, `farNeedLy` or `cellCandidatesShell*`. `make loop-far-beacons`
+reports, for seeds 1..12 in select and pure universes, `L`, the reach, whether the region is empty,
+the far builders and the far `QBeacon` records at the opening.
 
 ## The lens look (loop-lab §1.6)
 

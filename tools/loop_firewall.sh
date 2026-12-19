@@ -104,7 +104,7 @@ re_lone='loneHole|LoneHole|loneHolesWithin|loneDensity|watchPassages|locateLoneH
 r8() { hits=$(code "$1" | grep -E "$re_lone") && { echo "$1: names the hidden lone-hole population (R8): $hits"; return 1; }; return 0; }
 r6() { hits=$(code "$1" | grep -E '^[[:space:]]*import[[:space:]]+stapledons/sim/') && { echo "$1: the agent harness imports sim/ (R6): $hits"; return 1; }; return 0; }
 re_cells_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?cells[[:space:](]'
-re_cells_name='cellStarLookup|cellStarById|cellFullLeaf|cellCandidatesInLeaf|cellRareCandidates|cellTargetsInBall|cellCandidatesNear|cellAgedHook|withCellPool|radioOnlyTargetsWith|CellPool'
+re_cells_name='cellStarLookup|cellStarById|cellFullLeaf|cellCandidatesInLeaf|cellRareCandidates|cellTargetsInBall|cellCandidatesNear|cellAgedHook|withCellPool|radioOnlyTargetsWith|CellPool|farBeaconLayer|farNeedLy|cellCandidatesShell'
 r10() {
   hits=$(code "$1" | grep -E "$re_cells_import") && { echo "$1: imports a cells module (R10): $hits"; return 1; }
   hits=$(code "$1" | grep -E "$re_cells_name") && { echo "$1: names truth-only cell/pool helpers (R10): $hits"; return 1; }
@@ -235,6 +235,8 @@ control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
 control "catalogue.ail importing cells" r10 "$scratch/firewall-catalogue-cells.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let r = cellStarLookup(s.seed, p, h, 3000.0)'; } > "$scratch/firewall-view-cells.ail"
 control "view.ail naming cellStarLookup" r10 "$scratch/firewall-view-cells.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let fb = farBeaconLayer(tr, 1, site, o, 0.0, 646.0, [])'; } > "$scratch/firewall-view-farbeacon.ail"
+control "view.ail naming farBeaconLayer" r10 "$scratch/firewall-view-farbeacon.ail"
 { cat "$catalogue"; printf '%s\n' '  let s = systemFrom(1, d, r, [])'; } > "$scratch/firewall-catalogue-r11.ail"
 control "catalogue.ail naming systemFrom (R11)" client "$scratch/firewall-catalogue-r11.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let ts = queryStopTargets(src, 1, p, None, o, 10.0, 10.0, 0.0, [])'; } > "$scratch/firewall-view-r11.ail"
@@ -260,4 +262,4 @@ printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); $n controls caught)"

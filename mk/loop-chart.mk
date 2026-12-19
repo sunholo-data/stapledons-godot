@@ -9,11 +9,14 @@
 #                            plain mode (60 columns), its header and its play-replay
 #   make loop-chart-probe    the opening's cost on the real data, piece by piece (a measurement,
 #                            never a gate)
+#   make loop-far-beacons    the far beacon layer (loop-dish-physics-reach §7, DR-12): 24 rows
+#                            (seeds 1..12 x select, pure) and a summary, then the pure openings'
+#                            cost (farcost, seeds 18 and 34); a report, failed only by its row shape
 
 LOOP_CHART_PARITY := loop/chart_test:chartVm:chart-ok
 LOOP_CHART_OUT := $(SCRATCH)/loop-real-chart
 
-.PHONY: loop-chart-test loop-chart-parity loop-real-chart loop-chart-probe
+.PHONY: loop-chart-test loop-chart-parity loop-real-chart loop-chart-probe loop-far-beacons
 
 loop-chart-test: ## loop-real-chart M1: the catalogue's named checks on the strict VM (ailang test --strict-bytecode sim/loop/chart_test.ail; D-218)
 	@mkdir -p $(SCRATCH)
@@ -97,4 +100,22 @@ loop-chart-probe: ## loop-real-chart: the measured opening's cost, piece by piec
 	@for w in load truth1 truth2 truth targets radio truth4 targets4 radio4 hosts34 cellpool records scan game; do \
 	  /usr/bin/time -p $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "{\"what\":\"$$w\",\"seed\":7}" sim/tools/loop_chart_probe.ail 2> $(SCRATCH)/loop-chart-probe.time | tail -1; \
 	  echo "  $$(grep -E '^(real|user)' $(SCRATCH)/loop-chart-probe.time | paste -sd' ' -)"; \
+	done
+
+# A report (D-219, controller's list, about 4 min): the shape is checked (DR-12), the numbers are
+# read. Every selected universe's list is shorter than the dish's reach, so its region is empty.
+loop-far-beacons: ## loop-dish-physics-reach DR-12: far beacon builders and records per seed x {select, pure}, and the pure openings' cost
+	@mkdir -p $(SCRATCH)
+	@sh tools/starmap_assets.sh verify >/dev/null 2>&1 || sh tools/starmap_assets.sh fetch >/dev/null || { echo "loop-far-beacons: FAIL the starmap assets are missing (make starmap-assets)"; exit 1; }
+	@$(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json '{"what":"farbeacons","seed":0}' sim/tools/loop_chart_probe.ail > $(SCRATCH)/loop-far-beacons.txt || { tail -5 $(SCRATCH)/loop-far-beacons.txt; echo "loop-far-beacons: FAIL the probe"; exit 1; }
+	@cat $(SCRATCH)/loop-far-beacons.txt
+	@n=$$(grep -c '^farbeacons seed=' $(SCRATCH)/loop-far-beacons.txt); \
+	  test "$$n" = 24 || { echo "loop-far-beacons: FAIL DR-12: $$n rows, not 24"; exit 1; }; \
+	  bad=$$(grep '^farbeacons seed=' $(SCRATCH)/loop-far-beacons.txt | grep ' mode=select ' | grep -v ' region=empty '); \
+	  test -z "$$bad" || { echo "$$bad"; echo "loop-far-beacons: FAIL DR-12: a selected universe's region is not empty"; exit 1; }; \
+	  tail -1 $(SCRATCH)/loop-far-beacons.txt | grep -q '^farbeacons-summary rows=24 ' || { echo "loop-far-beacons: FAIL DR-12: the last line is not the 24-row summary"; exit 1; }; \
+	  echo "loop-far-beacons: DR-12 24 rows and a summary; every selected universe's region is empty"
+	@for s in 18 34; do \
+	  /usr/bin/time -p $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "{\"what\":\"farcost\",\"seed\":$$s}" sim/tools/loop_chart_probe.ail 2> $(SCRATCH)/loop-far-cost.time | tail -1; \
+	  echo "  $$(grep -E '^(real|user)' $(SCRATCH)/loop-far-cost.time | paste -sd' ' -)"; \
 	done
