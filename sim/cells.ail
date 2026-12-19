@@ -732,6 +732,21 @@ export pure func cellFullLeafWith(
   }
 }
 
+-- Exact minds-first prefilter under the universe's unaged params (u0<fLife, u1<fMinds, u3<fTech;
+-- matches sunholo/worlds historyOf and rejects only slots the unaged hasRareTraceInWindow already drops).
+pure func mindsPossibleSlot(seed: int, p: Params, starKey: int) -> bool {
+  let u0 = unit53(keyed(seed, domainHist(), starKey, 0));
+  if u0 >= p.fLife then false
+  else {
+    let u1 = unit53(keyed(seed, domainHist(), starKey, 1));
+    if u1 >= p.fMinds then false
+    else {
+      let u3 = unit53(keyed(seed, domainHist(), starKey, 3));
+      u3 < p.fTech
+    }
+  }
+}
+
 pure func scanCandidateSlotsNearWith(
   seed: int,
   p: Params,
@@ -752,36 +767,40 @@ pure func scanCandidateSlotsNearWith(
   if slotIdx >= count then acc
   else {
     let starKey = starKeyOf(leafHash, layerCandidate(), slotIdx);
-    let pos = starPosOf(seed, cx, cy, cz, starKey);
-    let rOrig2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
-    let dCtr2 = dist2Vec(pos, center);
-    if rOrig2 <= rIn2 || rOrig2 > maxR2 || dCtr2 <= inner2 || dCtr2 > outer2 then
+    if !mindsPossibleSlot(seed, p, starKey) then
       scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, acc)
     else {
-      let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
-      let cls = starClassOf(uClass);
-      let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
-      if cls == Other || uHz >= etaEarth(cls) then
+      let pos = starPosOf(seed, cx, cy, cz, starKey);
+      let rOrig2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
+      let dCtr2 = dist2Vec(pos, center);
+      if rOrig2 <= rIn2 || rOrig2 > maxR2 || dCtr2 <= inner2 || dCtr2 > outer2 then
         scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, acc)
       else {
-        let us = computePrimaryUniforms(seed, layerCandidate(), starKey);
-        let hUnaged = historyOf(p, true, us);
-        if !hasRareTraceInWindow(hUnaged, playWindowLoYr(), playWindowHiYr()) then
+        let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
+        let cls = starClassOf(uClass);
+        let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
+        if cls == Other || uHz >= etaEarth(cls) then
           scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, acc)
         else {
-          let tok = starTokenOf(seed, leafHash, layerCandidate(), slotIdx);
-          let id = formatSyn1Id(cx, cy, cz, tok);
-          let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
-          let teff = teffOf(cls, uTeff);
-          let mSun = massOf(cls, teff, uTeff);
-          let hAged = historyOf(aged(id, mSun), true, us);
-          if !hasRareTraceInWindow(hAged, playWindowLoYr(), playWindowHiYr()) then
+          let us = computePrimaryUniforms(seed, layerCandidate(), starKey);
+          let hUnaged = historyOf(p, true, us);
+          if !hasRareTraceInWindow(hUnaged, playWindowLoYr(), playWindowHiYr()) then
             scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, acc)
           else {
-            let lSun = lumOf(cls, mSun, uTeff);
-            let rSun = radiusSunFromLuminosity(lSun, teff);
-            let tgt = buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, hAged);
-            scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, tgt :: acc)
+            let tok = starTokenOf(seed, leafHash, layerCandidate(), slotIdx);
+            let id = formatSyn1Id(cx, cy, cz, tok);
+            let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
+            let teff = teffOf(cls, uTeff);
+            let mSun = massOf(cls, teff, uTeff);
+            let hAged = historyOf(aged(id, mSun), true, us);
+            if !hasRareTraceInWindow(hAged, playWindowLoYr(), playWindowHiYr()) then
+              scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, acc)
+            else {
+              let lSun = lumOf(cls, mSun, uTeff);
+              let rSun = radiusSunFromLuminosity(lSun, teff);
+              let tgt = buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, hAged);
+              scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, inner2, outer2, rIn2, maxR2, tgt :: acc)
+            }
           }
         }
       }

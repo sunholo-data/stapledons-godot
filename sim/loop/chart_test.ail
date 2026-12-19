@@ -10,7 +10,7 @@ module stapledons/sim/loop/chart_test
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
@@ -24,7 +24,7 @@ import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar, refreshOptions)
 import stapledons/sim/loop/state (GameState, origin)
 import stapledons/sim/loop/knowledge (literature, fairWorld, habitableIn, priorFor, predictAt, sterile, predictiveFor)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, DirectImaging, Hint, QPlanet, QLeakage, QBeacon, beliefOf, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, DirectImaging, Hint, QPlanet, QLeakage, QBeacon, beliefOf, observeAtRest, beaconsAtRest, radioRestReachLy, tvHintReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
 import stapledons/sim/finder (ExactLaw)
 import stapledons/sim/loop/lens (darkLens, darkLensRate, lensSettleYears)
 import stapledons/sim/data/detect (Suite, shipSuite)
@@ -279,7 +279,10 @@ export pure func chartVm(_u: int) -> string =
     ("EX-3-game", checkEx3Game()),
     ("EX-9-opening", checkEx9Opening()),
     ("EX-11", checkEx11()),
-    ("DR-6a", checkDr6a())
+    ("DR-6a", checkDr6a()),
+    ("DR-5", checkDr5()),
+    ("DR-4", checkDr4()),
+    ("DR-10", checkDr10())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2512,3 +2515,82 @@ export pure func checkDr6a() -> bool = {
 }
 
 test "DR-6a shellSlicesEqualFresh" { checkDr6a() }
+
+-- ------------------------------------------------------------------ R3-LOOP-DISH-PHYSICS-REACH (D1b)
+
+pure func dist2Cc(a: Vec3, b: Vec3) -> float = {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let dz = b.z - a.z;
+  dx * dx + dy * dy + dz * dz
+}
+
+pure func fullLeafRareInBall(seed: int, p: WorldParams, c: Vec3, r: float) -> [Target] = {
+  let hook = cellAgedHook(seed, p);
+  let maxR = re3RadiusLy();
+  let rIn = reachRadiusLy();
+  let r2 = r * r;
+  let xs = range(leafCoord(c.x - r), leafCoord(c.x + r) + 1);
+  let ys = range(leafCoord(c.y - r), leafCoord(c.y + r) + 1);
+  let zs = range(leafCoord(c.z - r), leafCoord(c.z + r) + 1);
+  let hits = foldl(\xacc cx.
+    foldl(\yacc cy.
+      foldl(\zacc cz. {
+        let stars = cellFullLeafWith(seed, p, hook, cx, cy, cz, maxR);
+        foldl(\sacc st. match st.primaryTarget {
+          None => sacc,
+          Some(t) =>
+            if hasRareTraceInWindow(t.history, playWindowLoYr(), playWindowHiYr())
+               && dist2Cc(t.pos, c) <= r2
+               && norm(t.pos) > rIn
+            then t :: sacc
+            else sacc
+        }, zacc, stars)
+      }, yacc, zs),
+      xacc, ys),
+    [], xs);
+  sortBy(\a b. compare(a.world, b.world), hits)
+}
+
+export pure func checkDr5() -> bool = {
+  let c = posP1();
+  let r = 100.0;
+  let pTeem = (universeFor(7, "dial:teeming")).params;
+  let refTeem = fullLeafRareInBall(7, pTeem, c, r);
+  let gotTeem = cellCandidatesNearAged(7, pTeem, c, r);
+  let teemOk = length(refTeem) > 0
+    && eqStringsTail(map(encodeRareTargetCc, gotTeem), map(encodeRareTargetCc, refTeem));
+  let pSel = (universeFor(1, "select")).params;
+  let refSel = fullLeafRareInBall(1, pSel, c, r);
+  let gotSel = cellCandidatesNearAged(1, pSel, c, r);
+  let selOk = eqStringsTail(map(encodeRareTargetCc, gotSel), map(encodeRareTargetCc, refSel));
+  -- Strengthened (executor, D1b): teeming's fractions are all 1.0, so it cannot tell u2 from u3 or
+  -- fLife from fMinds. This case keeps teeming's 5e9 yr onset window (the candidate-layer envelope's
+  -- premise, cells.ail envLoYr/envHiYr) with distinct mid fractions and long lineages (15 worlds).
+  let pMid = { pTeem | fLife: 0.9, fComplex: 1.0, fMinds: 0.6, fTech: 0.7, lifetimeYr: 1.0e8, remnantLoYr: 5.0e7, remnantHiYr: 1.0e8 };
+  let refMid = fullLeafRareInBall(7, pMid, c, r);
+  let gotMid = cellCandidatesNearAged(7, pMid, c, r);
+  let midOk = length(refMid) > 0
+    && eqStringsTail(map(encodeRareTargetCc, gotMid), map(encodeRareTargetCc, refMid));
+  teemOk && selOk && midOk
+}
+
+export pure func checkDr4() -> bool = {
+  let s = shipSuite();
+  let ref = 646.3579490434918;
+  let yr1000S = 1000.0 * 365.25 * 86400.0;
+  near(radioRestReachLy(s, stopLookS()), ref, 0.000000001)
+    && near(radioRestReachLy(s, yr1000S), ref, 0.000000001)
+    && tvHintReachLy(s, yr1000S) < 25.0
+}
+
+export pure func checkDr10() -> bool = {
+  let loOk = playWindowLoYr() <= 0.0 - re3RadiusLy();
+  let hi = playWindowHiYr();
+  let setups = [defaultSetup(), canonSetup("standard"), canonSetup("hard"), canonSetup("harshest")];
+  loOk && all(\su. su.earthClockYears <= hi, setups)
+}
+
+test "DR-5 mindsFirstExact" { checkDr5() }
+test "DR-4 leakReachStays" { checkDr4() }
+test "DR-10 lightConeWindow" { checkDr10() }
