@@ -23,13 +23,27 @@ import stapledons/sim/loop/viewbank (
   lensImagePixelsFor, approachFrames, orbitDragLoad, orbitDragChargeKg,
   deorbitMassFrom1000KmKg, climbFromFloatBurn, orbitStationCost,
   bubbleRadiusM, defaultMEffKg, pictureLambdaM, shipApertureM,
-  maxOrbitMasters, maxZoomMasters, zoomPoolRemaining, orbitDaysForRung
+  maxOrbitMasters, maxZoomMasters, zoomPoolRemaining, orbitDaysForRung,
+  LightCurveSlice, LightCurveRecord, MapView, ZoomKeyRef, AltitudeCard, AltitudeOption,
+  SiteKind, SiteHeartland, SiteEdge, SiteWorks, SiteContrast,
+  lightCurveRequirement, lightCurveKernelFwhmDeg, lightCurveReachLy,
+  recordInputsWithLightCurve, mapViewOf, mapViewFromRecord, posteriorWithLightCurve,
+  siteKindFor, siteKindId, firstSiteIndex, siteOrder, earnedZoomRungs, unlockedSites,
+  bestRungInOrbitAt, subjectForZoom, zoomKeyFromHindsight, zoomChainFromHindsight,
+  zoomPixelScaleM, zoomFallbackLabel, isValidSha256,
+  holdAgainstWindLoad, altitudeCard, altitudeCardSwitch, altitudeCardConfirm,
+  replayAltitudeFromHeader, altitudeRecordToken, parseAltitudeRecordToken
 )
-import stapledons/sim/loop/types (View, CandidateView, HindsightView, WorldLookView, defaultSetup)
+import stapledons/sim/loop/viewbank_geo (
+  GeoSurface, geoDomain, drawGeoSurface, rawLongitudeAlbedos, smoothAlbedoSlices, observeLightCurve
+)
+import stapledons/sim/loop/types (View, CandidateView, HindsightView, WorldLookView, BiosphereView, TraitView, BeliefView, defaultSetup)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
-import std/list (map, all, length, find)
+import std/list (map, all, length, find, nthOr, any, foldl, range)
 import std/string (contains, toLower, join, length as strLength, startsWith)
+import pkg/sunholo/observe/constants (pi)
+import std/math (intToFloat)
 import std/option (Option, Some, None)
 import std/crypto (sha256Hex)
 
@@ -305,6 +319,337 @@ export pure func checkOrbitDragCharged() -> bool = {
   d216Ok && lowOk && floatOk && resOk && poolOk
 }
 
+-- ------------------------------------------------------------------ M9 fixtures & checks (AC18, AC19)
+
+pure func earthTwinInp() -> RecordInputs = {
+  starTeffK: 5772.0,
+  radiusEarth: Some(1.0),
+  insolationEarth: Some(1.0),
+  turnHours: None,
+  locked: false,
+  signals: ["o2_ch4", "red_edge"]
+}
+
+pure func sampleBiosphere(stage: string, gravity: string, largestKg: string, sociality: string) -> BiosphereView = {
+  schema: "biosphere-0.1.1",
+  key: "sample-bio-key",
+  buckets: [
+    ("star", "M"), ("stage", stage), ("energy", "oxygenic"),
+    ("colour", "near-black"), ("realm", "land"), ("biome", "terminator"),
+    ("body", "bilateral"), ("flight", "giants"),
+    ("mode", if sociality == "" then "-" else "sound"),
+    ("script", if sociality == "" then "-" else "geometric")
+  ],
+  lines: ["Twilight forests along the terminator."],
+  traits: [
+    { key: "gravity", value: gravity, label: "Known", source: "M / R^2" },
+    { key: "largest_kg", value: largestKg, label: "Speculation", source: "design" },
+    { key: "vision", value: "near-ir", label: "Speculation", source: "design" }
+  ] ++ (if sociality == "" then [] else [{ key: "sociality", value: sociality, label: "Speculation", source: "design" }])
+}
+
+pure func sampleHindsightBio(world: string, state: string, bio: Option[BiosphereView], hasLook: bool) -> HindsightView = {
+  sampleHindsight(world, if hasLook then Some(sampleLook(state)) else None)
+    | actualState: state, biosphere: bio
+}
+
+pure func meanF(xs: [float]) -> float =
+  if length(xs) == 0 then 0.0 else foldl(\acc x. acc + x, 0.0, xs) / intToFloat(length(xs))
+
+pure func spreadF(xs: [float]) -> float =
+  if length(xs) == 0 then 0.0
+  else {
+    let first = nthOr(xs, 0, 0.0);
+    let lo = foldl(\acc x. if x < acc then x else acc, first, xs);
+    let hi = foldl(\acc x. if x > acc then x else acc, first, xs);
+    hi - lo
+  }
+
+pure func argMaxIdx(xs: [float]) -> int =
+  match foldl(\acc i. {
+    let (bi, bv) = acc;
+    let v = nthOr(xs, i, 0.0);
+    if v > bv then (i, v) else (bi, bv)
+  }, (0, nthOr(xs, 0, 0.0)), range(1, length(xs))) {
+    (bi, _) => bi
+  }
+
+-- AC18: Rung 2b light-curve earning (OB-224, OB-225, rest looks, locked worlds, hidden geo surface)
+export pure func checkLightCurveEarned() -> bool = {
+  -- OB-224 & OB-225 check values (4 significant figures / 0.5% tol)
+  let r4 = lightCurveRequirement(4.0, 3.0 * 86400.0, 24.0, true);
+  let r4Short = lightCurveRequirement(4.0, 2.0 * 86400.0, 24.0, true);
+  let r20ok = lightCurveRequirement(20.0, 17.0 * 86400.0, 24.0, true);
+  let r20no = lightCurveRequirement(20.0, 10.0 * 86400.0, 24.0, true);
+  let rCruise = lightCurveRequirement(4.0, 3.0 * 86400.0, 24.0, false);
+  let rCruise1h = lightCurveRequirement(4.0, 3600.0, 0.5, false);
+  let ob224Ok = relNear(r4.hourSnr, 67.89, 0.002)
+    && relNear(r4.turnsNeeded, 0.5425, 0.002)
+    && r4.wholeTurns == 3
+    && r4.qualified
+    && not r4Short.qualified
+    && relNear(r20ok.hourSnr, 12.17, 0.002)
+    && relNear(r20ok.turnsNeeded, 16.88, 0.002)
+    && r20ok.wholeTurns == 17
+    && r20ok.qualified
+    && not r20no.qualified
+    && not rCruise.qualified
+    && not rCruise1h.qualified
+    && relNear(lightCurveReachLy(3.0, 24.0), 9.207, 0.005)
+    && relNear(lightCurveReachLy(30.0, 24.0), 25.19, 0.005)
+    && relNear(lightCurveReachLy(365.25, 24.0), 58.36, 0.005);
+  let ob225Ok = relNear(lightCurveKernelFwhmDeg(57.0), 76.84, 0.002)
+    && relNear(lightCurveKernelFwhmDeg(77.0), 67.20, 0.002)
+    && relNear(lightCurveKernelFwhmDeg(90.0), 60.00, 0.002);
+  -- Hidden geo surface (8 x 3 albedos, domain "geo")
+  let gOcean = drawGeoSurface(7, "Sol:earth", "continental", 0.71, 0.50, 24.0, false);
+  let gIce = drawGeoSurface(7, "Gliese:ice", "ice", 0.10, 0.20, 24.0, false);
+  let gDune = drawGeoSurface(7, "Arrakis:dune", "dune", 0.05, 0.10, 24.0, false);
+  let gLocked = drawGeoSurface(7, "Barnard:hz", "continental", 0.50, 0.40, 24.0, true);
+  let gLockedSlow = drawGeoSurface(7, "Barnard:slow", "continental", 0.50, 0.40, 240.0, true);
+  let geoOk = geoDomain() == 0x67656f
+    && length(gOcean.albedos) == 24
+    && gOcean.lonSlices == 8 && gOcean.latBands == 3
+    && all(\a. a >= 0.02 && a <= 0.90, gOcean.albedos)
+    && gOcean == drawGeoSurface(7, "Sol:earth", "continental", 0.71, 0.50, 24.0, false)
+    && gOcean != drawGeoSurface(8, "Sol:earth", "continental", 0.71, 0.50, 24.0, false)
+    && length(rawLongitudeAlbedos(gOcean)) == 8
+    && length(smoothAlbedoSlices(gOcean, pi() / 2.0)) == 8
+    && meanF(rawLongitudeAlbedos(gIce)) > meanF(rawLongitudeAlbedos(gOcean))
+    && meanF(rawLongitudeAlbedos(gDune)) > 0.20;
+  -- Kernel smoothing physics: constant invariant, peak preserved (no phase shift), contrast reduced
+  let gConst: GeoSurface = { gOcean | albedos: map(\_. 0.40, range(0, 24)) };
+  let sConst = smoothAlbedoSlices(gConst, pi() / 2.0);
+  let constOk = all(\x. relNear(x, 0.40, 1.0e-9), sConst);
+  let peakCells = map(\idx. if (idx % 8) == 3 then 0.80 else 0.10, range(0, 24));
+  let gPeak: GeoSurface = { gOcean | albedos: peakCells };
+  let gPeakLocked: GeoSurface = { gLocked | albedos: peakCells };
+  let rawPeak = rawLongitudeAlbedos(gPeak);
+  let sm57 = smoothAlbedoSlices(gPeak, 57.0 * pi() / 180.0);
+  let sm90 = smoothAlbedoSlices(gPeak, pi() / 2.0);
+  let smLock90 = smoothAlbedoSlices(gPeakLocked, pi() / 2.0);
+  let smoothOk = constOk
+    && argMaxIdx(sm57) == 3
+    && argMaxIdx(sm90) == 3
+    && argMaxIdx(smLock90) == 3
+    && spreadF(sm57) < spreadF(rawPeak)
+    && spreadF(sm90) < spreadF(rawPeak)
+    && spreadF(smLock90) < spreadF(rawPeak)
+    && nthOr(sm90, 2, 0.0) > 0.10 && nthOr(sm90, 4, 0.0) > 0.10
+    && relNear(nthOr(sm90, 2, 0.0), nthOr(sm90, 4, 0.0), 1.0e-9);
+  -- End-to-end record emission from hidden surface (only 8 smoothed slices leave!)
+  let lc4 = observeLightCurve(gOcean, 4.0, 3.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  let lc20ok = observeLightCurve(gOcean, 20.0, 17.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  let lc20no = observeLightCurve(gOcean, 20.0, 10.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  let lcCruise = observeLightCurve(gOcean, 4.0, 3.0 * 86400.0, false, earthTwinInp(), 0.0, pi() / 2.0);
+  let lcLockOk = observeLightCurve(gLocked, 4.0, 3.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  let lcLockSlowNo = observeLightCurve(gLockedSlow, 4.0, 10.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  let lcLockSlowOk = observeLightCurve(gLockedSlow, 4.0, 30.0 * 86400.0, true, earthTwinInp(), 0.0, pi() / 2.0);
+  -- Cowan 2009 ~2% photometric regime: folding across ALL covered turns keeps slice err <= 0.025
+  let emitOk = (match lc4 { Some(r) => length(r.slices) == 8 && r.turns == 3 && not r.locked && all(\s. s.err > 0.0 && s.err <= 0.025, r.slices), None => false })
+    && (match lc20ok { Some(r) => length(r.slices) == 8 && r.turns == 17 && all(\s. s.err > 0.0 && s.err <= 0.025, r.slices), None => false })
+    && (match lc20no { None => true, Some(_) => false })
+    && (match lcCruise { None => true, Some(_) => false })
+    && (match lcLockOk { Some(r) => r.locked && r.turns == 3, None => false })
+    && (match lcLockSlowNo { None => true, Some(_) => false })
+    && (match lcLockSlowOk { Some(r) => r.locked && r.turns == 3, None => false });
+  ob224Ok && ob225Ok && geoOk && smoothOk && emitOk
+}
+
+-- AC19: Light-curve record changes no belief; identical records -> identical map view key; Processed & light-age
+export pure func checkLightCurveNoBelief() -> bool = {
+  let gA = drawGeoSurface(7, "WorldA:hz", "continental", 0.70, 0.50, 24.0, false);
+  let gB = drawGeoSurface(99, "WorldB:hz", "ocean", 0.90, 0.30, 24.0, false);
+  let base = earthTwinInp();
+  match observeLightCurve(gA, 4.0, 3.0 * 86400.0, true, base, 0.0 - 4.3, pi() / 2.0) {
+    None => false,
+    Some(lcA) => {
+      -- Same observed LightCurveRecord coming from a different hidden surface / universe
+      let lcB: LightCurveRecord = { lcA | world: "WorldB:hz" };
+      let mA = mapViewFromRecord(base, lcA, 4.0, 8.3);
+      let mB = mapViewFromRecord(base, lcB, 4.0, 8.3);
+      let sameKey = mA.key == mB.key && mA.canonical == mB.canonical && mA.recordKey == mB.recordKey && isHex64(mA.key);
+      -- recordKey changes with turn= bucket
+      let rkUnknown = recordKeyOf(base);
+      let rkDay = recordKeyOf(recordInputsWithLightCurve(base, Some(lcA)));
+      let rkLocked = recordKeyOf(recordInputsWithLightCurve(base, Some({ lcA | locked: true })));
+      let turnKeyOk = rkUnknown != rkDay && rkDay != rkLocked && mA.turnBucket == "day";
+      -- Distinct hidden surfaces yield distinct raw albedos & distinct observed curves
+      let diffSurfaceOk = match observeLightCurve(gB, 4.0, 3.0 * 86400.0, true, base, 0.0 - 4.3, pi() / 2.0) {
+        Some(other) => map(\s. s.albedo, other.slices) != map(\s. s.albedo, lcA.slices),
+        None => false
+      };
+      -- Posterior vector is bit-for-bit byte-identical with and without the LightCurveRecord
+      let prior: BeliefView = { p: [0.10, 0.25, 0.30, 0.15, 0.10, 0.05, 0.03, 0.02] };
+      let postWith = posteriorWithLightCurve(prior, Some(lcA));
+      let postWithout = posteriorWithLightCurve(prior, None);
+      let noBeliefOk = postWith.p == prior.p && postWithout.p == prior.p && postWith.p == postWithout.p;
+      -- Map view formatting: Processed, 8-cell grey band, light-age clause
+      let fmtOk = mA.label == "Processed"
+        && startsWith(mA.band, "▕")
+        && contains(mA.band, "▏")
+        && contains(mA.caption, "Processed")
+        && contains(mA.caption, "Earth year -4.3")
+        && relNear(mA.emittedEarthYear, 0.0 - 4.3, 1.0e-9)
+        && startsWith(mA.canonical, "view/1|rung=map|world=${mA.recordKey}|");
+      sameKey && turnKeyOk && diffSurfaceOk && noBeliefOk && fmtOk
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ M10 checks (AC20, AC21, AC26)
+
+-- AC20: Zoom keys come only from HindsightView + valid parent sha256; never before arrival/time; never from nearest
+export pure func checkZoomKeys() -> bool = {
+  let orbitA = sha256Hex("orbit-master-a");
+  let orbitB = sha256Hex("orbit-master-b");
+  let bio = sampleBiosphere("complex", "0.84", "1700", "");
+  let hArrived = sampleHindsightBio("Barnard:hz", "complex", Some(bio), true);
+  let hNoLook = sampleHindsightBio("Barnard:hz", "complex", Some(bio), false);
+  let hSterile = sampleHindsightBio("Dead:hz", "sterile", None, true);
+  let hOtherWorld = sampleHindsightBio("DifferentWorld:hz", "complex", Some(bio), true);
+  let hMinds = sampleHindsightBio("Mind:hz", "technological", Some(sampleBiosphere("minds-living", "1.05", "80", "kin-bands")), true);
+  -- Guard rails: None before arrival, before orbit time, from nearest stand-in, invalid sha, bad site, non-zoom rung, sterile individual
+  let guardsOk = (match zoomKeyFromHindsight(hNoLook, orbitA, false, RungRegion, 0, 30.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, true, RungRegion, 0, 30.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, "not-a-sha256", false, RungRegion, 0, 30.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungRegion, 0, 0.5) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungLandscape, 0, 3.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungGround, 0, 9.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungIndividual, 0, 29.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungOrbit, 0, 30.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hArrived, orbitA, false, RungRegion, 3, 30.0) { None => true, Some(_) => false })
+    && (match zoomKeyFromHindsight(hSterile, orbitA, false, RungIndividual, 0, 30.0) { None => true, Some(_) => false });
+  -- Same HindsightView & parent sha256 -> identical key regardless of world id
+  let z1 = zoomKeyFromHindsight(hArrived, orbitA, false, RungIndividual, 0, 30.0);
+  let z2 = zoomKeyFromHindsight(hOtherWorld, orbitA, false, RungIndividual, 0, 30.0);
+  let sameContentOk = match (z1, z2) {
+    (Some(a), Some(b)) =>
+      a.key == b.key && a.canonical == b.canonical && isHex64(a.key)
+      && not contains(a.canonical, "Barnard") && not contains(a.canonical, "DifferentWorld")
+      && contains(a.subject, "body:bilateral") && contains(a.subject, "size:giant")
+      && contains(a.subject, "gravity:earth") && contains(a.subject, "flight:giants")
+      && contains(a.subject, "vision:near-ir")
+      && contains(a.prompt, "keep every coastline, colour and shape")
+      && contains(a.prompt, "no portrait or face detail"),
+    _ => false
+  };
+  -- Minds add sociality & works=industrial
+  let mindsOk = contains(subjectForZoom(RungLandscape, hMinds), "works:industrial")
+    && contains(subjectForZoom(RungIndividual, hMinds), "sociality:kin-bands");
+  -- Changing parent sha256 changes EVERY child key down the chain
+  let chainA = zoomChainFromHindsight(hArrived, orbitA, false, 0, 30.0);
+  let chainB = zoomChainFromHindsight(hArrived, orbitB, false, 0, 30.0);
+  let chainOk = length(chainA) == 4 && length(chainB) == 4
+    && map(\r. r.rung, chainA) == [RungRegion, RungLandscape, RungGround, RungIndividual]
+    && (nthOr(chainA, 0, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+      != (nthOr(chainB, 0, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+    && (nthOr(chainA, 1, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+      != (nthOr(chainB, 1, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+    && (nthOr(chainA, 2, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+      != (nthOr(chainB, 2, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+    && (nthOr(chainA, 3, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key
+      != (nthOr(chainB, 3, { key: "", shortKey: "", canonical: "", parentSha256: "", rung: RungNone, site: 0, kind: "", subject: "", prompt: "", caption: "" })).key;
+  let validShaOk = isValidSha256(orbitA) && not isValidSha256("xyz") && contains(zoomFallbackLabel(), "not yet painted closer");
+  guardsOk && sameContentOk && mindsOk && chainOk && validShaOk
+}
+
+-- AC21: Rungs 6-9 earned at 1/4/10/30 d; flyby earns none; study year opens sites 2 & 3; sterile has no rung 9
+export pure func checkZoomEarned() -> bool = {
+  let flybyOk = length(earnedZoomRungs(0.0, false)) == 0
+    && bestRungInOrbit(0.0, false) == RungOrbit;
+  let ladderOk = earnedZoomRungs(0.5, false) == []
+    && earnedZoomRungs(1.0, false) == [RungRegion]
+    && earnedZoomRungs(4.0, false) == [RungRegion, RungLandscape]
+    && earnedZoomRungs(10.0, false) == [RungRegion, RungLandscape, RungGround]
+    && earnedZoomRungs(30.0, false) == [RungRegion, RungLandscape, RungGround, RungIndividual]
+    && earnedZoomRungs(30.0, true) == [RungRegion, RungLandscape, RungGround]
+    && earnedZoomRungs(365.25, true) == [RungRegion, RungLandscape, RungGround];
+  -- Study year (365.25 d) opens all 3 sites down to Individual (or Ground for sterile)
+  let s30 = unlockedSites(7, "Barnard:hz", 30.0, false);
+  let s365 = unlockedSites(7, "Barnard:hz", 365.25, false);
+  let s365Sterile = unlockedSites(7, "Dead:hz", 365.25, true);
+  let sitesOk = length(s30) == 1
+    && length(s365) == 3
+    && all(\pair. match pair { (_, r) => r == RungIndividual }, s365)
+    && length(s365Sterile) == 3
+    && all(\pair. match pair { (_, r) => r == RungGround }, s365Sterile);
+  let ord = siteOrder(7, "Barnard:hz");
+  let f = firstSiteIndex(7, "Barnard:hz");
+  let orderOk = f >= 0 && f <= 2 && length(ord) == 3
+    && any(\i. i == 0, ord) && any(\i. i == 1, ord) && any(\i. i == 2, ord)
+    && siteKindFor(0, "complex") == SiteHeartland
+    && siteKindFor(1, "complex") == SiteEdge
+    && siteKindFor(2, "complex") == SiteContrast
+    && siteKindFor(2, "technological") == SiteWorks
+    && siteKindId(SiteWorks) == "works"
+    && siteKindId(SiteContrast) == "contrast";
+  -- Float altitude earns ground/individual in 1 clear day (§2.6.7)
+  let floatEarnOk = bestRungInOrbitAt(AltFloat, 0.5, false) == RungOrbit
+    && bestRungInOrbitAt(AltFloat, 1.0, false) == RungIndividual
+    && bestRungInOrbitAt(AltFloat, 1.0, true) == RungGround
+    && bestRungInOrbitAt(Alt1000Km, 1.0, false) == RungRegion;
+  -- OB-227 pixel scale at 1,024 px
+  let scaleOk = relNear(zoomPixelScaleM(RungRegion), 976.6, 0.002)
+    && relNear(zoomPixelScaleM(RungLandscape), 9.766, 0.002)
+    && relNear(zoomPixelScaleM(RungGround) * 100.0, 9.766, 0.002)
+    && relNear(zoomPixelScaleM(RungIndividual) * 100.0, 1.074, 0.002);
+  flybyOk && ladderOk && sitesOk && orderOk && floatEarnOk && scaleOk
+}
+
+-- AC26: Altitude card (D-204, D-21, D-216), switching 1/2/3, confirm y, OB-231 wind hold, replay default 1,000 km
+export pure func checkAltitudeCard() -> bool = {
+  let card0 = altitudeCard(30.0, Alt1000Km, defaultMEffKg(), bubbleRadiusM());
+  let cardOk = length(card0.options) == 3
+    && card0.selected == Alt1000Km
+    && card0.selectedKey == "1"
+    && card0.headerField == "survey_altitude";
+  -- Bound variables on each option (D-21 + D-216)
+  let o1 = nthOr(card0.options, 0, { key: "", altitude: Alt1000Km, altitudeId: "", label: "", selected: false, cost: orbitStationCost(Alt1000Km, 30.0, 1.0, 100.0), climbMassKg: 0.0, windHold50KgPerDay: 0.0, windHold50BeamW: 0.0, visibilityNote: "", summaryLine: "" });
+  let o2 = nthOr(card0.options, 1, o1);
+  let o3 = nthOr(card0.options, 2, o1);
+  let optsOk = o1.selected && o1.cost.charged && o1.cost.dragMassKg > 0.0
+    && not o2.selected && o2.cost.charged && relNear(o2.cost.walkerTrueElements, 50.69, 0.01)
+    && relNear(o2.cost.walkerProcessedElements, 100.6, 0.01)
+    && not o3.selected && not o3.cost.charged
+    && relNear(o3.climbMassKg, 2.458e-5, 0.01)
+    && relNear(o3.windHold50KgPerDay, 5.404e-3, 0.01)
+    && relNear(o3.windHold50BeamW, 5.621e9, 0.01)
+    && contains(o1.visibilityNote, "1.8 MW")
+    && contains(o2.visibilityNote, "1.55 GW")
+    && contains(o3.visibilityNote, "0.11°");
+  -- OB-231 wind hold check values (50 m/s and 20 m/s)
+  let w50 = holdAgainstWindLoad(defaultMEffKg(), bubbleRadiusM(), 50.0);
+  let w20 = holdAgainstWindLoad(defaultMEffKg(), bubbleRadiusM(), 20.0);
+  let ob231Ok = relNear(w50.forceN, 18.75, 0.005)
+    && relNear(w50.kgPerS * 86400.0, 5.404e-3, 0.005)
+    && relNear(w50.beamW, 5.621e9, 0.005)
+    && relNear(w20.forceN, 3.000, 0.005)
+    && relNear(w20.kgPerS * 86400.0, 8.646e-4, 0.005);
+  -- Switching via 1/2/3 and confirming with y
+  let switchOk = match altitudeCardSwitch(card0, "2", defaultMEffKg(), bubbleRadiusM()) {
+    Some(c2) =>
+      c2.selected == Alt400Km && c2.selectedKey == "2"
+      && (match altitudeCardConfirm(c2) { (id, alt) => id == "400km" && alt == Alt400Km })
+      && (match altitudeCardSwitch(c2, "3", defaultMEffKg(), bubbleRadiusM()) {
+        Some(c3) => c3.selected == AltFloat && (match altitudeCardConfirm(c3) { (id, alt) => id == "float" && alt == AltFloat }),
+        None => false
+      })
+      && (match altitudeCardSwitch(c2, "9", defaultMEffKg(), bubbleRadiusM()) { None => true, Some(_) => false }),
+    None => false
+  };
+  -- Replay round-trip and missing-header default (1,000 km)
+  let replayOk = parseAltitudeRecordToken(altitudeRecordToken(Alt1000Km)) == Alt1000Km
+    && parseAltitudeRecordToken(altitudeRecordToken(Alt400Km)) == Alt400Km
+    && parseAltitudeRecordToken(altitudeRecordToken(AltFloat)) == AltFloat
+    && parseAltitudeRecordToken("{\"setup\":\"canon-standard\"}") == Alt1000Km
+    && replayAltitudeFromHeader(None) == Alt1000Km
+    && replayAltitudeFromHeader(Some("400km")) == Alt400Km
+    && replayAltitudeFromHeader(Some("float")) == AltFloat
+    && replayAltitudeFromHeader(Some("unknown")) == Alt1000Km;
+  cardOk && optsOk && ob231Ok && switchOk && replayOk
+}
+
 export pure func viewbankVm(_: int) -> string = verdict([
   ("viewKeysFromRecords", checkViewKeysFromRecords()),
   ("viewBestRung", checkViewBestRung()),
@@ -312,7 +657,12 @@ export pure func viewbankVm(_: int) -> string = verdict([
   ("recordPromptHonest", checkRecordPromptHonest()),
   ("viewKeyFormats", checkViewKeyFormats()),
   ("observeImaging", checkObserveImaging()),
-  ("orbitDragChargedD216", checkOrbitDragCharged())
+  ("orbitDragChargedD216", checkOrbitDragCharged()),
+  ("lightCurveEarned", checkLightCurveEarned()),
+  ("lightCurveNoBelief", checkLightCurveNoBelief()),
+  ("zoomKeys", checkZoomKeys()),
+  ("zoomEarned", checkZoomEarned()),
+  ("altitudeCard", checkAltitudeCard())
 ])
 
 test "viewKeysFromRecords" { checkViewKeysFromRecords() }
@@ -322,3 +672,8 @@ test "recordPromptHonest" { checkRecordPromptHonest() }
 test "viewKeyFormats" { checkViewKeyFormats() }
 test "observeImaging" { checkObserveImaging() }
 test "orbitDragChargedD216" { checkOrbitDragCharged() }
+test "lightCurveEarned" { checkLightCurveEarned() }
+test "lightCurveNoBelief" { checkLightCurveNoBelief() }
+test "zoomKeys" { checkZoomKeys() }
+test "zoomEarned" { checkZoomEarned() }
+test "altitudeCard" { checkAltitudeCard() }

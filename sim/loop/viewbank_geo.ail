@@ -1,0 +1,206 @@
+module stapledons/sim/loop/viewbank_geo
+
+-- R3-LOOP-VIEW-BANK M9 (design_docs/planned/r3/loop-view-bank.md §2.5, §6, OQ12, D-68, AC18-AC19):
+-- TRUTH-SIDE hidden coarse planetary surface (8 x 3 albedos, RNG domain "geo") and light-curve
+-- observation builder.
+--
+-- D-68 FIREWALL: This module is HIDDEN TRUTH. Rendering clients (including sim/loop/viewbank.ail,
+-- which is in tools/loop_firewall.sh's render list) MUST NEVER import this module or name its
+-- hidden surface types/helpers. Only the observed LightCurveRecord crosses into viewbank.ail.
+-- No worlds/history import is used: the caller supplies water class, ocean fraction, cloud cover,
+-- turn period, and lock flag.
+
+import ./viewbank (
+  LightCurveSlice, LightCurveRecord, RecordInputs,
+  recordInputsWithLightCurve, recordKeyOf,
+  lightCurveCensusBudget, lightCurveRequirement, lightCurveSliceCount
+)
+import stapledons/sim/rng (keyed, idHash, unit53)
+import pkg/sunholo/observe/imaging (kernelWeight)
+import pkg/sunholo/observe/constants (pi)
+import std/list (map, foldl, length, nthOr, range)
+import std/math (sqrt, floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+
+-- RNG domain "geo" (ASCII 0x67656f), distinct from biosphere's "bio" (0x62696f).
+export pure func geoDomain() -> int = 0x67656f
+-- RNG domain "lcr" (ASCII 0x6c6372) for record-key-seeded photometric/cloud noise.
+pure func lcrNoiseDomain() -> int = 0x6c6372
+
+export pure func geoLonSlices() -> int = 8
+export pure func geoLatBands() -> int = 3
+
+-- Hidden 8 x 3 coarse albedo surface (row-major: lat * 8 + lon).
+-- lat 0: north mid/polar, lat 1: equatorial, lat 2: south mid/polar.
+export type GeoSurface = {
+  world: string,
+  lonSlices: int,
+  latBands: int,
+  albedos: [float],
+  cloudCover: float,
+  waterClass: string,
+  oceanFraction: float,
+  turnHours: float,
+  locked: bool
+} deriving (Eq)
+
+pure func clampF(x: float, lo: float, hi: float) -> float =
+  if x < lo then lo else if x > hi then hi else x
+
+pure func geoU(seed: int, world: string, slot: int) -> float =
+  unit53(keyed(seed, geoDomain(), idHash(world), slot))
+
+-- Base surface albedo from water class and draw uniforms (ocean ~0.06-0.10, ice ~0.55-0.75,
+-- land ~0.16-0.36; Tian & Ida class shares, Design; biosphere emits "dune" for dry worlds).
+pure func cellBaseAlbedo(waterClass: string, oceanFrac: float, uKind: float, uVar: float) -> float = {
+  let oFrac = clampF(oceanFrac, 0.0, 1.0);
+  if waterClass == "ice" then 0.55 + 0.20 * uVar
+  else if uKind < oFrac then 0.06 + 0.04 * uVar
+  else if waterClass == "dune" || waterClass == "arid" then 0.28 + 0.14 * uVar
+  else if waterClass == "ocean" then 0.14 + 0.10 * uVar
+  else 0.16 + 0.18 * uVar
+}
+
+-- Draw the hidden 8 x 3 coarse albedo surface for a world (D-68, OQ12).
+-- Deterministic for (seed, world, waterClass, oceanFraction, cloudCover, turnHours, locked).
+export pure func drawGeoSurface(
+  seed: int,
+  world: string,
+  waterClass: string,
+  oceanFraction: float,
+  cloudCover: float,
+  turnHours: float,
+  locked: bool
+) -> GeoSurface = {
+  let nLon = geoLonSlices();
+  let nLat = geoLatBands();
+  let cloud = clampF(cloudCover, 0.0, 1.0);
+  let ocean = clampF(oceanFraction, 0.0, 1.0);
+  let cells = map(\idx. {
+    let lat = idx / nLon;
+    let isPolar = lat == 0 || lat == 2;
+    let uKind = geoU(seed, world, idx * 3);
+    let uVar = geoU(seed, world, idx * 3 + 1);
+    let uCloud = geoU(seed, world, idx * 3 + 2);
+    let raw = cellBaseAlbedo(waterClass, ocean, uKind, uVar);
+    let polarBoost = if isPolar && raw > 0.12 then clampF(raw + 0.10 * uVar, 0.0, 0.85) else raw;
+    let localCloud = clampF(cloud + (uCloud - 0.5) * 0.30, 0.0, 1.0);
+    let cloudAlb = 0.55 + 0.10 * uVar;
+    clampF(polarBoost * (1.0 - localCloud) + cloudAlb * localCloud, 0.02, 0.90)
+  }, range(0, nLon * nLat));
+  {
+    world: world,
+    lonSlices: nLon,
+    latBands: nLat,
+    albedos: cells,
+    cloudCover: cloud,
+    waterClass: waterClass,
+    oceanFraction: ocean,
+    turnHours: turnHours,
+    locked: locked
+  }
+}
+
+-- Disc-integrated latitude weight for equatorial view: north 0.25, equator 0.50, south 0.25.
+pure func latWeight(lat: int) -> float = if lat == 1 then 0.50 else 0.25
+
+-- Unsmoothed zonal-band albedo of longitude slice `lon` (0..7).
+export pure func surfaceSliceAlbedo(g: GeoSurface, lon: int) -> float = {
+  let l = ((lon % g.lonSlices) + g.lonSlices) % g.lonSlices;
+  let wSum = foldl(\acc lat. acc + latWeight(lat), 0.0, range(0, g.latBands));
+  let aSum = foldl(\acc lat. acc + latWeight(lat) * nthOr(g.albedos, lat * g.lonSlices + l, 0.25), 0.0, range(0, g.latBands));
+  if wSum <= 0.0 then 0.25 else aSum / wSum
+}
+
+-- All 8 unsmoothed slice albedos of the hidden surface.
+export pure func rawLongitudeAlbedos(g: GeoSurface) -> [float] =
+  map(\lon. surfaceSliceAlbedo(g, lon), range(0, g.lonSlices))
+
+-- Slice-averaged kernel weight centered at offset = 0 (kernelWeight peaks at phi = phase / 2).
+-- Sub-samples 5 midpoints across slice width `sliceW` so the 60-deg FWHM kernel at quadrature
+-- smoothly weights adjacent 45-deg slices instead of vanishing at discrete centers +-pi/4.
+pure func sliceKernelWeight(offsetRad: float, sliceW: float, phaseRad: float) -> float = {
+  let halfPhase = phaseRad / 2.0;
+  let offs = [-0.4, -0.2, 0.0, 0.2, 0.4];
+  let total = foldl(\acc f. acc + kernelWeight(offsetRad + f * sliceW + halfPhase, phaseRad), 0.0, offs);
+  total / 5.0
+}
+
+-- Smooth the 8 longitude slices with observe/imaging.kernelWeight (OB-225, Cowan et al. 2009).
+-- Centered on slice `i` (peak at offset 0) and sub-sampled across each slice's angular width.
+-- For a tidally locked world, weights the permanent day side terminator-to-terminator.
+export pure func smoothAlbedoSlices(g: GeoSurface, phaseRad: float) -> [float] = {
+  let n = g.lonSlices;
+  let raw = rawLongitudeAlbedos(g);
+  let clampedPhase = clampF(phaseRad, 0.0, pi());
+  let sliceW = if g.locked then pi() / intToFloat(n) else 2.0 * pi() / intToFloat(n);
+  map(\i. {
+    let accPair = foldl(\acc j. {
+      let (wTot, vTot) = acc;
+      let offsetRad = if g.locked
+        then intToFloat(j - i) * sliceW
+        else {
+          let rawDiff = intToFloat(j - i) * sliceW;
+          if rawDiff > pi() then rawDiff - 2.0 * pi()
+          else if rawDiff < 0.0 - pi() then rawDiff + 2.0 * pi()
+          else rawDiff
+        };
+      let w = sliceKernelWeight(offsetRad, sliceW, clampedPhase);
+      (wTot + w, vTot + w * nthOr(raw, j, 0.25))
+    }, (0.0, 0.0), range(0, n));
+    let (wTot, vTot) = accPair;
+    if wTot <= 0.0 then nthOr(raw, i, 0.25) else vTot / wTot
+  }, range(0, n))
+}
+
+-- Deterministic unit-variance pseudo-Gaussian noise seeded ONLY from the record key (D-68),
+-- so identical observed records never leak the run seed or world id.
+pure func recordNoiseZ(recKey: string, slot: int) -> float = {
+  let h = idHash(recKey);
+  let s = foldl(\acc k. acc + unit53(keyed(0, lcrNoiseDomain(), h, slot * 6 + k)), 0.0, range(0, 6));
+  (s - 3.0) * sqrt(2.0)
+}
+
+-- Emit an observed LightCurveRecord when a rest look covers enough rotation turns (or orbits
+-- for a tidally locked world) at distance `distLy` (OB-224, OB-225, AC18, AC19).
+-- Returns None for cruise looks (isRestLook == false) or insufficient turns.
+export pure func observeLightCurve(
+  g: GeoSurface,
+  distLy: float,
+  lookSeconds: float,
+  isRestLook: bool,
+  baseInp: RecordInputs,
+  lastLightYear: float,
+  phaseRad: float
+) -> Option[LightCurveRecord] = {
+  let req = lightCurveRequirement(distLy, lookSeconds, g.turnHours, isRestLook);
+  if not req.qualified then None
+  else {
+    let wholeTurns = floatToInt(floor(req.turnsCovered + 1.0e-9));
+    let safeTurns = if wholeTurns < req.wholeTurns then req.wholeTurns else wholeTurns;
+    -- Fold over ALL covered turns (OB-224): S/N grows by sqrt(turnsCovered).
+    let snrPerSlice = req.hourSnr * sqrt(req.turnsCovered);
+    let photonErr = if snrPerSlice <= 0.0 then 0.10 else 1.0 / snrPerSlice;
+    -- Cowan 2009: ~2% 24-hour cloud variability averaged down across turns.
+    let cloudErr = 0.02 / sqrt(intToFloat(if safeTurns < 1 then 1 else safeTurns));
+    let sliceErr = sqrt(photonErr * photonErr + cloudErr * cloudErr);
+    let recInp = { baseInp | turnHours: Some(g.turnHours), locked: g.locked };
+    let recKey = recordKeyOf(recInp);
+    let smoothed = smoothAlbedoSlices(g, phaseRad);
+    let slices = map(\i. {
+      let a0 = nthOr(smoothed, i, 0.25);
+      let noisy = clampF(a0 + recordNoiseZ(recKey, i) * sliceErr, 0.0, 1.0);
+      { albedo: noisy, err: sliceErr }
+    }, range(0, lightCurveSliceCount()));
+    Some({
+      world: g.world,
+      turnHours: g.turnHours,
+      locked: g.locked,
+      slices: slices,
+      snrPerHour: req.hourSnr,
+      turns: safeTurns,
+      requiredTurns: req.wholeTurns,
+      lastLightYear: lastLightYear
+    })
+  }
+}
