@@ -20,7 +20,14 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLifeWith, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli, successorLine)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey, meffPhase, checkMeffChange)
-import stapledons/sim/loop/landing (defaultMeffKg, defaultAltitude, validateAltitudeAt)
+import stapledons/sim/loop/landing (
+  defaultMeffKg, defaultAltitude, validateAltitudeAt,
+  emptyContactState, ContactRecord, ActEvidence, AtmoParams, LandingCard,
+  buildLandingCard, validateAltitudeTransition, deorbitToFloatBurn, climbFromFloatBurn,
+  orbitTransferMassKg, floatAltitudeAtM, liftOffSpeedMs, liftOffTimeS, touchdownMassKg, driveMassBelowFloatKg,
+  isLightOnlyChannel, assignEvidenceOrdinals, evidenceOrbit1000, evidenceOrbit400, evidenceFloat, evidenceDescent,
+  evidenceLanding, evidenceSignalling, evidenceLiftOff
+)
 import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy, uninhabitableWorlds)
@@ -101,6 +108,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   charted: [],
   meffKg: defaultMeffKg(),
   altitude: defaultAltitude(),
+  contact: emptyContactState(),
   truth: newTruthIn(seed, setup, cat)
 }
 
@@ -1467,6 +1475,176 @@ export pure func setAltitude(s: GameState, alt: string) -> Result[GameState, Ref
   match validateAltitudeAt(s.setup.contactRules, meffPhase(s.phase), alt) {
     Ok(a) => Ok({ s | altitude: a }),
     Err(reason) => Err({ key: "altitude", reason: reason })
+  }
+
+-- ------------------------------------------------------------------ landing & contact (R3-LOOP-LANDING-CONTACT M3/M4)
+
+-- Kernel-only helpers to record ActEvidence and ship-side ContactRecords.
+export pure func appendEvidence(s: GameState, evs: [ActEvidence]) -> GameState =
+  { s | contact: { s.contact | actEvidence: s.contact.actEvidence ++ assignEvidenceOrdinals(s.contact.actEvidence, evs) } }
+
+export pure func recordContact(s: GameState, rec: ContactRecord) -> GameState =
+  { s | contact: { s.contact | records: s.contact.records ++ [rec] } }
+
+-- Step one altitude transition (orbit1000 <-> orbit400 <-> float <-> ground), emitting §6 ActEvidence.
+export pure func stepAltitude(s: GameState, toAlt: string, atmo: AtmoParams) -> Result[(GameState, [Event]), Refusal] =
+  match validateAltitudeTransition(s.setup.contactRules, meffPhase(s.phase), s.altitude, toAlt, atmo, s.meffKg) {
+    Err(reason) => Err({ key: "altitude", reason: reason }),
+    Ok(tr) => {
+      if tr.driveMassKg > s.ledger.freeMassKg
+      then Err({ key: "altitude", reason: "unaffordable: transition needs ${show(tr.driveMassKg)} kg and ${show(s.ledger.freeMassKg)} kg is free" })
+      else {
+        let dtYr = tr.durationS / julianYearS();
+        let seq = s.steps + 1;
+        let evs = if toAlt == "orbit1000" then evidenceOrbit1000(seq, s.at, s.at, s.pos, s.t)
+          else if toAlt == "orbit400" then evidenceOrbit400(seq, s.at, s.at, s.pos, s.t)
+          else if toAlt == "float" && s.altitude == "ground" then evidenceLiftOff(seq, s.at, s.at, s.pos, s.t, liftOffSpeedMs(atmo.bubbleRadiusM, atmo.gravityMs2), tr.durationS)
+          else if toAlt == "float" then evidenceFloat(seq, s.at, s.at, s.pos, s.t, tr.entryJ, 0.0, 0.0)
+          else if toAlt == "ground" then evidenceDescent(seq, s.at, s.at, s.pos, s.t, tr.durationS) ++ evidenceLanding(seq, s.at, s.at, s.pos, s.t, s.contact.site, 1.5, 0.0, "ground", tr.durationS)
+          else [];
+        let s1 = { s |
+          altitude: toAlt,
+          meffKg: tr.newMeffKg,
+          tau: s.tau + dtYr,
+          t: s.t + dtYr,
+          steps: seq,
+          ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - tr.driveMassKg },
+          contact: { s.contact | actEvidence: s.contact.actEvidence ++ assignEvidenceOrdinals(s.contact.actEvidence, evs) }
+        };
+        let ev = eventNow(s1, "altitude", "Altitude: ${toAlt}", tr.description);
+        Ok((logEvents(s1, [ev]), [ev]))
+      }
+    }
+  }
+
+-- Full landing sequence (M3/M4): from orbit/float, executes de-orbit (if in orbit), ballast ladder
+-- (0 kg drive mass), and touchdown with chosen rest weight & site. Emits §6 ActEvidence (float,
+-- descent, landing) and records a ship-side ContactRecord.
+export pure func landAt(
+  s: GameState,
+  atmo: AtmoParams,
+  site: int,
+  siteKind: string,
+  weightMult: float,
+  stayDays: float,
+  crushSubject: string,
+  crushHeightM: float,
+  onWater: bool
+) -> Result[(GameState, [Event]), Refusal] =
+  if s.setup.contactRules < 1 then Err({ key: "L", reason: "landing is disabled in runs recorded before contact_rules" })
+  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot land while ${meffPhase(s.phase)}: must be docked at rest" })
+  else if s.altitude != "orbit1000" && s.altitude != "orbit400" && s.altitude != "float" then
+    Err({ key: "L", reason: "cannot land from ${s.altitude}: must be in orbit or at float" })
+  else {
+    let card = buildLandingCard(s.at, s.atName, atmo, site, siteKind, weightMult, stayDays, crushSubject, crushHeightM);
+    match card.refusal {
+      Some(reason) => Err({ key: "L", reason: reason }),
+      None => {
+        let deorbitOpt = if s.altitude == "float" then None
+          else Some(deorbitToFloatBurn(atmo, if s.altitude == "orbit400" then 400000.0 else 1000000.0, s.meffKg));
+        let deorbitKg = match deorbitOpt { Some(db) => db.burn.massKg, None => 0.0 };
+        let entryJ = match deorbitOpt { Some(db) => db.entryJ, None => 0.0 };
+        if deorbitKg > s.ledger.freeMassKg
+        then Err({ key: "L", reason: "unaffordable: de-orbit needs ${show(deorbitKg)} kg and ${show(s.ledger.freeMassKg)} kg is free" })
+        else {
+          let seq = s.steps + 1;
+          let stayS = card.stayTimeS;
+          let dtYr = (card.descentTimeS + stayS) / julianYearS();
+          let evFloat = if s.altitude == "float" then [] else evidenceFloat(seq, s.at, s.at, s.pos, s.t, entryJ, 0.0, 0.0);
+          let evDesc = evidenceDescent(seq, s.at, s.at, s.pos, s.t, card.descentTimeS);
+          let evLand = evidenceLanding(seq, s.at, s.at, s.pos, s.t + card.descentTimeS / julianYearS(), site, card.selectedWeight.mult, card.crushAreaHa, crushSubject, stayS);
+          let cRec = {
+            id: "${show(seq)}.contact.0",
+            world: s.at,
+            actSeq: seq,
+            earthYears: s.t + dtYr,
+            site: site,
+            near: "none",
+            light: "day",
+            medium: "seen",
+            summary: "landed at site ${show(site)} (${siteKind}) on ${if onWater then "water" else "ground"} for ${formatFixed(stayDays, 0)} d"
+          };
+          let s1 = { s |
+            altitude: "ground",
+            meffKg: card.selectedWeight.meffKg,
+            tau: s.tau + dtYr,
+            t: s.t + dtYr,
+            steps: seq,
+            ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - deorbitKg },
+            contact: {
+              site: site,
+              siteKind: siteKind,
+              restWeightMult: card.selectedWeight.mult,
+              socketDepthM: if onWater then 0.0 else card.selectedWeight.socketDepthM,
+              onWater: onWater,
+              records: s.contact.records ++ [cRec],
+              actEvidence: s.contact.actEvidence ++ assignEvidenceOrdinals(s.contact.actEvidence, evFloat ++ evDesc ++ evLand)
+            }
+          };
+          let ev = eventNow(s1, "land", "Landed at ${s.atName}", "Site ${show(site)} (${siteKind}): ${show(card.ladderSteps)} ladder steps, 0 kg drive mass below the float.");
+          Ok((logEvents(s1, [ev]), [ev]))
+        }
+      }
+    }
+  }
+
+-- Lift off from ground/water to float (0 kg drive mass, m_eff -> 1 kg) and optionally climb to orbit (OB-232).
+export pure func liftOffFrom(s: GameState, atmo: AtmoParams, toAlt: string) -> Result[(GameState, [Event]), Refusal] =
+  if s.setup.contactRules < 1 then Err({ key: "L", reason: "lift-off is disabled in runs recorded before contact_rules" })
+  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot lift off while ${meffPhase(s.phase)}: must be docked at rest" })
+  else if s.altitude != "ground" then Err({ key: "L", reason: "not landed on surface or water" })
+  else if toAlt != "float" && toAlt != "orbit400" && toAlt != "orbit1000" then Err({ key: "L", reason: "invalid lift-off target altitude: ${toAlt}" })
+  else {
+    let hf = floatAltitudeAtM(atmo, defaultMeffKg());
+    let extra = if toAlt == "orbit1000" then orbitTransferMassKg(atmo, hf, 1000000.0, defaultMeffKg()) else 0.0;
+    let climbKg = if toAlt == "float" then driveMassBelowFloatKg() else (climbFromFloatBurn(atmo, defaultMeffKg())).massKg + extra;
+    if climbKg > s.ledger.freeMassKg
+    then Err({ key: "L", reason: "unaffordable: climb needs ${show(climbKg)} kg and ${show(s.ledger.freeMassKg)} kg is free" })
+    else {
+      let vClimb = liftOffSpeedMs(atmo.bubbleRadiusM, atmo.gravityMs2);
+      let climbS = liftOffTimeS(hf, atmo.bubbleRadiusM, atmo.gravityMs2);
+      let dtYr = climbS / julianYearS();
+      let seq = s.steps + 1;
+      let evs = assignEvidenceOrdinals(s.contact.actEvidence, evidenceLiftOff(seq, s.at, s.at, s.pos, s.t, vClimb, climbS));
+      let s1 = { s |
+        altitude: toAlt,
+        meffKg: defaultMeffKg(),
+        tau: s.tau + dtYr,
+        t: s.t + dtYr,
+        steps: seq,
+        ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - climbKg },
+        contact: { s.contact | onWater: false, socketDepthM: 0.0, actEvidence: s.contact.actEvidence ++ evs }
+      };
+      let ev = eventNow(s1, "lift", "Lift-off from ${s.atName}", "m_eff lowered to 1 kg at zero cost; climbed at ${formatFixed(vClimb, 1)} m/s to ${toAlt}.");
+      Ok((logEvents(s1, [ev]), [ev]))
+    }
+  }
+
+-- Light-only signalling at rest (§3.2, M4): rejects sound, touch, and matter.
+export pure func signalAtRest(s: GameState, contentKind: string, volume: float, radioPowerW: float, radioBand: string) -> Result[(GameState, [Event]), Refusal] =
+  if s.setup.contactRules < 1 then Err({ key: "signal", reason: "signalling is disabled in runs recorded before contact_rules" })
+  else if meffPhase(s.phase) != "docked" then Err({ key: "signal", reason: "cannot signal while ${meffPhase(s.phase)}: must be docked at rest" })
+  else if not isLightOnlyChannel(contentKind) then Err({ key: "signal", reason: "only light crosses the bubble wall (images, math, archive, radio); ${contentKind} is blocked" })
+  else {
+    let seq = s.steps + 1;
+    let evs = assignEvidenceOrdinals(s.contact.actEvidence, evidenceSignalling(seq, s.at, s.at, s.pos, s.t, contentKind, volume, radioPowerW, radioBand));
+    let rec = {
+      id: "${show(seq)}.contact.0",
+      world: s.at,
+      actSeq: seq,
+      earthYears: s.t,
+      site: s.contact.site,
+      near: "none",
+      light: "day",
+      medium: contentKind,
+      summary: "transmitted ${contentKind} through the wall"
+    };
+    let s1 = { s |
+      steps: seq,
+      contact: { s.contact | records: s.contact.records ++ [rec], actEvidence: s.contact.actEvidence ++ evs }
+    };
+    let ev = eventNow(s1, "signal", "Signal sent (${contentKind})", "Light crosses the wall both ways.");
+    Ok((logEvents(s1, [ev]), [ev]))
   }
 
 -- ------------------------------------------------------------------ the watch (R3-LOOP-SEARCH H3)
