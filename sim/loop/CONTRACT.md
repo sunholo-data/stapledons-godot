@@ -35,6 +35,16 @@ game imports allow-listed, and (R10, `reach-100pc-3`) no client — including `k
 cell and pool helpers listed in `tools/loop_firewall.sh` (including `cellStarLookup`, `cellFullLeaf`
 and `radioOnlyTargetsWith`); each rule has a control that must trip it.
 
+**R11 (`reach-100pc-4`, D-68).** Because `catalogue.ail` imports published habitability (`habOf`)
+from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, every renderer,
+`knowledge.ail`, `catalogue.ail`, `hunt.ail`, `counsel.ail`) may name any `worlds_model` or
+`lab_source` history, population or draw-plan builder (`systemFrom`, `withHistoryParams`,
+`historyOf`, `historyUniforms`, `populateRowWithParams`, `queryStopTargets`, `makeAgedCoreSource`,
+`makeCoreSource`, `coreSystems`, `physicalSystem`, `historyOnlySystem`, `prepareHistoryDrawPlan`,
+`eligibleHistoryUniforms`, `HistoryDrawPlan`, `FixedHistories`, `ChanceHistory`, `SurveyHistory`);
+tests are exempt, and controls on `catalogue.ail` (`systemFrom(`) and `view.ail`
+(`queryStopTargets(`) must trip R11.
+
 ## Setup
 
 | Field | Type | Meaning |
