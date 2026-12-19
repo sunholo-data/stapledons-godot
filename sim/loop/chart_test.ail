@@ -10,7 +10,7 @@ module stapledons/sim/loop/chart_test
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, scanAtRest, lookTargets, beaconSiteAt)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
@@ -31,7 +31,7 @@ import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueIds, cata
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
-import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy)
+import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy, leafCoord)
 import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan)
 import pkg/sunholo/worlds/age (AgeNormal)
 import std/option (Option, Some, None)
@@ -237,6 +237,8 @@ export pure func chartVm(_u: int) -> string =
     ("CC-2", checkCc2()),
     ("CC-3", checkCc3()),
     ("CC-4", checkCc4()),
+    ("CC-5", checkCc5()),
+    ("CC-6", checkCc6()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7))
@@ -1007,6 +1009,131 @@ pure func checkCc4() -> bool = {
   ok && denseDiffs > 0 && denseRare > 0 && agedActsOnRare
 }
 
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3b.1)
+
+pure func posP1() -> Vec3 = { x: 400.0, y: 0.0, z: 0.0 }
+
+pure func sameVecCc(a: Vec3, b: Vec3) -> bool = a.x == b.x && a.y == b.y && a.z == b.z
+
+pure func unagedCellBallCount(seed: int, p: WorldParams, obs: Vec3, radiusLy: float) -> int = {
+  let maxR = re3RadiusLy();
+  let xs = range(leafCoord(obs.x - radiusLy), leafCoord(obs.x + radiusLy) + 1);
+  let ys = range(leafCoord(obs.y - radiusLy), leafCoord(obs.y + radiusLy) + 1);
+  let zs = range(leafCoord(obs.z - radiusLy), leafCoord(obs.z + radiusLy) + 1);
+  foldl(\xacc cx.
+    foldl(\yacc cy.
+      foldl(\zacc cz. {
+        let stars = cellFullLeaf(seed, p, cx, cy, cz, maxR);
+        foldl(\sacc st. match st.primaryTarget {
+          None => sacc,
+          Some(t) => if norm(sub(t.pos, obs)) <= radiusLy then sacc + 1 else sacc
+        }, zacc, stars)
+      }, yacc, zs),
+      xacc, ys),
+    0, xs)
+}
+
+pure func cdenseCellsTruth(seed: int, cat3: Catalogue) -> Truth = {
+  let tr = newTruthIn(seed, defaultSetup(), cat3);
+  let p = cdense(tr.wParams);
+  let gate = radioGateOf(seed, p, catalogueStarAges(), navRows(cat3), []);
+  { tr | wParams: p, measured: match tr.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } }
+}
+
+pure func checkCc5() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let p1 = posP1();
+      let sol = origin();
+      let (ok, total) = foldl(\acc seed. {
+        let (allOk, cntSum) = acc;
+        let tr0 = newTruthIn(seed, defaultSetup(), cat3);
+        let (tr1, ts1) = lookTargets(tr0, seed, p1, 59.0, 100.0);
+        let beyond = filter(\t. norm(t.pos) > reachRadiusLy(), ts1);
+        let want = dedupTargets(cellTargetsInBallAged(seed, tr0.wParams, re3RadiusLy(), p1, 59.0));
+        let idsOk = eqStringsTail(map(\t. t.world, beyond), map(\t. t.world, want));
+        let noFar = all(\t. not startsWith(t.host, "far:") && not startsWith(t.host, "farbio:"), ts1);
+        let unagedN = unagedCellBallCount(seed, tr0.wParams, p1, 59.0);
+        let countOk = length(beyond) == unagedN && length(beyond) > 0;
+        let (_, tsSol) = lookTargets(tr0, seed, sol, 59.0, 100.0);
+        let solOk = not any(\t. startsWith(t.host, "syn1:"), tsSol);
+        let (tr2, ts2) = lookTargets(tr1, seed, p1, 59.0, 100.0);
+        let memo1Ok = match tr1.measured {
+          Some(m) => match m.ballAt { Some(b) => sameVecCc(b, p1), None => false },
+          None => false
+        };
+        let memo2Ok = match tr2.measured {
+          Some(m) => match m.ballAt { Some(b) => sameVecCc(b, p1), None => false },
+          None => false
+        };
+        let eqSecond = eqStringsTail(map(\t. t.world, ts2), map(\t. t.world, ts1));
+        (allOk && idsOk && noFar && countOk && solOk && memo1Ok && memo2Ok && eqSecond, cntSum + length(beyond))
+      }, (true, 0), [1, 2, 3]);
+      ok && total > 0
+    }
+  }
+
+pure func checkCc6() -> bool =
+  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
+    (Ok(cat3), Ok(cat2)) => {
+      let suite = shipSuite();
+      let p1 = posP1();
+      let imgR = 59.0;
+      let radR = 100.0;
+      let stareS = 500000000000.0;
+      let prior = (literature()).predictive;
+      let (ok, leakHits) = foldl(\sacc seed. {
+        let (allOk, hitSum) = sacc;
+        let tr3 = cdenseCellsTruth(seed, cat3);
+        let tr2Base = newTruthIn(seed, defaultSetup(), cat2);
+        let tr2 = { tr2Base | wParams: tr3.wParams };
+        let (tr3Look, ts0) = lookTargets(tr3, seed, p1, imgR, radR);
+        let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+        let fullBall100 = cellTargetsInBallAged(seed, tr3.wParams, re3RadiusLy(), p1, radR);
+        let fullBand = filter(\w. { let d = norm(sub(w.pos, p1)); d > imgR && d <= radR }, fullBall100);
+        let knownBand = filter(\w. { let d = norm(sub(w.pos, p1)); d > imgR && d <= radR }, tr3Look.known);
+        let refCells = filter(\w. not member(lookIds, w.world), dedupTargets(fullBand ++ knownBand));
+        let (_, ts0M2) = lookTargets(tr2, seed, p1, imgR, radR);
+        let (tOk, tHits, _) = foldl(\tacc t. {
+          let (curOk, curHits, curTr) = tacc;
+          let (nextTr, ro) = radioOnlyTargetsWith(curTr, seed, p1, t, imgR, radR, ts0);
+          let roCells = filter(\w. startsWith(w.host, "syn1:"), ro);
+          let dishStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], roCells, p1, t);
+          let refStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], refCells, p1, t);
+          let eqStop = eqObsList(sortObs(dishStop.records), sortObs(refStop.records));
+          let dishStare = observeAtRest(suite, 0.0, stareS, false, 1, [], [], roCells, p1, t);
+          let refStare = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refCells, p1, t);
+          let eqStare = eqObsList(sortObs(dishStare.records), sortObs(refStare.records));
+          let hits = length(filter(\o. o.quantity == QLeakage && o.detected && startsWith(o.host, "syn1:") && not member(lookIds, o.world), dishStare.records));
+          let roM2 = radioOnlyTargets(tr2, seed, p1, t, imgR, radR, ts0M2);
+          let m2Obs = observeAtRest(suite, 0.0, stareS, false, 1, [], [], roM2, p1, t);
+          let m2NoSyn = not any(\o. startsWith(o.host, "syn1:"), m2Obs.records) && not any(\w. startsWith(w.host, "syn1:"), roM2);
+          (curOk && eqStop && eqStare && m2NoSyn, curHits + hits, nextTr)
+        }, (true, 0, tr3Look), [0.0, 1000.0, 10000.0]);
+        (allOk && tOk, hitSum + tHits)
+      }, (true, 0), [1, 2]);
+      let trScan = cdenseCellsTruth(1, cat3);
+      let (_, ts0Scan) = lookTargets(trScan, 1, p1, imagingRadiusLy(), radioRestReachLy(suite, stareS));
+      let lookIdsScan = fromList(map(\tg. (tg.world, true), ts0Scan));
+      let rsScan = scanAtRest(trScan, 1, p1, 0.0, 3.15576e8, stareS, true, 1, [], [], [], [], prior, false);
+      let radioOnlyCellBeliefs = filter(\wb. startsWith(wb.host, "syn1:") && not member(lookIdsScan, wb.world), rsScan.scan.beliefs);
+      let noImagingBeyondBall = length(radioOnlyCellBeliefs) > 0
+        && all(\wb. all(\o. o.instrument == suite.receiver.id, wb.records), radioOnlyCellBeliefs);
+      let memoThreaded = match rsScan.scan.truth.measured {
+        Some(m) => match m.cells { Some(cp) => sameVecCc(cp.at, p1) && cp.radiusLy >= 600.0, None => false },
+        None => false
+      };
+      let trM2Scan0 = newTruthIn(1, defaultSetup(), cat2);
+      let trM2Scan = { trM2Scan0 | wParams: trScan.wParams };
+      let rsM2Scan = scanAtRest(trM2Scan, 1, p1, 0.0, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, false);
+      let m2ScanNoSyn = not any(\o. startsWith(o.host, "syn1:"), rsM2Scan.radio)
+        && not any(\wb. startsWith(wb.host, "syn1:"), rsM2Scan.scan.beliefs);
+      ok && leakHits > 0 && noImagingBeyondBall && memoThreaded && m2ScanNoSyn
+    },
+    _ => false
+  }
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
@@ -1027,6 +1154,8 @@ test "CC-1 ids and rules" { checkCc1() }
 test "CC-2 the envelope's premises" { checkCc2() }
 test "CC-3 existing cells and identity hook" { checkCc3() }
 test "CC-4 ageing is exact" { checkCc4() }
+test "CC-5 telescope ball beyond 326 ly" { checkCc5() }
+test "CC-6 dish hears cells losslessly" { checkCc6() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }
