@@ -1,0 +1,381 @@
+{
+  "sprint_id": "R3-LOOP-WORLD-MINDS-UPHEAVALS",
+  "design_doc": "design_docs/planned/r3/loop-world-minds-upheavals.md",
+  "sprint_plan": "design_docs/planned/r3/loop-world-minds-upheavals-sprint.md",
+  "iteration": 185,
+  "status": "completed",
+  "roots": {
+    "game": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185",
+    "pkgs": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs"
+  },
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "export PATH=\"/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH\"",
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 840,
+    "estimated_total_min": 110
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1.1",
+      "package": "sunholo/worlds",
+      "action": "none",
+      "reason": "Independent stdlib oracle for sunholo/worlds, with no package import."
+    },
+    {
+      "milestone": "M1.2",
+      "package": "sunholo/worlds",
+      "action": "contribute",
+      "reason": "Add the checked public types and cell reader to history alongside historyOf."
+    },
+    {
+      "milestone": "M1.3",
+      "package": "sunholo/worlds",
+      "action": "contribute",
+      "reason": "Compose the existing History and Mind with keyed events in the same module."
+    },
+    {
+      "milestone": "M1.4",
+      "package": "sunholo/worlds",
+      "action": "contribute",
+      "reason": "Test and document the additive 0.7.0 release against published 0.6.0."
+    }
+  ],
+  "acceptance_commands": {
+    "AC-U1": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds",
+      "commands": [
+        "ailang test upheaval_test.ail"
+      ]
+    },
+    "AC-U2": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds",
+      "commands": [
+        "ailang test --strict-bytecode upheaval_test.ail"
+      ]
+    },
+    "AC-U3": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds",
+      "commands": [
+        "ailang check --package .",
+        "ailang check -strict-bytecode history.ail",
+        "ailang check -strict-bytecode upheaval_test.ail",
+        "ailang test --package . --strict-bytecode",
+        "ailang test --package ."
+      ]
+    },
+    "AC-U4": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds",
+      "commands": [
+        "git diff --stat f902da2 -- '*_test.ail'",
+        "git diff --numstat f902da2 -- history.ail",
+        "ailang run --strict-bytecode --entry unchangedProbe unchanged_probe_test.ail > a",
+        "cmp a b",
+        "ailang run --strict-bytecode --caps IO --entry main _smoke.ail",
+        "cmp a b"
+      ],
+      "comparison": "Run each entry separately in both the current package and a scratch 0.6.0 registry copy with the package lock. Compare old stdout a with new stdout b in the same scratch directory. See gates."
+    },
+    "AC-U5": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds",
+      "commands": [
+        "ailang pkg quality .",
+        "ailang lock --check"
+      ]
+    },
+    "AC-U6": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185",
+      "commands": [
+        "python3 tools/world_upheavals_ref.py --check"
+      ]
+    },
+    "AC-U7": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185",
+      "commands": [
+        "make python-guard"
+      ]
+    }
+  },
+  "milestones": [
+    {
+      "id": "M1.1",
+      "title": "Build the independent oracle and allowlist it",
+      "dependencies": [],
+      "files": [
+        "game/tools/world_upheavals_ref.py",
+        "game/tools/python-allowlist.txt"
+      ],
+      "tests": [
+        "oracle UH-1 constants",
+        "oracle UH-2 endpoints",
+        "oracle UH-2 rates",
+        "oracle UH-2 span",
+        "oracle UH-2 clamp",
+        "oracle UH-9(a) base draws",
+        "oracle UH-9(b) candidate draws",
+        "oracle UH-9(c) unread",
+        "oracle UH-9(d) boundary",
+        "oracle UH-9(d) tiny",
+        "oracle UH-9(f) keeps",
+        "oracle UH-11 counts",
+        "oracle UH-3 base",
+        "oracle UH-4 signed",
+        "oracle UH-5 cuts",
+        "oracle UH-5 faults",
+        "oracle UH-5 tiny positive",
+        "oracle UH-5 tiny negative",
+        "oracle UH-6 quiet",
+        "oracle UH-7 candidates",
+        "oracle UH-8 thinning",
+        "oracle UH-8 tie",
+        "oracle UH-9(e) propagation",
+        "oracle UH-9(f) bad unrest",
+        "oracle UH-10 extremes",
+        "oracle UH-12 clip",
+        "oracle UH-13 injection",
+        "oracle UH-S1 mean",
+        "oracle UH-S2 empty",
+        "oracle UH-S3 full",
+        "oracle UH-S4 kept",
+        "oracle UH-S5 kinds",
+        "oracle UH-S6 straddle"
+      ],
+      "mutations": {
+        "oracle UH-1 constants": "Set maxUpheavalSpanYr to 2^20.",
+        "oracle UH-2 endpoints": "Check rate before endpoints.",
+        "oracle UH-2 rates": "Return Ok empty for equal endpoints before rate validation.",
+        "oracle UH-2 span": "Raise the accepted span to 2^20.",
+        "oracle UH-2 clamp": "Compare the raw span before clamping.",
+        "oracle UH-9(a) base draws": "Report KindDraw for a failed position read.",
+        "oracle UH-9(b) candidate draws": "Report PositionDraw for a failed keep.",
+        "oracle UH-9(c) unread": "Validate the next unused position when the count is 1.",
+        "oracle UH-9(d) boundary": "Use floor(t1/128)+1 as the exclusive upper cell.",
+        "oracle UH-9(d) tiny": "Use uncorrected float ceil(t1/128) as the exclusive upper cell.",
+        "oracle UH-9(f) keeps": "Clamp U above a million to a million in keeps.",
+        "oracle UH-11 counts": "Use ≤0.5 for Revolution.",
+        "oracle UH-3 base": "Scale grid ticks by 1/16384 instead of 1/8192.",
+        "oracle UH-4 signed": "Start scanning at max(0,c0).",
+        "oracle UH-5 cuts": "Include t == t1 in the filter.",
+        "oracle UH-5 faults": "Make appendStreams discard a right Err after a left Ok.",
+        "oracle UH-5 tiny positive": "Use uncorrected float ceil(t1/128) as the exclusive upper cell.",
+        "oracle UH-5 tiny negative": "Remove the decrement when 128c > t0.",
+        "oracle UH-6 quiet": "Retain every candidate at U=0.",
+        "oracle UH-7 candidates": "Read keep at 64+k instead of 128+k relative to 256c.",
+        "oracle UH-8 thinning": "Evaluate unrestAt at t0 throughout the call.",
+        "oracle UH-8 tie": "Pass kept before base to mergeUpheavals.",
+        "oracle UH-9(e) propagation": "Prefer the candidate error when both source calls fail.",
+        "oracle UH-9(f) bad unrest": "Clamp unrestAt into [0,1000000] before keeps.",
+        "oracle UH-10 extremes": "Clamp the domain at D−128 on the positive side.",
+        "oracle UH-12 clip": "Return Ok empty for None before validation.",
+        "oracle UH-13 injection": "Take the right record first at equal t.",
+        "oracle UH-S1 mean": "Double λ for the base count.",
+        "oracle UH-S2 empty": "Force a minimum count of one per cell.",
+        "oracle UH-S3 full": "Use candidate factor 2.",
+        "oracle UH-S4 kept": "Invert the keep comparison to ≥.",
+        "oracle UH-S5 kinds": "Move the Revolution threshold to 0.6.",
+        "oracle UH-S6 straddle": "Only scan the cell containing t0."
+      },
+      "acceptance_criteria": [
+        "AC-U6",
+        "AC-U7"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185 && python3 tools/world_upheavals_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185 && make python-guard"
+      ],
+      "estimate_min": 30,
+      "estimated_loc": 250,
+      "status": "completed",
+      "passes": null,
+      "commit": "game 38ae1e7b"
+    },
+    {
+      "id": "M1.2",
+      "title": "Validate windows and implement checked cell reads",
+      "dependencies": [
+        "M1.1"
+      ],
+      "files": [
+        "pkgs/packages/worlds/upheaval_test.ail",
+        "pkgs/packages/worlds/history.ail"
+      ],
+      "tests": [
+        "UH-1 constants",
+        "UH-2 endpoints",
+        "UH-2 rates",
+        "UH-2 span",
+        "UH-2 clamp",
+        "UH-9(a) base draws",
+        "UH-9(b) candidate draws",
+        "UH-9(c) unread",
+        "UH-9(d) boundary",
+        "UH-9(d) tiny",
+        "UH-9(f) keeps",
+        "UH-11 counts"
+      ],
+      "mutations": {
+        "UH-1 constants": "Set maxUpheavalSpanYr to 2^20.",
+        "UH-2 endpoints": "Check rate before endpoints.",
+        "UH-2 rates": "Return Ok empty for equal endpoints before rate validation.",
+        "UH-2 span": "Raise the accepted span to 2^20.",
+        "UH-2 clamp": "Compare the raw span before clamping.",
+        "UH-9(a) base draws": "Report KindDraw for a failed position read.",
+        "UH-9(b) candidate draws": "Report PositionDraw for a failed keep.",
+        "UH-9(c) unread": "Validate the next unused position when the count is 1.",
+        "UH-9(d) boundary": "Use floor(t1/128)+1 as the exclusive upper cell.",
+        "UH-9(d) tiny": "Use uncorrected float ceil(t1/128) as the exclusive upper cell.",
+        "UH-9(f) keeps": "Clamp U above a million to a million in keeps.",
+        "UH-11 counts": "Use ≤0.5 for Revolution."
+      },
+      "acceptance_criteria": [
+        "AC-U1",
+        "AC-U2"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test upheaval_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test --strict-bytecode upheaval_test.ail"
+      ],
+      "estimate_min": 30,
+      "estimated_loc": 250,
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages e3d4152"
+    },
+    {
+      "id": "M1.3",
+      "title": "Prove the window law and compose clipped and thinned streams",
+      "dependencies": [
+        "M1.2"
+      ],
+      "files": [
+        "pkgs/packages/worlds/upheaval_test.ail",
+        "pkgs/packages/worlds/history.ail"
+      ],
+      "tests": [
+        "UH-3 base",
+        "UH-4 signed",
+        "UH-5 cuts",
+        "UH-5 faults",
+        "UH-5 tiny positive",
+        "UH-5 tiny negative",
+        "UH-6 quiet",
+        "UH-7 candidates",
+        "UH-8 thinning",
+        "UH-8 tie",
+        "UH-9(e) propagation",
+        "UH-9(f) bad unrest",
+        "UH-10 extremes",
+        "UH-12 clip",
+        "UH-13 injection"
+      ],
+      "mutations": {
+        "UH-3 base": "Scale grid ticks by 1/16384 instead of 1/8192.",
+        "UH-4 signed": "Start scanning at max(0,c0).",
+        "UH-5 cuts": "Include t == t1 in the filter.",
+        "UH-5 faults": "Make appendStreams discard a right Err after a left Ok.",
+        "UH-5 tiny positive": "Use uncorrected float ceil(t1/128) as the exclusive upper cell.",
+        "UH-5 tiny negative": "Remove the decrement when 128c > t0.",
+        "UH-6 quiet": "Retain every candidate at U=0.",
+        "UH-7 candidates": "Read keep at 64+k instead of 128+k relative to 256c.",
+        "UH-8 thinning": "Evaluate unrestAt at t0 throughout the call.",
+        "UH-8 tie": "Pass kept before base to mergeUpheavals.",
+        "UH-9(e) propagation": "Prefer the candidate error when both source calls fail.",
+        "UH-9(f) bad unrest": "Clamp unrestAt into [0,1000000] before keeps.",
+        "UH-10 extremes": "Clamp the domain at D−128 on the positive side.",
+        "UH-12 clip": "Return Ok empty for None before validation.",
+        "UH-13 injection": "Take the right record first at equal t."
+      },
+      "acceptance_criteria": [
+        "AC-U1",
+        "AC-U2"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test upheaval_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test --strict-bytecode upheaval_test.ail"
+      ],
+      "estimate_min": 30,
+      "estimated_loc": 230,
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages abffee3"
+    },
+    {
+      "id": "M1.4",
+      "title": "Check distributions, backend parity and additive release readiness",
+      "dependencies": [
+        "M1.3"
+      ],
+      "files": [
+        "pkgs/packages/worlds/upheaval_test.ail",
+        "pkgs/packages/worlds/CHANGELOG.md",
+        "pkgs/packages/worlds/ailang.toml",
+        "pkgs/packages/worlds/AGENT.md"
+      ],
+      "tests": [
+        "UH-S1 mean",
+        "UH-S2 empty",
+        "UH-S3 full",
+        "UH-S4 kept",
+        "UH-S5 kinds",
+        "UH-S6 straddle",
+        "UH-14 backend sentinel"
+      ],
+      "mutations": {
+        "UH-S1 mean": "Double λ for the base count.",
+        "UH-S2 empty": "Force a minimum count of one per cell.",
+        "UH-S3 full": "Use candidate factor 2.",
+        "UH-S4 kept": "Invert the keep comparison to ≥.",
+        "UH-S5 kinds": "Move the Revolution threshold to 0.6.",
+        "UH-S6 straddle": "Only scan the cell containing t0.",
+        "UH-14 backend sentinel": "Return 63 on CDF exhaustion."
+      },
+      "acceptance_criteria": [
+        "AC-U1",
+        "AC-U2",
+        "AC-U3",
+        "AC-U4",
+        "AC-U5",
+        "AC-U6",
+        "AC-U7"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test upheaval_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test --strict-bytecode upheaval_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang check --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang check -strict-bytecode history.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang check -strict-bytecode upheaval_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test --package . --strict-bytecode",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang test --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && git diff --stat f902da2 -- '*_test.ail'",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && git diff --numstat f902da2 -- history.ail",
+        "(cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && work=$(mktemp -d) && cp -R \"$HOME/.ailang/cache/registry/sunholo/worlds/0.6.0\" \"$work/old\" && cp ailang.lock \"$work/old/\" && (cd \"$work/old\" && ailang run --strict-bytecode --entry unchangedProbe unchanged_probe_test.ail > a) && ailang run --strict-bytecode --entry unchangedProbe unchanged_probe_test.ail > \"$work/old/b\" && cd \"$work/old\" && test -s a && cmp a b)",
+        "(cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && work=$(mktemp -d) && cp -R \"$HOME/.ailang/cache/registry/sunholo/worlds/0.6.0\" \"$work/old\" && cp ailang.lock \"$work/old/\" && (cd \"$work/old\" && ailang run --strict-bytecode --caps IO --entry main _smoke.ail > a) && ailang run --strict-bytecode --caps IO --entry main _smoke.ail > \"$work/old/b\" && cd \"$work/old\" && test -s a && cmp a b)",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang pkg quality .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll5-iter185/pkgs/packages/worlds && ailang lock --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185 && python3 tools/world_upheavals_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter185 && make python-guard"
+      ],
+      "estimate_min": 20,
+      "estimated_loc": 110,
+      "status": "completed",
+      "passes": null,
+      "commit": "ailang-packages 192b83f"
+    }
+  ],
+  "out_of_scope": [
+    "AC-U8 including dry run and publication belongs to the controller after AC-U1 through AC-U7 and independent evaluation ≥70.",
+    "Git writes by the executor, sim pin, kernel rules, LL-6, UI and gameplay changes."
+  ],
+  "executor": "agy:gemini-4-neon-high (iteration 185, one run, success=true)",
+  "controller_verification": "Outside any sandbox on pinned v1.0.0: test --package . 192/192 on interpreter and --strict-bytecode; upheaval_test 34/34 both; check --package . 29 files; check -strict-bytecode history.ail and upheaval_test.ail clean; lock --check current; pkg quality no gates; oracle --check 33/33 (exp guard min 6.5e-10 > 1e-12); make python-guard ok with negative control rc 2; AC-U4 probe 311,423 B and smoke 17 lines/1,638 B byte-identical to registry 0.6.0; history.ail loses only 2 import lines; 4 controller mutation drills killed (float upper bound -> UH-5 tiny positive, UH-9(d) tiny; span 2^20 -> UH-1, UH-2 span, UH-2 clamp, UH-12; clamp U -> UH-9(f) x2; merge(kept, base) -> UH-8 tie).",
+  "publish": "published: sunholo/worlds 0.7.0 on 2026-12-18 by the controller (ailang-publish, standing package-publish approval); pkg quality no gates, attested 195/0, smoke passed; tarball sha256:bcd89f2751bf7b8f6946a8e2dfaff85ce666c4dc18ea08882a4a4f3184a434d1; ailang pkg info lists v0.7.0; ailang-packages PR #248 (base worlds/star-age, stacked on #235)",
+  "evaluation": {
+    "round": 1,
+    "evaluator": "Agent tool, sonnet (generator != judge)",
+    "score": 91,
+    "passed": true,
+    "file": ".ailang/state/evaluations/eval_R3-LOOP-WORLD-MINDS-UPHEAVALS_round_1.json",
+    "survivors_fixed": "controller added UH-2b slot tie, UH-12b end clip, UH-13b injected fields in package commit 380246b; each reproduced mutant (insertTie, injectedOrigin, injectedOriginOnly, endClip) now fails exactly its new row; both engines 37/37, package 195/195",
+    "not_fixed": "ensures clauses are not evaluated by ailang test (documented: only `run --verify-contracts`, interpreter only); recorded in AGENT.md, not reported upstream"
+  }
+}
