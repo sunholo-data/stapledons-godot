@@ -20,7 +20,7 @@ import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
 import stapledons/sim/worlds_model (StarRow, slotEligible, prepareHistoryDrawPlan, historyUniformsFromPlan, historyUniformsFromKey)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, cellsRules, planetsRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStar, rowOfStarIn, starOf, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
-import stapledons/sim/census (observedIdentity)
+import stapledons/sim/census (observedIdentity, observedFor)
 import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/loop/study (kindOfState)
@@ -34,7 +34,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
+  dedupTargets, farLocalBiospheres, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -812,7 +812,10 @@ pure func generalKept(tr: Truth, hole: Vec3, looks: [(Target, [Observation])], o
 pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: float, from: float, to: float, fgk: [StarRow], general: bool) -> [Target] = {
   let near = filter(\r. { let d = norm(sub(r.pos, hole)); let a = sweepAt(sub(r.pos, hole)); d <= radiusLy && d >= 0.1 && a >= from && a < to }, fgk);
   let ages = catalogueStarAges();
-  let live = filter(\r. if general then lifePossible(seed, tr.wParams, ages, r) else mindsPossible(seed, tr.wParams, ages, r), near);
+  let live = filter(\r. {
+    let obs = observedFor(m.cat.planets, r.id);
+    if general then lifePossibleWith(seed, tr.wParams, ages, r, obs) else mindsPossibleWith(seed, tr.wParams, ages, r, obs)
+  }, near);
   let real = populated(seed, tr.wParams, tr.preset.dial, m.cat.planetList, live, hole, radiusLy);
   let beyond = if cellsRules(m.cat) then
     filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy))

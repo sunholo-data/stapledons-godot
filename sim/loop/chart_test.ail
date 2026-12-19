@@ -10,9 +10,9 @@ module stapledons/sim/loop/chart_test
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, arrivalReport, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt)
 import stapledons/sim/data/presets (allPresets)
-import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
+import stapledons/sim/lab_source (mindsPossible, lifePossible, mindsPossibleWith, lifePossibleWith, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
 import stapledons/sim/census (observedIdentity, observedFor)
 import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
@@ -22,7 +22,8 @@ import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
 import stapledons/sim/loop/state (GameState, origin)
 import stapledons/sim/loop/knowledge (literature, fairWorld)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, QPlanet, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, QPlanet, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
+import stapledons/sim/loop/lens (darkLens, darkLensRate, lensSettleYears)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
@@ -264,7 +265,8 @@ export pure func chartVm(_u: int) -> string =
     ("EX-9-names", checkEx9Names()),
     ("EX-15-names", checkEx15Names()),
     ("EX-4", checkEx4()),
-    ("EX-5", checkEx5())
+    ("EX-5", checkEx5()),
+    ("EX-10", checkEx10())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2029,3 +2031,75 @@ export pure func checkEx5() -> bool =
 
 test "EX-4 measured hosts" { checkEx4() }
 test "EX-5 one world per star" { checkEx5() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4c.2)
+
+pure func isSweepSignEx(o: Observation) -> bool =
+  o.detected && o.quantity != QPlanet && o.instrument != (shipSuite()).receiver.id
+
+export pure func checkEx10() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let c1 = fixture();
+      let rows = navRows(c1);
+      let ages = catalogueStarAges();
+      let emptyEq = all(\seed. {
+        let p = (newTruthIn(seed, defaultSetup(), c1)).wParams;
+        let pd = cdense(p);
+        all(\r.
+          lifePossibleWith(seed, p, ages, r, []) == lifePossible(seed, p, ages, r)
+            && mindsPossibleWith(seed, p, ages, r, []) == mindsPossible(seed, p, ages, r)
+            && lifePossibleWith(seed, pd, ages, r, []) == lifePossible(seed, pd, ages, r)
+            && mindsPossibleWith(seed, pd, ages, r, []) == mindsPossible(seed, pd, ages, r),
+          rows)
+      }, range(1, 5));
+      let tauId = "Gaia DR3 2452378776434477184";
+      match rowIn(c4, tauId) {
+        None => false,
+        Some(tauRow) => {
+          let hole = { x: tauRow.pos.x + 1.0, y: tauRow.pos.y, z: tauRow.pos.z };
+          let radiusLy = 5.0;
+          let lr = darkLensRate(darkLens(10.0));
+          let secs = lensSettleYears() * 365.25 * 86400.0;
+          let suite = shipSuite();
+          let prior = (literature()).predictive;
+          let (sweepOk, genHits, techHits, unobsSkips) = foldl(\acc seed. {
+            let (allOk, gH, tH, uS) = acc;
+            let tr0 = newTruthIn(seed, defaultSetup(), c4);
+            let pd = cdense(tr0.wParams);
+            let tr = { tr0 | wParams: pd };
+            let full = queryStopTargets(makeAgedCoreSource([tauRow], c4.planetList, None, ages), seed, pd, Some(tr.preset.dial), hole, radiusLy, radiusLy, 0.0, []);
+            match find(\t. t.world == "fixture:tauceti-hz", full) {
+              None => (false, gH, tH, uS),
+              Some(tg) => {
+                let d = norm(sub(tg.pos, hole));
+                -- General sweep at t = 0.0
+                let refGenRecs = lensLook(suite, tg, hole, 0.0, lr, secs);
+                let refGenShows = any(isSweepSignEx, refGenRecs);
+                let swGen = lensSweepWith(tr, seed, hole, 0.0, 0.0, radiusLy, 0.0, 1.01, lr, secs, [], [], prior, [tauRow], true);
+                let gotGenShows = any(\b. b.world == "fixture:tauceti-hz", swGen.beliefs);
+                -- Techno sweep at t when planet is Technological (or 0.0 if no mind)
+                let tTech = match tg.history.mind { Some(m) => m.techT + d + 100.0, None => 0.0 };
+                let refTechRecs = lensLook(suite, tg, hole, tTech, lr, secs);
+                let refTechShows = any(\o. o.detected && isTechnoQ(o.quantity), refTechRecs);
+                let swTech = lensSweepWith(tr, seed, hole, tTech, 0.0, radiusLy, 0.0, 1.01, lr, secs, [], [], prior, [tauRow], false);
+                let gotTechShows = any(\b. b.world == "fixture:tauceti-hz", swTech.beliefs);
+                -- sweepCensus agreement
+                let census = sweepCensus(tr, seed, hole, radiusLy, [tauRow]);
+                let censusOk = any(\t. t.world == "fixture:tauceti-hz", census) == (match tg.history.mind { Some(_) => true, None => false });
+                let skippedWithoutObs = not mindsPossible(seed, pd, ages, tauRow) && not lifePossible(seed, pd, ages, tauRow);
+                (allOk && gotGenShows == refGenShows && gotTechShows == refTechShows && censusOk,
+                 gH + (if gotGenShows then 1 else 0),
+                 tH + (if gotTechShows then 1 else 0),
+                 uS + (if skippedWithoutObs && gotGenShows && gotTechShows then 1 else 0))
+              }
+            }
+          }, (true, 0, 0, 0), range(1, 13));
+          emptyEq && sweepOk && genHits > 0 && techHits > 0 && unobsSkips > 0
+        }
+      }
+    }
+  }
+
+test "EX-10 the sweep" { checkEx10() }
