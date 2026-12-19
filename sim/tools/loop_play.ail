@@ -921,7 +921,7 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
   let base = stripSuffix(a.run, ".ndjson")
   let runFile = readFile(a.run)
   match recordOf(runFile) {
-    Err(e) => { eprintln("play-replay: ${a.run}: ${e}"); exit(1) },
+    Err(e) => { eprintln("play-replay: ${a.run}: ${e}"); exit(3) },
     Ok(r) => match setupOfRun(r) {
       Err(e) => { eprintln("play-replay: ${a.run}: ${e}"); exit(1) },
       Ok(setup) => match catalogueFor(setup.stars) {

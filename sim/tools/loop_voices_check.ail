@@ -182,11 +182,11 @@ export func corpus(a: { seeds: int, runs: [string] }) -> () ! {IO, FS} = {
   println(join("\n", report))
 }
 
-func flatMapRuns(ps: [string]) -> [Event] ! {FS} = match ps {
+func flatMapRuns(ps: [string]) -> [Event] ! {IO, FS} = match ps {
   [] => [],
   p :: rest => (if fileExists(p) then (match decodeRun(readFile(p)) {
       Ok(r) => (match replayRun(r) { Ok(rp) => rp.events, Err(_) => [] }),
-      Err(_) => []
+      Err(e) => { eprintln("loop-corpus: ${p}: ${e}"); [] }
     }) else []) ++ flatMapRuns(rest)
 }
 

@@ -22,7 +22,7 @@ LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
 LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-firewall loop-interp-test ci-loop
+.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-rules-refusal loop-firewall loop-interp-test ci-loop
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
@@ -53,6 +53,46 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry replayVm --args-json 0 sim/loop/loop_test.ail); \
 	  test "$$(echo "$$out" | tail -1)" = "replay-ok" || { echo "$$out"; echo "loop-replay-test: FAIL"; exit 1; }; \
 	  echo "loop-replay-test: $$(echo "$$out" | paste -sd' ' -) (two-leg runs, seeds 7 and 11, strict VM)"
+
+# OR-8 (LL-21, D-224): check the direct child's status, not make's recipe status.
+loop-rules-refusal: ## R3-LOOP-ONE-RULE-SET OR-8: old games are refused before sidecar access; real mismatches still exit 1
+	@set -eu; mkdir -p $(SCRATCH); d=$$(mktemp -d $(abspath $(SCRATCH))/loop-rules-refusal.XXXXXX); \
+	  fix=$(LOOP_TUI_FIX); mkdir "$$d/trio" "$$d/lone" "$$d/lone/pictures"; \
+	  cp $$fix/old_kernel.* "$$d/trio/"; cp $$fix/old_kernel.ndjson "$$d/lone/"; \
+	  cp -R "$$d/trio" "$$d/trio-before"; cp -R "$$d/lone" "$$d/lone-before"; \
+	  kernel=$$(sed -n 's/^export pure func kernelVersion() -> string = "\([^"]*\)"$$/\1/p' sim/loop/types.ail); \
+	  rules=$$(sed -n 's/^export pure func rulesFingerprint() -> string = "\([^"]*\)"$$/\1/p' sim/loop/types.ail); \
+	  refusal="recorded on loop-kernel-0.1.0 (rules none); this build is $$kernel (rules $$rules): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played."; \
+	  run() { rc=0; env -u AI_LIVE $(LOOP_TUI_RUN) --entry "$$1" --args-json "$$2" sim/tools/loop_play.ail > "$$d/$$3.out" 2> "$$d/$$3.err" || rc=$$?; }; \
+	  expect() { if test "$$rc" != "$$1" || ! grep -Fxq "$$2" "$$d/$$3"; then echo "loop-rules-refusal: FAIL $$3 (child rc $$rc, expected $$1); logs in $$d"; tail -5 "$$d/$$3"; exit 1; fi; }; \
+	  for name in trio lone; do \
+	    file="$$d/$$name/old_kernel.ndjson"; \
+	    run replay "{\"run\":\"$$file\",\"profile\":\"default\",\"setup\":\"sol\"}" "$$name"; \
+	    expect 3 "play-replay: $$file: $$refusal" "$$name.err"; \
+	    if grep -Fq MISMATCH "$$d/$$name.out" "$$d/$$name.err"; then echo "loop-rules-refusal: FAIL $$name reported MISMATCH"; exit 1; fi; \
+	    echo "loop-rules-refusal: $$name refused (child rc 3)"; \
+	  done; \
+	  run step "{\"run\":\"$$file\",\"key\":\"\",\"seed\":7,\"setup\":\"sol\",\"profile\":\"default\",\"any\":false}" step; \
+	  expect 1 "{\"error\":\"$$file: $$refusal\"}" step.out; \
+	  run adopt "{\"run\":\"$$file\",\"pictures\":\"$$d/lone/pictures\"}" adopt; \
+	  expect 1 "views-adopt: $$file: $$refusal" adopt.err; \
+	  diff -r "$$d/trio-before" "$$d/trio"; diff -r "$$d/lone-before" "$$d/lone"; \
+	  echo "loop-rules-refusal: step and adopt refused (child rc 1); old run files unchanged"; \
+	  head -4 $$fix/tui_golden.ndjson > "$$d/current.ndjson"; \
+	  head -565 $$fix/tui_golden.md > "$$d/current-original.md"; \
+	  cp $$fix/old_kernel.keys "$$d/current.keys"; cp "$$d/current-original.md" "$$d/current.md"; \
+	  echo 'planted transcript mismatch' >> "$$d/current.md"; \
+	  run replay "{\"run\":\"$$d/current.ndjson\",\"profile\":\"default\",\"setup\":\"sol\"}" current; \
+	  expect 1 "play-replay: $$d/current.ndjson: MISMATCH (screens differ, inputs same, run file same, kernel replay agrees)" current.err; \
+	  cmp "$$d/current-original.md" "$$d/current.replayed.md"; \
+	  echo "loop-rules-refusal: current transcript mismatch (child rc 1)"; \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json '{"seeds":1,"runs":[]}' $(LOOP_VOICES) > "$$d/seeded.out" 2> "$$d/seeded.err"; \
+	  rc=0; $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json "{\"seeds\":1,\"runs\":[\"$$file\",\"$$fix/voices_run.ndjson\"]}" $(LOOP_VOICES) > "$$d/corpus.out" 2> "$$d/corpus.err" || rc=$$?; \
+	  expect 0 "loop-corpus: $$file: $$refusal" corpus.err; \
+	  before=$$(sed -n 's/^voices heard: \([0-9][0-9]*\);.*/\1/p' "$$d/seeded.out"); \
+	  after=$$(sed -n 's/^voices heard: \([0-9][0-9]*\);.*/\1/p' "$$d/corpus.out"); \
+	  test "$$after" -gt "$$before" || { echo "loop-rules-refusal: FAIL corpus did not include current run voices ($$before -> $$after)"; exit 1; }; \
+	  echo "loop-rules-refusal: corpus refused old run and included current voices ($$before -> $$after); logs in $$d"
 
 # OR-1 (LL-21, D-224): measure the rules probe and print a checked header for the requested setup.
 loop-rules-print: ## R3-LOOP-ONE-RULE-SET: print the computed fingerprint and a current recording header
