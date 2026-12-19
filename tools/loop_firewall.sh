@@ -41,6 +41,13 @@
 #      cellStarLookup, cellStarById, cellFullLeaf, cellCandidatesInLeaf, cellRareCandidates,
 #      cellTargetsInBall, cellCandidatesNear, cellAgedHook, withCellPool, radioOnlyTargetsWith or
 #      CellPool; tests are exempt.
+#   R11 (R3-LOOP-REAL-CHART-EXOPLANETS, D-68) worlds_model/lab_source history and draw-plan builders
+#      are truth: no client (the R10 set: the projection, every renderer, knowledge.ail,
+#      catalogue.ail, hunt.ail, counsel.ail) names systemFrom, withHistoryParams, historyOf,
+#      historyUniforms, populateRowWithParams, queryStopTargets, makeAgedCoreSource,
+#      makeCoreSource, coreSystems, physicalSystem, historyOnlySystem, prepareHistoryDrawPlan,
+#      eligibleHistoryUniforms, HistoryDrawPlan, FixedHistories, ChanceHistory or SurveyHistory;
+#      tests are exempt.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
 #
@@ -99,8 +106,13 @@ r10() {
   hits=$(code "$1" | grep -E "$re_cells_name") && { echo "$1: names truth-only cell/pool helpers (R10): $hits"; return 1; }
   return 0
 }
+re_r11='systemFrom|withHistoryParams|historyOf|historyUniforms|populateRowWithParams|queryStopTargets|makeAgedCoreSource|makeCoreSource|coreSystems|physicalSystem|historyOnlySystem|prepareHistoryDrawPlan|eligibleHistoryUniforms|HistoryDrawPlan|FixedHistories|ChanceHistory|SurveyHistory'
+r11() {
+  hits=$(code "$1" | grep -E "$re_r11") && { echo "$1: names worlds_model/lab_source truth builders (R11): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -206,8 +218,12 @@ control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
 control "catalogue.ail importing cells" r10 "$scratch/firewall-catalogue-cells.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let r = cellStarLookup(s.seed, p, h, 3000.0)'; } > "$scratch/firewall-view-cells.ail"
 control "view.ail naming cellStarLookup" r10 "$scratch/firewall-view-cells.ail"
+{ cat "$catalogue"; printf '%s\n' '  let s = systemFrom(1, d, r, [])'; } > "$scratch/firewall-catalogue-r11.ail"
+control "catalogue.ail naming systemFrom (R11)" client "$scratch/firewall-catalogue-r11.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let ts = queryStopTargets(src, 1, p, None, o, 10.0, 10.0, 0.0, [])'; } > "$scratch/firewall-view-r11.ail"
+control "view.ail naming queryStopTargets (R11)" client "$scratch/firewall-view-r11.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); $n controls caught)"

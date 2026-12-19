@@ -23,6 +23,7 @@ import pkg/sunholo/observe/constants (auM)
 import stapledons/sim/universe (canonDisc)
 import pkg/sunholo/worlds/disc (starsWithin)
 import std/math (sqrt)
+import std/map (lookup)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
@@ -91,11 +92,14 @@ export pure func worldName(world: string) -> string {
 --   "synth:Gaia DR3 4472832130942575872:hz" -> "Barnard's Star · HZ world"
 export pure func worldNameIn(c: Catalogue, world: string) -> string =
   if not isMeasured(c) then worldName(world)
-  else match split(world, ":") {
-    "synth" :: rest =>
-      if length(rest) < 2 then world
-      else "${starNameIn(c, join(":", dropLast(rest)))} · ${slotName(match drop(length(rest) - 1, rest) { [x] => x, _ => "" })}",
-    _ => worldName(world)
+  else match lookup(c.planetNames, world) {
+    Some(name) => name,
+    None => match split(world, ":") {
+      "synth" :: rest =>
+        if length(rest) < 2 then world
+        else "${starNameIn(c, join(":", dropLast(rest)))} · ${slotName(match drop(length(rest) - 1, rest) { [x] => x, _ => "" })}",
+      _ => worldName(world)
+    }
   }
 
 -- A world at the ship's own star (closer than half a light-year) or already visited is not

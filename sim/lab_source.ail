@@ -338,18 +338,24 @@ pure func populateRowWithParams(seed: int, p: Params, obsIdx: Map[string, [Obser
 -- populateRowWithParams uses at this star (paramsForRow: the universe's, gated by the star's
 -- true age). No planet is built. A star it refuses has no world with minds at any time, so
 -- nothing there can show its makers; one it passes is populated in full (coreTargetsInBall).
-export pure func mindsPossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool {
+export pure func mindsPossibleWith(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow, obs: [ObservedPlanet]) -> bool {
   let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
-  any(\u. match (historyOf(pa, true, u)).mind { Some(_) => true, None => false }, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
+  any(\u. match (historyOf(pa, true, u)).mind { Some(_) => true, None => false }, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, obs)))
 }
+
+export pure func mindsPossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool =
+  mindsPossibleWith(seed, p, ages, row, [])
 
 -- Whether any world of this star can ever hold life (D-209: the hole's sweep as a general scan keeps
 -- living worlds too): the same keyed draws as mindsPossible, the gate the biosphere's. A star it
 -- refuses has no living world at any time, so nothing there can show a biosignature or its makers.
-export pure func lifePossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool {
+export pure func lifePossibleWith(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow, obs: [ObservedPlanet]) -> bool {
   let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
-  any(\u. (historyOf(pa, true, u)).biosphere != Sterile, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
+  any(\u. (historyOf(pa, true, u)).biosphere != Sterile, historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, obs)))
 }
+
+export pure func lifePossible(seed: int, p: Params, ages: [(string, AgeEstimate)], row: StarRow) -> bool =
+  lifePossibleWith(seed, p, ages, row, [])
 
 pure func coreTargetsInBall(c: CoreData, seed: int, p: Params, obs: Vec3, radiusLy: float) -> [Target] {
   let inBall = filter(\r. norm(sub(r.pos, obs)) <= radiusLy, c.rows);

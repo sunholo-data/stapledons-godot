@@ -1,0 +1,831 @@
+{
+  "sprint_id": "R3-LOOP-REAL-CHART-EXOPLANETS",
+  "design_doc": "design_docs/planned/r3/loop-real-chart-exoplanets.md",
+  "sprint_plan": "design_docs/planned/r3/loop-real-chart-exoplanets-sprint.md",
+  "charter_row": "LL-9",
+  "iteration": 192,
+  "status": "planned",
+  "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192",
+  "branch": "mission/stapledon-iter192-ll9",
+  "base": "ffcb575d",
+  "pr_target": "play/loop-lab",
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "syntax": {
+    "ailang_version": "v1.0.0",
+    "ailang_commit": "32083c8",
+    "prompt_version_loaded": "v0.16.21",
+    "showcase_module": false,
+    "contracts": "skip: the design specifies no new verified runtime contract",
+    "effects": "skip: kernel and fixture additions stay pure; only the existing FS entry (loop_play.catalogueFor) and the probe are effectful, effect rows unchanged",
+    "inline_tests": "include: EX-1..EX-11 and EX-15 as named test blocks in sim/loop/chart_test.ail and rows of chartVm; EX-12 is the firewall; EX-13 and EX-14 are controller real-data rows"
+  },
+  "executor": {
+    "model": "Gemini 4 Neon",
+    "interface": "ailang exec agy",
+    "watchdog": "10-minute silence watchdog: no single command may be silent for 10 minutes; chart-test runs under a 540 s alarm with a 60 s heartbeat",
+    "runs_allowed": 9,
+    "assigned_milestones": [
+      "M4a",
+      "M4b",
+      "M4f.1",
+      "M4c.1",
+      "M4c.2",
+      "M4d",
+      "M4e.1",
+      "M4e.2",
+      "M4f.2"
+    ],
+    "fixture_only": true,
+    "allowed_local_gates": [
+      "make loop-firewall",
+      "make loop-chart-test"
+    ],
+    "allowed_local_checks": [
+      "ailang check loop/chart_test.ail (from sim/, about 19 s; a compile check, not a gate)",
+      "ailang check tools/loop_play.ail and tools/loop_chart_probe.ail (run I only)",
+      "git diff --exit-code ffcb575d -- tests/fixtures/loop/ (read-only)",
+      "grep -q '^STARS ?= reach-100pc-4' mk/loop-tui.mk (run I)"
+    ],
+    "controller_only_local_gates": [
+      "make loop-chart-parity",
+      "make play-quick",
+      "make loop-real-chart",
+      "make loop-chart-probe"
+    ],
+    "forbidden_commands": [
+      "make loop-test",
+      "make loop-parity",
+      "make test",
+      "make golden",
+      "make loop-tui-golden",
+      "anything with LONG=1",
+      "any git write (add, commit, stash, checkout, reset, push)"
+    ],
+    "timeout_wrapper": "perl -e 'alarm shift; exec @ARGV' <secs> <cmd>",
+    "git_writes": false,
+    "snapshot_rule": "After every green slice, copy every source file created or modified so far, cumulatively, into .godot/tmp/snap/<slice>/ (git-ignored) with the diff against ffcb575d, git status --short, commands and log tails."
+  },
+  "runs": [
+    {
+      "run": "A",
+      "milestones": [
+        "M4a"
+      ],
+      "estimate_min": 25
+    },
+    {
+      "run": "B",
+      "milestones": [
+        "M4b"
+      ],
+      "estimate_min": 25
+    },
+    {
+      "run": "C",
+      "milestones": [
+        "M4f.1"
+      ],
+      "estimate_min": 10
+    },
+    {
+      "run": "D",
+      "milestones": [
+        "M4c.1"
+      ],
+      "estimate_min": 25
+    },
+    {
+      "run": "E",
+      "milestones": [
+        "M4c.2"
+      ],
+      "estimate_min": 18
+    },
+    {
+      "run": "F",
+      "milestones": [
+        "M4d"
+      ],
+      "estimate_min": 28
+    },
+    {
+      "run": "G",
+      "milestones": [
+        "M4e.1"
+      ],
+      "estimate_min": 22
+    },
+    {
+      "run": "H",
+      "milestones": [
+        "M4e.2"
+      ],
+      "estimate_min": 22
+    },
+    {
+      "run": "I",
+      "milestones": [
+        "M4f.2"
+      ],
+      "estimate_min": 22
+    }
+  ],
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 665,
+    "design_estimated_loc": 580,
+    "expected_actual_insertions": "about 1,300 (planned LOC have run at 2.0x for LL-7 and 2.3x for LL-8)",
+    "estimated_total_min": 197,
+    "controller_time_additional": true,
+    "baseline": {
+      "LL-7 M2 radio (iter 188)": {
+        "planned_loc": 380,
+        "slices": 4,
+        "actual_insertions": 761,
+        "range": "9599ac74..7de446f5",
+        "wall": "about 1 h 45 m"
+      },
+      "LL-8 M3 cells (iter 191)": {
+        "planned_loc": 640,
+        "slices": 7,
+        "actual_insertions": 1446,
+        "range": "bc9dc12f..fda41ee5",
+        "wall": "about 2 h"
+      },
+      "loop-chart-test at ffcb575d": "33/33 passed, 1 m 36 s test time, 107 s wall, pinned v1.0.0, load about 2.4 (planning run, 2026-12-19)"
+    }
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M4a",
+      "package": "sunholo/worlds 0.6.0; std/crypto",
+      "action": "depend",
+      "reason": "Decode with the existing exoplanets_snapshot/census and hash with std/crypto.sha256Hex (already used by sim/loop/media.ail); no new formula, no package or lock change."
+    },
+    {
+      "milestone": "M4b",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "rowOf with observations and worlds_model.habOf are existing functions (V9, V10); no new formula."
+    },
+    {
+      "milestone": "M4f.1",
+      "package": "none",
+      "action": "none",
+      "reason": "Firewall shell rule and contract text add no package-like capability."
+    },
+    {
+      "milestone": "M4c.1",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Population through the existing lab_source.makeAgedCoreSource/queryStopTargets path with observed planets, as Universe Lab does."
+    },
+    {
+      "milestone": "M4c.2",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "lifePossibleWith/mindsPossibleWith reuse prepareHistoryDrawPlan with observations; additive exports in sim/lab_source.ail only."
+    },
+    {
+      "milestone": "M4d",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Gate spans from the existing history draw plan with observations; no new formula."
+    },
+    {
+      "milestone": "M4e.1",
+      "package": "none",
+      "action": "none",
+      "reason": "A knowledge map from published habitability; no package capability."
+    },
+    {
+      "milestone": "M4e.2",
+      "package": "none",
+      "action": "none",
+      "reason": "Opening text and replay controls; no package capability."
+    },
+    {
+      "milestone": "M4f.2",
+      "package": "none",
+      "action": "none",
+      "reason": "Shell, make and probe wiring; no package capability."
+    }
+  ],
+  "test_protocol": {
+    "named_rows": 15,
+    "row_ids": [
+      "EX-1",
+      "EX-2",
+      "EX-3",
+      "EX-4",
+      "EX-5",
+      "EX-6",
+      "EX-7",
+      "EX-8",
+      "EX-9",
+      "EX-10",
+      "EX-11",
+      "EX-12",
+      "EX-13",
+      "EX-14",
+      "EX-15"
+    ],
+    "chartvm_rows": [
+      "EX-1",
+      "EX-2",
+      "EX-3",
+      "EX-4",
+      "EX-5",
+      "EX-6",
+      "EX-7",
+      "EX-8",
+      "EX-9",
+      "EX-10",
+      "EX-11",
+      "EX-15"
+    ],
+    "red_first_rule": "Write each slice's named test \"EX-n ...\" rows first and capture the intended red (missing symbol in ailang check, or the assertion in make loop-chart-test) before implementing; add each row to chartVm in the slice that writes it.",
+    "mutation_rule": "For every row, apply its mutation in the working copy, require a behavioural failure (a compile error is not a kill), revert and confirm green. Never leave a mutant in the tree.",
+    "fixture_planets": "fixturePlanetsJson(): version exoplanets-2026.11, snapshotSha256 ce6345482ca387dd6a8fca73d909d25b78c3ce24eea5efab1afdbda279ea335b, registrySha256 = sha256Hex(fixtureStarsText()); 13 planets: proxima-b/c/d, trappist-1b..h, nasa-ps:Teegarden's Star b (Gaia DR3 35227046884571776, quick-path host), fixture:tauceti-hz (Tau Ceti Gaia DR3 2452378776434477184, invented FGK HZ planet), one with a host outside fixture() (dropped); values copied from data/planets/exoplanets.json, built with a std/json helper; c4 = withPlanets(fixture(), fixturePlanetsJson(), fixtureStarsText()).",
+    "runtime_budget": "Stop and report if loop-chart-test passes 8 minutes; never drop seeds, games or controls."
+  },
+  "acceptance_commands": {
+    "AC-E1": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+      ],
+      "runner": "executor (EX-1, EX-2)"
+    },
+    "AC-E2": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart"
+      ],
+      "runner": "executor chart-test (EX-3); controller loop-real-chart (M1/M2/M3 games and pins unchanged)"
+    },
+    "AC-E3": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+      ],
+      "runner": "executor (EX-4, EX-5)"
+    },
+    "AC-E4": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+      ],
+      "runner": "executor (EX-6, EX-7)"
+    },
+    "AC-E5": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+      ],
+      "runner": "executor (EX-8)"
+    },
+    "AC-E6": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart"
+      ],
+      "runner": "executor (EX-9, EX-15); controller loop-real-chart (EX-13)"
+    },
+    "AC-E7": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc"
+      ],
+      "runner": "executor (EX-10)"
+    },
+    "AC-E8": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart"
+      ],
+      "runner": "executor (EX-11); controller loop-real-chart (m4 replay)"
+    },
+    "AC-E9": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall"
+      ],
+      "runner": "executor at every slice boundary (EX-12 from run C)"
+    },
+    "AC-E10": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 5400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity"
+      ],
+      "runner": "controller after run I; strict VM = interpreter, chart-ok"
+    },
+    "AC-E11": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && grep -q '^STARS ?= reach-100pc-4' mk/loop-tui.mk",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 1800 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick"
+      ],
+      "runner": "executor grep at run I; controller play-quick after run I"
+    },
+    "AC-E12": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-probe"
+      ],
+      "runner": "controller after run I; truth4, targets4, radio4 and living/minded counts recorded here (EX-14), not a gate"
+    },
+    "fixtures": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "runner": "executor at every slice boundary (read-only); empty diff required"
+    }
+  },
+  "controller_post_slice": [
+    {
+      "order": 1,
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 5400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+      "what": "AC-E10: chartVm strict VM = interpreter (interpreter half 20-70 min)"
+    },
+    {
+      "order": 2,
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 1800 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick",
+      "what": "AC-E11: the loop's quick gate (8-23 min)"
+    },
+    {
+      "order": 3,
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-real-chart",
+      "what": "AC-E2/E6/E8, EX-13: M1/M2/M3 lines unchanged, the M4 game and replay, planetcheck (about 16 min)"
+    },
+    {
+      "order": 4,
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 2400 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-probe",
+      "what": "AC-E12, EX-14: measurement recorded in this JSON"
+    },
+    {
+      "order": 5,
+      "command": "play gates and the GitHub fast tier (make ci-fast) in the background",
+      "what": "merge tier"
+    },
+    {
+      "order": 6,
+      "command": "independent sprint-evaluator (generator != judge)",
+      "what": "evaluation to .ailang/state/evaluations/"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M4a",
+      "title": "Ids, rules, the four planet fields, withPlanets, catalogueAs; fixture planets",
+      "run": "A",
+      "dependencies": [],
+      "files": [
+        "sim/loop/catalogue.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-1",
+        "EX-2"
+      ],
+      "tests": [
+        "EX-1 ids and rules",
+        "EX-2 loader"
+      ],
+      "mutations": {
+        "EX-1": "radioRules/cellsRules not extended to -4; planets survive catalogueAs(c4, cellsId())",
+        "EX-2": "drop any refusal (undecodable, version, snapshotSha256, registrySha256) or skip the catalogue-host filter"
+      },
+      "acceptance_criteria": [
+        "AC-E1"
+      ],
+      "criteria": [
+        "planetsId() == \"reach-100pc-4\"; catalogueKnown for all five ids; planetsRules only on c4; radioRules true on -2, -3, -4 only; cellsRules on -3, -4 only",
+        "catalogueAs(fixture(), planetsId()) is Err; catalogueAs(c4, cellsId()) has empty planets, planetList, planetNames, planetsVersion",
+        "withPlanets on the fixture: Ok, id -4, 12 planets on 4 hosts (stray dropped); Err for undecodable text, version exoplanets-2026.10, changed snapshotSha256, changed registrySha256",
+        "embedded() and measuredOf set the four fields empty; make loop-firewall and make loop-chart-test green"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 105,
+      "estimate_min": 25,
+      "snapshot": ".godot/tmp/snap/M4a/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4b",
+      "title": "rowOfStarIn through navRows/rowIn/fgkRowsWithin; archive names in worldNameIn; uninhabitableWorlds",
+      "run": "B",
+      "dependencies": [
+        "M4a"
+      ],
+      "files": [
+        "sim/loop/catalogue.ail",
+        "sim/loop/actions.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-3 (rows)",
+        "EX-8 (catalogue set)",
+        "EX-9 (names)",
+        "EX-15 (names, namedStar)"
+      ],
+      "tests": [
+        "EX-3 old rules unchanged (rows part)",
+        "EX-8 what the ship knows (uninhabitableWorlds part)",
+        "EX-9 names (worldNameIn part)",
+        "EX-15 colon ids through every parser (names part)"
+      ],
+      "mutations": {
+        "EX-3": "an ungated planet branch in rowOfStarIn",
+        "EX-8": "uninhabitableWorlds ignoring habOf",
+        "EX-9": "planetNames not looked up",
+        "EX-15": "worldNameIn splitting on ':' and returning the raw nasa-ps: id"
+      },
+      "acceptance_criteria": [
+        "AC-E2",
+        "AC-E5",
+        "AC-E6"
+      ],
+      "criteria": [
+        "for every fixture star rowOfStarIn(fixture(), s) == rowOfStar(s); uninhabitableWorlds(fixture()) == []",
+        "uninhabitableWorlds(c4) equals the kept planets with habOf == NotHabitable and contains trappist-1b, -1c, -1d, -1h, proxima-c, proxima-d",
+        "worldNameIn(c4, \"proxima-b\") == \"Proxima Centauri b\"; worldNameIn(c4, \"nasa-ps:Teegarden's Star b\") == \"Teegarden's Star b\"; never the id for any fixture planet",
+        "namedStar(worldNameIn(c4, \"nasa-ps:Teegarden's Star b\")) is true; rowOfStar stays exported and unchanged"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 95,
+      "estimate_min": 25,
+      "snapshot": ".godot/tmp/snap/M4b/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4f.1",
+      "title": "Firewall R11 over the R10 client set and its two controls (moved forward from M4f)",
+      "run": "C",
+      "dependencies": [
+        "M4b"
+      ],
+      "files": [
+        "tools/loop_firewall.sh",
+        "sim/loop/CONTRACT.md"
+      ],
+      "ex_checks": [
+        "EX-12"
+      ],
+      "tests": [
+        "EX-12 firewall"
+      ],
+      "mutations": {
+        "EX-12": "R11 missing, or not applied to a client (catalogue.ail or view.ail control not caught)"
+      },
+      "acceptance_criteria": [
+        "AC-E9"
+      ],
+      "criteria": [
+        "R11 regex: systemFrom|withHistoryParams|historyOf|historyUniforms|populateRowWithParams|queryStopTargets|makeAgedCoreSource|makeCoreSource|coreSystems|physicalSystem|historyOnlySystem|prepareHistoryDrawPlan|eligibleHistoryUniforms|HistoryDrawPlan|FixedHistories|ChanceHistory|SurveyHistory, applied in client()",
+        "control: catalogue.ail with a systemFrom( line appended trips R11; control: view.ail with a queryStopTargets( line appended trips R11; every existing control still trips",
+        "make loop-firewall passes on the tree; tests stay exempt; CONTRACT.md documents R11"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 25,
+      "estimate_min": 10,
+      "snapshot": ".godot/tmp/snap/M4f.1/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4c.1",
+      "title": "Truth population on -4: populated with planets, freshBall by rowOfStarIn, src, Measured.catalogued",
+      "run": "D",
+      "dependencies": [
+        "M4f.1"
+      ],
+      "files": [
+        "sim/loop/truth.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-4",
+        "EX-5"
+      ],
+      "tests": [
+        "EX-4 measured hosts",
+        "EX-5 one world per star"
+      ],
+      "mutations": {
+        "EX-4": "populated given [] or rows built without observations",
+        "EX-5": "the catalogued list built from rowOfStar or with other ages"
+      },
+      "acceptance_criteria": [
+        "AC-E3"
+      ],
+      "criteria": [
+        "on c4, lookTargets at Sol: Proxima's worlds exactly [proxima-b, proxima-c, proxima-d] (sorted), TRAPPIST-1's the seven archive ids, all catalogued, aAu equal to the archive a_au; no synth: world at a planet host; every other fixture star's Targets equal those on -3",
+        "every fixture planet's ball Target equals field by field (history included) its m.catalogued entry and the queryStopTargets(makeAgedCoreSource(rows by rowOf with observations, planets, None, catalogueStarAges()), ...) reference",
+        "Measured.catalogued is [] on every old id; built once in newTruthIn to reachRadiusLy() + 1.0"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 85,
+      "estimate_min": 25,
+      "snapshot": ".godot/tmp/snap/M4c.1/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4c.2",
+      "title": "The sweep: lab_source lifePossibleWith/mindsPossibleWith; sweepTargets passes observations",
+      "run": "E",
+      "dependencies": [
+        "M4c.1"
+      ],
+      "files": [
+        "sim/lab_source.ail",
+        "sim/loop/truth.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-10"
+      ],
+      "tests": [
+        "EX-10 the sweep"
+      ],
+      "mutations": {
+        "EX-10": "the sweep filter called without observations for a planet host"
+      },
+      "acceptance_criteria": [
+        "AC-E7"
+      ],
+      "criteria": [
+        "lifePossibleWith(..., []) and mindsPossibleWith(..., []) equal lifePossible/mindsPossible on every fixture row (the old exports byte-identical)",
+        "under cdense, a sweep over Tau Ceti on c4 reads fixture:tauceti-hz exactly when the full population's lens look would",
+        "no existing lab_source export changes"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 50,
+      "estimate_min": 18,
+      "snapshot": ".godot/tmp/snap/M4c.2/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4d",
+      "title": "The dish's catBand; planet hosts on the gate's exact path with gateSpansOf(..., obs)",
+      "run": "F",
+      "dependencies": [
+        "M4c.2"
+      ],
+      "files": [
+        "sim/loop/truth.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-6",
+        "EX-7"
+      ],
+      "tests": [
+        "EX-6 the gate",
+        "EX-7 the dish, lossless"
+      ],
+      "mutations": {
+        "EX-6": "stage 1 still drawing the HZ slot's key (prepareHistoryDrawPlan(row, [])) for a planet host",
+        "EX-7": "catBand omitted, or duplicate Targets"
+      },
+      "acceptance_criteria": [
+        "AC-E4"
+      ],
+      "criteria": [
+        "Teegarden's Star asserted on the quick path (not curated, not survey-bright); on c4 its gate spans equal the exact spans from prepareHistoryDrawPlan(rowOfStarIn, obs); under cdense a planet host is in heard only when one of its planets is Technological at emission",
+        "from Sol with imgR = 1 ly, radR = 100 ly, seeds 1-20: every catalogued fixture world appears once in radioOnlyTargets; radio records of catalogued worlds over ts0 ++ radioOnly equal observeAtRest(..., false, ...) over the full population of the planet hosts, silences and false candidates included",
+        "radR stays the look's own radioRestReachLy(shipSuite(), radioLookS)"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 90,
+      "estimate_min": 28,
+      "snapshot": ".godot/tmp/snap/M4d/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4e.1",
+      "title": "Knowledge.uninhabitable and habitableIn in priorFor/predictAt; step.baseState sets it",
+      "run": "G",
+      "dependencies": [
+        "M4d"
+      ],
+      "files": [
+        "sim/loop/knowledge.ail",
+        "sim/loop/step.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-8 (prior)",
+        "EX-15 (knowledge, scope, View)"
+      ],
+      "tests": [
+        "EX-8 what the ship knows (prior part)",
+        "EX-15 colon ids through every parser (knowledge, scope, View parts)"
+      ],
+      "mutations": {
+        "EX-8": "the uninhabitable map ignored by priorFor; measured planets admitted to learning",
+        "EX-15": "habitableIn falling back to the slot rule for a measured id"
+      },
+      "acceptance_criteria": [
+        "AC-E5",
+        "AC-E6"
+      ],
+      "criteria": [
+        "priorFor(k4, \"trappist-1b\", host) == sterile(); priorFor(k4, \"trappist-1e\", host) == predictiveFor(k4, host); fairWorld false for every measured id even when census-seen",
+        "for each fixture id: habitableIn(k4, id) == (habOf(row, o) != NotHabitable); separationOf(c4, t).basis != \"hz\"",
+        "in a c4 game, a detected measured planet's CandidateView.name / FindView.name hold no nasa-ps: text and its world field keeps the id",
+        "literature() sets uninhabitable empty; old-id beliefs byte-identical"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 65,
+      "estimate_min": 22,
+      "snapshot": ".godot/tmp/snap/M4e.1/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4e.2",
+      "title": "Opening planet sentence; old-rule game equality; -4 replay; chartVm complete",
+      "run": "H",
+      "dependencies": [
+        "M4e.1"
+      ],
+      "files": [
+        "sim/loop/catalogue.ail",
+        "sim/loop/chart_test.ail"
+      ],
+      "ex_checks": [
+        "EX-3 (game)",
+        "EX-9 (opening)",
+        "EX-11"
+      ],
+      "tests": [
+        "EX-3 old rules unchanged (game part)",
+        "EX-9 names (opening part)",
+        "EX-11 replay"
+      ],
+      "mutations": {
+        "EX-3": "planet fields not cleared by catalogueAs, changing the -3 game",
+        "EX-9": "the planet sentence on old ids",
+        "EX-11": "-4 unknown to the record (catalogueKnown)"
+      },
+      "acceptance_criteria": [
+        "AC-E2",
+        "AC-E6",
+        "AC-E8"
+      ],
+      "criteria": [
+        "View encodings after the opening and keys b, m, 1 equal for games on catalogueAs(c4, cellsId()) and catalogueAs(fixture(), cellsId()) (seed 7)",
+        "the c4 opening's catalogue event holds the planet sentence with the fixture counts; -3's does not; no nasa-ps: or synth: text in the opening frame at 60 columns",
+        "a c4 game's header holds \"stars\":\"reach-100pc-4\"; replayRunIn(run, c4) identical; Err on -3 and on embedded()",
+        "chartVm holds EX-1..EX-11 and EX-15 with sentinel chart-ok; git diff --exit-code ffcb575d -- tests/fixtures/loop/ empty"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/"
+      ],
+      "estimated_loc": 60,
+      "estimate_min": 22,
+      "snapshot": ".godot/tmp/snap/M4e.2/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4f.2",
+      "title": "Shell catalogueFor/loadingNotice, make play default, probe steps (planetcheck, truth4, targets4, radio4), M4 real-data recipe, CONTRACT",
+      "run": "I",
+      "dependencies": [
+        "M4e.2"
+      ],
+      "files": [
+        "sim/tools/loop_play.ail",
+        "sim/tools/loop_chart_probe.ail",
+        "mk/loop-chart.mk",
+        "mk/loop-tui.mk",
+        "sim/loop/CONTRACT.md"
+      ],
+      "ex_checks": [
+        "EX-13 (instrumentation)",
+        "EX-14 (instrumentation)"
+      ],
+      "tests": [
+        "EX-13 real data (controller)",
+        "EX-14 cost (controller measurement)"
+      ],
+      "mutations": {
+        "EX-13": "a wrong file, pin or path on real data; a hard-coded planetcheck line instead of the computed one",
+        "EX-14": "truth4/targets4/radio4 or the living/minded counts missing from the probe"
+      },
+      "acceptance_criteria": [
+        "AC-E11",
+        "AC-E2 controller",
+        "AC-E6 controller",
+        "AC-E8 controller",
+        "AC-E10 controller",
+        "AC-E12 controller"
+      ],
+      "criteria": [
+        "catalogueFor accepts reach-100pc-4 via withPlanets(c, readFile(\"data/planets/exoplanets.json\"), readFile(starsJsonPath())); a missing or refused planet file errors naming the file; the unknown-id error lists all five ids; loop_play imports neither exoplanets_snapshot nor census (R5)",
+        "grep -q '^STARS ?= reach-100pc-4' mk/loop-tui.mk",
+        "loop-real-chart keeps M1/M2/M3 games and pins unchanged and adds the m4 game (header, planet sentence, no far:/farbio:/syn1:/nasa-ps: on screen, identical replay) and the planetcheck pin verbatim: planetcheck planets=1578 hosts=1060 in59=279 band=1299 proxima=proxima-b,proxima-c,proxima-d trappist=7 synthAtHosts=0 uninhabitable=1561",
+        "loop-chart-probe steps include truth4 targets4 radio4; both tools pass ailang check; make loop-firewall and make loop-chart-test green; executor runs no real-data target"
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && perl -e 'alarm shift; exec @ARGV' 120 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && ( while :; do sleep 60; echo \"loop-chart-test: running $(date +%T)\"; done ) & hb=$!; perl -e 'alarm shift; exec @ARGV' 540 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test; rc=$?; kill $hb; exit $rc",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && git diff --exit-code ffcb575d -- tests/fixtures/loop/",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192 && grep -q '^STARS ?= reach-100pc-4' mk/loop-tui.mk",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192/sim && perl -e 'alarm shift; exec @ARGV' 300 /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check tools/loop_play.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter192/sim && perl -e 'alarm shift; exec @ARGV' 300 /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check tools/loop_chart_probe.ail"
+      ],
+      "estimated_loc": 90,
+      "estimate_min": 22,
+      "snapshot": ".godot/tmp/snap/M4f.2/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "partial_run_policy": {
+    "snapshot_contents": "Every source file created or modified so far, cumulatively, in .godot/tmp/snap/<slice>/, plus diff against ffcb575d, status, commands and log tails; no Git writes by the executor.",
+    "mid_slice_timeout": "Keep the latest green snapshot; put work in progress in this slice's snapshot; set status blocked with the failing command; claim nothing.",
+    "commit_rule": "The controller commits each green slice; after M4e.2 the kernel may be committed with the fixture diff empty; after M4f.2 the controller runs its post-slice list, writes the report and obtains the independent evaluation."
+  },
+  "risks": [
+    "Chart-test runtime grows from 107 s (EX-7 seeds 1-20, EX-3 two games, EX-11 a game): stop at 8 minutes and report; never drop seeds, games or controls.",
+    "Replay drift on old ids: every planet branch gated by planetsRules or an empty planet list; EX-3, EX-11 and the empty fixture diff prove it.",
+    "Record literals: Catalogue (embedded, measuredOf), Knowledge (literature), Measured (truth.ail and any test literal) all gain fields; MOD015: alias colliding imports.",
+    "Fixture planets must carry the archive's values (EX-4 aAu, EX-8 set): copy, never round; a mismatch with the design's named set is a finding.",
+    "Strict VM: sha256Hex, snapshotFromJson, observedIndex and habOf run identically on both engines (V22, V33); any disagreement is an upstream AILANG bug to report, never worked around.",
+    "Attended files get only the design's Conflict-surface edits.",
+    "Life thins at planet hosts (OQ-E1, V8): intended; EX-14 reports the counts."
+  ],
+  "planning_decisions": [
+    "R11 (design M4f) runs as run C, before the truth slices, so every later boundary is checked against it; id M4f.1.",
+    "M4c, M4e and M4f each split in two; EX-8's catalogue set moves with uninhabitableWorlds into M4b, its knowledge part stays in M4e.1; EX ids unchanged.",
+    "Snapshots in .godot/tmp/snap/<slice>/ (git-ignored) instead of iteration 191's untracked .snap/.",
+    "The planetcheck pin is the design's line verbatim; the controller measures; a mismatch is reported, not re-pinned by the executor.",
+    "loop-chart-test runs under a 540 s alarm with a 60 s heartbeat for agy's 10-minute silence watchdog.",
+    "OQ-E1 recommendation (replace, not augment) is the build ruling; OQ-E2..E4 informational; no human-decision gate."
+  ],
+  "questions_for_controller": [],
+  "out_of_scope": [
+    "GUI, Universe Lab and protocol (lab_source gains two additive exports only)",
+    "A new exoplanet snapshot; the 21 archive planets with no catalogue host (OQ-E2); measured planets as fair worlds (OQ-E3); published orbits in the telescope view (OQ-E4)",
+    "Catalogue lenses (M5/M6), M6 budget and persona sweeps, M7",
+    "Package bumps, new formulas, lock changes or publication",
+    "Embedded catalogue, loop fixtures or golden changes",
+    "Executor real-data, probe, parity or play-quick runs; long suites; Git writes"
+  ]
+}

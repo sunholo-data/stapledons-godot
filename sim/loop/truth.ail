@@ -19,7 +19,9 @@ import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
 import stapledons/sim/worlds_model (StarRow, slotEligible, prepareHistoryDrawPlan, historyUniformsFromPlan, historyUniformsFromKey)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, cellsRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, cellsRules, planetsRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStarIn, starOf, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
+import stapledons/sim/census (observedIdentity, observedFor)
+import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/loop/study (kindOfState)
 import stapledons/sim/loop/look (lookAt, lookAtStar)
@@ -32,7 +34,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
+  dedupTargets, farLocalBiospheres, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -71,7 +73,7 @@ import std/result (Result, Ok, Err)
 export type GateStar = { row: StarRow, spans: [(float, float)] }
 export type RadioGate = { stars: [GateStar] }
 type CellPool = { at: Vec3, radiusLy: float, pool: [Target] }
-export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate], cells: Option[CellPool] }
+export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate], cells: Option[CellPool], catalogued: [Target] }
 
 export type Truth = {
   src: WorldSource,
@@ -186,13 +188,20 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let measured = isMeasured(cat);
   let withRadio = radioRules(cat);
   let withCells = cellsRules(cat);
+  let hasPlanets = planetsRules(cat);
   let rows = if measured then navRows(cat) else loopStarRows();
   let ages = if measured then catalogueStarAges() else loopStarAges();
-  let src = makeAgedCoreSource(rows, [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
+  let src = makeAgedCoreSource(rows, cat.planetList, Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
   let farPool = if withCells then []
     else {
       let rawFar = farFieldTechPool(src, seed, wParams, reachLy);
       if withRadio then filter(\t. norm(t.pos) > reachRadiusLy(), rawFar) else rawFar
+    };
+  let catTargets = if not hasPlanets then []
+    else {
+      let hostIds = uniq(map(observedIdentity, cat.planetList));
+      let hostRows = flatMap(\id. match starOf(cat, id) { Some(s) => [rowOfStarIn(cat, s)], None => [] }, hostIds);
+      populated(seed, wParams, preset.dial, cat.planetList, hostRows, { x: 0.0, y: 0.0, z: 0.0 }, reachRadiusLy() + 1.0)
     };
   {
     src: src,
@@ -209,15 +218,16 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
       cat: cat,
       ballAt: None,
       ball: [],
-      radio: if withRadio then Some(radioGateOf(seed, wParams, ages, rows, registryStars(cat))) else None,
-      cells: None
+      radio: if withRadio then Some(radioGateIn(seed, wParams, ages, cat, rows, registryStars(cat))) else None,
+      cells: None,
+      catalogued: catTargets
     })
   }
 }
 
 -- Every world of these rows' stars within r of pos, aged (lab_source's core source, no far field).
-pure func populated(seed: int, p: WorldParams, dial: Dial, rows: [StarRow], pos: Vec3, r: float) -> [Target] =
-  queryStopTargets(makeAgedCoreSource(rows, [], None, catalogueStarAges()), seed, p, Some(dial), pos, r, r, 0.0, [])
+pure func populated(seed: int, p: WorldParams, dial: Dial, known: [ObservedPlanet], rows: [StarRow], pos: Vec3, r: float) -> [Target] =
+  queryStopTargets(makeAgedCoreSource(rows, known, None, catalogueStarAges()), seed, p, Some(dial), pos, r, r, 0.0, [])
 
 pure func sameVec(a: Vec3, b: Vec3) -> bool = a.x == b.x && a.y == b.y && a.z == b.z
 
@@ -229,7 +239,7 @@ pure func ballFor(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3,
   }
 
 pure func freshBall(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured = {
-  let catBall = populated(seed, p, dial, map(rowOfStar, catalogueStarsWithin(m.cat, pos, r)), pos, r);
+  let catBall = populated(seed, p, dial, m.cat.planetList, map(\s. rowOfStarIn(m.cat, s), catalogueStarsWithin(m.cat, pos, r)), pos, r);
   let cellBall = if cellsRules(m.cat) then cellTargetsInBallAged(seed, p, re3RadiusLy(), pos, r) else [];
   { m | ballAt: Some(pos), ball: catBall ++ cellBall }
 }
@@ -263,21 +273,21 @@ export pure func lookTargets(tr: Truth, seed: int, pos: Vec3, imgR: float, radR:
 pure func curatedIdSet() -> Map[string, bool] =
   fromList(map(\id. (id, true), ["CNS5:3627", "HIP 71681", "Gaia DR3 5853498713190525696"] ++ map(\s. s.catalogueId, destinationStars())))
 
-pure func gateSpansOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], row: StarRow) -> [(float, float)] = {
+pure func gateSpansOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], row: StarRow, obs: [ObservedPlanet]) -> [(float, float)] = {
   let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
   flatMap(\u. match (historyOf(pa, true, u)).mind { Some(m) => [(m.techT, m.endT)], None => [] },
-    historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, [])))
+    historyUniformsFromPlan(seed, pa, prepareHistoryDrawPlan(row, obs)))
 }
 
-pure func exactGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], acc: [GateStar], row: StarRow) -> [GateStar] = {
-  let spans = gateSpansOf(seed, p, ages, row);
+pure func exactGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], planets: Map[string, [ObservedPlanet]], acc: [GateStar], row: StarRow) -> [GateStar] = {
+  let spans = gateSpansOf(seed, p, ages, row, observedFor(planets, row.id));
   if length(spans) == 0 then acc else { row: row, spans: spans } :: acc
 }
 
-pure func quickGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], curated: Map[string, bool],
+pure func quickGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], curated: Map[string, bool], cat: Catalogue,
   surveyV: float, surveyR: float, hzHash: int, etaM: float, etaFgk: float, acc: [GateStar], s: ReachStar) -> [GateStar] =
-  if member(curated, s.id) || (s.v <= surveyV && norm(s.pos) <= surveyR) then
-    exactGateStep(seed, p, ages, acc, rowOfStar(s))
+  if member(curated, s.id) || member(cat.planets, s.id) || (s.v <= surveyV && norm(s.pos) <= surveyR) then
+    exactGateStep(seed, p, ages, cat.planets, acc, rowOfStarIn(cat, s))
   else if (s.flags & 1) != 0 || (s.flags & 2) != 0 then acc
   else {
     let key = idHash(s.id) ^ hzHash;
@@ -288,7 +298,7 @@ pure func quickGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)]
       match (historyOf(p, true, u)).mind {
         None => acc,
         Some(_) => {
-          let row = rowOfStar(s);
+          let row = rowOfStarIn(cat, s);
           if not slotEligible(row) then acc
           else {
             let pa = agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0);
@@ -304,19 +314,22 @@ pure func quickGateStep(seed: int, p: WorldParams, ages: [(string, AgeEstimate)]
 
 -- One-draw radio gate over exact StarRows (stars.json) and quick ReachStars (the 100 pc registry),
 -- preserving catalogue order. Stage 1 works from the ReachStar alone; stage 2 builds StarRows only
--- for stage-1 survivors (and curated/survey stars), gating by aged parameters. Uses foldl + reverse
--- so 297,123 registry rows never recurse non-tail or materialise StarRows up front.
-export pure func radioGateOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], exact: [StarRow], quick: [ReachStar]) -> RadioGate = {
+-- for stage-1 survivors (and curated/planet-host/survey stars), gating by aged parameters. Uses
+-- foldl + reverse so 297,123 registry rows never recurse non-tail or materialise StarRows up front.
+export pure func radioGateIn(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], cat: Catalogue, exact: [StarRow], quick: [ReachStar]) -> RadioGate = {
   let curated = curatedIdSet();
   let surveyV = rvSurveyBrightV();
   let surveyR = rvSurveyRadiusPc() * 3.261563777;
   let hzHash = idHash("hz");
   let etaM = etaEarth(MDwarf);
   let etaFgk = etaEarth(FGK);
-  let revExact = foldl(\acc row. exactGateStep(seed, p, ages, acc, row), [], exact);
-  let revAll = foldl(\acc s. quickGateStep(seed, p, ages, curated, surveyV, surveyR, hzHash, etaM, etaFgk, acc, s), revExact, quick);
+  let revExact = foldl(\acc row. exactGateStep(seed, p, ages, cat.planets, acc, row), [], exact);
+  let revAll = foldl(\acc s. quickGateStep(seed, p, ages, curated, cat, surveyV, surveyR, hzHash, etaM, etaFgk, acc, s), revExact, quick);
   { stars: reverse(revAll) }
 }
+
+export pure func radioGateOf(seed: int, p: WorldParams, ages: [(string, AgeEstimate)], exact: [StarRow], quick: [ReachStar]) -> RadioGate =
+  radioGateIn(seed, p, ages, embedded(), exact, quick)
 
 -- ------------------------------------------------------------------ the rogue hole's pass (§1.7)
 
@@ -619,14 +632,15 @@ export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float,
             any(\sp. match sp { (techT, endT) => tEm >= techT && tEm < endT }, gs.spans)
           }
         }, gate.stars));
-        let heard = if length(heardRows) == 0 then [] else populated(seed, tr.wParams, tr.preset.dial, heardRows, pos, radR);
+        let heard = if length(heardRows) == 0 then [] else populated(seed, tr.wParams, tr.preset.dial, m.cat.planetList, heardRows, pos, radR);
         let heardCells = filter(\w. {
           let d = norm(sub(w.pos, pos));
           d > imgR && d <= radR && stateAt(w.history, seenAt(t, pos, w.pos)) == Technological
         }, cellPool);
         let knownBand = filter(\w. { let d = norm(sub(w.pos, pos)); d > imgR && d <= radR }, tr.known);
+        let catBand = filter(\w. { let d = norm(sub(w.pos, pos)); d > imgR && d <= radR }, m.catalogued);
         let lookIds = fromList(map(\tg. (tg.world, true), ts0));
-        (tr1, filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ heardCells ++ knownBand)))
+        (tr1, filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ heardCells ++ knownBand ++ catBand)))
       }
     }
   }
@@ -802,8 +816,11 @@ pure func generalKept(tr: Truth, hole: Vec3, looks: [(Target, [Observation])], o
 pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: float, from: float, to: float, fgk: [StarRow], general: bool) -> [Target] = {
   let near = filter(\r. { let d = norm(sub(r.pos, hole)); let a = sweepAt(sub(r.pos, hole)); d <= radiusLy && d >= 0.1 && a >= from && a < to }, fgk);
   let ages = catalogueStarAges();
-  let live = filter(\r. if general then lifePossible(seed, tr.wParams, ages, r) else mindsPossible(seed, tr.wParams, ages, r), near);
-  let real = populated(seed, tr.wParams, tr.preset.dial, live, hole, radiusLy);
+  let live = filter(\r. {
+    let obs = observedFor(m.cat.planets, r.id);
+    if general then lifePossibleWith(seed, tr.wParams, ages, r, obs) else mindsPossibleWith(seed, tr.wParams, ages, r, obs)
+  }, near);
+  let real = populated(seed, tr.wParams, tr.preset.dial, m.cat.planetList, live, hole, radiusLy);
   let beyond = if cellsRules(m.cat) then
     filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy))
   else
