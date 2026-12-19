@@ -365,10 +365,15 @@ export pure func decodeInterjectPick(line: string) -> Option[LivePick] =
 
 -- ------------------------------------------------------------------ end-to-end evaluator
 
-pure func updateBaseline(st: InterjectState, v: View) -> InterjectState = {
+pure func updateBaseline(st: InterjectState, v: View, fired: bool) -> InterjectState = {
   let unswept = unsweptOf(v);
+  let nextMinds = if fired then Some(v.galaxy.mindsExpected)
+    else match st.lastMindsExpected {
+      None => Some(v.galaxy.mindsExpected),
+      Some(p) => Some(p)
+    };
   { st |
-    lastMindsExpected: Some(v.galaxy.mindsExpected),
+    lastMindsExpected: nextMinds,
     lastUnswept: unswept,
     lastFoundHoles: foundHolesOf(v)
   }
@@ -393,12 +398,12 @@ export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx,
       stopsSkip: false,
       memoryHealth: health,
       archiveDamaged: isArchiveDamaged(health),
-      state: updateBaseline(st, v)
+      state: updateBaseline(st, v, false)
     },
     trig :: _ => {
       let pool = candidatePool(trig, ctx, health, seed, inputCount);
       let res = resolveInterjectPick(pool, seed, inputCount, live, secrets);
-      let nextSt = recordFired(updateBaseline(st, v), trig, v.clocks.shipYears);
+      let nextSt = recordFired(updateBaseline(st, v, true), trig, v.clocks.shipYears);
       {
         fired: true,
         trigger: trig,

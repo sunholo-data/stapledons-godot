@@ -66,10 +66,18 @@ pure func checkInterjectTriggers(seed: int) -> bool = {
   let rDry5 = evaluateInterject(vDry5, r0.state, ctx0, seed, 2, None, []);
   let rDry6 = evaluateInterject(vDry6, rDry5.state, ctx0, seed, 3, None, []);
   let rDry7 = evaluateInterject(vDry7, rDry5.state, ctx0, seed, 4, None, []);
-  -- Minds halved trigger.
+  -- Minds halved trigger: single-step AND multi-step decline (100 -> 80 -> 60 -> 45) since last interjection.
   let stHalf = { emptyInterjectState() | lastMindsExpected: Some(100.0) };
   let vHalf = { v0 | galaxy: { v0.galaxy | mindsExpected: 45.0 } };
   let rHalf = evaluateInterject(vHalf, stHalf, ctx0, seed, 5, None, []);
+  let rDecl80 = evaluateInterject({ v0 | galaxy: { v0.galaxy | mindsExpected: 80.0 } }, stHalf, ctx0, seed, 50, None, []);
+  let rDecl60 = evaluateInterject({ v0 | galaxy: { v0.galaxy | mindsExpected: 60.0 } }, rDecl80.state, ctx0, seed, 51, None, []);
+  let rDecl45 = evaluateInterject({ v0 | galaxy: { v0.galaxy | mindsExpected: 45.0 } }, rDecl60.state, ctx0, seed, 52, None, []);
+  let multiStepHalfOk = not rDecl80.fired && not rDecl60.fired
+    && rDecl80.state.lastMindsExpected == Some(100.0)
+    && rDecl60.state.lastMindsExpected == Some(100.0)
+    && rDecl45.fired && rDecl45.trigger == "minds_halved"
+    && rDecl45.state.lastMindsExpected == Some(45.0);
   -- Unswept threshold crossing (0.8 -> 0.7).
   let stUnsw = { emptyInterjectState() | lastUnswept: Some(0.8) };
   let vUnsw = match v0.voyage {
@@ -112,7 +120,7 @@ pure func checkInterjectTriggers(seed: int) -> bool = {
     && rDry5.fired && rDry5.trigger == "dry_spell" && not rDry5.stopsSkip
     && not rDry6.fired
     && rDry7.fired && rDry7.trigger == "dry_spell"
-    && rHalf.fired && rHalf.trigger == "minds_halved"
+    && rHalf.fired && rHalf.trigger == "minds_halved" && multiStepHalfOk
     && unswOk
     && rEmpty.fired && rEmpty.trigger == "sweep_empty" && hasUnreadPoint
     && rDl.fired && any(\t. t == "dark_lens", eligibleTriggers(vDl, emptyInterjectState(), ctxSpire))
