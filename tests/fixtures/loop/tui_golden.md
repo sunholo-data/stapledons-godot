@@ -90,7 +90,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -125,7 +125,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -169,7 +169,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -213,7 +213,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -257,7 +257,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                              [9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────   ▶[12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -301,7 +301,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                             ▶[9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                             ▶[9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -309,7 +309,7 @@ chance of life now                  destinations                       ly  light
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
@@ -344,7 +344,7 @@ chance of life now                  destinations                       ly  light
    50%┤                              [6]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
       ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
       ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
-      ┤                             ▶[9]  ● Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                             ▶[9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
@@ -352,7 +352,7 @@ chance of life now                  destinations                       ly  light
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
@@ -378,7 +378,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
@@ -443,7 +443,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
@@ -508,7 +508,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
@@ -573,7 +573,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4.3 ly · light 4.32 y old  
    the light says now: life 0%  minds 0%  · seen: planet, o2                                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [9c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
