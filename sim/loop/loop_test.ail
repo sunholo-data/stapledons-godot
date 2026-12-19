@@ -6,7 +6,7 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Interest, visitOf, interestBefore, interestBeforeIn, namedStar, shownHigher, FindView, WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/types (Interest, visitOf, interestBefore, interestBeforeIn, namedStar, shownHigher, FindView, WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears, kernelVersion, rulesFingerprint)
 import stapledons/sim/loop/look (tidalLockGyr)
 import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture, holeModelConds, holeModelOf)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
@@ -40,12 +40,12 @@ import stapledons/sim/finder (universeOf)
 import pkg/sunholo/worlds/selection (accepts, drawParams)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
-import stapledons/sim/loop/view (observe, encodeView)
-import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor)
+import stapledons/sim/loop/view (observe, encodeView, eventJson)
+import stapledons/sim/loop/record (Input, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor, runFor, refusalOf)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems, defaultQuery)
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
-import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
+import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, runLines, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
   pictureLine, pictureOfLine, picturesWanted, pictureSubject)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
@@ -62,6 +62,7 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, drop, range, find, nthOr, zipWith, reverse)
 import std/option (Option, Some, None)
 import std/crypto (sha256Hex)
+import std/json (encode)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, endsWith, split, contains, formatFixed, chars, substring, lines)
 import std/math (absFloat, ceil, floatToInt, floor, intToFloat, sqrt)
@@ -700,6 +701,164 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
 
 test "choicesFitSmallTerminal: at 80x24 and 100x30 every legal choice and its costs is on screen (decision, survey, plan, chart card, Plans list)" { checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30) }
 
+-- LL-21 OR-17: recording must reject every noncanonical setup.
+pure func recordRoundTrip(id: string, universe: string, stars: string) -> bool =
+  match setupFor(id) {
+    None => false,
+    Some(base) => {
+      let ins = [noted("W", "watch"), { input("v") | ask: Some("What do you see?"), reply: Some("The hull is quiet."), via: Some("live") }];
+      let setup = { base | universe: universe, stars: stars };
+      match runFor(7, setup, ins) {
+        Err(_) => false,
+        Ok(r) => match decodeRun(encodeRun(r)) {
+          Err(_) => false,
+          Ok(d) => r.seed == 7 && r.kernel == kernelVersion() && r.rules == rulesFingerprint()
+            && r.setupId == id && r.universe == universe && r.stars == stars && show(r.inputs) == show(ins)
+            && d.seed == r.seed && d.kernel == r.kernel && d.rules == r.rules && d.setupId == r.setupId
+            && d.universe == r.universe && d.stars == r.stars && show(d.inputs) == show(r.inputs)
+        }
+      }
+    }
+  }
+
+pure func recordingRejected(s: Session, setup: Setup, fields: [string]) -> bool =
+  match runFor(7, setup, [input("W")]) {
+    Ok(_) => false,
+    Err(e) => e == "not a recordable setup: ${setup.setupId} differs from setupFor(${setup.setupId}) in ${join(" ", fields)}"
+      && (match headerLine(7, setup) { Err(h) => h == e, Ok(_) => false })
+      && (match runLines({ s | setup: setup }) { Err(h) => h == e, Ok(_) => false })
+      && (match runText({ s | setup: setup }) { Err(h) => h == e, Ok(_) => false })
+  }
+
+pure func checkRecordsCanonicalOnly() -> bool {
+  let base = defaultSetup();
+  let s = start(7, base, "default");
+  let quiet = { base | life: false };
+  let played = replay(7, quiet, [input("W")]);
+  all(\id. recordRoundTrip(id, "select", "embedded"), ["sol", "test-dilemma", "canon-standard", "canon-hard", "canon-harshest"])
+    && recordRoundTrip("sol", "pure", "reach-100pc-4") && recordRoundTrip("canon-hard", "dial:stapledon", "embedded")
+    && recordingRejected(s, { base | setupId: "unknown" }, ["setupId"])
+    && recordingRejected(s, quiet, ["life"])
+    && recordingRejected(s, { base | endAge: 80.0 }, ["endAge"])
+    && recordingRejected(s, { quiet | endAge: 80.0 }, ["endAge", "life"])
+    && all(\item. match item { (changed, field) => recordingRejected(s, changed, [field]) }, [
+      ({ base | earthClockYears: 500.0 }, "earthClockYears"),
+      ({ base | maxCandidates: 1 }, "maxCandidates"),
+      ({ base | testDilemmaAt: Some(0.5) }, "testDilemmaAt"),
+      ({ base | beacons: false }, "beacons"),
+      ({ base | hotRadiators: true }, "hotRadiators"),
+      ({ base | surveyRules: 0 }, "surveyRules"),
+      ({ base | hopSpeeds: false }, "hopSpeeds"),
+      ({ base | chartFinds: false }, "chartFinds"),
+      ({ base | destRank: "kind" }, "destRank"),
+      ({ base | sweepCards: false }, "sweepCards"),
+      ({ base | voyageView: false }, "voyageView"),
+      ({ base | holeHunt: false }, "holeHunt"),
+      ({ base | counselRules: 0 }, "counselRules"),
+      ({ base | societyRules: 1 }, "societyRules"),
+      ({ base | contactRules: 0 }, "contactRules"),
+      ({ base | opening: "hole" }, "opening"),
+      ({ base | difficulty: "hard" }, "difficulty")
+    ])
+    && (match (runLines(s), runText(s)) { (Ok(ls), Ok(text)) => text == "${join("\n", ls)}\n", _ => false })
+    && length(played.refusals) == 0 && not (observe(played.state)).crew.on
+}
+
+test "recordsCanonicalOnly (OR-17): only canonical setups can be recorded; quiet replay stays available" { checkRecordsCanonicalOnly() }
+
+-- LL-21 OR-1–5: the two played probes and the versioned wire identity.
+pure func playedDigest(r: Replayed) -> string =
+  join("\n", [encodeView(observe(r.state))] ++ map(\e. encode(eventJson(e)), r.events) ++ map(\x. "refused ${x.key}: ${x.reason}", r.refusals))
+
+pure func solProbe(setup: Setup) -> string =
+  playedDigest(replay(7, setup, [input("9c"), input("9p"), input("9s"), noted("y", "short hop, the light is fresh")] ++ map(input, ["2", "hs", "y", "1", "W", "2", "e"])))
+
+pure func canonProbe() -> string =
+  playedDigest(replay(7, canonSetup("standard"), map(input, ["1c", "1p", "1s", "y", "2", "hs", "y"])))
+
+pure func probeDigest() -> string = join("\n", [solProbe(defaultSetup()), canonProbe()])
+
+pure func probeHash() -> string = substring(sha256Hex(probeDigest()), 0, 16)
+
+pure func rulesChanged(hash: string) -> string =
+  "rules changed: the probe now hashes to ${hash}; raise kernelVersion() and set rulesFingerprint() to it (D-224)"
+
+test "rulesPinned (OR-1): the two probes hash to the committed fingerprint" { probeHash() == rulesFingerprint() }
+
+pure func checkFingerprintIgnoresRefactor() -> bool {
+  let sol = solProbe(defaultSetup());
+  let explicit = solProbe({ defaultSetup() | testDilemmaAt: None });
+  let canon = canonProbe();
+  sol == explicit && startsWith(sol, "{\"") && startsWith(canon, "{\"")
+    && not contains(sol, "setup:") && not contains(canon, "setup:")
+}
+
+test "fingerprintIgnoresRefactor (OR-2): only View, events and refusals enter the digest" { checkFingerprintIgnoresRefactor() }
+
+pure func expectedRefusal(kernel: string, rules: string) -> string =
+  "recorded on ${kernel} (rules ${rules}); this build is ${kernelVersion()} (rules ${rulesFingerprint()}): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played."
+
+pure func rejectsIdentity(text: string, kernel: string, rules: string) -> bool =
+  match decodeRun(text) {
+    Ok(_) => false,
+    Err(e) => e == expectedRefusal(kernel, rules) && e == refusalOf(kernel, rules)
+  }
+
+pure func checkRefusesOtherKernel() -> bool {
+  let old = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"sol\"}";
+  let foreign = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"foreign\",\"rules\":\"${rulesFingerprint()}\",\"setup\":\"sol\",\"universe\":\"select\",\"stars\":\"embedded\"}";
+  rejectsIdentity(old, "loop-kernel-0.1.0", "none") && rejectsIdentity(foreign, "foreign", rulesFingerprint())
+    && rejectsIdentity("${foreign}\nnot JSON", "foreign", rulesFingerprint())
+}
+
+test "refusesOtherKernel (OR-3): old and foreign kernels give the exact refusal" { checkRefusesOtherKernel() }
+
+pure func checkRefusesOtherRules() -> bool {
+  let prefix = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"${kernelVersion()}\",\"setup\":\"sol\"";
+  let foreign = if rulesFingerprint() == "1234567890abcdef" then "fedcba0987654321" else "1234567890abcdef";
+  let suffix = ",\"universe\":\"select\",\"stars\":\"embedded\"}";
+  rejectsIdentity("${prefix},\"rules\":\"${foreign}\"${suffix}", kernelVersion(), foreign)
+    && rejectsIdentity("${prefix}${suffix}", kernelVersion(), "none")
+}
+
+test "refusesOtherRules (OR-4): mismatching or missing fingerprints are refused" { checkRefusesOtherRules() }
+
+pure func expectedHeader(id: string, universe: string, stars: string) -> string =
+  "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"${kernelVersion()}\",\"rules\":\"${rulesFingerprint()}\",\"setup\":\"${id}\",\"universe\":\"${universe}\",\"stars\":\"${stars}\"}"
+
+pure func headerRoundTrip(id: string, universe: string, stars: string) -> bool =
+  match setupFor(id) {
+    None => false,
+    Some(base) => {
+      let setup = { base | universe: universe, stars: stars };
+      let expected = expectedHeader(id, universe, stars);
+      let text = "${expected}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
+      match (headerLine(7, setup), runFor(7, setup, [input("W")]), decodeRun(text)) {
+        (Ok(h), Ok(r), Ok(d)) => h == expected && encodeRun(r) == text && encodeRun(d) == text,
+        _ => false
+      }
+    }
+  }
+
+pure func checkHeaderRoundTrip() -> bool {
+  let prefix = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"${kernelVersion()}\",\"rules\":\"${rulesFingerprint()}\",\"setup\":\"sol\"";
+  headerRoundTrip("canon-standard", "select", "embedded") && headerRoundTrip("sol", "pure", "embedded")
+    && headerRoundTrip("test-dilemma", "dial:stapledon", "reach-100pc-4")
+    && (match decodeRun("${prefix},\"stars\":\"embedded\"}") { Err(_) => true, Ok(_) => false })
+    && (match decodeRun("${prefix},\"universe\":\"select\"}") { Err(_) => true, Ok(_) => false })
+}
+
+test "headerRoundTrip (OR-5): seven mandatory keys in order and a final newline" { checkHeaderRoundTrip() }
+
+export pure func rulesProbe(args: { seed: int, setup: string, stars: string, universe: string }) -> string =
+  match setupFor(args.setup) {
+    None => "unknown setup ${args.setup}",
+    Some(s) => match headerLine(args.seed, { s | universe: args.universe, stars: args.stars }) {
+      Err(e) => e,
+      Ok(h) => "${probeHash()}\n${h}"
+    }
+  }
+
 -- ------------------------------------------------------------------ L0c: replayIdentical (AC2)
 
 pure func twoLegIntents() -> [string] = ["1s", "y", "2", "1p", "y", "1", "hs", "y"]
@@ -707,18 +866,44 @@ pure func twoLegIntents() -> [string] = ["1s", "y", "2", "1p", "y", "1", "hs", "
 pure func withNotes(ks: [string]) -> [Input] =
   map(\k. if k == "y" then noted(k, "committing; how old is that light?") else input(k), ks)
 
+pure func checkCanonicalReplay(seed: int) -> bool {
+  let setup = defaultSetup();
+  let s0 = newGame(seed, setup);
+  let destination = match (observe(s0)).candidates { c :: _ => c.world, [] => "" };
+  let planTo = \s world. find(\a. a.kind == "plan" && a.target == world && a.choice == "standard_cruise", legal(s));
+  match planTo(s0, destination) {
+    None => false,
+    Some(out) => {
+      let (away, first) = driveSettled(s0, [out.key, "y", "2"]);
+      match planTo(away, "Sol") {
+        None => false,
+        Some(home) => {
+          let (live, second) = driveSettled(away, [home.key, "y"]);
+          let keys = first ++ second;
+          let ins = withNotes(keys);
+          let direct = replay(seed, setup, ins);
+          match runFor(seed, setup, ins) {
+            Err(_) => false,
+            Ok(run) => match decodeRun(encodeRun(run)) {
+              Err(_) => false,
+              Ok(r) => length(r.inputs) == length(keys) && encodeRun(r) == encodeRun(run)
+                && length(direct.refusals) == 0 && length(direct.state.legs) == 2 && live.at == "Sol" && show(direct.state) == show(live)
+                && (match replayRun(r) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 pure func checkReplayIdentical(seed: int) -> bool {
   let s0 = newGame(seed, kindChart());
   let (live, keys) = driveSettled(s0, twoLegIntents());
   let plain = replay(seed, kindChart(), map(input, keys));
   let notedRun = replay(seed, kindChart(), withNotes(keys));
   let again = replay(seed, kindChart(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "kind", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, inputs: withNotes(keys) };
-  let fromFile = match decodeRun(encodeRun(run)) {
-    Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
-      && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
-    Err(_) => false
-  };
+  let fromFile = checkCanonicalReplay(seed);
   let d = replayDigest(plain);
   length(plain.refusals) == 0 && d == replayDigest(notedRun) && d == replayDigest(again) && fromFile
     && show(plain.state) == show(live) && length(plain.state.legs) >= 2
@@ -802,7 +987,7 @@ pure func checkWatchChangesNothing() -> bool {
   let off = playLines(watchScript());
   let month = playLines(["t"] ++ watchScript());
   let year = playLines(["t", "t"] ++ watchScript());
-  let sameRun = runText(off) == runText(month) && runText(off) == runText(year);
+  let sameRun = off.inputs == month.inputs && off.inputs == year.inputs;
   let sameView = encodeView(off.v) == encodeView(month.v) && encodeView(off.v) == encodeView(year.v);
   sameRun && sameView && length(off.inputs) == 7 && (observe(off.st)).phase == "ended"
     && contains(transcript(month), "⏸ watching by month") && contains(transcript(year), "⏸ watching by year") && not contains(transcript(off), "⏸ watching")
@@ -983,26 +1168,15 @@ pure func checkHotRadiators(seed: int) -> bool {
 test "hotRadiators (replay-only, D-197): in a run recorded before D-197 the project's card shows its mass and basking before and after; it spends free mass, comes online a ship year later, and rests then keep the canon's 1.5 kg a year at Sol" { checkHotRadiators(7) }
 
 -- D-197 (Mark, 2026-12-15: "if radiators are now essentially worthless, we remove"): a new game
--- (the Sol start and canon's opening) offers no `u` and refuses it, and its header says so; a
--- header without the field (every run recorded before D-197) decodes with the project offered,
--- and an old run that pressed `u` replays to the same build.
+-- (the Sol start and canon's opening) offers no `u` and refuses it.
 pure func checkNoHotRadiators(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
   let none = not any(\a. a.key == "u" || a.kind == "build", legal(s0)) && (match stepKey(s0, "u") { Err(_) => true, Ok(_) => false })
     && not any(\a. a.key == "u", (observe(newGame(seed, canonSetup("standard")))).actions);
-  let header = contains(headerLine(seed, defaultSetup()), "\"no_hot_radiators\":true");
-  let old = "{\"kind\":\"header\",\"seed\":${show(seed)},\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"select\",\"beacons\":true}\n{\"kind\":\"input\",\"key\":\"u\"}\n";
-  let oldReplays = match decodeRun(old) {
-    Ok(r) => r.hotRadiators && encodeRun(r) == old && (match replayRun(r) {
-      Ok(rp) => length(rp.refusals) == 0 && any(\e. e.kind == "build", rp.events) && rp.state.hotRadiatorsAt == Some(rp.state.tau + 1.0),
-      Err(_) => false
-    }),
-    Err(_) => false
-  };
-  none && header && oldReplays
+  none
 }
 
-test "noHotRadiators: D-197, new games have no hot radiators; runs recorded before it replay with the project" { checkNoHotRadiators(7) }
+test "noHotRadiators: D-197, new games have no hot radiators" { checkNoHotRadiators(7) }
 
 -- §1.4, the telescope at rest: a wait integrates the telescope over its span (evidence's transit
 -- model counts whole orbits in the look, direct imaging's S/N grows with it). From Sol (seed 7) a
@@ -1333,18 +1507,15 @@ pure func checkUniverseModes(seed: int) -> bool {
 
 test "universeModes: select is the first draw the setting accepts, pure is draw #1, dial is the preset (seeds 7, 11)" { checkUniverseModes(7) && checkUniverseModes(11) }
 
--- The run header names the universe; a header without one (recorded before the modes) is the
--- old dial, so those runs replay as they were played.
+-- The run header names the current universe.
 pure func checkHeaderUniverse() -> bool {
-  let old = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
-  let fresh = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"pure\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
-  (match decodeRun(old) { Ok(r) => r.universe == "dial:stapledon", Err(_) => false })
-    && (match decodeRun(fresh) { Ok(r) => r.universe == "pure" && encodeRun(r) == fresh, Err(_) => false })
-    && contains(headerLine(7, { defaultSetup() | universe: "pure" }), "\"universe\":\"pure\"")
+  let fresh = "${expectedHeader(defaultSetup().setupId, "pure", "embedded")}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
+  (match decodeRun(fresh) { Ok(r) => r.universe == "pure" && encodeRun(r) == fresh, Err(_) => false })
+    && (match headerLine(7, { defaultSetup() | universe: "pure" }) { Ok(h) => contains(h, "\"universe\":\"pure\""), Err(_) => false })
     && universeKnown("select") && universeKnown("pure") && universeKnown("dial:teeming") && not universeKnown("dial:nowhere") && not universeKnown("lucky")
 }
 
-test "headerUniverse: the run header records the universe; an old header replays as the old dial" { checkHeaderUniverse() }
+test "headerUniverse: the run header records the universe mode" { checkHeaderUniverse() }
 
 -- The selected universe reaches the voyage (design §1): its far field fills the selection's
 -- 3,000 ly sector at the universe's own density (the dial keeps the Gaia sphere), and where the
@@ -1652,15 +1823,6 @@ pure func checkMutinyEnds(seed: int) -> bool {
   endedAs(s, "mutiny") && any(\c. c == "mutiny_warning", cards) && (observe(s)).crew.warned
 }
 
--- An old run (no life in its header) replays with no people and no cards, as it was played.
-pure func checkLifeOffReplays() -> bool {
-  let off = { defaultSetup() | life: false };
-  let h = headerLine(7, off);
-  not contains(h, "life") && contains(headerLine(7, defaultSetup()), "\"life\":true")
-    && (match decodeRun(h) { Ok(r) => not r.life, Err(_) => false })
-    && not (observe(newGame(7, off))).crew.on
-}
-
 -- Beacons (loop-lab §1.6; Benford et al. 2010 §3.3): a beacon lists the living-world stars
 -- nearest its builder and is heard only where its beam points. A builder 100 ly from Sol whose
 -- beacon is on in the light now reaching Sol: a 30-day look at Sol hears it (each visit S/N
@@ -1813,8 +1975,7 @@ pure func checkHoleSurvey(seed: int) -> bool {
 -- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
 -- focal line (604 AU) flies at the speed that takes 30 days (0.116 c) and costs m_eff 2 atanh(beta)
 -- each way, not the conserve-mass profile's 0.9 c floor (2.96 kg a leg); its clocks and mass still
--- bind exactly. New games' headers say "survey_rules":2 (D-201; 1 from D-200); a header without it
--- (recorded before D-200) decodes to 0, and its game prices the same look at the old floor.
+-- bind exactly. The old rule prices the same look at the floor.
 pure func checkShortLegsPhysics(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
   let old = { s0 | setup: { s0.setup | surveyRules: 0 } };
@@ -1830,9 +1991,6 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
             && near(p.trip.cost.massKg, surveyHopKg(1.0, beta), 1.0e-12) && near(p.trip.cost.earthYears * 365.25, 30.0, 0.001)
             && q.trip.cost.massKg > 2.9 && q.trip.cruiseBeta >= 0.9 && lensCost(p).massKg < 0.5 && lensCost(q).massKg > 5.8
             && near(a.cost.massKg, lensCost(p).massKg, 1.0e-12)
-            && contains(headerLine(seed, defaultSetup()), "\"survey_rules\":2")
-            && (match decodeRun(headerLine(seed, { defaultSetup() | surveyRules: 1 })) { Ok(r) => r.surveyRules == 1, Err(_) => false })
-            && (match decodeRun(headerLine(seed, { defaultSetup() | surveyRules: 0 })) { Ok(r) => r.surveyRules == 0 && not contains(headerLine(seed, { defaultSetup() | surveyRules: 0 }), "survey_rules"), Err(_) => false })
             && (match stepKey(s0, a.key) { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001, Err(_) => false })
         },
         _ => false
@@ -1841,15 +1999,14 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
   }
 }
 
-test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; runs recorded before replay at the floor" { checkShortLegsPhysics(7) }
+test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; the old rule prices at the floor" { checkShortLegsPhysics(7) }
 
 -- D-201 (Mark, 2026-12-16): the captain picks a short hop's speed on its card. At Sol every lens
 -- look and the deep survey are offered fast (Ngf, Gf), Design (Ng, G: D-200's rule) and slow (Ngs,
 -- Gs), each priced at physics: the Sun's look at 0.349 c (a leg in 10 days) costs 2 x 2 atanh(beta),
 -- at 0.0095 c (a leg in a year) a twelfth of Design's. More mass buys less ship time, and Earth's
 -- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look's key
--- charges exactly its card. A header without "hop_speeds" (recorded before D-201) decodes to false,
--- and its game is offered the Design speed alone, at the same price, under the same key.
+-- charges exactly its card. The old rule offers the Design speed alone, at the same price, under the same key.
 pure func speedNamed(id: string) -> HopSpeed = match find(\sp. sp.id == id, hopSpeeds()) { Some(sp) => sp, None => designSpeed() }
 
 pure func checkHopSpeeds(seed: int) -> bool {
@@ -1883,8 +2040,6 @@ pure func checkHopSpeeds(seed: int) -> bool {
             && all(\a. endsWith(a.key, "g") && a.choice == "" && not contains(a.label, "("), lensOld)
             && od.cost.massKg == d.cost.massKg && od.cost.shipYears == d.cost.shipYears && od.cost.earthYears == d.cost.earthYears
             && od.reasons == filter(\r. not startsWith(r, "speed "), d.reasons) && costOf("G", survOld).massKg == costOf("G", surv).massKg
-            && contains(headerLine(seed, defaultSetup()), "\"hop_speeds\":true")
-            && (match decodeRun(headerLine(seed, { defaultSetup() | hopSpeeds: false })) { Ok(r) => not r.hopSpeeds && not contains(headerLine(seed, { defaultSetup() | hopSpeeds: false }), "hop_speeds"), Err(_) => false })
             && (match stepKey(s0, "1gs") { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - sl.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - sl.cost.shipYears) < 0.000000001, Err(_) => false })
         },
         _ => false
@@ -1894,7 +2049,7 @@ pure func checkHopSpeeds(seed: int) -> bool {
   }
 }
 
-test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card; runs recorded before are offered Design alone" { checkHopSpeeds(7) }
+test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card; the old rule offers Design alone" { checkHopSpeeds(7) }
 
 -- D-200: a sweep's absences teach the galaxy estimate. At the hole, G1 checks 46,036 stars; the
 -- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
@@ -2054,16 +2209,6 @@ test "shortLivedGas (D-200): CFC-11 is weighed by its own row; with CF4 it reads
 
 test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through the dark lens; taken, the costs bind and finds are candidates; a crew card stops the sweep part-way and G costs the rest" { checkHoleSurvey(7) }
 
-pure func checkBeaconsOffReplays() -> bool {
-  let off = { defaultSetup() | beacons: false };
-  let h = headerLine(7, off);
-  not contains(h, "beacons") && contains(headerLine(7, defaultSetup()), "\"beacons\":true")
-    && (match decodeRun(h) { Ok(r) => not r.beacons, Err(_) => false })
-    && (match decodeRun(headerLine(7, defaultSetup())) { Ok(r) => r.beacons, Err(_) => false })
-}
-
-test "beaconsOffReplays: the header records beacons; a run recorded before them replays without" { checkBeaconsOffReplays() }
-
 -- ------------------------------------------------------------------ §1.7: the rogue black hole
 
 pure func holeSetup(d: string) -> Setup = { canonSetup(d) | life: false }
@@ -2103,19 +2248,17 @@ pure func checkHoleOpening(seed: int) -> bool {
 test "holeOpening: the run starts at the hole, the throw lands the ship at Sol after about the hole's distance in Earth years, Earth's clock is N" { checkHoleOpening(7) && checkHoleOpening(11) }
 
 -- The header names the setup; a recorded hole run replays to the same state from its header alone.
-pure func checkHoleReplays(seed: int) -> bool {
-  let h = headerLine(seed, holeSetup("hard"));
-  let text = "${h}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
-  let old = "{\"kind\":\"header\",\"seed\":${show(seed)},\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"hole-hard\",\"universe\":\"select\",\"life\":true,\"beacons\":true}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
-  (match decodeRun(old) { Ok(r) => (match replayRun(r) { Ok(a) => a.state.setup.earthClockYears == 10000.0 && a.state.setup.difficulty == "hard", Err(_) => false }), Err(_) => false })
-  && contains(h, "\"setup\":\"canon-hard\"") && (match decodeRun(text) {
+pure func checkHoleReplays(seed: int) -> bool =
+  match headerLine(seed, canonSetup("hard")) {
     Err(_) => false,
-    Ok(r) => r.setupId == "canon-hard" && (match replayRun(r) {
-      Ok(a) => a.state.setup.earthClockYears == 16000.0 && a.state.setup.opening == "hole" && near(a.state.t, press(newGame(seed, holeSetup("hard")), "W").t, 0.0),
-      Err(_) => false
+    Ok(h) => contains(h, "\"setup\":\"canon-hard\"") && (match decodeRun("${h}\n{\"kind\":\"input\",\"key\":\"W\"}\n") {
+      Err(_) => false,
+      Ok(r) => r.setupId == "canon-hard" && (match replayRun(r) {
+        Ok(a) => a.state.setup.earthClockYears == 16000.0 && a.state.setup.opening == "hole" && near(a.state.t, press(newGame(seed, canonSetup("hard")), "W").t, 0.0),
+        Err(_) => false
+      })
     })
-  })
-}
+  }
 
 test "holeReplays: a hole run's header names its difficulty and the run replays from it" { checkHoleReplays(7) }
 
@@ -2320,7 +2463,6 @@ test "lifeStopsSkip: a long leg stops in flight at a crew card; answering it fli
 test "lifeCostsBound: every option's badges are exactly what answering it does (people, speaker, stocks; no clock, no mass)" { checkLifeCostsBound(7) }
 test "lifeFlips: the birth council costs differently thirty years on" { checkLifeFlips(7) }
 test "mutinyEnds: a captain the voices no longer trust is warned, then loses the ship" { checkMutinyEnds(7) }
-test "lifeOffReplays: a header without life replays with no people and no cards" { checkLifeOffReplays() }
 
 export pure func lifeTrace(seed: int) -> string {
   let (s, keys, cards) = liveFor(newGame(seed, defaultSetup()), 60.0, "2", 200);
@@ -2458,20 +2600,26 @@ pure func checkPictureLateAdopt(seed: int) -> bool {
       let late = match landed { Some(Ok(pt)) => adoptLate(played, { at: 0, key: p.key, sha256: pt.sha256, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }), _ => played };
       let off = feedLine(feedLine(start(seed, defaultSetup(), "default"), "1py"), "1");
       let replayed = feedLog(withPictures(start(seed, defaultSetup(), "default"), true), lines(keysText(late)));
-      let pics = filter(\l. startsWith(l, "{\"kind\":\"picture\""), lines(runText(late)));
-      length(inFlight(pend)) == 1 && length(inFlight(late)) == 0 &&
-      contains(reqs, "\"canonical\":\"${canonical(p.conds)}\"") &&
-      length(played.inputs) == length(arrived.inputs) + 1 &&
-      (match pictureNow(pend) { Some(r) => r.via == "none" && r.why == "pending", None => false }) &&
-      (match pictureNow(late) { Some(r) => r.via == "live" && r.late && r.sha256 == sha && r.at == length(played.inputs), None => false }) &&
-      length(pics) == 2 &&
-      (match pics { a :: b :: _ => contains(a, "\"via\":\"none\"") && contains(a, "\"why\":\"pending\"") && contains(b, "\"late\":true") && contains(b, "\"after\":${show(length(played.inputs))}"), _ => false }) &&
-      runText(replayed) == runText(late) && transcript(replayed) == transcript(late) &&
-      filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(late))) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(off))) &&
-      runText(adoptLate(late, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true })) == runText(late) &&
-      length(inFlight(forgetPainting(pend, p.key))) == 0 &&
-      length(inFlight(adoptLate({ played | painting: inFlight(played) ++ inFlight(played) }, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }))) == 1 &&
-      length(inFlight(forgetPainting({ played | painting: inFlight(played) ++ inFlight(played) }, p.key))) == 0
+      let adopted = adoptLate(late, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true });
+      match (runText(late), runText(replayed), runText(off), runText(adopted)) {
+        (Ok(lateRun), Ok(replayedRun), Ok(offRun), Ok(adoptedRun)) => {
+          let pics = filter(\l. startsWith(l, "{\"kind\":\"picture\""), lines(lateRun));
+          length(inFlight(pend)) == 1 && length(inFlight(late)) == 0 &&
+          contains(reqs, "\"canonical\":\"${canonical(p.conds)}\"") &&
+          length(played.inputs) == length(arrived.inputs) + 1 &&
+          (match pictureNow(pend) { Some(r) => r.via == "none" && r.why == "pending", None => false }) &&
+          (match pictureNow(late) { Some(r) => r.via == "live" && r.late && r.sha256 == sha && r.at == length(played.inputs), None => false }) &&
+          length(pics) == 2 &&
+          (match pics { a :: b :: _ => contains(a, "\"via\":\"none\"") && contains(a, "\"why\":\"pending\"") && contains(b, "\"late\":true") && contains(b, "\"after\":${show(length(played.inputs))}"), _ => false }) &&
+          replayedRun == lateRun && transcript(replayed) == transcript(late) &&
+          filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(lateRun)) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(offRun)) &&
+          adoptedRun == lateRun &&
+          length(inFlight(forgetPainting(pend, p.key))) == 0 &&
+          length(inFlight(adoptLate({ played | painting: inFlight(played) ++ inFlight(played) }, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }))) == 1 &&
+          length(inFlight(forgetPainting({ played | painting: inFlight(played) ++ inFlight(played) }, p.key))) == 0
+        },
+        _ => false
+      }
     }
   }
 }
@@ -2492,7 +2640,7 @@ pure func checkPictureReasons(seed: int) -> bool {
   (match pictureOfLine(old) { Some(r) => r.why == "" && not r.late && pictureLine(r) == old, None => false }) &&
   (match pictureOfLine(pictureLine({ picRec("none", "", "timeout") | late: true })) { Some(r) => r.why == "timeout" && r.late, None => false }) &&
   length(inFlight(keyed)) == 0 &&
-  contains(runText(keyed), "\"why\":\"skipped\"") &&
+  (match runText(keyed) { Ok(text) => contains(text, "\"why\":\"skipped\""), Err(_) => false }) &&
   (match wanted {
     p :: _ => {
       let reqs = pictureRequest(p, 1000002, seed);
@@ -2527,18 +2675,22 @@ pure func checkHolePicture(seed: int) -> bool {
       let shown = answerPicture(arrived, { at: 0, key: "", sha256: "ab", via: "corpus", shownKey: p.key, world: "", note: "", why: "", late: false });
       let off = feedLine(start(seed, canonSetup("standard"), "default"), "${k}sy");
       let replayed = feedLog(withPictures(start(seed, canonSetup("standard"), "default"), true), lines(keysText(shown)));
-      arrived.v.ship.at == "hole" && isHolePicture(p) && p.prompt == "" &&
-      holeCanonical(cs) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true" &&
-      holeCanonical(holeModelConds(10.0, 0.9)) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=model|mode=processed" &&
-      (match holeModelOf(arrived.v) { Some(m) => m.key == sha256Hex(holeCanonical(holeModelConds(10.0, 0.9))) && m.key != p.key && isHolePicture(m) && contains(m.caption, "sharper than any telescope") && contains(m.caption, "ly from the Sun"), None => false }) &&
-      holeModelOf(off.v) == holeModelOf(arrived.v) &&
-      p.key == sha256Hex(holeCanonical(cs)) && strLen(p.key) == 64 && condsOfCanonical(holeCanonical(cs)) == None &&
-      contains(p.caption, "shadow") && contains(p.caption, "10 suns") && contains(p.caption, "ly from the Sun") &&
-      (match pictureNow(shown) { Some(r) => r.world == "hole" && r.sha256 == "ab" && r.via == "corpus", None => false }) &&
-      (match pictureSubject(shown) { Some(t) => t.hole && t.name == p.name, None => false }) &&
-      any(\l. contains(l, "▣ picture of ${p.name} through the telescope") && contains(l, "rendered from the physics (True)"), shown.md) &&
-      runText(replayed) == runText(shown) && transcript(replayed) == transcript(shown) &&
-      filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(shown))) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(off)))
+      match (runText(shown), runText(replayed), runText(off)) {
+        (Ok(shownRun), Ok(replayedRun), Ok(offRun)) =>
+          arrived.v.ship.at == "hole" && isHolePicture(p) && p.prompt == "" &&
+          holeCanonical(cs) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true" &&
+          holeCanonical(holeModelConds(10.0, 0.9)) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=model|mode=processed" &&
+          (match holeModelOf(arrived.v) { Some(m) => m.key == sha256Hex(holeCanonical(holeModelConds(10.0, 0.9))) && m.key != p.key && isHolePicture(m) && contains(m.caption, "sharper than any telescope") && contains(m.caption, "ly from the Sun"), None => false }) &&
+          holeModelOf(off.v) == holeModelOf(arrived.v) &&
+          p.key == sha256Hex(holeCanonical(cs)) && strLen(p.key) == 64 && condsOfCanonical(holeCanonical(cs)) == None &&
+          contains(p.caption, "shadow") && contains(p.caption, "10 suns") && contains(p.caption, "ly from the Sun") &&
+          (match pictureNow(shown) { Some(r) => r.world == "hole" && r.sha256 == "ab" && r.via == "corpus", None => false }) &&
+          (match pictureSubject(shown) { Some(t) => t.hole && t.name == p.name, None => false }) &&
+          any(\l. contains(l, "▣ picture of ${p.name} through the telescope") && contains(l, "rendered from the physics (True)"), shown.md) &&
+          replayedRun == shownRun && transcript(replayed) == transcript(shown) &&
+          filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(shownRun)) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(offRun)),
+        _ => false
+      }
     }
   }
 }
@@ -2552,7 +2704,7 @@ test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf 
 -- A find off the chart goes on it with `@<world>` (Setup.chartFinds): no clock moves, nothing is
 -- spent, it is numbered after the chart's own and its burns are priced (its plan keys are legal);
 -- a second `@` of it changes nothing but its order, an unknown id is refused, the newest
--- chartedMax() stay; the header records chart_finds and a replay of the file is the game, byte for
+-- chartedMax() stay; a replay of the file is the game, byte for
 -- byte. A setup without it (every run before M5) offers no `@` and refuses one.
 pure func offChart(s: GameState) -> [string] =
   map(\f. f.world, filter(\f. f.chart == 0 && f.via != "arrived" && f.distanceLy >= 0.5, (observe(s)).finds))
@@ -2573,8 +2725,6 @@ pure func checkChartFinds(seed: int) -> bool {
         let off = newGame(seed, { defaultSetup() | chartFinds: false });
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
-        let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, destRank: s0.setup.destRank, sweepCards: s0.setup.sweepCards, voyageView: s0.setup.voyageView, holeHunt: s0.setup.holeHunt, counselRules: s0.setup.counselRules, societyRules: s0.setup.societyRules, contactRules: s0.setup.contactRules, inputs: map(input, ks) };
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
           && s1.t == s0.t && s1.tau == s0.tau && show(s1.ledger) == show(s0.ledger)
           && (match opt { Some(c) => c.index > length(v0.candidates) && any(\a. a.key == "${show(c.index)}s", v1.actions), None => false })
@@ -2583,9 +2733,11 @@ pure func checkChartFinds(seed: int) -> bool {
           && (match stepKey(s1, "@no-such-world") { Err(_) => true, Ok(_) => false })
           && (match six { Ok((s3, _)) => length(s3.charted) == 6 && not any(\x. x == w, s3.charted), Err(_) => length(rest) < 7 })
           && not any(\a. a.key == "@", (observe(off)).actions) && (match stepKey(off, "@${w}") { Err(_) => true, Ok(_) => false })
-          && contains(headerLine(seed, s0.setup), "\"chart_finds\":true") && not contains(headerLine(seed, off.setup), "chart_finds")
-          && (match (live, decodeRun(encodeRun(run))) {
-            (Ok((sl, _)), Ok(r)) => r.chartFinds && (match replayRun(r) { Ok(rp) => length(rp.refusals) == 0 && show(rp.state) == show(sl), Err(_) => false }),
+          && (match (live, runFor(seed, s0.setup, map(input, ks))) {
+            (Ok((sl, _)), Ok(run)) => match decodeRun(encodeRun(run)) {
+              Ok(r) => (match replayRun(r) { Ok(rp) => length(rp.refusals) == 0 && show(rp.state) == show(sl), Err(_) => false }),
+              Err(_) => false
+            },
             _ => false
           })
       }
@@ -2599,8 +2751,7 @@ pure func checkChartFinds(seed: int) -> bool {
 -- A new game's chart offers the twelve most interesting worlds the ship knows (types.interestBefore:
 -- a heard technosignature, then the chance of minds now, then of life now, then nearest), in that
 -- order, and no find left off it is more interesting than the last offered; View.finds is in the same
--- order. A run recorded before it (no "dest_rank" in its header) decodes to "kind" and replays with
--- the chart by kind then nearest, as played. The chances compared are the ones the list shows.
+-- order. The old chart is by kind then nearest. The chances compared are the ones the list shows.
 pure func interestOfCand(c: CandidateView) -> Interest = { techno: c.kind == "techno", minds: c.techNow, life: c.livingNow, ly: c.distanceLy, world: c.world, named: namedStar(c.name), visit: 0 }
 pure func interestOfFindV(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name), visit: visitOf(f.found) }
 
@@ -2629,8 +2780,6 @@ pure func checkDestRank(seed: int) -> bool {
   let offIds = map(\c. c.world, v0.candidates);
   let leftOff = filter(\f. f.distanceLy >= 0.5 && f.via != "arrived" && not any(\w. w == f.world, offIds), v0.finds);
   let lastOk = match last(offered) { Some(z) => all(\f. banded(z, interestOfFindV(f)) < 0, leftOff), None => false };
-  let oldRun = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-    hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: s0.setup.chartFinds, destRank: "kind", sweepCards: s0.setup.sweepCards, voyageView: s0.setup.voyageView, holeHunt: s0.setup.holeHunt, counselRules: s0.setup.counselRules, societyRules: s0.setup.societyRules, contactRules: s0.setup.contactRules, inputs: [] };
   -- chances compare as the rows show them: "1 in 12k" and 1/12,300 (shown "1 in 12k") tie, so the nearer leads
   let shown = shownHigher(1.0 / 12000.0, 1.0 / 12300.0) == 0 && shownHigher(1.0 / 12000.0, 1.0 / 13000.0) < 0 && shownHigher(0.004, 0.5) > 0
     && shownHigher(0.995, 0.996) == 0 && shownHigher(0.0, 0.0000001) > 0 && shownHigher(0.0000001, 0.0000005) == 0
@@ -2655,18 +2804,21 @@ pure func checkDestRank(seed: int) -> bool {
     && inOrder(banded, map(interestOfFindV, v0.finds))
     && inOrder(interestBefore, map(interestOfCand, v1.candidates)) && inOrder(interestBefore, map(interestOfFindV, v1.finds))
     && byKindThenNearest(vOld.candidates) && length(vOld.candidates) == old.setup.maxCandidates
-    && contains(headerLine(seed, s0.setup), "\"dest_rank\":\"interest2\"") && not contains(headerLine(seed, old.setup), "dest_rank")
-    && (match decodeRun(headerLine(seed, old.setup)) { Ok(r) => r.destRank == "kind", Err(_) => false })
-    && (match decodeRun(headerLine(seed, s0.setup)) { Ok(r) => r.destRank == "interest2", Err(_) => false })
-    && (match decodeRun(headerLine(seed, { defaultSetup() | destRank: "interest" })) { Ok(r) => r.destRank == "interest", Err(_) => false })
-    && (match decodeRun(encodeRun(oldRun)) { Ok(r) => (match replayRun(r) { Ok(rp) => show(rp.state.options) == show(old.options) && show(observe(rp.state)) == show(vOld), Err(_) => false }), Err(_) => false })
+
 }
 
-test "destRank (Mark, 2026-12-17; D-214): a new game's chart offers the most interesting worlds first (a heard technosignature, then the minds odds in factor-of-two bands, nearest and named first within one); a game begun with the first interest order keeps it; a run recorded before replays by kind then nearest" { checkDestRank(7) && checkDestRank(11) }
+test "destRank (Mark, 2026-12-17; D-214): a new game's chart offers the most interesting worlds first (a heard technosignature, then the minds odds in factor-of-two bands, nearest and named first within one); the first interest order and kind-then-nearest order remain available to tests" { checkDestRank(7) && checkDestRank(11) }
 
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
+  let hash = probeHash();
   verdict([
+    ("recordsCanonicalOnly", checkRecordsCanonicalOnly()),
+    ("rulesPinned", hash == rulesFingerprint()),
+    ("fingerprintIgnoresRefactor", checkFingerprintIgnoresRefactor()),
+    ("refusesOtherKernel", checkRefusesOtherKernel()),
+    ("refusesOtherRules", checkRefusesOtherRules()),
+    ("headerRoundTrip", checkHeaderRoundTrip()),
     ("costsBound", checkCostsBound(newGame(7, kindChart()))),
     ("skipStops", checkSkipStops(7)),
     ("commitFinal", checkCommitFinal(7)),
@@ -2726,7 +2878,6 @@ export pure func loopVm(_u: int) -> string {
     ("lifeCostsBound", checkLifeCostsBound(7)),
     ("lifeFlips", checkLifeFlips(7)),
     ("mutinyEnds", checkMutinyEnds(7)),
-    ("lifeOffReplays", checkLifeOffReplays()),
     ("archiveOffline", checkArchiveOffline(7)),
     ("voiceRecorded", checkVoiceRecorded(7)),
     ("voiceRefused", checkVoiceRefused(7)),
@@ -2738,7 +2889,6 @@ export pure func loopVm(_u: int) -> string {
     ("studyIsARest", checkStudyIsARest(7)),
     ("studyBasks", checkStudyBasks(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
-    ("beaconsOffReplays", checkBeaconsOffReplays()),
     ("lensLook", checkLensLook(7)),
     ("holeSetups", checkHoleSetups()),
     ("holeOpening", checkHoleOpening(7) && checkHoleOpening(11)),
@@ -2765,7 +2915,7 @@ export pure func loopVm(_u: int) -> string {
     ("mediaCuesOfSteps", checkMediaCuesOfSteps(126)),
     ("mediaOffSameScreens", checkMediaOffSameScreens(126) && checkMediaOffSameScreens(7)),
     ("voyageView", checkVoyageView(7) && checkVoyageView(11))
-  ], "loop-ok", "loop-BAD")
+  ], "loop-ok", if hash == rulesFingerprint() then "loop-BAD" else "${rulesChanged(hash)}\nloop-BAD")
 }
 
 -- ------------------------------------------------------------------ A2: voices (design §6.3)
@@ -2792,15 +2942,19 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, destRank: "interest", sweepCards: false, voyageView: false, holeHunt: false, counselRules: 0, societyRules: 0, contactRules: 0, inputs: ins };
-  let text = encodeRun(run);
-  match decodeRun(text) {
+  match runFor(seed, defaultSetup(), ins) {
     Err(_) => false,
-    Ok(r) => encodeRun(r) == text && contains(text, "\"reply\":") && contains(text, "\"via\":\"live\"") && (match (replayRun(r), replayRun(r)) {
-      (Ok(a), Ok(b)) => replayDigest(a) == replayDigest(b) && length(a.refusals) == 0
-        && any(\e. e.kind == "voice" && e.text == shown(said), a.events),
-      _ => false
-    })
+    Ok(run) => {
+      let text = encodeRun(run);
+      match decodeRun(text) {
+        Err(_) => false,
+        Ok(r) => encodeRun(r) == text && contains(text, "\"reply\":") && contains(text, "\"via\":\"live\"") && (match (replayRun(r), replayRun(r)) {
+          (Ok(a), Ok(b)) => replayDigest(a) == replayDigest(b) && length(a.refusals) == 0
+            && any(\e. e.kind == "voice" && e.text == shown(said), a.events),
+          _ => false
+        })
+      }
+    }
   }
 }
 
@@ -3032,15 +3186,20 @@ pure func checkMediaOffSameScreens(seed: int) -> bool = {
   let play = \on. foldl(\s line. feedAll(s, lineEvents(line, false)), withMedia(start(seed, defaultSetup(), "default"), on), ["1py", "1"]);
   let off = play(false);
   let on = play(true);
-  let offRun = lines(runText(off));
-  let onRun = lines(runText(on));
-  let cueLines = filter(\l. startsWith(l, "{\"kind\":\"cue\","), onRun);
   let replayed = feedLog(withMedia(start(seed, defaultSetup(), "default"), true), lines(keysText(on)));
-  transcript(on) == transcript(off) && keysText(on) == keysText(off) && frameNow(on) == frameNow(off) &&
-  filter(\l. not startsWith(l, "{\"kind\":\"cue\","), onRun) == offRun &&
-  length(cueLines) == 3 && (match cueLines { c :: _ => contains(c, "\"cue\":\"spire\"") && contains(c, "\"after\":0"), [] => false }) &&
-  runText(replayed) == runText(on) &&
-  length(cuesToSend(on)) == 3 && length(cuesToSend(markCuesSent(on, 3))) == 0
+  match (runText(off), runText(on), runText(replayed)) {
+    (Ok(offText), Ok(onText), Ok(replayedText)) => {
+      let offRun = lines(offText);
+      let onRun = lines(onText);
+      let cueLines = filter(\l. startsWith(l, "{\"kind\":\"cue\","), onRun);
+      transcript(on) == transcript(off) && keysText(on) == keysText(off) && frameNow(on) == frameNow(off) &&
+      filter(\l. not startsWith(l, "{\"kind\":\"cue\","), onRun) == offRun &&
+      length(cueLines) == 3 && (match cueLines { c :: _ => contains(c, "\"cue\":\"spire\"") && contains(c, "\"after\":0"), [] => false }) &&
+      replayedText == onText &&
+      length(cuesToSend(on)) == 3 && length(cuesToSend(markCuesSent(on, 3))) == 0
+    },
+    _ => false
+  }
 }
 
 test "mediaOffSameScreens: media on or off, the same screens, transcript, key log and inputs; on adds only cue lines, and its key log replays to them" { checkMediaOffSameScreens(126) && checkMediaOffSameScreens(7) }

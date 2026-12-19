@@ -59,13 +59,25 @@ export func hear(a: { seed: int, out: string }) -> () ! {IO, FS} = {
     Some(Ok(h)) => {
       let s1 = answerVoice(w, Some(h.reply))
       let replayed = feedLog(start(a.seed, defaultSetup(), "default"), lines(keysText(s1)))
-      let heardIt = contains(transcript(s1), shown(h.reply.text)) && contains(runText(s1), "\"via\":\"live\"")
-      let same = runText(replayed) == runText(s1) && transcript(replayed) == transcript(s1)
-      let kernel = kernelAgrees(s1, runText(s1))
-      if heardIt && same && kernel then println("loop-voices-test: the service answered \"${shown(h.reply.text)}\"; heard, recorded in the run file, replayed from the key log and by the kernel, offline")
-      else {
-        eprintln("loop-voices-test: FAIL (heard ${show(heardIt)}, key-log replay ${show(same)}, kernel replay ${show(kernel)})")
-        exit(1)
+      match (runText(s1), runText(replayed)) {
+        (Ok(text), Ok(replayText)) => {
+          let heardIt = contains(transcript(s1), shown(h.reply.text)) && contains(text, "\"via\":\"live\"")
+          let same = replayText == text && transcript(replayed) == transcript(s1)
+          let kernel = kernelAgrees(s1, text)
+          if heardIt && same && kernel then println("loop-voices-test: the service answered \"${shown(h.reply.text)}\"; heard, recorded in the run file, replayed from the key log and by the kernel, offline")
+          else {
+            eprintln("loop-voices-test: FAIL (heard ${show(heardIt)}, key-log replay ${show(same)}, kernel replay ${show(kernel)})")
+            exit(1)
+          }
+        },
+        (Err(e), _) => {
+          eprintln("loop-voices-test: FAIL recording: ${e}")
+          exit(1)
+        },
+        (_, Err(e)) => {
+          eprintln("loop-voices-test: FAIL replay recording: ${e}")
+          exit(1)
+        }
       }
     },
     Some(Err(code)) => {

@@ -22,7 +22,7 @@ LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
 LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-firewall loop-interp-test ci-loop
+.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-firewall loop-interp-test ci-loop
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
@@ -53,10 +53,14 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry replayVm --args-json 0 sim/loop/loop_test.ail); \
 	  test "$$(echo "$$out" | tail -1)" = "replay-ok" || { echo "$$out"; echo "loop-replay-test: FAIL"; exit 1; }; \
 	  echo "loop-replay-test: $$(echo "$$out" | paste -sd' ' -) (two-leg runs, seeds 7 and 11, strict VM)"
-	@mkdir -p $(SCRATCH); legacy=tests/fixtures/loop/legacy_dial_stapledon; \
-	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "\"$$legacy.ndjson\"" sim/tools/loop_run_events.ail > $(SCRATCH)/loop-legacy-events.txt 2> $(SCRATCH)/loop-legacy-events.err || { tail -3 $(SCRATCH)/loop-legacy-events.err; echo "loop-replay-test: FAIL the legacy run did not replay"; exit 1; }; \
-	  cmp -s $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt || { diff $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt | head -5; echo "loop-replay-test: FAIL a run recorded before the universe modes no longer replays as played"; exit 1; }; \
-	  echo "loop-replay-test: a run recorded before the universe modes (no universe in its header) replays as dial:stapledon to its original $$(wc -l < $${legacy}_events.txt | tr -d ' ') events"
+
+# OR-1 (LL-21, D-224): measure the rules probe and print a checked header for the requested setup.
+loop-rules-print: ## R3-LOOP-ONE-RULE-SET: print the computed fingerprint and a current recording header
+	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry rulesProbe --args-json '{"seed":$(SEED),"setup":"$(SETUP)","stars":"$(STARS)","universe":"$(UNIVERSE)"}' sim/loop/loop_test.ail) || exit 1; \
+	  if ! printf '%s\n' "$$out" | head -1 | grep -Eq '^[0-9a-f]{16}$$' || ! printf '%s\n' "$$out" | tail -1 | grep -Eq '^[{]"kind":"header",'; then \
+	    printf '%s\n' "$$out" >&2; exit 1; \
+	  fi; \
+	  printf '%s\n' "$$out"
 
 # OR-10 (LL-21, D-224): the scripted canon game (plain mode, seed 7, canon-standard, embedded)
 # equals its committed golden transcript and run file byte for byte. Never auto-updates.

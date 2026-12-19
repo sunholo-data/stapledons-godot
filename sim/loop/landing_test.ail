@@ -4,7 +4,7 @@ module stapledons/sim/loop/landing_test
 -- AC4-AC7, AC12-AC13, AC17; §§0-3, §6, §9-§10): m_eff floor/ceiling, the at-rest rule, altitude
 -- validation, landing ladder, lift-off without drive below float, landing card D-21 binding,
 -- resting physics (socket/wind/crush/water), ActEvidence v2 + reachAt + contact records, and
--- contact_rules versioning/replay. Run via `make loop-landing-test` (strict bytecode VM).
+-- contact rules and replay. Run via `make loop-landing-test` (strict bytecode VM).
 
 import stapledons/sim/loop/landing (
   contactRulesNow, defaultMeffKg, meffFloorKg, contentsMassKg, ceilingDisplacementFactor,
@@ -30,7 +30,7 @@ import stapledons/sim/loop/state (GameState, Phase, Docked, Planned, InFlight, S
 import stapledons/sim/loop/actions (meffPhase, meffAtRestAllowed, localMeffCeilingKg, checkMeffChange, landingCardFor, landingActionFor)
 import stapledons/sim/loop/step (newGame, stepKey, setMeffAtRest, setAltitude, surveyDilemma, tripFor, stepAltitude, landAt, liftOffFrom, signalAtRest)
 import stapledons/sim/loop/view (observe, encodeView)
-import stapledons/sim/loop/record (input, headerLine, decodeRun, encodeRun, replay, replayRun, replayDigest)
+import stapledons/sim/loop/record (input, runFor, decodeRun, encodeRun, replay, replayRun, replayDigest)
 import pkg/sunholo/relativity/bubble (displacedVolume, floatDensity, windForce)
 import pkg/sunholo/observe/flash (apparentMagnitude)
 import std/list (map, all, any, length, filter)
@@ -178,19 +178,13 @@ export pure func checkContactVersioned(seed: int) -> bool = {
   let newS = defaultSetup();
   let oldS = { defaultSetup() | contactRules: 0 };
   let canonS = canonSetup("standard");
-  let newHdr = headerLine(seed, newS);
-  let oldHdr = headerLine(seed, oldS);
   let newGameS = newGame(seed, newS);
   let oldGameS = newGame(seed, oldS);
   let ins = [input("W")];
   let newReplay = replay(seed, newS, ins);
   let oldReplay = replay(seed, oldS, ins);
-  let hdrOk = newS.contactRules == contactRulesNow()
-    && canonS.contactRules == contactRulesNow()
-    && contains(newHdr, "\"contact_rules\":1")
-    && not contains(oldHdr, "contact_rules")
-    && (match decodeRun(newHdr) { Ok(r) => r.contactRules == 1 && headerLine(seed, { newS | contactRules: r.contactRules }) == newHdr, Err(_) => false })
-    && (match decodeRun(oldHdr) { Ok(r) => r.contactRules == 0 && encodeRun(r) == "${oldHdr}\n", Err(_) => false });
+  let rulesOk = newS.contactRules == contactRulesNow()
+    && canonS.contactRules == contactRulesNow();
   let stateOk = near(newGameS.meffKg, defaultMeffKg(), 1.0e-9)
     && newGameS.altitude == defaultAltitude()
     && near(oldGameS.meffKg, 1.0, 1.0e-9)
@@ -198,15 +192,17 @@ export pure func checkContactVersioned(seed: int) -> bool = {
     && contains(refText(setMeffAtRest(oldGameS, 10.0, 0.0)), "contact_rules")
     && contains(refText(setAltitude(oldGameS, "ground")), "contact_rules");
   let replayOk = length(newReplay.refusals) == 0 && length(oldReplay.refusals) == 0
-    && (match decodeRun("${oldHdr}\n{\"kind\":\"input\",\"key\":\"W\"}\n") {
-      Ok(r) => match replayRun(r) { Ok(rp) => replayDigest(rp) == replayDigest(oldReplay) && near(rp.state.meffKg, 1.0, 1.0e-9) && rp.state.altitude == "orbit1000", Err(_) => false },
-      Err(_) => false
-    })
-    && (match decodeRun("${newHdr}\n{\"kind\":\"input\",\"key\":\"W\"}\n") {
-      Ok(r) => match replayRun(r) { Ok(rp) => replayDigest(rp) == replayDigest(newReplay) && near(rp.state.meffKg, 1.0, 1.0e-9) && rp.state.altitude == "orbit1000", Err(_) => false },
-      Err(_) => false
+    && (match runFor(seed, newS, ins) {
+      Err(_) => false,
+      Ok(run) => match decodeRun(encodeRun(run)) {
+        Err(_) => false,
+        Ok(r) => match replayRun(r) {
+          Ok(rp) => replayDigest(rp) == replayDigest(newReplay) && near(rp.state.meffKg, 1.0, 1.0e-9) && rp.state.altitude == "orbit1000",
+          Err(_) => false
+        }
+      }
     });
-  hdrOk && stateOk && replayOk
+  rulesOk && stateOk && replayOk
 }
 
 -- ------------------------------------------------------------------ M3 checks (AC5, AC6, AC7)
@@ -507,7 +503,7 @@ export pure func landingVm(_u: int) -> string = verdict([
 
 test "meffCeiling (AC4, HB-150): 1 kg floor, M_true space ceiling, 2*rho*V ground ceiling, float doubling, domain guards" { checkMeffCeiling() }
 test "meffAtRestOnly (AC4, D-203): m_eff changes only while docked and not mid-descent; refusals carry reasons" { checkMeffAtRestOnly(7) }
-test "contactVersioned (AC17): new header says contact_rules:1; old headers replay unchanged with m_eff fixed at 1 kg" { checkContactVersioned(7) }
+test "contactVersioned (AC17): contact rules, state guards and current recording replay" { checkContactVersioned(7) }
 test "landingLadder (AC5): touchdown > 5,131 t, 23 ladder steps, 5.11 m/s touchdown, 251 s bob, transitions" { checkLandingLadder(7) }
 test "liftNoBeam (AC5): 36.2 m/s lift-off, ~48 min climb, 0 kg drive mass below float, OB-232 orbit climb" { checkLiftNoBeam(7) }
 test "landingCardBound (AC6): D-21 landing card binds all §2.6 fields and mass == OB-230 + OB-232" { checkLandingCardBound(7) }

@@ -1,4 +1,4 @@
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true,"survey_rules":2,"hop_speeds":true,"chart_finds":true,"dest_rank":"interest2","sweep_cards":true,"voyage_view":true,"hole_hunt":1,"counsel":1,"contact_rules":1}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"6f9e6b4cbd82436d","setup":"standard","universe":"select","stars":"embedded"}
 {"kind":"input","key":"9c"}
 {"kind":"input","key":"9p"}
 {"kind":"input","key":"9s"}

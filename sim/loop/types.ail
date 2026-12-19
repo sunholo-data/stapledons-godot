@@ -18,12 +18,16 @@ import std/string (compare, startsWith)
 import std/list (map, sortBy)
 import std/math (round, floatToInt, floor)
 
-export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
+export pure func kernelVersion() -> string = "loop-kernel-0.2.0"
+
+-- The S1 rules probe fingerprint (LL-21, D-224).
+export pure func rulesFingerprint() -> string = "6f9e6b4cbd82436d"
 
 -- ------------------------------------------------------------------ setup
 
 -- What newGame needs besides the seed. Pure data: the kernel reads no file. The shell
 -- (sim/tools/loop_play.ail) builds one with defaultSetup() and overrides fields from flags.
+-- Header compatibility descriptions below are historical (before LL-21, D-224).
 --   setupId        recorded in the run header; names this setup ("standard", "test-dilemma")
 --   universe       how the universe is drawn (design loop-lab.md §1 "Universe modes"):
 --                  "select"  (default) honest 1-in-N anthropic selection: draws from the
