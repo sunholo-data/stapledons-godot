@@ -8,9 +8,10 @@ module stapledons/sim/loop/chart_test
 -- played without a file. The real files are make loop-real-chart's (FS). A test module, not a
 -- client: it may read GameState and the truth.
 
-import stapledons/sim/loop/types (Event, defaultSetup)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, catalogueKnown, radioRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, scanAtRest, lookTargets, beaconSiteAt)
+import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, scanAtRest, lookTargets, beaconSiteAt)
+import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn)
 import stapledons/sim/loop/state (GameState, origin)
@@ -229,6 +230,8 @@ export pure func chartVm(_u: int) -> string =
     ("RG-7", checkRg7()),
     ("RG-8", checkRg8()),
     ("RG-9", checkRg9()),
+    ("CC-1", checkCc1()),
+    ("CC-2", checkCc2()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7))
@@ -747,6 +750,62 @@ pure func checkRg6() -> bool = {
   }
 }
 
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3a.1)
+
+pure func checkCc1() -> bool = {
+  let c = fixture();
+  let cat2Ok = match catalogueAs(c, radioId()) {
+    Ok(c2) => c2.id == radioId() && radioRules(c2) && not cellsRules(c2) && isMeasured(c2),
+    Err(_) => false
+  };
+  let cat3Ok = match catalogueAs(c, cellsId()) {
+    Ok(c3) => c3.id == cellsId() && cellsRules(c3) && radioRules(c3) && isMeasured(c3) && starCount(c3) == starCount(c),
+    Err(_) => false
+  };
+  let refuseEmb = match catalogueAs(embedded(), cellsId()) { Ok(_) => false, Err(_) => true };
+  let refuseToEmb = match catalogueAs(c, "embedded") { Ok(_) => false, Err(_) => true };
+  cellsId() == "reach-100pc-3"
+    && catalogueKnown("embedded")
+    && catalogueKnown(measuredId())
+    && catalogueKnown(radioId())
+    && catalogueKnown(cellsId())
+    && not catalogueKnown("reach-100pc-4")
+    && not cellsRules(embedded())
+    && not cellsRules(c)
+    && not radioRules(embedded())
+    && not radioRules(c)
+    && cat2Ok
+    && cat3Ok
+    && refuseEmb
+    && refuseToEmb
+}
+
+pure func cc2Modes() -> [string] =
+  ["select", "pure"] ++ map(\pr. "dial:${pr.id}", allPresets())
+
+pure func cc2Diffs() -> [string] = difficulties()
+
+pure func checkCc2() -> bool = {
+  let presets = allPresets();
+  let modes = cc2Modes();
+  let diffs = cc2Diffs();
+  let modesOk = length(presets) >= 4
+    && length(modes) == 2 + length(presets)
+    && any(\m. m == "select", modes)
+    && any(\m. m == "pure", modes)
+    && all(\pr. any(\m. m == "dial:${pr.id}", modes), presets);
+  let diffsOk = length(diffs) >= 3
+    && length(diffs) == length(difficulties())
+    && all(\d. (canonSetup(d)).earthClockYears <= 100000.0, diffs)
+    && (defaultSetup()).earthClockYears == 100000.0;
+  let maxSpan = 2.05e8 - 3000.0;
+  let paramsOk = all(\m. all(\seed. {
+    let p = (universeFor(seed, m)).params;
+    p.windowYr == 5.0e9 && p.lifetimeYr + p.remnantHiYr <= maxSpan
+  }, range(1, 41)), modes);
+  modesOk && diffsOk && paramsOk
+}
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
@@ -763,6 +822,8 @@ test "RG-6 known-world equivalence and zero duplicates" { checkRg6() }
 test "RG-7 far-pool edge and embedded control" { checkRg7() }
 test "RG-8 M1 rules still replay" { checkRg8() }
 test "RG-9 embedded and goldens unchanged" { checkRg9() }
+test "CC-1 ids and rules" { checkCc1() }
+test "CC-2 the envelope's premises" { checkCc2() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }
