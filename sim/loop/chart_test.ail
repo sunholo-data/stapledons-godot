@@ -10,8 +10,10 @@ module stapledons/sim/loop/chart_test
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt)
 import stapledons/sim/data/presets (allPresets)
+import stapledons/sim/data/stars (destinationStars)
+import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
 import stapledons/sim/lab_source (mindsPossible, lifePossible, mindsPossibleWith, lifePossibleWith, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
 import stapledons/sim/census (observedIdentity, observedFor)
@@ -266,7 +268,9 @@ export pure func chartVm(_u: int) -> string =
     ("EX-15-names", checkEx15Names()),
     ("EX-4", checkEx4()),
     ("EX-5", checkEx5()),
-    ("EX-10", checkEx10())
+    ("EX-10", checkEx10()),
+    ("EX-6", checkEx6()),
+    ("EX-7", checkEx7())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2103,3 +2107,173 @@ export pure func checkEx10() -> bool =
   }
 
 test "EX-10 the sweep" { checkEx10() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4d)
+
+pure func gateSpansForId(g: RadioGate, id: string) -> [(float, float)] =
+  match find(\gs. gs.row.id == id, g.stars) {
+    Some(gs) => gs.spans,
+    None => []
+  }
+
+pure func sortSpansEx(xs: [(float, float)]) -> [(float, float)] =
+  sortBy(\a b. match (a, b) {
+    ((a1, a2), (b1, b2)) => if a1 < b1 then -1 else if a1 > b1 then 1 else if a2 < b2 then -1 else if a2 > b2 then 1 else 0
+  }, xs)
+
+pure func popSpansForHost(ts: [Target], hostId: string) -> [(float, float)] =
+  flatMap(\t. match t.history.mind { Some(m) => [(m.techT, m.endT)], None => [] }, filter(\t. t.host == hostId, ts))
+
+export pure func checkEx6() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let teegId = "Gaia DR3 35227046884571776";
+      let trapId = "Gaia DR3 2635476908753563008";
+      let tauId = "Gaia DR3 2452378776434477184";
+      let curatedIds = ["CNS5:3627", "HIP 71681", "Gaia DR3 5853498713190525696"] ++ map(\d. d.catalogueId, destinationStars());
+      let surveyV = rvSurveyBrightV();
+      let surveyR = rvSurveyRadiusPc() * 3.261563777;
+      let ages = catalogueStarAges();
+      match starOf(c4, teegId) {
+        None => false,
+        Some(teegStar) => {
+          let teegQuickPath = not any(\id. id == teegId, curatedIds)
+            && not (teegStar.v <= surveyV && norm(teegStar.pos) <= surveyR);
+          let teegRow = rowOfStarIn(c4, teegStar);
+          let teegObs = observedFor(c4.planets, teegId);
+          let nav4 = navRows(c4);
+          let pos = { x: 100.0, y: 0.0, z: 0.0 };
+          let (ok, quickDiffCnt, heardPosCnt, heardNegCnt) = foldl(\acc seed. {
+            let (allOk, qDiff, hPos, hNeg) = acc;
+            let tr0 = newTruthIn(seed, defaultSetup(), c4);
+            let pd = cdense(tr0.wParams);
+            -- Quick path for Teegarden's Star: gate spans must equal exact spans from prepareHistoryDrawPlan(rowOfStarIn, obs)
+            let gQuick4 = radioGateIn(seed, pd, ages, c4, [], [teegStar]);
+            let gQuickOld = radioGateOf(seed, pd, ages, [], [teegStar]);
+            let teegPop = queryStopTargets(makeAgedCoreSource([teegRow], teegObs, None, ages), seed, pd, Some(zeroDial()), origin(), 100.0, 100.0, 0.0, []);
+            let wantTeegSpans = popSpansForHost(teegPop, teegId);
+            let gotTeegSpans = gateSpansForId(gQuick4, teegId);
+            let oldTeegSpans = gateSpansForId(gQuickOld, teegId);
+            let teegPa = agedParamsFor(seed, pd, ages, teegRow.id, if teegRow.mSun > 0.0 then teegRow.mSun else 1.0);
+            let teegPlanLen = length(historyUniformsFromPlan(seed, teegPa, prepareHistoryDrawPlan(teegRow, teegObs)));
+            let teegOk = eqSpans(sortSpansEx(gotTeegSpans), sortSpansEx(wantTeegSpans)) && length(gotTeegSpans) <= teegPlanLen;
+            -- Exact path over all nav4 stars: planet hosts match populated planet mind spans
+            let gNav4 = radioGateIn(seed, pd, ages, c4, nav4, []);
+            let fullNav = queryStopTargets(makeAgedCoreSource(nav4, c4.planetList, None, ages), seed, pd, Some(zeroDial()), origin(), 100.0, 100.0, 0.0, []);
+            let hostsOk = all(\hid. eqSpans(sortSpansEx(gateSpansForId(gNav4, hid)), sortSpansEx(popSpansForHost(fullNav, hid))),
+              ["Gaia DR3 5853498713190525696", trapId, teegId, tauId]);
+            -- Under cdense, a gate star with planets appears in heard ONLY when one of its planets is Technological at emission
+            let trGate = { tr0 | wParams: pd, known: [], measured: match tr0.measured {
+              Some(m) => Some({ m | radio: Some(gNav4), catalogued: [], cells: None }),
+              None => None
+            } };
+            let planetPop = filter(\t. member(c4.planets, t.host), fullNav);
+            let checkHostAt = \hid t. {
+              let ro = filter(\w. w.host == hid, radioOnlyTargets(trGate, seed, pos, t, 59.0, 200.0, []));
+              let isHeard = length(ro) > 0;
+              let wantHeard = any(\w. w.host == hid && techAt(w, seenAt(t, pos, w.pos)), planetPop);
+              (isHeard == wantHeard, isHeard)
+            };
+            let (hOk, hp, hn) = match find(\t. t.host == trapId && (match t.history.mind { Some(_) => true, None => false }), planetPop) {
+              None => (true, 0, 0),
+              Some(tg) => match tg.history.mind {
+                None => (true, 0, 0),
+                Some(mind) => {
+                  let d = norm(sub(tg.pos, pos));
+                  let (ok1, in1) = checkHostAt(trapId, mind.techT + d + 1.0);
+                  let (ok2, in2) = checkHostAt(trapId, mind.techT + d - 50000000.0);
+                  let (ok3, in3) = checkHostAt(trapId, mind.endT + d + 50000000.0);
+                  (ok1 && ok2 && ok3,
+                   (if in1 then 1 else 0) + (if in2 then 1 else 0) + (if in3 then 1 else 0),
+                   (if not in1 then 1 else 0) + (if not in2 then 1 else 0) + (if not in3 then 1 else 0))
+                }
+              }
+            };
+            (allOk && teegOk && hostsOk && hOk,
+             qDiff + (if not eqSpans(gotTeegSpans, oldTeegSpans) then 1 else 0),
+             hPos + hp, hNeg + hn)
+          }, (true, 0, 0, 0), range(1, 13));
+          teegQuickPath && ok && quickDiffCnt > 0 && heardPosCnt > 0 && heardNegCnt > 0
+        }
+      }
+    }
+  }
+
+pure func findFalseCandLookEx(suite: Suite, ts: [Target], sol: Vec3, look: int, limit: int) -> Option[int] =
+  if look > limit then None
+  else {
+    let r = observeAtRest(suite, 0.0, suite.stopLookS, false, look, [], [], ts, sol, 0.0);
+    if any(\o. o.instrument == suite.receiver.id && o.quantity == QLeakage && o.detected, r.records) then Some(look)
+    else findFalseCandLookEx(suite, ts, sol, look + 1, limit)
+  }
+
+export pure func checkEx7() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let suite = shipSuite();
+      let sol = origin();
+      let imgR = 1.0;
+      let radR = 100.0;
+      let stareS = 500000000000.0;
+      let ages = catalogueStarAges();
+      let catSet = fromList(map(\p. (p.id, true), c4.planetList));
+      let hostRows = flatMap(\id. match starOf(c4, id) { Some(s) => [rowOfStarIn(c4, s)], None => [] },
+        ["Gaia DR3 5853498713190525696", "Gaia DR3 2635476908753563008", "Gaia DR3 35227046884571776", "Gaia DR3 2452378776434477184"]);
+      let (ok, silenceCnt) = foldl(\acc seed. {
+        let (allOk, sCnt) = acc;
+        let tr4 = newTruthIn(seed, defaultSetup(), c4);
+        let (tr1, ts0) = lookTargets(tr4, seed, sol, imgR, radR);
+        let ro = radioOnlyTargets(tr1, seed, sol, 0.0, imgR, radR, ts0);
+        let onceEach = all(\p. length(filter(\t. t.world == p.id, ro)) == 1, c4.planetList);
+        let uniqAll = allUniqueIds(map(\t. t.world, ts0 ++ ro));
+        let fullPop = queryStopTargets(makeAgedCoreSource(hostRows, c4.planetList, None, ages), seed, tr4.wParams, Some(tr4.preset.dial), sol, radR, radR, 0.0, []);
+        let gotStop = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
+          (observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
+        let refStop = filter(\o. o.instrument == suite.receiver.id,
+          (observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], fullPop, sol, 0.0)).records);
+        let eqStop = eqObsList(sortObs(gotStop), sortObs(refStop));
+        let gotStare = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
+          (observeAtRest(suite, 0.0, stareS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
+        let refStare = filter(\o. o.instrument == suite.receiver.id,
+          (observeAtRest(suite, 0.0, stareS, false, 1, [], [], fullPop, sol, 0.0)).records);
+        let eqStare = eqObsList(sortObs(gotStare), sortObs(refStare));
+        let sils = length(filter(\o. not o.detected, gotStare));
+        (allOk && onceEach && uniqAll && eqStop && eqStare, sCnt + sils)
+      }, (true, 0), range(1, 21));
+      -- False candidate parity + dedup check (knownBand/ts0 overlap) + radR band edge check
+      let tr1 = newTruthIn(1, defaultSetup(), c4);
+      let (tr1Look, ts0_1) = lookTargets(tr1, 1, sol, imgR, radR);
+      let ro1 = radioOnlyTargets(tr1Look, 1, sol, 0.0, imgR, radR, ts0_1);
+      let fullPop1 = queryStopTargets(makeAgedCoreSource(hostRows, c4.planetList, None, ages), 1, tr1.wParams, Some(tr1.preset.dial), sol, radR, radR, 0.0, []);
+      let falseCandOk = match findFalseCandLookEx(suite, fullPop1, sol, 1, 1000) {
+        None => false,
+        Some(fcLook) => {
+          let gotFc = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
+            (observeAtRest(suite, 0.0, suite.stopLookS, false, fcLook, [], [], ts0_1 ++ ro1, sol, 0.0)).records);
+          let refFc = filter(\o. o.instrument == suite.receiver.id,
+            (observeAtRest(suite, 0.0, suite.stopLookS, false, fcLook, [], [], fullPop1, sol, 0.0)).records);
+          any(\o. o.detected && o.quantity == QLeakage, gotFc) && eqObsList(sortObs(gotFc), sortObs(refFc))
+        }
+      };
+      let dupKnownOk = match tr1Look.measured {
+        None => false,
+        Some(m) => {
+          let roDup = radioOnlyTargets({ tr1Look | known: m.catalogued }, 1, sol, 0.0, imgR, radR, ts0_1);
+          all(\p. length(filter(\t. t.world == p.id, roDup)) == 1, c4.planetList)
+            && allUniqueIds(map(\t. t.world, ts0_1 ++ roDup))
+        }
+      };
+      let (tr59, ts59) = lookTargets(tr1, 1, sol, imagingRadiusLy(), radR);
+      let ro59 = radioOnlyTargets(tr59, 1, sol, 0.0, imagingRadiusLy(), radR, ts59);
+      let noOverlapTs0 = allUniqueIds(map(\t. t.world, ts59 ++ ro59))
+        && all(\p. not any(\t. t.world == p.id, ro59), c4.planetList);
+      let roNear = radioOnlyTargets(tr1Look, 1, sol, 0.0, 1.0, 10.0, ts0_1);
+      let radREdgeOk = length(filter(\t. member(catSet, t.world), roNear)) == 3;
+      ok && silenceCnt > 0 && falseCandOk && dupKnownOk && noOverlapTs0 && radREdgeOk
+    }
+  }
+
+test "EX-6 the gate" { checkEx6() }
+test "EX-7 the dish, lossless" { checkEx7() }
