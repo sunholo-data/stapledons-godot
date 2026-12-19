@@ -11,7 +11,7 @@ module stapledons/sim/loop/chart_test
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
-  longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy)
+  longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
@@ -287,7 +287,10 @@ export pure func chartVm(_u: int) -> string =
     ("DR-6b", checkDr6b()),
     ("DR-7", checkDr7()),
     ("DR-8", checkDr8()),
-    ("DR-14", checkDr14())
+    ("DR-14", checkDr14()),
+    ("DR-9", checkDr9()),
+    ("DR-2", checkDr2()),
+    ("DR-3", checkDr3())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2689,3 +2692,114 @@ test "DR-6b coveredFilterEqualsFresh" { checkDr6b() }
 test "DR-7 farNeededCases" { checkDr7() }
 test "DR-8 farNeedCases" { checkDr8() }
 test "DR-14 solMemoGrowsNonVacuous" { checkDr14() }
+
+-- ------------------------------------------------------------------ R3-LOOP-DISH-PHYSICS-REACH (D2b)
+
+pure func withCellsMemoCc(tr: Truth, cp: Option[{ at: Vec3, radiusLy: float, pool: [Target] }], cat: [Target]) -> Truth =
+  { tr | measured: match tr.measured { Some(m) => Some({ m | cells: cp, catalogued: cat }), None => None } }
+
+pure func worldsCc(ts: [Target]) -> [string] = map(\t. t.world, ts)
+
+pure func hasWorldCc(ts: [Target], w: string) -> bool = any(\t. t.world == w, ts)
+
+-- The far layer's filter: memo part (never drawn), catalogue part (m.catalogued and the gate's
+-- heard rows), deduplicated, minus the look's ids.
+export pure func checkDr9() -> bool = {
+  let sol = origin();
+  let radR = 646.36;
+  let memoCase = match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let tr0 = newTruthIn(7, defaultSetup(), cat3);
+      let wIn = technologicalLineage("w-in", { x: 100.0, y: 0.0, z: 0.0 }, 0.006);
+      let wFar = technologicalLineage("w-far", { x: 1300.0, y: 0.0, z: 0.0 }, 0.006);
+      let wTs = technologicalLineage("w-ts", { x: 800.0, y: 0.0, z: 0.0 }, 0.006);
+      let wOk = technologicalLineage("w-ok", { x: 900.0, y: 0.0, z: 0.0 }, 0.006);
+      -- The memo (1,000 ly) does not cover the list (1,200 ly): a reader that drew would add real worlds.
+      let tr = withCellsMemoCc(tr0, Some({ at: sol, radiusLy: 1000.0, pool: [wIn, wFar, wTs, wOk] }), [wOk]);
+      let site = siteCc(sol, true, 1200.0);
+      let layer = farBeaconLayer(tr, 7, site, sol, 3.6, radR, [wTs]);
+      eqStringsTail(worldsCc(layer), ["w-ok"])
+    }
+  };
+  let catCase = match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let tr = newTruthIn(1, defaultSetup(), c4);
+      let layer = farBeaconLayer(tr, 1, siteCc(sol, true, 20.0), sol, 0.0, 5.0, []);
+      hasWorldCc(layer, "fixture:tauceti-hz") && hasWorldCc(layer, "nasa-ps:Teegarden's Star b")
+        && not hasWorldCc(layer, "trappist-1e") && not hasWorldCc(layer, "proxima-b")
+    }
+  };
+  -- The gate's part is populated as the dish populates it (V26). Executor finding: the planned case
+  -- (cdenseCellsTruth, 59 to 300 ly, t 0) is vacuous, because the fixture gate's four stars lie at
+  -- 5 to 41 ly and cdense's 5e9 yr onset window leaves none heard. The dense gate (as denseRadioTruth
+  -- builds it, on the cells catalogue), 10 to 60 ly at t 1,000 yr, hears 8 worlds.
+  let gateCase = match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let tr0 = newTruthIn(1, defaultSetup(), cat3);
+      let pd = dense(tr0.wParams);
+      let gate = radioGateOf(1, pd, catalogueStarAges(), navRows(cat3), []);
+      let tr = { tr0 | wParams: pd, measured: match tr0.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } };
+      let (trL, ts0) = lookTargets(tr, 1, sol, 10.0, 60.0);
+      let trK = { trL | known: [] };
+      let dish = filter(\w. not startsWith(w.host, "syn1:"), radioOnlyTargets(trK, 1, sol, 1000.0, 10.0, 60.0, ts0));
+      let layer = filter(\w. not startsWith(w.host, "syn1:"), farBeaconLayer(trK, 1, siteCc(sol, true, 60.0), sol, 1000.0, 10.0, ts0));
+      length(dish) > 0 && eqStringsTail(encodePoolCc(byWorldCc(layer)), encodePoolCc(byWorldCc(dish)))
+    }
+  };
+  memoCase && catCase && gateCase
+}
+
+pure func witnessMemoCc(tr: Truth) -> Truth =
+  { tr | measured: match tr.measured {
+    Some(m) => Some({ m | cells: Some({ at: origin(), radiusLy: 3000.0, pool: [technologicalLineage("w2000", { x: 2000.0, y: 0.0, z: 0.0 }, 0.006)] }) }),
+    None => None
+  } }
+
+-- A pure universe with a long list (seed 34): the witness 2,000 ly out builds a beacon for Sol and is heard.
+export pure func checkDr2() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let suite = shipSuite();
+      let prior = (literature()).predictive;
+      let tr0 = newTruthIn(34, { defaultSetup() | universe: "pure" }, cat3);
+      let longOk = beaconListRadiusLy(tr0.priorVec) > 2000.0;
+      let rs = scanAtRest(witnessMemoCc(tr0), 34, origin(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      longOk && any(\o. o.world == "w2000" && o.quantity == QBeacon && o.detected, rs.radio)
+    }
+  }
+
+-- Seed 7 select (L about 465 ly): the same witness is beyond the list, the region is empty, the
+-- layer is empty and the memo record is untouched by the scan.
+export pure func checkDr3() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let suite = shipSuite();
+      let prior = (literature()).predictive;
+      let sol = origin();
+      let tr = witnessMemoCc(newTruthIn(7, defaultSetup(), cat3));
+      let radioR = radioRestReachLy(suite, suite.stopLookS);
+      let (_, ts0) = lookTargets(tr, 7, sol, imagingRadiusLy(), radioR);
+      let site = beaconSiteAt(tr, sol, 3.6, ts0);
+      let rs = scanAtRest(tr, 7, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let memoOk = match rs.scan.truth.measured {
+        Some(m) => match m.cells {
+          Some(cp) => sameVecCc(cp.at, sol) && cp.radiusLy == 3000.0 && eqStringsTail(worldsCc(cp.pool), ["w2000"]),
+          None => false
+        },
+        None => false
+      };
+      site.living && not farBeaconNeeded(site, radioR)
+        && length(farBeaconLayer(tr, 7, site, sol, 3.6, radioR, [])) == 0
+        && not any(\o. o.world == "w2000", rs.radio)
+        && memoOk
+    }
+  }
+
+test "DR-9 farLayerFilter" { checkDr9() }
+test "DR-2 farBeaconHeardFromSol" { checkDr2() }
+test "DR-3 farBeaconListBound" { checkDr3() }

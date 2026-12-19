@@ -702,6 +702,37 @@ export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float,
     }
   }
 
+-- The far beacon layer's region (loop-dish-physics-reach §2): beyond the dish's ball about the
+-- ship, within the site's list radius, inside the cells' 3,000 ly sphere.
+pure func inFarRegion(v: Vec3, ship: Vec3, site: BeaconSite, radR: float) -> bool =
+  norm(sub(v, ship)) > radR && norm(sub(v, site.star)) <= site.listRadiusLy && norm(v) <= re3RadiusLy()
+
+-- The builders beyond the dish's ball whose beacon lists hold the site (D-219): the Sol memo's
+-- rare candidates in the region (read, never drawn: scanAtRest grows the memo first), the gate's
+-- stars heard now in the region, populated as a look populates them, and the catalogued worlds
+-- there; deduplicated, minus the world ids already in ts, in world-id order.
+export pure func farBeaconLayer(tr: Truth, seed: int, site: BeaconSite, ship: Vec3, t: float, radR: float, ts: [Target]) -> [Target] =
+  match tr.measured {
+    None => [],
+    Some(m) =>
+      if not cellsRules(m.cat) || not farBeaconNeeded(site, radR) then []
+      else {
+        let memo = match m.cells { Some(cp) => filter(\w. inFarRegion(w.pos, ship, site, radR), cp.pool), None => [] };
+        let rows = match m.radio {
+          None => [],
+          Some(gate) => map(\gs. gs.row, filter(\gs. inFarRegion(gs.row.pos, ship, site, radR) && {
+            let tEm = seenAt(t, ship, gs.row.pos);
+            any(\sp. match sp { (techT, endT) => tEm >= techT && tEm < endT }, gs.spans)
+          }, gate.stars))
+        };
+        let heard = if length(rows) == 0 then []
+          else filter(\w. inFarRegion(w.pos, ship, site, radR), populated(seed, tr.wParams, tr.preset.dial, m.cat.planetList, rows, ship, norm(ship) + re3RadiusLy()));
+        let cat = filter(\w. inFarRegion(w.pos, ship, site, radR), m.catalogued);
+        let tsIds = fromList(map(\tg. (tg.world, true), ts));
+        sortBy(\a b. compare(a.world, b.world), filter(\w. not member(tsIds, w.world), dedupTargets(memo ++ heard ++ cat)))
+      }
+  }
+
 export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> [Target] = {
   let (_, ts) = radioOnlyTargetsWith(tr, seed, pos, t, imgR, radR, ts0);
   ts
@@ -712,12 +743,23 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
-  let (tr2, radioOnly) = radioOnlyTargetsWith(tr1, seed, pos, t, imagingRadiusLy(), radioR, ts0);
+  let site = beaconSiteAt(tr, pos, t, ts0);
+  -- A long beacon list (loop-dish-physics-reach §4): grow the Sol memo once, to the one radius
+  -- that answers both the dish and the far beacon layer; both then filter it.
+  let tr1g = match tr1.measured {
+    Some(m) =>
+      if cellsRules(m.cat) && longList(tr1, radioR) then {
+        let (cpG, _) = growCellPool(seed, tr1.wParams, m.cells, pos, radioR, farNeedLy(site, pos, radioR), true);
+        { tr1 | measured: Some({ m | cells: Some(cpG) }) }
+      } else tr1,
+    None => tr1
+  };
+  let (tr2, radioOnly) = radioOnlyTargetsWith(tr1g, seed, pos, t, imagingRadiusLy(), radioR, ts0);
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
   let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
   let tsAll = ts0 ++ radioOnly;
-  let site = beaconSiteAt(tr, pos, t, ts0);
-  let builders = if beacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll;
+  let far = if beacons && farBeaconNeeded(site, radioR) then farBeaconLayer(tr2, seed, site, pos, t, radioR, tsAll) else [];
+  let builders = (if beacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll) ++ far;
   let b = if beacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
   let ts = builders;
   let r = { records: r0.records ++ rR.records ++ b.records, newCands: r0.newCands ++ rR.newCands ++ b.newCands };
