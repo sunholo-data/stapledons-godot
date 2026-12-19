@@ -6,7 +6,7 @@ module stapledons/sim/loop/record
 -- replies are recorded inputs (D-7). Other line kinds are session metadata.
 -- Only canonical setups can be recorded; customised setups use the unrecorded replay API.
 
-import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, legacyHoleSetup, legacyDifficultyKnown, kernelVersion, rulesFingerprint)
+import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, kernelVersion, rulesFingerprint)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey, stepVoice)
 import stapledons/sim/loop/catalogue (Catalogue, embedded)
@@ -32,16 +32,13 @@ export pure func noted(key: string, note: string) -> Input = { key: key, note: S
 export pure func replyOf(i: Input) -> Option[VoiceReply] = match (i.reply, i.via) { (Some(t), Some(v)) => Some({ text: t, via: v }), _ => None }
 
 -- The setups a run header can name.
--- "standard" is the Sol start every run recorded before §1.7 names; "sol" the same start by name;
--- "canon-<difficulty>" canon's opening (types.canonSetup, D-195: standard 24,000, hard 16,000,
--- harshest 10,000); "hole-<label>" the same opening under its first labels (gentle 24,000,
--- standard 16,000, hard 10,000; types.legacyHoleSetup), for runs recorded before D-195.
+-- "sol" is the Sol start; "test-dilemma" adds the test dilemma.
+-- "canon-<difficulty>" is canon's opening (types.canonSetup, D-195: standard 24,000, hard 16,000,
+-- harshest 10,000).
 export pure func setupFor(id: string) -> Option[Setup] =
-  if id == "standard" then Some(defaultSetup())
-  else if id == "sol" then Some({ defaultSetup() | setupId: "sol" })
+  if id == "sol" then Some(defaultSetup())
   else if id == "test-dilemma" then Some({ defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) })
   else if startsWith(id, "canon-") && difficultyKnown(substring(id, 6, strLength(id))) then Some(canonSetup(substring(id, 6, strLength(id))))
-  else if startsWith(id, "hole-") && legacyDifficultyKnown(substring(id, 5, strLength(id))) then Some(legacyHoleSetup(substring(id, 5, strLength(id))))
   else None
 
 -- The universe modes a setup may name (types.Setup.universe): select, pure, dial:<preset>.
@@ -50,32 +47,33 @@ export pure func universeKnown(u: string) -> bool =
   (startsWith(u, "dial:") && any(\p. p.id == substring(u, 5, strLength(u)), allPresets()))
 
 -- Universe and catalogue are recorded independently; all other fields come from setupFor.
+-- Each differing field contributes a space-prefixed diagnostic name.
 pure func differingFields(supplied: Setup, canonical: Setup) -> [string] =
   map(\pair. match pair { (name, _) => name }, filter(\pair. match pair { (_, differs) => differs }, [
-    ("setupId", supplied.setupId != canonical.setupId),
-    ("earthClockYears", supplied.earthClockYears != canonical.earthClockYears),
-    ("endAge", supplied.endAge != canonical.endAge),
-    ("maxCandidates", supplied.maxCandidates != canonical.maxCandidates),
-    ("testDilemmaAt", supplied.testDilemmaAt != canonical.testDilemmaAt),
-    ("life", supplied.life != canonical.life),
-    ("beacons", supplied.beacons != canonical.beacons),
-    ("hotRadiators", supplied.hotRadiators != canonical.hotRadiators),
-    ("surveyRules", supplied.surveyRules != canonical.surveyRules),
-    ("hopSpeeds", supplied.hopSpeeds != canonical.hopSpeeds),
-    ("chartFinds", supplied.chartFinds != canonical.chartFinds),
-    ("destRank", supplied.destRank != canonical.destRank),
-    ("sweepCards", supplied.sweepCards != canonical.sweepCards),
-    ("voyageView", supplied.voyageView != canonical.voyageView),
-    ("holeHunt", supplied.holeHunt != canonical.holeHunt),
-    ("counselRules", supplied.counselRules != canonical.counselRules),
-    ("societyRules", supplied.societyRules != canonical.societyRules),
-    ("contactRules", supplied.contactRules != canonical.contactRules),
-    ("opening", supplied.opening != canonical.opening),
-    ("difficulty", supplied.difficulty != canonical.difficulty)
+    (" setupId", supplied.setupId != canonical.setupId),
+    (" earthClockYears", supplied.earthClockYears != canonical.earthClockYears),
+    (" endAge", supplied.endAge != canonical.endAge),
+    (" maxCandidates", supplied.maxCandidates != canonical.maxCandidates),
+    (" testDilemmaAt", supplied.testDilemmaAt != canonical.testDilemmaAt),
+    (" life", supplied.life != canonical.life),
+    (" beacons", supplied.beacons != canonical.beacons),
+    (" hotRadiators", supplied.hotRadiators != canonical.hotRadiators),
+    (" surveyRules", supplied.surveyRules != canonical.surveyRules),
+    (" hopSpeeds", supplied.hopSpeeds != canonical.hopSpeeds),
+    (" chartFinds", supplied.chartFinds != canonical.chartFinds),
+    (" destRank", supplied.destRank != canonical.destRank),
+    (" sweepCards", supplied.sweepCards != canonical.sweepCards),
+    (" voyageView", supplied.voyageView != canonical.voyageView),
+    (" holeHunt", supplied.holeHunt != canonical.holeHunt),
+    (" counselRules", supplied.counselRules != canonical.counselRules),
+    (" societyRules", supplied.societyRules != canonical.societyRules),
+    (" contactRules", supplied.contactRules != canonical.contactRules),
+    (" opening", supplied.opening != canonical.opening),
+    (" difficulty", supplied.difficulty != canonical.difficulty)
   ]))
 
 pure func setupError(id: string, fields: [string]) -> string =
-  "not a recordable setup: ${id} differs from setupFor(${id}) in ${join(" ", fields)}"
+  "not a recordable setup: ${id} differs from setupFor(${id}) in ${trim(join("", fields))}"
 
 export pure func runFor(seed: int, setup: Setup, inputs: [Input]) -> Result[Run, string] =
   match setupFor(setup.setupId) {

@@ -32,8 +32,9 @@ PROFILE ?= default
 # §1.7 (D-192, D-195): canon's opening, emergence at the rogue black hole and Earth's clock N, at
 # DIFFICULTY=standard|hard|harshest (N = 24,000 | 16,000 | 10,000 Earth years; the same luck at
 # each, so the default is the longest). SETUP=sol plays the start before it (the ship waits at
-# Sol, Earth has 100,000 years); SETUP=hole-gentle|hole-standard|hole-hard the first labels
-# (24,000 | 16,000 | 10,000). A replay uses its header's setup.
+# Sol, Earth has 100,000 years); SETUP=test-dilemma adds the test dilemma to Sol.
+# The five setup ids are canon-standard, canon-hard, canon-harshest, sol and test-dilemma.
+# A replay uses its header's setup.
 DIFFICULTY ?= standard
 # loop-real-chart M4 (design_docs/planned/r3/loop-real-chart-exoplanets.md): the ship's star catalogue.
 # reach-100pc-4 (the default): M3's rules plus the archive's measured exoplanets
@@ -80,7 +81,7 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
 .PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden
-play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=sol UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-4|reach-100pc-3|reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
+play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=canon-standard|canon-hard|canon-harshest|sol|test-dilemma UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-4|reach-100pc-3|reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	case "$(STARS)" in reach-100pc*) if ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi ;; esac; \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
@@ -136,7 +137,7 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	@mkdir -p $(SCRATCH)
 	@cd sim && $(LOOP_AILANG_CD) test $(LOOP_TEST_FLAGS) loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \
-	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
+	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"sol\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
 	cmp $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md || { diff $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md | head -20; echo "loop-tui-test: transcript differs from $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }; \
 	cmp $$out/golden-7.ndjson $(LOOP_TUI_FIX)/tui_golden.ndjson || { echo "loop-tui-test: run file differs from $(LOOP_TUI_FIX)/tui_golden.ndjson"; exit 1; }; \
 	grep -q '"note":' $$out/golden-7.ndjson || { echo "loop-tui-test: the note is missing from the run file"; exit 1; }; \

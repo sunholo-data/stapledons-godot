@@ -2213,19 +2213,29 @@ test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through t
 
 pure func holeSetup(d: string) -> Setup = { canonSetup(d) | life: false }
 
+-- LL-21 OR-6 and OR-7: only the current five setups can be recorded.
+pure func checkSetupIds() -> bool =
+  all(\id. recordRoundTrip(id, "select", "embedded"), ["sol", "test-dilemma", "canon-standard", "canon-hard", "canon-harshest"])
+    && all(\id. match setupFor(id) { None => true, Some(_) => false },
+      ["standard", "hole-standard", "hole-gentle", "hole-hard", "canon-gentle", "hole-easy", "unknown"])
+
+test "setupIds (OR-6): the five canonical setups round-trip and legacy or unknown ids are refused" { checkSetupIds() }
+
+pure func checkSolIsDefault() -> bool =
+  defaultSetup().setupId == "sol"
+    && (match setupFor("sol") { Some(s) => show(s) == show(defaultSetup()), None => false })
+
+test "solIsDefault (OR-7): the Sol setup is the entire default setup" { checkSolIsDefault() }
+
 -- The difficulty levels (earth-fate-home R1) and the hole's distance at each: speed × N.
 pure func checkHoleSetups() -> bool =
   difficultyYears("standard") == 24000.0 && difficultyYears("hard") == 16000.0 && difficultyYears("harshest") == 10000.0 && difficulties() == ["standard", "hard", "harshest"]
     && all(\d. match setupFor("canon-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == difficultyYears(d) && st.setupId == "canon-${d}" && st.difficulty == d, None => false }, difficulties())
-    && all(\dn. match dn { (d, n) => match setupFor("hole-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == n && st.setupId == "hole-${d}", None => false } },
-      [("gentle", 24000.0), ("standard", 16000.0), ("hard", 10000.0)])
-    && (match setupFor("hole-easy") { None => true, Some(_) => false }) && (match setupFor("canon-gentle") { None => true, Some(_) => false })
     && (match setupFor("sol") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0, None => false })
-    && (match setupFor("standard") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0 && st.setupId == "standard", None => false })
     && near(holeStartLy(24000.0), 3.6025, 0.001) && near(holeStartLy(16000.0), 2.4017, 0.001) && near(holeStartLy(10000.0), 1.5011, 0.001)
     && near(holeBeta() * 299792.458, 45.0, 0.000001)
 
-test "holeSetups: standard, hard and harshest set Earth's clock to 24,000, 16,000 and 10,000 years (the first labels too) and the hole 3.6, 2.4 and 1.5 ly out; the Sol start keeps 100,000" { checkHoleSetups() }
+test "holeSetups: standard, hard and harshest set Earth's clock to 24,000, 16,000 and 10,000 years and the hole 3.6, 2.4 and 1.5 ly out; the Sol start keeps 100,000" { checkHoleSetups() }
 
 -- Canon's opening: the ship starts at the hole, is thrown to Sol (Earth's clock moves by the
 -- light-speed-ish throw, the ship's barely), and Earth's clock is N. The Sol start has no hole.
@@ -2239,7 +2249,6 @@ pure func checkHoleOpening(seed: int) -> bool {
     && v.clocks.earthClockYears == 24000.0 && phaseOf(s0) == "docked" && said("four years")
     && any(\e. contains(e.text, "We lost contact two years ago."), (newGame(seed, holeSetup("hard"))).logRev)
     && any(\e. contains(e.text, "We lost contact two years ago."), (newGame(seed, holeSetup("harshest"))).logRev)
-    && (match setupFor("hole-standard") { Some(st) => any(\e. contains(e.text, "We lost contact years ago."), (newGame(seed, st)).logRev), None => false })
     && take(5, titles) == ["Emergence", "The ship's records", "Thrown clear", "Arrival at Sol", "The ship brings the news"]
     && (match v.hole { Some(h) => near(h.distanceFromSolLy, d, 0.001) && h.passEarthYears == 24000.0 && near(h.yearsToPass, 24000.0 - s0.t, 0.000001) && not h.earthConfirmed, None => false })
     && (match (observe(newGame(seed, defaultSetup()))).hole { None => true, Some(_) => false })
@@ -2890,6 +2899,8 @@ export pure func loopVm(_u: int) -> string {
     ("studyBasks", checkStudyBasks(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
     ("lensLook", checkLensLook(7)),
+    ("setupIds", checkSetupIds()),
+    ("solIsDefault", checkSolIsDefault()),
     ("holeSetups", checkHoleSetups()),
     ("holeOpening", checkHoleOpening(7) && checkHoleOpening(11)),
     ("holeReplays", checkHoleReplays(7)),

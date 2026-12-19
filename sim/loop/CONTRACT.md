@@ -4,15 +4,15 @@ R3-LOOP-LAB (design `design_docs/planned/r3/loop-lab.md` §1, §2, §8). This is
 client (the TUI in `sim/tools/loop_play.ail`, bots, agent captains) may depend on. A client
 holds no rule: it shows the `View`, offers the legal `Action`s and sends back a key.
 
-Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
+Kernel version: `loop-kernel-0.2.0` (`types.kernelVersion()`). The types live in
 `sim/loop/types.ail` (imports only std, so no truth type can reach a client).
 
 ## API
 
 | Module | Function | What it does |
 |---|---|---|
-| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | The Sol start (setup id `standard`, Earth's clock 100,000 years), universe `select`, 12 candidates, no test dilemma |
-| `stapledons/sim/loop/types` | `canonSetup(difficulty: string) -> Setup` | Canon's opening (loop-lab §1.7, D-192, D-195): setup id `canon-<difficulty>`, emergence at the rogue black hole, Earth's clock N = 24,000 (`standard`, the play default), 16,000 (`hard`) or 10,000 (`harshest`). `legacyHoleSetup(label)`: the same opening under its first labels (`hole-gentle` 24,000, `hole-standard` 16,000, `hole-hard` 10,000), for runs recorded before D-195 |
+| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | The Sol start (setup id `sol`, Earth's clock 100,000 years), universe `select`, 12 candidates, no test dilemma |
+| `stapledons/sim/loop/types` | `canonSetup(difficulty: string) -> Setup` | Canon's opening (loop-lab §1.7, D-192, D-195): setup id `canon-<difficulty>`, emergence at the rogue black hole, Earth's clock N = 24,000 (`standard`, the play default), 16,000 (`hard`) or 10,000 (`harshest`) |
 | `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 50,000 kg (canon's 50 t, D-75, RES-38); the first look at the sky is done. In canon's opening (`opening` `hole`) the ship starts at the hole and is thrown to Sol first (see "Canon's opening") |
 | `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
@@ -64,9 +64,9 @@ planets do not enter `fairWorld` learning. Older catalogue ids (`embedded`, `rea
 
 | Field | Type | Meaning |
 |---|---|---|
-| `setupId` | string | Recorded in the run header: `standard` (the Sol start, every run recorded before §1.7), `sol` (the same start by name), `canon-standard`, `canon-hard`, `canon-harshest` (canon's opening), `hole-gentle`, `hole-standard`, `hole-hard` (canon's opening under its first labels), `test-dilemma`. A replay takes its setup from the header |
+| `setupId` | string | Recorded in the run header: `sol` (the Sol start), `canon-standard`, `canon-hard`, `canon-harshest` (canon's opening), `test-dilemma`. A replay takes its setup from the header |
 | `opening` | string | `sol`: the ship starts docked at Sol. `hole`: canon's opening (§1.7) |
-| `difficulty` | string | Canon's opening only: `standard`, `hard` or `harshest` (D-195; `gentle`, `standard`, `hard` under the first labels); `""` for the Sol start |
+| `difficulty` | string | Canon's opening only: `standard`, `hard` or `harshest` (D-195); `""` for the Sol start |
 | `universe` | string | How the universe is drawn: `select` (default), `pure` or `dial:<preset>` (see "Universe modes"). The mode is the player's choice; the universe it draws is hidden until the end |
 | `earthClockYears` | float | Earth's clock: 100,000 in the Sol start; N in canon's opening, the Earth year the rogue black hole passes the Sun. The run ends when Earth's clock runs out |
 | `endAge` | float | The captain's age at which the run ends: 100 |
@@ -806,7 +806,7 @@ pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
 NDJSON. Line 1 is the header, then one line per input:
 
 ```
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select"}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"a529491958e80445","setup":"sol","universe":"select","stars":"embedded"}
 {"kind":"input","key":"3s"}
 {"kind":"input","key":"y","note":"pushing feels wrong here"}
 ```
@@ -851,7 +851,7 @@ so `make play-replay` replays it the same way.
 
  `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
 `record.universeKnown(u)` says whether a universe mode is valid.
-`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `sol`, `canon-standard`, `canon-hard`, `canon-harshest`, `hole-gentle`, `hole-standard`, `hole-hard`, `test-dilemma`).
+`record.setupFor(id)` maps a header's setup id back to a `Setup` (`sol`, `canon-standard`, `canon-hard`, `canon-harshest`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
 replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`

@@ -1,6 +1,6 @@
 # Stapledon's Voyage, loop lab: seed 7
 
-loop-kernel-0.2.0 · setup standard · screen profile default · 100 columns
+loop-kernel-0.2.0 · setup sol · screen profile default · 100 columns
 
 ## start
 
