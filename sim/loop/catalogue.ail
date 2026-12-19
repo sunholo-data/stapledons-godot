@@ -16,9 +16,9 @@ module stapledons/sim/loop/catalogue
 import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDestination, starAt, starById, starsInBall, reachRadiusLy)
 import stapledons/sim/worlds_registry (catalogueRows)
 import stapledons/sim/worlds_catalogue (rowOf)
-import stapledons/sim/worlds_model (StarRow)
+import stapledons/sim/worlds_model (StarRow, habOf, NotHabitable)
 import stapledons/sim/exoplanets_snapshot (snapshotFromJson)
-import stapledons/sim/census (observedIdentity, observedIndex)
+import stapledons/sim/census (observedIdentity, observedIndex, observedFor)
 import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import pkg/sunholo/worlds/occurrence (FGK)
 import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
@@ -142,10 +142,21 @@ export pure func starCount(c: Catalogue) -> int = length(c.nav) + (match c.reg {
 
 export pure func catalogueRadiusLy(c: Catalogue) -> float = match c.reg { Some(_) => reachRadiusLy(), None => coreRadiusLy() }
 
--- The 25 pc tier's rows for the worlds model (worlds_catalogue.rowOf: no measured planets yet).
-export pure func navRows(c: Catalogue) -> [StarRow] = map(rowOfStar, c.nav)
+-- The 25 pc tier's rows for the worlds model (worlds_catalogue.rowOf, with archive observations on -4).
+export pure func navRows(c: Catalogue) -> [StarRow] = map(\s. rowOfStarIn(c, s), c.nav)
 
 export pure func rowOfStar(s: ReachStar) -> StarRow = rowOf(s.id, s.pos, s.v, s.teff, s.flags, [])
+
+export pure func rowOfStarIn(c: Catalogue, s: ReachStar) -> StarRow =
+  rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(c.planets, s.id))
+
+-- Published-uninhabitable measured worlds (pure function of archive orbit, size and host star;
+-- reads no history, D-68). Empty on catalogue ids without planets.
+export pure func uninhabitableWorlds(c: Catalogue) -> [string] =
+  flatMap(\p. match starOf(c, observedIdentity(p)) {
+    Some(host) => if habOf(rowOfStarIn(c, host), p) == NotHabitable then [p.id] else [],
+    None => []
+  }, c.planetList)
 
 -- Every registry star by index (0 to count - 1), preserving registry order.
 export pure func registryStars(c: Catalogue) -> [ReachStar] =
@@ -163,7 +174,7 @@ export pure func starsWithin(c: Catalogue, pos: Vec3, r: float) -> [ReachStar] =
 -- needs 3,900 K or more, so cooler stars are left out before their rows are built). The hole's
 -- sweep visits these (D-196; actions.sweepStars, truth.lensSweep).
 export pure func fgkRowsWithin(c: Catalogue, pos: Vec3, r: float) -> [StarRow] =
-  filter(\row. row.starClass == FGK, map(rowOfStar, filter(\s. s.teff >= 3900.0, starsWithin(c, pos, r))))
+  filter(\row. row.starClass == FGK, map(\s. rowOfStarIn(c, s), filter(\s. s.teff >= 3900.0, starsWithin(c, pos, r))))
 
 -- A star by catalogue id: the 25 pc tier, then the registry.
 export pure func starOf(c: Catalogue, id: string) -> Option[ReachStar] =
@@ -173,7 +184,7 @@ export pure func starOf(c: Catalogue, id: string) -> Option[ReachStar] =
   }
 
 export pure func rowIn(c: Catalogue, id: string) -> Option[StarRow] =
-  match starOf(c, id) { Some(s) => Some(rowOfStar(s)), None => None }
+  match starOf(c, id) { Some(s) => Some(rowOfStarIn(c, s)), None => None }
 
 -- ------------------------------------------------------------------ names (D-17: none invented)
 

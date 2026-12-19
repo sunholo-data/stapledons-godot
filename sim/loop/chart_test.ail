@@ -8,8 +8,8 @@ module stapledons/sim/loop/chart_test
 -- played without a file. The real files are make loop-real-chart's (FS). A test module, not a
 -- client: it may read GameState and the truth.
 
-import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn)
+import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, arrivalReport, biosphereAt)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
@@ -37,7 +37,7 @@ import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
 import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy, leafCoord)
-import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan)
+import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan, habOf, Habitable, NotHabitable)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -256,7 +256,11 @@ export pure func chartVm(_u: int) -> string =
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7)),
     ("EX-1", checkEx1()),
-    ("EX-2", checkEx2())
+    ("EX-2", checkEx2()),
+    ("EX-3-rows", checkEx3Rows()),
+    ("EX-8-set", checkEx8Set()),
+    ("EX-9-names", checkEx9Names()),
+    ("EX-15-names", checkEx15Names())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -1805,3 +1809,105 @@ export pure func checkEx2() -> bool = {
 
 test "EX-1 ids and rules" { checkEx1() }
 test "EX-2 loader" { checkEx2() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4b)
+
+pure func sameStarRow(a: StarRow, b: StarRow) -> bool =
+  a.id == b.id && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.pos.z == b.pos.z
+    && a.v == b.v && a.teff == b.teff && a.starClass == b.starClass
+    && a.lSun == b.lSun && a.rSun == b.rSun && a.mSun == b.mSun
+
+export pure func checkEx3Rows() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => match catalogueAs(c4, cellsId()) {
+      Err(_) => false,
+      Ok(c3) => {
+        let c1 = fixture();
+        let fs = fixtureStars();
+        let fixEq = all(\s. sameStarRow(rowOfStarIn(c1, s), rowOfStar(s))
+          && match rowIn(c1, s.id) { Some(r) => sameStarRow(r, rowOfStar(s)), None => false }, fs);
+        let c3Eq = all(\s. sameStarRow(rowOfStarIn(c3, s), rowOfStar(s))
+          && match rowIn(c3, s.id) { Some(r) => sameStarRow(r, rowOfStar(s)), None => false }, fs);
+        let uninEmpty = length(uninhabitableWorlds(c1)) == 0
+          && length(uninhabitableWorlds(c3)) == 0
+          && length(uninhabitableWorlds(embedded())) == 0;
+        let teeId = "Gaia DR3 35227046884571776";
+        let teeArchive = match starOf(c4, teeId) {
+          None => false,
+          Some(s) => {
+            let r0 = rowOfStar(s);
+            let r4 = rowOfStarIn(c4, s);
+            let navOk = match find(\r. r.id == teeId, navRows(c4)) { Some(nr) => sameStarRow(nr, r4), None => false };
+            let rowInOk = match rowIn(c4, teeId) { Some(ir) => sameStarRow(ir, r4), None => false };
+            let (rad4, mass4) = radiusMassIn(c4, teeId, false);
+            r4.teff == 3034.0 && r4.teff != r0.teff && r4.rSun == 0.12 && r4.mSun == 0.097
+              && teffIn(c4, teeId, false) == 3034.0 && rad4 == 0.12 && mass4 == 0.097
+              && teffIn(c1, teeId, false) == r0.teff
+              && navOk && rowInOk
+          }
+        };
+        fixEq && c3Eq && uninEmpty && teeArchive
+      }
+    }
+  }
+
+export pure func checkEx8Set() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let got = sortBy(compare, uninhabitableWorlds(c4));
+      let want = sortBy(compare, flatMap(\p. match starOf(c4, observedIdentity(p)) {
+        Some(host) => if habOf(rowOfStarIn(c4, host), p) == NotHabitable then [p.id] else [],
+        None => []
+      }, c4.planetList));
+      let mustHave = ["trappist-1b", "trappist-1c", "trappist-1d", "trappist-1h", "proxima-c", "proxima-d"];
+      let mustExclude = ["proxima-b", "trappist-1e", "trappist-1f", "trappist-1g", "fixture:tauceti-hz"];
+      let hasAll = all(\id. any(\x. x == id, got), mustHave);
+      let excludesAll = all(\id. not any(\x. x == id, got), mustExclude);
+      let tauHab = match (starOf(c4, "Gaia DR3 2452378776434477184"), find(\p. p.id == "fixture:tauceti-hz", c4.planetList)) {
+        (Some(host), Some(p)) => habOf(rowOfStarIn(c4, host), p) == Habitable,
+        _ => false
+      };
+      eqStrings(got, want) && hasAll && excludesAll && tauHab
+    }
+  }
+
+export pure func checkEx9Names() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let c1 = fixture();
+      let exactNames = worldNameIn(c4, "proxima-b") == "Proxima Centauri b"
+        && worldNameIn(c4, "trappist-1e") == "TRAPPIST-1 e"
+        && worldNameIn(c4, "nasa-ps:Teegarden's Star b") == "Teegarden's Star b"
+        && worldNameIn(c4, "fixture:tauceti-hz") == "Tau Ceti fixture HZ";
+      let allPlanetsNamed = length(c4.planetList) == 12
+        && all(\p. { let n = worldNameIn(c4, p.id); n == p.name && n != p.id && not contains(n, "nasa-ps:") }, c4.planetList);
+      let synthUnchanged = worldNameIn(c4, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
+        && worldNameIn(c1, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
+        && worldNameIn(embedded(), "synth:AlphaCenA:hz") == "Alpha Centauri A · HZ world";
+      exactNames && allPlanetsNamed && synthUnchanged
+    }
+  }
+
+export pure func checkEx15Names() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let allClean = length(c4.planetList) == 12
+        && all(\p. {
+          let n = worldNameIn(c4, p.id);
+          n == p.name && n != p.id && not contains(n, "nasa-ps:") && not contains(n, "fixture:")
+        }, c4.planetList);
+      let namedOk = namedStar(worldNameIn(c4, "nasa-ps:Teegarden's Star b"))
+        && namedStar(worldNameIn(c4, "proxima-b"))
+        && namedStar(worldNameIn(c4, "trappist-1e"));
+      allClean && namedOk
+    }
+  }
+
+test "EX-3 old rules unchanged (rows part)" { checkEx3Rows() }
+test "EX-8 what the ship knows (uninhabitableWorlds part)" { checkEx8Set() }
+test "EX-9 names (worldNameIn part)" { checkEx9Names() }
+test "EX-15 colon ids through every parser (names part)" { checkEx15Names() }
