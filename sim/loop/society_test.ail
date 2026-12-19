@@ -15,13 +15,31 @@ import stapledons/sim/loop/society (
   Society, ScalarSupport, SupportEvent, SupportEventKind, Contact, Upheaval, EndSender,
   societyRulesScalar, societyRulesFactions, societyRulesNow, useFactions,
   ppmScale, defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm, settleCap,
-  gainPlanPpm, gainRelayPpm, gainArrivalPpm,
+  gainPlanPpm, gainRelayPpm, gainArrivalPpm, hitDisasterPpm, hitRevolutionPpm,
   newScalarSupport, earthScalarSupport, scalarAt, scalarApply, scalarRun, scalarTrace,
   scalarBeamingAt, scalarAnsweringAt, scalarBeamingAtYears, scalarAnsweringAtYears,
   oneFactionSociety, makeSociety, societyViewAt, societySupportAt,
   societyBeamingAt, societyAnsweringAt, societyApply, societyApplyWith, societyRun, societyTrace,
-  effectiveSigma, periodicSteadyState, firstDayBelow, decayPpm, daysOfYears
+  effectiveSigma, periodicSteadyState, firstDayBelow, decayPpm, daysOfYears,
+  MindBase, neutralMindBase, mindBaseFromOcean, seedWorldBase,
+  susceptibilityOf, quorumOf, fearMultiplierOf, halfLifeYearsMilli, halfLifeDaysOf, kinshipPpm,
+  apportionPpm, maxSocieties, maxWorldEdges, maxWebEdges, maxAgentsPerNet, virtualCapPpm,
+  maxHopLimit, maxWorldDeliveries, maxReweightCommits, accountCooldownDays,
+  maxSettleMacs, maxScaleMacs, maxRunMacsNoShipActs,
+  FactionHistoryState, HTech, HPreTech, HTranscended, HNone,
+  PreTechMyth, MythNone, MythRenaissance, MythWandererCult, MythSchism,
+  Faction, WorldEdge, FactionSociety, FactionView,
+  earthFactions, seedEarthSociety, oneFactionWorld, seedFactionSociety,
+  classifyPreTechMyth, promotePreTechToTech, preTechPerceives,
+  factionViewAt, factionSupportAt, factionScalingCommit, attachVirtualSources,
+  Visibility, Local, Sphere, Cone, To, ActEvidence, Delivery,
+  reachAt, witnessProbPpm, earthWitnessProbPpm, makeDelivery,
+  appraiseForFaction, strikeTrustAppraisalPpm, allActEvidenceKinds, consumeDelivery,
+  upheavalBaseDaysIn, upheavalDaysIn,
+  ProbeStats, SocietyRegistry, emptySocietyRegistry, touchSociety,
+  tryScheduleWorldMessage, applyRevolutionC4, capsHold, runCapSaturatingProbe
 )
+import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
 import std/list (length, map, foldl, all, zip, range)
 import std/result (Result, Ok, Err)
@@ -378,6 +396,268 @@ pure func checkLazyContinuityAndRounds() -> bool =
   } in
   sd1Ok && roundsOk
 
+-- ------------------------------------------------------------------ WM2 checks
+
+pure func v3(x: float, y: float, z: float) -> Vec3 = { x: x, y: y, z: z }
+
+pure func mkEv(id: string, world: string, tEmit: float, kind: string, mag: float, attr: bool, origin: string, opos: Vec3, vis: Visibility) -> ActEvidence = {
+  act: kind,
+  world: world,
+  tEmit: tEmit,
+  kind: kind,
+  magnitude: mag,
+  extent: "world",
+  attributable: attr,
+  id: id,
+  actSeq: 1,
+  origin: origin,
+  originPos: opos,
+  visibility: vis,
+  payload: ""
+}
+
+pure func nthFac(fs: [Faction], idx: int) -> Faction = match fs {
+  [f] => f,
+  f :: rest => if idx == 0 then f else nthFac(rest, idx - 1),
+  [] => { name: "", traits: neutralMindBase(), power: 0, unrest: 0 }
+}
+
+pure func sumPows(fs: [Faction]) -> int = foldl(\a f. a + f.power, 0, fs)
+
+-- WM2.1: shared five-trait MindBase (loop-alien-temperament §2.2, §2.3, §8.3, §8.4) and Earth factions.
+pure func checkMindBaseAndEarth() -> bool =
+  let ef = earthFactions() in
+  let earth = seedEarthSociety() in
+  let builders = nthFac(ef, 0) in
+  let leavers = nthFac(ef, 1) in
+  let doubters = nthFac(ef, 2) in
+  let listeners = nthFac(ef, 3) in
+  let h05 = halfLifeYearsMilli(50000) in
+  let h50 = halfLifeYearsMilli(500000) in
+  let h95 = halfLifeYearsMilli(950000) in
+  let wb = seedWorldBase(42, "tau_ceti") in
+  let inRange = \v. v >= 50000 && v <= 950000 in
+  length(ef) == 4
+    && sumPows(ef) == 1000000
+    && builders.traits == { boldness: 482500, horizon: 542500, curiosity: 550000, strangerTrust: 562500, cohesion: 575000 }
+    && leavers.traits == { boldness: 638500, horizon: 515000, curiosity: 685000, strangerTrust: 580000, cohesion: 422500 }
+    && doubters.traits == { boldness: 456500, horizon: 510000, curiosity: 410000, strangerTrust: 467500, cohesion: 570000 }
+    && listeners.traits == { boldness: 572500, horizon: 537500, curiosity: 665000, strangerTrust: 670000, cohesion: 527500 }
+    && earth.halfLifeDays == defaultHalfLifeDays()
+    && earth.tCommit == 0 && earth.tSettleBase == 0
+    && earth.xPreTau == [1000000, 1000000, 1000000, 1000000]
+    && earth.xSettledTau == earth.xPreTau
+    && factionSupportAt(earth, 0) == 1000000
+    && near(h05, 12589, 5) && h50 == 100000 && near(h95, 794328, 10)
+    && halfLifeDaysOf(500000) == 36525
+    && inRange(wb.boldness) && inRange(wb.horizon) && inRange(wb.curiosity) && inRange(wb.strangerTrust) && inRange(wb.cohesion)
+    && susceptibilityOf({ neutralMindBase() | cohesion: 0 }) == 200000
+    && susceptibilityOf({ neutralMindBase() | cohesion: 1000000 }) == 800000
+    && quorumOf({ neutralMindBase() | cohesion: 0 }) == 500000
+    && quorumOf({ neutralMindBase() | cohesion: 1000000 }) == 750000
+    && fearMultiplierOf({ neutralMindBase() | boldness: 0 }) == 1500000
+    && fearMultiplierOf({ neutralMindBase() | boldness: 1000000 }) == 500000
+
+-- WM2.2: multi-faction seeding (2-5), history gating, pre-tech myth classes, and 48-society cap.
+pure func checkFactionSeedingAndCap() -> bool =
+  let countsOk = all(\i. match seedFactionSociety(17, "tech_${show(i)}", 600000, 100, HTech) {
+    None => false,
+    Some(s) =>
+      let n = length(s.factions) in
+      n >= 2 && n <= 5
+        && sumPows(s.factions) == 1000000
+        && s.tCommit == 100 && s.tSettleBase == 100
+        && s.xPreTau == s.anchorTau && s.xSettledTau == s.anchorTau
+        && not s.isOneFactionFallback
+  }, range(0, 20)) in
+  let noneOk = match seedFactionSociety(17, "dead", 0, 0, HNone) { None => true, Some(_) => false } in
+  let trOk = match seedFactionSociety(17, "tr", 500000, 0, HTranscended) {
+    Some(s) => length(s.factions) == 1 && s.isOneFactionFallback,
+    None => false
+  } in
+  let ptOk = match seedFactionSociety(17, "pt", 0, 0, HPreTech) {
+    Some(s) =>
+      let n = length(s.factions) in
+      let promo = promotePreTechToTech(s, 500) in
+      s.preTech && n >= 2 && n <= 3 && factionSupportAt(s, 0) == 0 && not promo.preTech,
+    None => false
+  } in
+  let mythOk = classifyPreTechMyth([800000, 100000], [100000, 100000]) == MythSchism
+    && classifyPreTechMyth([700000, 600000], [700000, 600000]) == MythWandererCult
+    && classifyPreTechMyth([800000, 700000], [100000, 100000]) == MythRenaissance
+    && classifyPreTechMyth([200000, 200000], [200000, 200000]) == MythNone in
+  let reg = foldl(\r i. touchSociety(r, 99, "cap_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
+  let capOk = length(reg.societies) == 52 && reg.stats.fallbackCount == 4 in
+  countsOk && noneOk && trOk && ptOk && mythOk && capOk
+
+-- WM2.3: Round-2 quorum fixes: virtual-agent decay to 0 after 20 H, scaling commit preserves tSettleBase.
+pure func checkVirtualDecayAndSettleBase() -> bool =
+  let fs0 = seedEarthSociety() in
+  -- Earth has 4 factions; attach 1 stubborn virtual source within 30% cap for faction 0 only.
+  let selfW0 = nth(match fs0.net.w { r :: _ => r, [] => [] }, 0) in
+  let maxW0 = (virtualCapPpm() * (scale() - selfW0)) / scale() in
+  let overW0 = maxW0 + 1 in
+  let rejectedOverCap = match attachVirtualSources(fs0, [900000], [0], [500000], [[overW0], [0], [0], [0]]) {
+    Err(_) => true, Ok(_) => false
+  } in
+  let attachedOk = match attachVirtualSources(fs0, [900000], [0], [500000], [[maxW0], [0], [0], [0]]) {
+    Err(_) => false,
+    Ok(fs1) =>
+      let at20H = factionSupportAt(fs1, 20 * fs1.halfLifeDays) in
+      let hitAt15 = factionScalingCommit(fs1, 15, hitDisasterPpm()) in
+      let hitAt25 = factionScalingCommit(hitAt15, 25, hitDisasterPpm()) in
+      let expectedScaledSrc = hitPpmLocal(hitPpmLocal(900000, hitDisasterPpm()), hitDisasterPpm()) in
+      -- tSettleBase stays 0 across scaling commits while tCommit advances!
+      let settlePreserved = hitAt15.tCommit == 15 && hitAt15.tSettleBase == 0
+        && hitAt25.tCommit == 25 && hitAt25.tSettleBase == 0 in
+      let srcScaled = near(nth(hitAt25.sourceTau, 0), expectedScaledSrc, 1000) in
+      at20H == 0 && settlePreserved && srcScaled
+  } in
+  rejectedOverCap && attachedOk
+
+pure func hitPpmLocal(v: int, h: int) -> int = (v * (scale() - h)) / scale()
+
+-- WM2.4: AC-W3 ActEvidence v2 consumed, Visibility/reachAt, witness chances, pre-tech filter, hedged halving.
+pure func checkEvidenceAndWitness() -> bool =
+  let kinds = allActEvidenceKinds() in
+  let all17 = length(kinds) == 17 in
+  let origin = v3(0.0, 0.0, 0.0) in
+  let onAxis = v3(10.0, 0.0, 0.0) in
+  let offCone = v3(0.0, 10.0, 0.0) in
+  let pulseEv = mkEv("1.pulse.0", "t", 100.0, "pulse", 1.0, false, "ship", origin, Cone(v3(1.0, 0.0, 0.0), 1.0)) in
+  let flashEv = mkEv("1.flash.0", "t", 100.0, "flash", 15.9, false, "t", origin, Sphere) in
+  let planEv = mkEv("1.plan.0", "t", 100.0, "plan", 1.0, true, "ship", origin, To("sol")) in
+  let localEv = mkEv("1.landed.0", "t", 100.0, "landed", 1.0, true, "t", origin, Local) in
+  let visOk = reachAt(pulseEv, "w1", onAxis) == Some(110.0)
+    && reachAt(pulseEv, "w2", offCone) == None
+    && reachAt(planEv, "sol", onAxis) == Some(110.0)
+    && reachAt(planEv, "w1", onAxis) == None
+    && reachAt(localEv, "t", origin) == Some(100.0)
+    && reachAt(localEv, "w1", onAxis) == None
+    && reachAt(flashEv, "w1", onAxis) == Some(110.0) in
+  let probOk = witnessProbPpm("flash", true, true, false) == 900000
+    && witnessProbPpm("flash", true, false, false) == 500000
+    && witnessProbPpm("flash", false, false, false) == 200000 - 180000
+    && witnessProbPpm("damage", true, false, false) == 1000000
+    && witnessProbPpm("damage", false, false, false) == 300000
+    && witnessProbPpm("silence", false, false, true) == 1000000
+    && witnessProbPpm("pulse", false, false, false) == 900000
+    && earthWitnessProbPpm("flash", true, 50.0) == 900000
+    && earthWitnessProbPpm("flash", false, 15.0) == 500000
+    && earthWitnessProbPpm("flash", false, 50.0) == 50000 in
+  let fNeut = { name: "N", traits: neutralMindBase(), power: 1000000, unrest: 0 } in
+  let sigEv = mkEv("2.signal.0", "t", 10.0, "signal", 1.0, true, "t", origin, Local) in
+  let aClear = appraiseForFaction(fNeut, sigEv, true, true, 0, 0, Some(1000000), false, false) in
+  let aHedged = appraiseForFaction(fNeut, sigEv, true, true, 0, 0, Some(1000000), true, false) in
+  let hedgeOk = aClear.gainPpm == 500000 && aHedged.gainPpm == 250000 in
+  let ptFilterOk = preTechPerceives("seen_point") && preTechPerceives("landed") && preTechPerceives("crush")
+    && not preTechPerceives("flash") && not preTechPerceives("pulse") && not preTechPerceives("plan") in
+  let everyKindHandled = all(\k.
+    let ev = mkEv("k.${k}.0", "t", 0.0, k, 1.0, true, "t", origin, Sphere) in
+    let ap = appraiseForFaction(fNeut, ev, true, false, 0, 0, None, false, false) in
+    if k == "power" || k == "band" then ap.gainPpm == 0 else ap.gainPpm > 0
+  , kinds) in
+  let offConeNoDel = match makeDelivery(7, pulseEv, "w2", offCone, true, false, false, false, false, false, 0) {
+    None => true, Some(_) => false
+  } in
+  all17 && visOk && probOk && hedgeOk && ptFilterOk && everyKindHandled && offConeNoDel
+
+-- WM2.5: AC-W2 control: 1-faction world under rules 1 reacts to an attributed strike; D-198 scalar does not.
+pure func checkOneFactionAllKinds() -> bool =
+  let origin = v3(0.0, 0.0, 0.0) in
+  let w = oneFactionWorld(11, "x", 800000, 0, 0) in
+  let sc = newScalarSupport(800000, 0, 0) in
+  let strikeEv = mkEv("9.flash.0", "other", 10.0, "flash", 15.9, true, "other", origin, Sphere) in
+  let del = { id: "9.flash.0@x", observer: "x", tArrive: daysOfYears(20.0), evidence: strikeEv, caught: true, attributable: true, hop: 0 } in
+  let wAfter = consumeDelivery(w, del, None, false) in
+  let scAfter = scalarApply(sc, { day: daysOfYears(20.0), kind: Contact("flash") }) in
+  factionSupportAt(wAfter, daysOfYears(20.0)) < factionSupportAt(w, 0)
+    && scalarAt(scAfter, daysOfYears(20.0)) == 800000
+
+-- WM2.6: SD-14 upheavals with unrest thinning (U = 0 exact base stream; U = 10^6 ~4x rate).
+pure func checkSd14UpheavalThinning() -> bool =
+  let base = upheavalBaseDaysIn(42, "earth", 0.0, 100000.0, 0.005) in
+  let u0 = upheavalDaysIn(42, "earth", 0.0, 100000.0, 0.005, 0) in
+  let uMax = upheavalDaysIn(42, "earth", 0.0, 100000.0, 0.005, 1000000) in
+  let nb = length(base) in
+  let nm = length(uMax) in
+  -- Expected over 100,000 y at 1/200 y: ~500 base, ~2000 at 4x (3-sigma bounds generous & rock-solid).
+  u0 == base && nb >= 400 && nb <= 600 && nm >= 1750 && nm <= 2250 && nm > nb * 3
+
+-- WM2.7: SD-15 strike witnessed: T, W at 10 ly, ship at 30 ly from W.
+pure func checkSd15StrikeWitness() -> bool =
+  let origin = v3(0.0, 0.0, 0.0) in
+  let wPos = v3(10.0, 0.0, 0.0) in
+  let shipPos = v3(40.0, 0.0, 0.0) in
+  let t0 = 100.0 in
+  let flashEv = mkEv("5.flash.0", "T", t0, "flash", 15.9, true, "T", origin, Sphere) in
+  let reachW = reachAt(flashEv, "W", wPos) in
+  let shipFromW = match reachW {
+    None => 0.0,
+    Some(tw) => match reachAt(mkEv("5.reply.0", "W", tw, "signal", 1.0, true, "W", wPos, Sphere), "ship", shipPos) {
+      None => 0.0,
+      Some(ts) => ts
+    }
+  } in
+  -- Feared target (F=0.8, T_target=0): r_tau = -0.6 + 0.72 = +0.12 (+120,000 ppm).
+  let rFeared = strikeTrustAppraisalPpm(800000, 0) in
+  -- Friendly target (F=0, T_target=0.8): r_tau = -0.6 - 0.48 = -1.0 clamped to -1,000,000 ppm.
+  let rFriend = strikeTrustAppraisalPpm(0, 800000) in
+  let fNeut = { name: "W0", traits: neutralMindBase(), power: 1000000, unrest: 0 } in
+  let apAttr = appraiseForFaction(fNeut, flashEv, true, false, 800000, 0, None, false, false) in
+  let apUnattr = appraiseForFaction(fNeut, flashEv, false, false, 800000, 0, None, false, false) in
+  reachW == Some(110.0)
+    && shipFromW == 140.0
+    && rFeared == 120000
+    && rFriend == 0 - 1000000
+    && apAttr.rTau == 120000 && apAttr.rPhi == 800000
+    && apUnattr.rTau == 0 && apUnattr.rPhi == 0 && apUnattr.rTargetPhi == 800000
+
+-- WM2.8: AC-W4 path independence: committed state is byte-identical regardless of view reads.
+pure func checkPathIndependence() -> bool =
+  match seedFactionSociety(23, "pi_world", 500000, 0, HTech) {
+    None => false,
+    Some(s0) =>
+      let origin = v3(0.0, 0.0, 0.0) in
+      let d1 = { id: "1.seen_light.0@pi_world", observer: "pi_world", tArrive: 100, evidence: mkEv("1.seen_light.0", "pi_world", 0.0, "seen_light", 1.0, true, "pi_world", origin, Local), caught: true, attributable: true, hop: 0 } in
+      let d2 = { id: "2.landed.0@pi_world", observer: "pi_world", tArrive: 450, evidence: mkEv("2.landed.0", "pi_world", 1.0, "landed", 1.0, true, "pi_world", origin, Local), caught: true, attributable: true, hop: 0 } in
+      let d3 = { id: "3.signal.0@pi_world", observer: "pi_world", tArrive: 900, evidence: mkEv("3.signal.0", "pi_world", 2.0, "signal", 1.0, true, "pi_world", origin, Local), caught: true, attributable: true, hop: 0 } in
+      -- Path A: never look
+      let a = consumeDelivery(consumeDelivery(consumeDelivery(s0, d1, None, false), d2, None, false), d3, None, false) in
+      -- Path B: look once mid-way
+      let _ = factionViewAt(s0, 50) in
+      let b1 = consumeDelivery(s0, d1, None, false) in
+      let _ = factionViewAt(b1, 275) in
+      let b2 = consumeDelivery(b1, d2, None, false) in
+      let _ = factionViewAt(b2, 700) in
+      let b = consumeDelivery(b2, d3, None, false) in
+      -- Path C: look every 30 days
+      let _ = map(\day. factionSupportAt(s0, day), [0, 30, 60, 90]) in
+      let c1 = consumeDelivery(s0, d1, None, false) in
+      let _ = map(\day. factionSupportAt(c1, day), [100, 130, 160, 220, 310, 400]) in
+      let c2 = consumeDelivery(c1, d2, None, false) in
+      let _ = map(\day. factionSupportAt(c2, day), [450, 500, 600, 750, 899]) in
+      let c = consumeDelivery(c2, d3, None, false) in
+      a == b && b == c
+  }
+
+-- WM2.9: AC-W13 / SD-16 cap-saturating probe verifies C1-C4 and MAC/edge/agent bounds.
+pure func checkCostProbeAndCaps() -> bool =
+  let st = runCapSaturatingProbe(7) in
+  capsHold(st)
+    && st.societies == 52
+    && st.fallbackCount == 4
+    && st.webEdges == 480
+    && st.worldDeliveries == maxWorldDeliveries()
+    && st.droppedByHop > 0
+    && st.droppedByCooldown > 0
+    && st.droppedByDeliveryCap > 0
+    && st.reweightsFolded == 9
+    && st.maxHopSeen <= maxHopLimit()
+    && st.maxSettleMacsSeen <= maxSettleMacs()
+    && st.maxScaleMacsSeen <= maxScaleMacs()
+    && st.totalMacs <= maxRunMacsNoShipActs()
+
 -- ------------------------------------------------------------------ named test blocks & VM entry
 
 test "SD-1 and SD-2 two-faction FJ and support" { assert(checkSd1AndSd2()) }
@@ -393,6 +673,15 @@ test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
 test "Setup.societyRules versioning and header replay" { assert(checkVersioning()) }
 test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
 test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
+test "WM2 mind base and Earth factions" { assert(checkMindBaseAndEarth()) }
+test "WM2 faction seeding, gating, myth, and 48-cap" { assert(checkFactionSeedingAndCap()) }
+test "WM2 virtual agent decay and scaling settleBase" { assert(checkVirtualDecayAndSettleBase()) }
+test "WM2 ActEvidence v2, visibility, and witness chances" { assert(checkEvidenceAndWitness()) }
+test "WM2 one-faction world reacts to strike vs scalar" { assert(checkOneFactionAllKinds()) }
+test "WM2 SD-14 upheavals with unrest thinning" { assert(checkSd14UpheavalThinning()) }
+test "WM2 SD-15 strike witnessed" { assert(checkSd15StrikeWitness()) }
+test "WM2 path independence" { assert(checkPathIndependence()) }
+test "WM2 SD-16 cost probe and C1-C4 caps" { assert(checkCostProbeAndCaps()) }
 
 pure func line(name: string, ok: bool) -> string =
   if ok then "${name} ok" else "${name} FAIL"
@@ -411,8 +700,28 @@ export pure func societyVm(arg: int) -> string =
     ("sd12AndSd13b", checkSd12AndSd13b()),
     ("societyRulesVersioning", checkVersioning()),
     ("emissionAndLatch", checkEmissionAndLatch()),
-    ("lazyContinuityAndRounds", checkLazyContinuityAndRounds())
+    ("lazyContinuityAndRounds", checkLazyContinuityAndRounds()),
+    ("mindBaseAndEarth", checkMindBaseAndEarth()),
+    ("factionSeedingAndCap", checkFactionSeedingAndCap()),
+    ("virtualDecayAndSettleBase", checkVirtualDecayAndSettleBase()),
+    ("evidenceAndWitness", checkEvidenceAndWitness()),
+    ("oneFactionAllKinds", checkOneFactionAllKinds()),
+    ("sd14UpheavalThinning", checkSd14UpheavalThinning()),
+    ("sd15StrikeWitness", checkSd15StrikeWitness()),
+    ("pathIndependence", checkPathIndependence()),
+    ("costProbeAndCaps", checkCostProbeAndCaps())
   ] in
   let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
   let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "society-ok" else "society-FAIL" in
   join("\n", lines ++ [verdict])
+
+export pure func societyProbeVm(arg: int) -> string =
+  let st = runCapSaturatingProbe(7) in
+  let lines = [
+    "societies=${show(st.societies)} fallbacks=${show(st.fallbackCount)} webEdges=${show(st.webEdges)} maxAgents=${show(st.maxAgents)}",
+    "worldDeliveries=${show(st.worldDeliveries)} maxHop=${show(st.maxHopSeen)} droppedHop=${show(st.droppedByHop)} droppedCooldown=${show(st.droppedByCooldown)} droppedCap=${show(st.droppedByDeliveryCap)}",
+    "reweightsFolded=${show(st.reweightsFolded)} settlingCommits=${show(st.settlingCommits)} scalingCommits=${show(st.scalingCommits)}",
+    "maxSettleMacs=${show(st.maxSettleMacsSeen)} maxScaleMacs=${show(st.maxScaleMacsSeen)} totalMacs=${show(st.totalMacs)}",
+    if capsHold(st) then "probe-ok" else "probe-FAIL"
+  ] in
+  join("\n", lines)
