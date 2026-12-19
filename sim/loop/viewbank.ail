@@ -1,0 +1,708 @@
+module stapledons/sim/loop/viewbank
+
+-- R3-LOOP-VIEW-BANK M3 (design_docs/planned/r3/loop-view-bank.md §1-§4, AC4-AC7, D-204, D-216):
+-- pure client-side view ladder, content-addressed record and view keys, best-rung selection,
+-- light-age captions, record-master prompt honesty, and physics wrappers over sunholo/observe 0.11.0.
+--
+-- THE FIREWALL (D-68). This module imports only the contract's types (./types), the orbit-picture
+-- key module (./picture, itself types + std only), sunholo/observe 0.11.0 pure maths, and std.
+-- It never imports truth, state, step, actions, view or cells, and never sees hidden state.
+--
+-- Key families (§3.1):
+--   record    world-record/1|star=...|tint=...|size=...|light=...|turn=...|seen=...|lights=...|gas=...
+--   survey    sky-survey/1|hips=...|ra=...|dec=...|fov=...|px=...|epoch=...
+--   sol       sol-body/1|body=...|state=...
+--   zoom      zoom/1|parent=<sha256>|rung=...|site=<0|1|2>|kind=...|subject=...
+--   view      view/1|rung=scope|world=...|signals=...|sep=...|iwa=...
+--             view/1|rung=map|world=...|slices=...|sigma=...|turns=...|locked=...
+--             view/1|rung=lens|master=<sha256>|px=...|snr=...|band=1um|psf=sgl
+--             view/1|rung=approach|master=<sha256>|range_au=...|px=...
+--             view/1|rung=<region|landscape|ground>|master=<sha256>|res_cm=...
+--             view/1|rung=individual|master=<sha256>|mode=<true|processed>|res_cm=...|px=...
+--
+-- D-216: the 1,000 km survey orbit's drag is CHARGED (never waived as negligible).
+
+import ./types (View, CandidateView, FindView, HindsightView, LensedView)
+import ./picture (Cond, PictureRef, pictureOf, starBucket, daylightTint, lightBucket, sizeBucket, shortKey as picShortKey)
+import pkg/sunholo/observe/imaging (discResolutionElements, lensImagePixels, groundResolution)
+import pkg/sunholo/observe/survey (Load, Burn, orbitDrag, floatDensityKgM3, floatAltitudeM, deorbitToFloat, climbFromFloat, circularSpeedMs, photonDriveMassKg)
+import pkg/sunholo/observe/lens (solarGmM3S2, imageRadiusM, coronaLimitedSnrPerRootS, starCoronaSnrPerRootS, darkLensSnrPerRootS)
+import pkg/sunholo/observe/constants (auM, lightYearM, earthRadiusM, pi)
+import std/crypto (sha256Hex)
+import std/list (map, filter, foldl, length, any, find, sortBy, last)
+import std/string (join, formatFixed, compare, toLower, split)
+import std/math (round, floatToInt, sqrt)
+import std/option (Option, Some, None)
+
+-- ------------------------------------------------------------------ formatting & helpers
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func f1(x: float) -> string = formatFixed(if absF(x) < 0.05 then 0.0 else x, 1)
+pure func f2(x: float) -> string = formatFixed(if absF(x) < 0.005 then 0.0 else x, 2)
+pure func f6(x: float) -> string = formatFixed(if absF(x) < 0.0000005 then 0.0 else x, 6)
+pure func roundInt(x: float) -> int = floatToInt(round(x))
+
+pure func condValue(cs: [Cond], name: string) -> string =
+  match find(\c. c.name == name, cs) {
+    Some(c) => c.value,
+    None => "unknown"
+  }
+
+pure func dedupSorted(xs: [string]) -> [string] = {
+  let sorted = sortBy(compare, xs);
+  foldl(\acc x. match last(acc) {
+    Some(prev) => if prev == x then acc else acc ++ [x],
+    None => [x]
+  }, [], sorted)
+}
+
+export pure func shortKey(k: string) -> string = picShortKey(k)
+
+-- ------------------------------------------------------------------ schema versions & caps
+
+export pure func recordSchemaVersion() -> string = "world-record/1"
+export pure func viewSchemaVersion() -> string = "view/1"
+export pure func surveySchemaVersion() -> string = "sky-survey/1"
+export pure func solSchemaVersion() -> string = "sol-body/1"
+export pure func zoomSchemaVersion() -> string = "zoom/1"
+
+-- D-200: 8 orbit/edit + 4 record masters per game.
+export pure func maxOrbitMasters() -> int = 12
+-- D-204: separate pool of 12 zoom masters per game (3 sites x 4 rungs).
+export pure func maxZoomMasters() -> int = 12
+export pure func zoomPoolRemaining(used: int) -> int = {
+  let left = maxZoomMasters() - used;
+  if left > 0 then left else 0
+}
+
+-- ------------------------------------------------------------------ the ladder of rungs (§1, §5.4)
+
+export type Rung =
+  | RungNone
+  | RungSky
+  | RungScope
+  | RungMap
+  | RungLens
+  | RungApproach
+  | RungOrbit
+  | RungRegion
+  | RungLandscape
+  | RungGround
+  | RungIndividual
+  deriving (Eq)
+
+export pure func rungId(r: Rung) -> string = match r {
+  RungNone => "none",
+  RungSky => "sky",
+  RungScope => "scope",
+  RungMap => "map",
+  RungLens => "lens",
+  RungApproach => "approach",
+  RungOrbit => "orbit",
+  RungRegion => "region",
+  RungLandscape => "landscape",
+  RungGround => "ground",
+  RungIndividual => "individual"
+}
+
+export pure func rungRank(r: Rung) -> int = match r {
+  RungNone => 0,
+  RungSky => 1,
+  RungScope => 2,
+  RungMap => 3,
+  RungLens => 4,
+  RungApproach => 5,
+  RungOrbit => 6,
+  RungRegion => 7,
+  RungLandscape => 8,
+  RungGround => 9,
+  RungIndividual => 10
+}
+
+export pure func rungLabel(r: Rung) -> string = match r {
+  RungNone => "none",
+  RungSky => "the archive's sky",
+  RungScope => "the ship's telescope",
+  RungMap => "the light-curve map",
+  RungLens => "the lens look",
+  RungApproach => "approach",
+  RungOrbit => "orbit",
+  RungRegion => "region (1,000 km)",
+  RungLandscape => "landscape (10 km)",
+  RungGround => "ground (100 m)",
+  RungIndividual => "individual"
+}
+
+-- Whether a rung is derived or procedural (never a full painted master at full resolution).
+export pure func rungIsProcessed(r: Rung) -> bool = match r {
+  RungMap => true,
+  RungLens => true,
+  _ => false
+}
+
+-- Cumulative days in orbit at one site to earn each close rung (§2.6.4).
+export pure func orbitDaysForRung(r: Rung) -> float = match r {
+  RungRegion => 1.0,
+  RungLandscape => 4.0,
+  RungGround => 10.0,
+  RungIndividual => 30.0,
+  _ => 0.0
+}
+
+-- True for catalogued real stars (OQ8: synthesised far-field stars have no archive sky rung).
+export pure func isCataloguedSource(source: string) -> bool = source == "catalogued"
+
+-- Best earned far-to-orbit rung for a destination (§4 rule 4, AC5).
+-- Order: orbit (arrived) > lens > map (2b) > scope (census) > sky (catalogued) > none.
+export pure func bestRungFor(catalogued: bool, hasCensus: bool, hasMap: bool, lensedCount: int, arrived: bool) -> Rung =
+  if arrived then RungOrbit
+  else if lensedCount > 0 then RungLens
+  else if hasMap then RungMap
+  else if hasCensus then RungScope
+  else if catalogued then RungSky
+  else RungNone
+
+-- Best earned rung including close zoom rungs at a visited world (orbit days at the current site).
+-- A sterile world never earns RungIndividual ("nothing moves", §2.6.5, AC21).
+export pure func bestRungInOrbit(orbitDays: float, isSterile: bool) -> Rung =
+  if not isSterile && orbitDays >= 30.0 then RungIndividual
+  else if orbitDays >= 10.0 then RungGround
+  else if orbitDays >= 4.0 then RungLandscape
+  else if orbitDays >= 1.0 then RungRegion
+  else RungOrbit
+
+-- All rungs earned for a destination, far to near (for the VIEWS strip).
+export pure func earnedRungsFor(catalogued: bool, hasCensus: bool, hasMap: bool, lensedCount: int, arrived: bool) -> [Rung] =
+  (if catalogued then [RungSky] else []) ++
+  (if hasCensus then [RungScope] else []) ++
+  (if hasMap then [RungMap] else []) ++
+  (if lensedCount > 0 then [RungLens] else []) ++
+  (if arrived then [RungApproach, RungOrbit] else [])
+
+pure func candidateOf(v: View, world: string) -> Option[CandidateView] =
+  find(\c. c.world == world, v.candidates)
+
+pure func findOf(v: View, world: string) -> Option[FindView] =
+  find(\f. f.world == world, v.finds)
+
+pure func isPlanetCandidate(c: CandidateView) -> bool = c.kind != "home" && c.kind != "hole"
+
+-- Whether the View shows an arrival record for `world` (current hindsight, a find's FoundView,
+-- a voyage stop, or the ending chronicle's hindsights).
+export pure func hasArrivedInView(v: View, world: string) -> bool = {
+  let atNow = match v.hindsight {
+    Some(h) => h.world == world && (match h.look { Some(_) => true, None => false }),
+    None => false
+  };
+  let inFinds = match findOf(v, world) {
+    Some(f) => match f.found { Some(_) => true, None => false },
+    None => false
+  };
+  let inVoyage = match v.voyage {
+    Some(voy) => any(\st. st.world == world && st.kind == "world", voy.stops),
+    None => false
+  };
+  let inEnding = match v.ending {
+    Some(ch) => any(\h. h.world == world && (match h.look { Some(_) => true, None => false }), ch.hindsights),
+    None => false
+  };
+  atNow || inFinds || inVoyage || inEnding
+}
+
+-- Lens look count for `world` from the ship's own log in the View.
+export pure func lensLookCountInView(v: View, world: string) -> int = {
+  let fromCand = match candidateOf(v, world) {
+    Some(c) => length(c.lensed),
+    None => 0
+  };
+  let fromVoyage = match v.voyage {
+    Some(voy) => length(filter(\l. l.world == world, voy.looks)),
+    None => 0
+  };
+  if fromCand >= fromVoyage then fromCand else fromVoyage
+}
+
+-- Newest lens look for `world` from the View (CandidateView.lensed is oldest-first).
+export pure func newestLensLook(v: View, world: string) -> Option[LensedView] =
+  match candidateOf(v, world) {
+    Some(c) => last(c.lensed),
+    None => None
+  }
+
+-- Whether the ship's census holds `world` (a non-home, non-hole candidate or any find).
+export pure func hasCensusInView(v: View, world: string) -> bool =
+  (match candidateOf(v, world) { Some(c) => isPlanetCandidate(c), None => false }) ||
+  (match findOf(v, world) { Some(_) => true, None => false })
+
+-- Best earned rung for `world` from a View alone (AC5).
+export pure func bestRungOf(v: View, world: string, catalogued: bool, hasMap: bool) -> Rung =
+  bestRungFor(catalogued, hasCensusInView(v, world), hasMap, lensLookCountInView(v, world), hasArrivedInView(v, world))
+
+-- ------------------------------------------------------------------ record keys (§3.1, §3.2, AC4)
+
+-- Observable, ship-recorded inputs for a world-record/1 key. No seed, no world id, no name, no
+-- arrival-only spin or biosphere traits (D-68).
+export type RecordInputs = {
+  starTeffK: float,
+  radiusEarth: Option[float],
+  insolationEarth: Option[float],
+  turnHours: Option[float],
+  locked: bool,
+  signals: [string]
+}
+
+export type RecordRef = {
+  key: string,
+  shortKey: string,
+  canonical: string,
+  conds: [Cond],
+  prompt: string,
+  world: string,
+  name: string,
+  lookEarthYear: float,
+  lightAgeYears: float,
+  emittedEarthYear: float
+} deriving (Eq)
+
+-- Turn-period bucket (§3.1): locked; short (<10 h); day (10-48 h); long (>48 h); unknown.
+export pure func turnBucket(turnHours: Option[float], locked: bool) -> string =
+  if locked then "locked"
+  else match turnHours {
+    None => "unknown",
+    Some(h) => if h < 10.0 then "short" else if h <= 48.0 then "day" else "long"
+  }
+
+pure func recordStarBucket(teffK: float) -> string =
+  if teffK <= 0.0 then "unknown" else starBucket(teffK)
+
+pure func recordTintBucket(star: string) -> string =
+  if star == "unknown" then "unknown" else daylightTint(star)
+
+-- Canonical token for a recorded signal (§3.1 / §3.2). Only signals that describe the world's
+-- appearance or recorded technosignatures enter `seen=`; radio and generic status labels are
+-- filtered out so changing a non-visual radio tag doesn't needlessly fragment record masters.
+pure func normalizeSignal(sig: string) -> Option[string] = {
+  let s = toLower(sig);
+  if s == "o2" then Some("o2")
+  else if s == "o2_ch4" || s == "o2-ch4" then Some("o2-ch4")
+  else if s == "red_edge" || s == "red-edge" then Some("red-edge")
+  else if s == "cf4" then Some("cf4")
+  else if s == "cfc11" || s == "cfc-11" then Some("cfc11")
+  else if s == "night_lights" || s == "night-lights" || s == "nightlights" then Some("night-lights")
+  else if s == "industrial_gas" || s == "industrialgas" then Some("industrial-gas")
+  else None
+}
+
+pure func recordedSeen(signals: [string]) -> [string] = {
+  let kept = foldl(\acc s. match normalizeSignal(s) { Some(tok) => acc ++ [tok], None => acc }, [], signals);
+  dedupSorted(kept)
+}
+
+export pure func hasLightsRecord(signals: [string]) -> bool =
+  any(\s. match normalizeSignal(s) { Some(t) => t == "night-lights", None => false }, signals)
+
+export pure func hasGasRecord(signals: [string]) -> bool =
+  any(\s. match normalizeSignal(s) { Some(t) => t == "cf4" || t == "cfc11" || t == "industrial-gas", None => false }, signals)
+
+export pure func recordConditions(inp: RecordInputs) -> [Cond] = {
+  let star = recordStarBucket(inp.starTeffK);
+  let seen = recordedSeen(inp.signals);
+  let seenStr = if length(seen) == 0 then "none" else join("+", seen);
+  [
+    { name: "star", value: star },
+    { name: "tint", value: recordTintBucket(star) },
+    { name: "size", value: sizeBucket(inp.radiusEarth) },
+    { name: "light", value: lightBucket(inp.insolationEarth) },
+    { name: "turn", value: turnBucket(inp.turnHours, inp.locked) },
+    { name: "seen", value: seenStr },
+    { name: "lights", value: if hasLightsRecord(inp.signals) then "recorded" else "none" },
+    { name: "gas", value: if hasGasRecord(inp.signals) then "recorded" else "none" }
+  ]
+}
+
+export pure func recordCanonical(cs: [Cond]) -> string =
+  join("|", recordSchemaVersion() :: map(\c. "${c.name}=${c.value}", cs))
+
+export pure func recordKey(cs: [Cond]) -> string = sha256Hex(recordCanonical(cs))
+
+export pure func recordKeyOf(inp: RecordInputs) -> string = recordKey(recordConditions(inp))
+
+-- ------------------------------------------------------------------ record master prompt (§3.2, AC7)
+
+pure func recordStarPhrase(b: string) -> string = match b {
+  "M-late" => "a deep orange-red star",
+  "M-mid" => "an orange star",
+  "M-early" => "a pale orange star",
+  "K-late" => "a peach-coloured star",
+  "K-early" => "a warm white star",
+  "G" => "a white star like the Sun",
+  "F" => "a pale blue-white star",
+  "A" => "a cool blue-white star",
+  _ => "a star of unmeasured type"
+}
+
+pure func recordSizePhrase(s: string) -> string = match s {
+  "small" => "a small rocky world",
+  "earth" => "an Earth-sized rocky world",
+  "super-earth" => "a rocky super-Earth",
+  "sub-neptune" => "a large world between Earth and Neptune in size",
+  "giant" => "a giant planet",
+  _ => "a rocky world of unmeasured size"
+}
+
+pure func recordAirClause(seen: [string]) -> string = {
+  let hasO2Ch4 = any(\x. x == "o2-ch4", seen);
+  let hasO2 = any(\x. x == "o2", seen);
+  let hasRed = any(\x. x == "red-edge", seen);
+  let air = if hasO2Ch4 then ["oxygen-methane air"]
+    else if hasO2 then ["oxygen-bearing air"]
+    else [];
+  let veg = if hasRed then ["a vegetation red edge"] else [];
+  let parts = air ++ veg;
+  if length(parts) == 0 then "no spectral biosignature asserted"
+  else join(", ", parts)
+}
+
+-- Honest prompt for a record master (AC7): NEVER mentions "lights" or "haze" unless the matching
+-- record (`lights=recorded` / `gas=recorded`) is present in the conditions!
+export pure func recordPrompt(cs: [Cond]) -> string = {
+  let star = condValue(cs, "star");
+  let size = condValue(cs, "size");
+  let seenRaw = condValue(cs, "seen");
+  let seen = if seenRaw == "none" || seenRaw == "unknown" then [] else split(seenRaw, "+");
+  let lightsOn = condValue(cs, "lights") == "recorded";
+  let gasOn = condValue(cs, "gas") == "recorded";
+  let extra =
+    (if lightsOn then ["night-side city lights"] else ["a completely dark night side"]) ++
+    (if gasOn then ["a faint industrial haze"] else ["clear upper air"]);
+  let tail = if lightsOn || gasOn
+    then "no other feature is asserted"
+    else "no other feature is asserted; no artificial structures";
+  "A photometric disc of ${recordSizePhrase(size)} lit by ${recordStarPhrase(star)}, ${recordAirClause(seen)}, ${join(", ", extra)}; ${tail}."
+}
+
+export pure func recordRefOf(
+  world: string,
+  name: string,
+  inp: RecordInputs,
+  lookEarthYear: float,
+  lightAgeYears: float
+) -> RecordRef = {
+  let cs = recordConditions(inp);
+  let canon = recordCanonical(cs);
+  let k = sha256Hex(canon);
+  {
+    key: k,
+    shortKey: shortKey(k),
+    canonical: canon,
+    conds: cs,
+    prompt: recordPrompt(cs),
+    world: world,
+    name: name,
+    lookEarthYear: lookEarthYear,
+    lightAgeYears: lightAgeYears,
+    emittedEarthYear: emittedYear(lookEarthYear, lightAgeYears)
+  }
+}
+
+export pure func recordRefOfCandidate(
+  c: CandidateView,
+  lookEarthYear: float,
+  starTeffK: float,
+  radiusEarth: Option[float],
+  insolationEarth: Option[float],
+  turnHours: Option[float],
+  locked: bool
+) -> RecordRef =
+  recordRefOf(c.world, c.name, {
+    starTeffK: starTeffK,
+    radiusEarth: radiusEarth,
+    insolationEarth: insolationEarth,
+    turnHours: turnHours,
+    locked: locked,
+    signals: c.signals
+  }, lookEarthYear, c.lightAgeYears)
+
+-- Orbit master key: exists ONLY after arrival (delegates to picture.pictureOf, AC4).
+export pure func orbitPictureOf(h: HindsightView) -> Option[PictureRef] = pictureOf(h)
+
+export pure func orbitKeyOfView(v: View, world: string) -> Option[string] =
+  match v.hindsight {
+    Some(h) => if h.world == world then (match pictureOf(h) { Some(p) => Some(p.key), None => None }) else None,
+    None => None
+  }
+
+-- ------------------------------------------------------------------ master & view keys (§3.1)
+
+export pure func surveyCanonical(hips: string, raDeg: float, decDeg: float, fovDeg: float, px: int, epoch: string) -> string =
+  "${surveySchemaVersion()}|hips=${hips}|ra=${f6(raDeg)}|dec=${f6(decDeg)}|fov=${f2(fovDeg)}|px=${show(px)}|epoch=${epoch}"
+
+export pure func surveyKey(hips: string, raDeg: float, decDeg: float, fovDeg: float, px: int, epoch: string) -> string =
+  sha256Hex(surveyCanonical(hips, raDeg, decDeg, fovDeg, px, epoch))
+
+export pure func solCanonical(body: string, state: string) -> string =
+  "${solSchemaVersion()}|body=${toLower(body)}|state=${toLower(state)}"
+
+export pure func solKey(body: string, state: string) -> string = sha256Hex(solCanonical(body, state))
+
+export pure func zoomCanonical(parentSha256: string, rung: Rung, site: int, kind: string, subject: string) -> string =
+  "${zoomSchemaVersion()}|parent=${parentSha256}|rung=${rungId(rung)}|site=${show(site)}|kind=${kind}|subject=${subject}"
+
+export pure func zoomKey(parentSha256: string, rung: Rung, site: int, kind: string, subject: string) -> string =
+  sha256Hex(zoomCanonical(parentSha256, rung, site, kind, subject))
+
+export pure func scopeViewCanonical(recordKeyHex: string, signalSnrs: [(string, float)], sepMas: float, iwaMas: float) -> string = {
+  let sigPairs = sortBy(\a b. match (a, b) { ((ka, _), (kb, _)) => compare(ka, kb) }, signalSnrs);
+  let sigStr = if length(sigPairs) == 0 then "none"
+    else join(",", map(\p. match p { (k, snr) => "${k}:${f1(snr)}" }, sigPairs));
+  "${viewSchemaVersion()}|rung=scope|world=${recordKeyHex}|signals=${sigStr}|sep=${f1(sepMas)}|iwa=${f1(iwaMas)}"
+}
+
+export pure func scopeViewKey(recordKeyHex: string, signalSnrs: [(string, float)], sepMas: float, iwaMas: float) -> string =
+  sha256Hex(scopeViewCanonical(recordKeyHex, signalSnrs, sepMas, iwaMas))
+
+export pure func mapViewCanonical(recordKeyHex: string, slices: [float], sigma: float, turns: int, locked: bool) -> string = {
+  let sliceStr = join(",", map(\a. f2(a), slices));
+  "${viewSchemaVersion()}|rung=map|world=${recordKeyHex}|slices=${sliceStr}|sigma=${f2(sigma)}|turns=${show(turns)}|locked=${if locked then "y" else "n"}"
+}
+
+export pure func mapViewKey(recordKeyHex: string, slices: [float], sigma: float, turns: int, locked: bool) -> string =
+  sha256Hex(mapViewCanonical(recordKeyHex, slices, sigma, turns, locked))
+
+export pure func lensViewCanonical(masterSha256: string, px: int, snr: float) -> string =
+  "${viewSchemaVersion()}|rung=lens|master=${masterSha256}|px=${show(px)}|snr=${f1(snr)}|band=1um|psf=sgl"
+
+export pure func lensViewKey(masterSha256: string, px: int, snr: float) -> string =
+  sha256Hex(lensViewCanonical(masterSha256, px, snr))
+
+export pure func approachViewCanonical(masterSha256: string, rangeAu: float, px: int) -> string =
+  "${viewSchemaVersion()}|rung=approach|master=${masterSha256}|range_au=${f2(rangeAu)}|px=${show(px)}"
+
+export pure func approachViewKey(masterSha256: string, rangeAu: float, px: int) -> string =
+  sha256Hex(approachViewCanonical(masterSha256, rangeAu, px))
+
+export pure func zoomViewCanonical(rung: Rung, masterSha256: string, resCm: int) -> string =
+  "${viewSchemaVersion()}|rung=${rungId(rung)}|master=${masterSha256}|res_cm=${show(resCm)}"
+
+export pure func zoomViewKey(rung: Rung, masterSha256: string, resCm: int) -> string =
+  sha256Hex(zoomViewCanonical(rung, masterSha256, resCm))
+
+export pure func individualViewCanonical(masterSha256: string, mode: string, resCm: int, px: int) -> string =
+  "${viewSchemaVersion()}|rung=individual|master=${masterSha256}|mode=${mode}|res_cm=${show(resCm)}|px=${show(px)}"
+
+export pure func individualViewKey(masterSha256: string, mode: string, resCm: int, px: int) -> string =
+  sha256Hex(individualViewCanonical(masterSha256, mode, resCm, px))
+
+-- ------------------------------------------------------------------ light-age captions (§4 rule 3, AC6)
+
+-- Earth year the light left the world when the ship looked at `lookEarthYear` across `lightAgeYears`.
+export pure func emittedYear(lookEarthYear: float, lightAgeYears: float) -> float =
+  lookEarthYear - lightAgeYears
+
+-- Standard light-age clause included in every view caption (AC6).
+export pure func lightAgeClause(lookEarthYear: float, lightAgeYears: float) -> string =
+  "as its light left it, Earth year ${f1(emittedYear(lookEarthYear, lightAgeYears))} (light ${f1(lightAgeYears)} years old when the ship looked)"
+
+export pure func skyCaption(surveyName: string, epoch: string, lookEarthYear: float, lightAgeYears: float) -> string =
+  "Archive sky (${surveyName}, epoch ${epoch}) · Earth's survey, not this ship's view · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func scopeCaption(distanceLy: float, lookEarthYear: float, lightAgeYears: float) -> string =
+  "The 10 m telescope (True) at ${f1(distanceLy)} ly · unresolved point and spectrum · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func mapCaption(turns: int, snrPerHour: float, lookEarthYear: float, lightAgeYears: float) -> string =
+  "Light-curve map (Processed) · ${show(turns)} turns · S/N ${f1(snrPerHour)}/h · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func lensCaption(lensName: string, px: int, snr: float, lookEarthYear: float, lightAgeYears: float) -> string =
+  "${lensName}'s lens (Processed) · ${show(px)} px · S/N ${f1(snr)} · reconstructed, surface painted · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func approachCaption(rangeAu: float, px: int, lookEarthYear: float, lightAgeYears: float) -> string =
+  "Approach at ${f2(rangeAu)} AU · ${show(px)} px · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func orbitCaption(lookEarthYear: float, lightAgeYears: float, oldVisit: bool) -> string =
+  if oldVisit
+  then "In orbit, Earth year ${f1(lookEarthYear)} (generated) · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+  else "In orbit (generated, photometric) · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func zoomCaption(rung: Rung, site: int, kind: string, resCm: float, lookEarthYear: float, lightAgeYears: float) -> string =
+  "${rungLabel(rung)} · site ${show(site + 1)}, ${kind} · ${f1(resCm)} cm resolution (generated) · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func individualCaption(mode: string, altKm: float, resCm: float, elementsTall: int, lookEarthYear: float, lightAgeYears: float) -> string =
+  if mode == "processed"
+  then "Individual from ${f1(altKm)} km (Processed) · ${f1(resCm)} cm, ${show(elementsTall)} elements tall · recovered from 64 short exposures · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+  else "Individual from ${f1(altKm)} km (True) · ${f1(resCm)} cm, ${show(elementsTall)} elements tall · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+
+export pure func captionForRung(
+  r: Rung,
+  lensName: string,
+  distanceLy: float,
+  px: int,
+  snr: float,
+  lookEarthYear: float,
+  lightAgeYears: float
+) -> string = match r {
+  RungSky => skyCaption("PanSTARRS/2MASS", "survey", lookEarthYear, lightAgeYears),
+  RungScope => scopeCaption(distanceLy, lookEarthYear, lightAgeYears),
+  RungMap => mapCaption(3, snr, lookEarthYear, lightAgeYears),
+  RungLens => lensCaption(lensName, px, snr, lookEarthYear, lightAgeYears),
+  RungApproach => approachCaption(10.0, px, lookEarthYear, lightAgeYears),
+  RungOrbit => orbitCaption(lookEarthYear, lightAgeYears, false),
+  _ => zoomCaption(r, 0, "heartland", 8.1, lookEarthYear, lightAgeYears)
+}
+
+-- ------------------------------------------------------------------ observe 0.11.0 imaging & drag (OB-218..OB-232, D-216)
+
+export pure func earthGmM3S2() -> float = 3.986004418e14
+export pure func bubbleRadiusM() -> float = 100.0
+export pure func defaultMEffKg() -> float = 1.0
+export pure func earthAirSeeingM() -> float = 0.046
+export pure func walkerLengthM() -> float = 2.7
+export pure func pictureLambdaM() -> float = 550.0e-9
+export pure func shipApertureM() -> float = 10.0
+export pure func rhoAt400Km() -> float = 2.803e-12
+export pure func rhoAt1000Km() -> float = 3.561e-15
+export pure func rhoAt100Km() -> float = 5.604e-7
+export pure func rhoAt110Km() -> float = 9.708e-8
+
+-- Earned lens image pixel count (OB-221..OB-223) via sunholo/observe/imaging.
+export pure func lensImagePixelsFor(
+  distanceLy: float,
+  focalAu: float,
+  apertureM: float,
+  integrationDays: float,
+  snrTarget: float,
+  dark: bool,
+  massSun: float,
+  radiusSun: float,
+  teffK: float
+) -> int = {
+  let distM = distanceLy * lightYearM();
+  let zM = focalAu * auM();
+  let imgD = 2.0 * imageRadiusM(earthRadiusM(), zM, distM);
+  let gm = massSun * solarGmM3S2();
+  let s = if dark then darkLensSnrPerRootS(gm, zM, apertureM, distM, 1.0, 1.0)
+    else if radiusSun == 1.0 && massSun == 1.0 && teffK == 5772.0 then coronaLimitedSnrPerRootS(zM, apertureM, distM, 1.0, 1.0)
+    else starCoronaSnrPerRootS(massSun, radiusSun, teffK, 1.05, apertureM, distM, 1.0, 1.0);
+  let tS = integrationDays * 86400.0;
+  let px = lensImagePixels(tS, imgD, s, apertureM, snrTarget);
+  if px < 1.0 then 1 else roundInt(px)
+}
+
+-- The four approach frames (§2.3, OB-218): range (AU) and disc pixels across.
+export pure func approachFrames(apertureM: float, lambdaM: float) -> [(float, int)] =
+  map(\rAu. (rAu, roundInt(discResolutionElements(earthRadiusM(), rAu * auM(), lambdaM, apertureM))),
+    [173.1, 50.0, 10.0, 1.241])
+
+-- Survey orbit altitudes (§2.6.1, §2.6.7, D-204, D-216).
+export type OrbitAltitude = Alt1000Km | Alt400Km | AltFloat deriving (Eq)
+
+export pure func altitudeId(alt: OrbitAltitude) -> string = match alt {
+  Alt1000Km => "1000km",
+  Alt400Km => "400km",
+  AltFloat => "float"
+}
+
+export pure func floatHeightM(mEffKg: float, rM: float) -> float = {
+  let rho = floatDensityKgM3(mEffKg, rM);
+  let clamped = if rho > rhoAt100Km() then rhoAt100Km()
+    else if rho < rhoAt110Km() then rhoAt110Km()
+    else rho;
+  floatAltitudeM(clamped, rhoAt100Km(), rhoAt110Km())
+}
+
+export pure func altitudeMeters(alt: OrbitAltitude, mEffKg: float, rM: float) -> float = match alt {
+  Alt1000Km => 1000000.0,
+  Alt400Km => 400000.0,
+  AltFloat => floatHeightM(mEffKg, rM)
+}
+
+export pure func orbitAirDensity(alt: OrbitAltitude, mEffKg: float, rM: float) -> float = match alt {
+  Alt1000Km => rhoAt1000Km(),
+  Alt400Km => rhoAt400Km(),
+  AltFloat => floatDensityKgM3(mEffKg, rM)
+}
+
+-- Atmospheric drag load at an orbit altitude (OB-228). At AltFloat drifting with the wind, drag is 0.
+export pure func orbitDragLoad(alt: OrbitAltitude, rM: float) -> Load = match alt {
+  AltFloat => { forceN: 0.0, kgPerS: 0.0, beamW: 0.0 },
+  _ => {
+    let hM = altitudeMeters(alt, defaultMEffKg(), rM);
+    let rho = orbitAirDensity(alt, defaultMEffKg(), rM);
+    let v = circularSpeedMs(earthGmM3S2(), earthRadiusM() + hM);
+    orbitDrag(rho, v, rM)
+  }
+}
+
+-- D-216: CHARGE the 1,000 km orbit's drag as well as the 400 km orbit's.
+-- Returns the free-mass charge (kg, positive) for station-keeping over `days` at `alt`.
+export pure func orbitDragChargeKg(alt: OrbitAltitude, days: float, rM: float) -> float = {
+  let load = orbitDragLoad(alt, rM);
+  let secs = if days > 0.0 then days * 86400.0 else 0.0;
+  load.kgPerS * secs
+}
+
+-- Sidereal equatorial air speed (m/s) at altitude `hM` on an Earth twin (matches OB-230/OB-232).
+pure func earthAirSpeedMs(hM: float) -> float =
+  2.0 * pi() * (earthRadiusM() + hM) / 86164.0
+
+-- Hohmann transfer mass (kg) from the default 1,000 km orbit down to `alt` (OB-230 for AltFloat).
+export pure func deorbitMassFrom1000KmKg(alt: OrbitAltitude, mEffKg: float, bubbleR: float) -> float = match alt {
+  Alt1000Km => 0.0,
+  Alt400Km => {
+    let r1 = earthRadiusM() + 1000000.0;
+    let r2 = earthRadiusM() + 400000.0;
+    let v1 = circularSpeedMs(earthGmM3S2(), r1);
+    let v2 = circularSpeedMs(earthGmM3S2(), r2);
+    let vp1 = sqrt(earthGmM3S2() * (2.0 / r1 - 2.0 / (r1 + r2)));
+    let vp2 = sqrt(earthGmM3S2() * (2.0 / r2 - 2.0 / (r1 + r2)));
+    let dv = absF(v1 - vp1) + absF(vp2 - v2);
+    photonDriveMassKg(mEffKg, dv)
+  },
+  AltFloat => {
+    let hf = floatHeightM(mEffKg, bubbleR);
+    (deorbitToFloat(earthGmM3S2(), earthRadiusM(), 1000000.0, hf, mEffKg, earthAirSpeedMs(hf))).burn.massKg
+  }
+}
+
+-- Climb back from the buoyant float to circular orbit at float altitude (OB-232).
+export pure func climbFromFloatBurn(mEffKg: float, bubbleR: float) -> Burn = {
+  let hf = floatHeightM(mEffKg, bubbleR);
+  climbFromFloat(earthGmM3S2(), earthRadiusM(), hf, mEffKg, earthAirSpeedMs(hf))
+}
+
+-- Full bound cost & resolution summary for a survey altitude card (D-21, §2.6.7, D-216).
+export type OrbitCost = {
+  altitudeId: string,
+  altitudeKm: float,
+  transferMassKg: float,
+  dragMassKg: float,
+  totalMassKg: float,
+  dragKgPerDay: float,
+  beamW: float,
+  charged: bool,
+  trueResCm: float,
+  processedResCm: float,
+  walkerTrueElements: float,
+  walkerProcessedElements: float
+} deriving (Eq)
+
+export pure func orbitStationCost(alt: OrbitAltitude, days: float, mEffKg: float, bubbleR: float) -> OrbitCost = {
+  let hM = altitudeMeters(alt, mEffKg, bubbleR);
+  let load = orbitDragLoad(alt, bubbleR);
+  let dragKg = orbitDragChargeKg(alt, days, bubbleR);
+  let transferKg = deorbitMassFrom1000KmKg(alt, mEffKg, bubbleR);
+  let res = groundResolution(hM, pictureLambdaM(), shipApertureM(), earthAirSeeingM());
+  {
+    altitudeId: altitudeId(alt),
+    altitudeKm: hM / 1000.0,
+    transferMassKg: transferKg,
+    dragMassKg: dragKg,
+    totalMassKg: transferKg + dragKg,
+    dragKgPerDay: load.kgPerS * 86400.0,
+    beamW: load.beamW,
+    charged: match alt { AltFloat => false, _ => true },
+    trueResCm: res.trueM * 100.0,
+    processedResCm: res.diffractionM * 100.0,
+    walkerTrueElements: walkerLengthM() / res.trueM,
+    walkerProcessedElements: walkerLengthM() / res.diffractionM
+  }
+}
