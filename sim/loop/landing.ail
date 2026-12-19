@@ -1,17 +1,39 @@
 module stapledons/sim/loop/landing
 
--- R3-LOOP-LANDING-CONTACT M2 (design_docs/planned/r3/loop-landing-contact.md §§0-1, §9-§10;
--- AC4, AC17; ledger D-69, D-203, D-207): pure helpers for the bubble's effective mass (m_eff),
--- the at-rest rule, ceiling (c), and altitude validation.
+-- R3-LOOP-LANDING-CONTACT M2/M3/M4 (design_docs/planned/r3/loop-landing-contact.md §§0-3, §6, §9-§10;
+-- AC4-AC7, AC12-AC13, AC17; ledger D-21, D-68, D-69, D-203, D-204, D-205, D-207):
+--   M2: m_eff floor/ceiling (c), at-rest rule, altitude validation
+--   M3: atmosphere/buoyancy, ballast ladder, altitude transitions (orbit1000/orbit400/float/ground),
+--       resting physics (socket, wind holding/sliding, crush disc, water draft/no-dive), and pure
+--       landing card data + Action builder (D-21)
+--   M4: ActEvidence v2 (id, actSeq, origin, originPos, visibility, payload), reachAt, delivery helpers,
+--       builders for survey altitudes/float/descent/landing/signalling/lift-off/plan-home,
+--       ContactRecord, and bundled ContactState for GameState (keeping GameState compact for BC001).
 --
--- Pure and strict-bytecode clean: imports only std/* and sunholo/relativity/bubble (gate 3).
--- No truth import, no state.ail import, no I/O. M3+ (landing/lift cards, strikes, screens) builds
--- on these helpers without modifying the M2 contract.
+-- Pure and strict-bytecode clean: imports only std/*, ./types (Action, Cost),
+-- pkg/sunholo/relativity/*, pkg/sunholo/observe/*, and pkg/sunholo/celestial/kepler.
+-- No truth import, no state.ail import, no I/O. Client modules MUST NOT import this module
+-- (enforced by R13 in tools/loop_firewall.sh).
 
-import pkg/sunholo/relativity/bubble (displacedVolume, floatDensity)
-import std/list (any)
+import stapledons/sim/loop/types (Action, Cost)
+import pkg/sunholo/relativity/bubble (
+  displacedVolume, floatDensity, standardDensity1976, standardFloatAltitude1976,
+  isothermalFloatAltitude, bobPeriod, terminalSpeed, windForce, crushRadius
+)
+import pkg/sunholo/relativity/medium (julianYearS)
+import pkg/sunholo/observe/survey (
+  Load, Burn, circularSpeedMs, floatAltitudeM, deorbitToFloat, climbFromFloat,
+  holdAgainstWind, photonDriveMassKg
+)
+import pkg/sunholo/observe/constants (earthRadiusM, pi)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub, dot)
+import std/list (any, map, find)
+import std/math (sqrt, log, cos, sin, floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (formatFixed)
+
+-- ------------------------------------------------------------------ M2: constants, floor, ceiling, at-rest
 
 -- The contact rules version a new game plays (Setup.contactRules, header "contact_rules").
 -- Runs recorded before M2 omit the field, decode as 0, and replay unchanged with m_eff fixed at
@@ -36,6 +58,14 @@ export pure func defaultBubbleRadiusM() -> float = 100.0
 
 -- Earth twin sea-level air density, US Standard Atmosphere 1976 (kg/m^3; §2.1).
 export pure func earthSeaLevelDensity() -> float = 1.225
+
+-- US Standard Atmosphere 1976 anchor densities and Earth GM (matching OB-229..OB-232 / viewbank.ail).
+export pure func earthGmM3S2() -> float = 3.986004418e14
+export pure func earthRhoAt100Km() -> float = 5.604e-7
+export pure func earthRhoAt110Km() -> float = 9.708e-8
+export pure func earthAirMolarMassKgMol() -> float = 0.0289644
+export pure func earthDensityScaleHeightM() -> float = 10420.0
+export pure func stefanBoltzmannW() -> float = 5.670374419e-8
 
 -- Valid altitude states (§10).
 export pure func allAltitudes() -> [string] = ["orbit1000", "orbit400", "float", "ground", "descending"]
@@ -65,8 +95,14 @@ export pure func shipContentsKg(freeMassKg: float, startFreeMassKg: float) -> fl
 }
 
 pure func inRadiusDomain(r: float) -> bool = r == r && r >= 1.0e-12 && r <= 1.0e40
-
 pure func inMassDomain(m: float) -> bool = m == m && m >= 1.0e-12 && m <= 1.0e40
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+pure func minF(a: float, b: float) -> float = if a < b then a else b
+pure func ceilInt(x: float) -> int = {
+  let n = floatToInt(floor(x));
+  if intToFloat(n) < x then n + 1 else n
+}
 
 -- Touchdown mass rho_ground * V (kg; HB-150: 5,131 t for Earth sea-level air at R = 100 m).
 export pure func touchdownMassKg(rhoGround: float, radiusM: float) -> float =
@@ -107,11 +143,6 @@ export pure func checkAtRestForMeff(contactRules: int, phase: string, altitude: 
   else Ok(true)
 
 -- Full M2 validation for changing m_eff:
---   1. contact_rules >= 1 (old runs replay unchanged)
---   2. at-rest rule: phase == "docked" and valid altitude != "descending"
---   3. finite/domain checks on inputs
---   4. floor: targetKg >= 1.0 kg (D-69)
---   5. ceiling (c): targetKg <= max(contentsKg, 2 * rhoLocal * V)
 export pure func validateMeffChange(contactRules: int, phase: string, altitude: string, contentsKg: float, rhoLocal: float, radiusM: float, targetKg: float) -> Result[float, string] =
   match checkAtRestForMeff(contactRules, phase, altitude) {
     Err(e) => Err(e),
@@ -128,9 +159,697 @@ export pure func validateMeffChange(contactRules: int, phase: string, altitude: 
       }
   }
 
--- Minimal M2 altitude validation (no M3 landing/lift cards or descent steps yet).
+-- Minimal M2 altitude validation.
 export pure func validateAltitudeAt(contactRules: int, phase: string, alt: string) -> Result[string, string] =
   if contactRules < 1 then Err("altitude changes are disabled in runs recorded before contact_rules")
   else if phase == "ended" then Err("cannot change altitude: the run has ended")
   else if phase == "in_flight" then Err("cannot change altitude in flight")
   else validateAltitude(alt)
+
+-- ------------------------------------------------------------------ M3: atmosphere & buoyancy (§2.1)
+
+-- Atmospheric and surface parameters for a world the ship can orbit/float/land on.
+-- Defaults use firm soil bearing capacity 2e5 Pa (Design, §2.3) and thermal limit > 500 K (Design, OQ-L8).
+export type AtmoParams = {
+  name: string,
+  rhoGroundKgM3: float,
+  tempK: float,
+  gravityMs2: float,
+  muKgMol: float,
+  isEarthTwin: bool,
+  hasWater: bool,
+  bubbleRadiusM: float,
+  planetRadiusM: float,
+  planetGmM3S2: float,
+  soilBearingPa: float
+}
+
+export pure func defaultSoilBearingPa() -> float = 200000.0
+export pure func hotWorldTempLimitK() -> float = 500.0
+export pure func seawaterDensityKgM3() -> float = 1025.0
+
+export pure func earthTwinAtmo() -> AtmoParams = {
+  name: "Earth twin",
+  rhoGroundKgM3: earthSeaLevelDensity(),
+  tempK: 288.15,
+  gravityMs2: 9.80665,
+  muKgMol: earthAirMolarMassKgMol(),
+  isEarthTwin: true,
+  hasWater: true,
+  bubbleRadiusM: defaultBubbleRadiusM(),
+  planetRadiusM: earthRadiusM(),
+  planetGmM3S2: earthGmM3S2(),
+  soilBearingPa: defaultSoilBearingPa()
+}
+
+export pure func airlessAtmo(name: string, gravityMs2: float, planetRadiusM: float, planetGmM3S2: float) -> AtmoParams = {
+  name: name,
+  rhoGroundKgM3: 0.0,
+  tempK: 100.0,
+  gravityMs2: gravityMs2,
+  muKgMol: earthAirMolarMassKgMol(),
+  isEarthTwin: false,
+  hasWater: false,
+  bubbleRadiusM: defaultBubbleRadiusM(),
+  planetRadiusM: planetRadiusM,
+  planetGmM3S2: planetGmM3S2,
+  soilBearingPa: defaultSoilBearingPa()
+}
+
+export pure func alienAtmo(name: string, rhoGroundKgM3: float, tempK: float, gravityG: float, muKgMol: float, hasWater: bool) -> AtmoParams = {
+  let g = if gravityG > 0.0 then gravityG else 1.0;
+  let gMs2 = g * 9.80665;
+  {
+    name: name,
+    rhoGroundKgM3: maxF(0.0, rhoGroundKgM3),
+    tempK: maxF(1.0, tempK),
+    gravityMs2: gMs2,
+    muKgMol: if muKgMol > 0.0 then muKgMol else earthAirMolarMassKgMol(),
+    isEarthTwin: false,
+    hasWater: hasWater,
+    bubbleRadiusM: defaultBubbleRadiusM(),
+    planetRadiusM: earthRadiusM(),
+    planetGmM3S2: earthGmM3S2() * g,
+    soilBearingPa: defaultSoilBearingPa()
+  }
+}
+
+export pure func hasAtmosphere(atmo: AtmoParams) -> bool =
+  atmo.rhoGroundKgM3 > 0.0 && atmo.rhoGroundKgM3 == atmo.rhoGroundKgM3
+
+export pure func isTooHotToStay(atmo: AtmoParams) -> bool = atmo.tempK >= hotWorldTempLimitK()
+
+export pure func groundInfraredWm2(tempK: float) -> float =
+  if tempK > 0.0 && tempK == tempK then stefanBoltzmannW() * tempK * tempK * tempK * tempK else 0.0
+
+-- Sidereal equatorial air speed (m/s) at altitude hM (matches OB-230/OB-232 for Earth twin).
+export pure func airSpeedAtM(atmo: AtmoParams, hM: float) -> float =
+  if atmo.isEarthTwin then 2.0 * pi() * (atmo.planetRadiusM + hM) / 86164.0 else 0.0
+
+-- Float altitude (m) for effective mass mEffKg:
+--   Earth twin, dense air (rho >= rho(86 km)): exact US Standard Atmosphere 1976 (bubble.standardFloatAltitude1976)
+--   Earth twin, thin upper air (1 kg -> 104.9 km): OB-229 log-linear interpolation (survey.floatAltitudeM)
+--   Alien world: isothermal model (bubble.isothermalFloatAltitude; ~24% overestimate noted on card)
+export pure func floatAltitudeAtM(atmo: AtmoParams, meffKg: float) -> float =
+  if not hasAtmosphere(atmo) || not inMassDomain(meffKg) || not inRadiusDomain(atmo.bubbleRadiusM) then 0.0
+  else if atmo.isEarthTwin then {
+    let rho = floatDensity(meffKg, atmo.bubbleRadiusM);
+    if rho >= atmo.rhoGroundKgM3 then 0.0
+    else if rho >= standardDensity1976(86000.0) then standardFloatAltitude1976(meffKg, atmo.bubbleRadiusM)
+    else {
+      let clamped = maxF(earthRhoAt110Km(), minF(earthRhoAt100Km(), rho));
+      floatAltitudeM(clamped, earthRhoAt100Km(), earthRhoAt110Km())
+    }
+  } else isothermalFloatAltitude(atmo.rhoGroundKgM3, atmo.tempK, atmo.gravityMs2, atmo.muKgMol, meffKg, atmo.bubbleRadiusM)
+
+export pure func floatModelNote(atmo: AtmoParams) -> string =
+  if atmo.isEarthTwin then "US Standard Atmosphere 1976 profile (OB-229)"
+  else "isothermal model (about 24% high on an Earth twin)"
+
+-- True iff the ship touches down on the ground (m_eff strictly exceeds rho_ground * V; §2.1, AC5).
+export pure func canTouchDown(meffKg: float, rhoGround: float, radiusM: float) -> bool = {
+  let td = touchdownMassKg(rhoGround, radiusM);
+  td > 0.0 && meffKg > td
+}
+
+-- ------------------------------------------------------------------ M3: ballast ladder & lift-off (§2.2, §2.4, AC5)
+
+export pure func ladderPreTouchdownFrac() -> float = 0.95
+export pure func touchdownOverweightFrac() -> float = 0.02
+export pure func ladderStepSettleS() -> float = 600.0
+
+-- Number of density-doubling steps from meffStartKg (default 1 kg) to touchdownMassKg (§2.2).
+-- Earth twin (1 kg -> 5,131 t): ceil(ln(5,131,268) / ln(2)) = 23 steps.
+export pure func ladderSteps(rhoGround: float, meffStartKg: float, radiusM: float) -> int = {
+  let td = touchdownMassKg(rhoGround, radiusM);
+  if td <= 0.0 || meffStartKg <= 0.0 || meffStartKg >= td then 0
+  else ceilInt(log(td / meffStartKg) / log(2.0))
+}
+
+-- Mass (kg) at 0-based ladder step idx (doubling each step; last step hangs at 0.95*td, final at 1.02*td).
+export pure func ladderStepMassKg(meffStartKg: float, tdKg: float, stepIdx: int, totalSteps: int) -> float =
+  if stepIdx <= 0 then meffStartKg
+  else if stepIdx >= totalSteps then tdKg * (1.0 + touchdownOverweightFrac())
+  else if stepIdx == totalSteps - 1 then tdKg * ladderPreTouchdownFrac()
+  else minF(tdKg * ladderPreTouchdownFrac(), meffStartKg * pow2(stepIdx))
+
+pure func pow2(n: int) -> float = if n <= 0 then 1.0 else 2.0 * pow2(n - 1)
+
+export pure func ladderTotalTimeS(steps: int) -> float =
+  if steps > 0 then intToFloat(steps) * ladderStepSettleS() else 0.0
+
+export pure func ladderBobPeriodS(atmo: AtmoParams) -> float = {
+  let hRho = if atmo.isEarthTwin then earthDensityScaleHeightM() else (8.31432 * atmo.tempK / (atmo.muKgMol * atmo.gravityMs2));
+  bobPeriod(hRho, atmo.gravityMs2)
+}
+
+-- Touchdown terminal speed at 2% overweight (HB-156: 5.11 m/s on Earth twin, C_d = 2).
+export pure func touchdownSpeedMs(radiusM: float, gravityMs2: float) -> float =
+  terminalSpeed(touchdownOverweightFrac(), radiusM, gravityMs2)
+
+-- Kinetic energy on touchdown (J): 0.5 * (m_eff + 0.5 * rho * V) * v^2 (~1.0e8 J on Earth twin).
+export pure func touchdownEnergyJ(rhoGround: float, radiusM: float, gravityMs2: float) -> float = {
+  let td = touchdownMassKg(rhoGround, radiusM);
+  let v = touchdownSpeedMs(radiusM, gravityMs2);
+  0.5 * (td * (1.0 + touchdownOverweightFrac() + 0.5)) * v * v
+}
+
+-- Buoyant lift-off terminal climb speed at m_eff << rho * V (HB-155: 36.2 m/s on Earth twin, C_d = 2).
+export pure func liftOffSpeedMs(radiusM: float, gravityMs2: float) -> float =
+  terminalSpeed(1.0, radiusM, gravityMs2)
+
+-- Buoyant climb time (s) from ground to float altitude (~48 min on Earth twin, HB-155).
+export pure func liftOffTimeS(floatAltM: float, radiusM: float, gravityMs2: float) -> float = {
+  let v = liftOffSpeedMs(radiusM, gravityMs2);
+  if v > 0.0 && floatAltM > 0.0 then floatAltM / v else 0.0
+}
+
+-- Drive mass spent on the ladder, resting on the ground, or buoyant lift-off below the float (AC5: 0.0).
+export pure func driveMassBelowFloatKg() -> float = 0.0
+
+-- De-orbit burn from orbit altitude hOrbitM down to the buoyant float (OB-230: 241 m/s, 0.80 mg, 2.9e7 J entry).
+export pure func deorbitToFloatBurn(atmo: AtmoParams, hOrbitM: float, meffKg: float) -> { burn: Burn, entryJ: float } = {
+  let hf = floatAltitudeAtM(atmo, meffKg);
+  let airMs = airSpeedAtM(atmo, hf);
+  let h1 = if hOrbitM > hf then hOrbitM else hf + 1.0;
+  let res = deorbitToFloat(atmo.planetGmM3S2, atmo.planetRadiusM, h1, hf, meffKg, airMs);
+  { burn: res.burn, entryJ: meffKg * res.airJPerKg }
+}
+
+-- Climb burn from buoyant float to circular orbit at float altitude (OB-232: 7.37 km/s, 24.6 mg).
+export pure func climbFromFloatBurn(atmo: AtmoParams, meffKg: float) -> Burn = {
+  let hf = floatAltitudeAtM(atmo, meffKg);
+  let airMs = airSpeedAtM(atmo, hf);
+  climbFromFloat(atmo.planetGmM3S2, atmo.planetRadiusM, hf, meffKg, airMs)
+}
+
+-- Hold against wind load at density rho (OB-231: 50 m/s at float -> 5.4 g/day, 5.6 GW beam).
+export pure func windHoldLoad(rho: float, windMs: float, radiusM: float) -> Load =
+  holdAgainstWind(rho, windMs, radiusM)
+
+-- Hohmann transfer mass (kg) between orbit1000 and orbit400.
+export pure func orbitTransferMassKg(atmo: AtmoParams, h1M: float, h2M: float, meffKg: float) -> float = {
+  let r1 = atmo.planetRadiusM + h1M;
+  let r2 = atmo.planetRadiusM + h2M;
+  let v1 = circularSpeedMs(atmo.planetGmM3S2, r1);
+  let v2 = circularSpeedMs(atmo.planetGmM3S2, r2);
+  let vp1 = sqrt(atmo.planetGmM3S2 * (2.0 / r1 - 2.0 / (r1 + r2)));
+  let vp2 = sqrt(atmo.planetGmM3S2 * (2.0 / r2 - 2.0 / (r1 + r2)));
+  let dv = absF(v1 - vp1) + absF(vp2 - v2);
+  photonDriveMassKg(meffKg, dv)
+}
+
+-- ------------------------------------------------------------------ M3: altitude transitions (§10)
+
+export type AltitudeTransition = {
+  fromAlt: string,
+  toAlt: string,
+  driveMassKg: float,
+  durationS: float,
+  newMeffKg: float,
+  beamW: float,
+  entryJ: float,
+  steps: int,
+  description: string
+}
+
+-- Validate a single-step transition across orbit1000 <-> orbit400 <-> float <-> ground.
+-- Direct orbit <-> ground jumps are refused (must pass through float).
+-- Below the float (float <-> ground), driveMassKg is ALWAYS 0.0 (AC5).
+export pure func validateAltitudeTransition(contactRules: int, phase: string, fromAlt: string, toAlt: string, atmo: AtmoParams, meffKg: float) -> Result[AltitudeTransition, string] =
+  if contactRules < 1 then Err("altitude transitions are disabled in runs recorded before contact_rules")
+  else if phase == "ended" then Err("cannot change altitude: the run has ended")
+  else if phase != "docked" then Err("cannot change altitude while ${phase}: must be docked at rest")
+  else if not isValidAltitude(fromAlt) then Err("unknown current altitude: ${fromAlt}")
+  else if not isValidAltitude(toAlt) then Err("unknown target altitude: ${toAlt}")
+  else if fromAlt == toAlt then Err("already at ${toAlt}")
+  else if fromAlt == "descending" || toAlt == "descending" then Err("cannot transition directly via descending state")
+  else if fromAlt == "orbit1000" && toAlt == "orbit400" then
+    Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: orbitTransferMassKg(atmo, 1000000.0, 400000.0, meffKg), durationS: 2700.0, newMeffKg: meffKg, beamW: 1.55e9, entryJ: 0.0, steps: 0, description: "Hohmann transfer from 1,000 km to 400 km orbit" })
+  else if fromAlt == "orbit400" && toAlt == "orbit1000" then
+    Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: orbitTransferMassKg(atmo, 400000.0, 1000000.0, meffKg), durationS: 2700.0, newMeffKg: meffKg, beamW: 0.0, entryJ: 0.0, steps: 0, description: "Hohmann transfer from 400 km to 1,000 km orbit" })
+  else if (fromAlt == "orbit1000" || fromAlt == "orbit400") && toAlt == "float" then
+    if not hasAtmosphere(atmo) then Err("cannot descend to float on ${atmo.name}: no atmosphere")
+    else {
+      let h0 = if fromAlt == "orbit1000" then 1000000.0 else 400000.0;
+      let db = deorbitToFloatBurn(atmo, h0, meffKg);
+      Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: db.burn.massKg, durationS: 1800.0, newMeffKg: meffKg, beamW: 0.0, entryJ: db.entryJ, steps: 0, description: "De-orbit to buoyant float with upper-air meteor streak" })
+    }
+  else if fromAlt == "float" && toAlt == "ground" then
+    if not hasAtmosphere(atmo) then Err("cannot land on ${atmo.name}: no atmosphere for ballast ladder")
+    else if isTooHotToStay(atmo) then Err("cannot land on ${atmo.name}: surface ${formatFixed(atmo.tempK, 0)} K exceeds thermal limit")
+    else {
+      let td = touchdownMassKg(atmo.rhoGroundKgM3, atmo.bubbleRadiusM);
+      let steps = ladderSteps(atmo.rhoGroundKgM3, defaultMeffKg(), atmo.bubbleRadiusM);
+      Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: driveMassBelowFloatKg(), durationS: ladderTotalTimeS(steps), newMeffKg: 1.5 * td, beamW: 0.0, entryJ: 0.0, steps: steps, description: "Ballast ladder descent (${show(steps)} steps, zero drive mass)" })
+    }
+  else if fromAlt == "ground" && toAlt == "float" then {
+    let hf = floatAltitudeAtM(atmo, defaultMeffKg());
+    let dur = liftOffTimeS(hf, atmo.bubbleRadiusM, atmo.gravityMs2);
+    Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: driveMassBelowFloatKg(), durationS: dur, newMeffKg: defaultMeffKg(), beamW: 0.0, entryJ: 0.0, steps: 0, description: "Buoyant lift-off to float (m_eff lowered to 1 kg, zero drive mass)" })
+  }
+  else if fromAlt == "float" && (toAlt == "orbit1000" || toAlt == "orbit400") then {
+    let cb = climbFromFloatBurn(atmo, defaultMeffKg());
+    let extra = if toAlt == "orbit1000" then orbitTransferMassKg(atmo, floatAltitudeAtM(atmo, defaultMeffKg()), 1000000.0, defaultMeffKg()) else 0.0;
+    Ok({ fromAlt: fromAlt, toAlt: toAlt, driveMassKg: cb.massKg + extra, durationS: 1800.0, newMeffKg: defaultMeffKg(), beamW: 0.0, entryJ: 0.0, steps: 0, description: "Climb from buoyant float to ${toAlt}" })
+  }
+  else Err("cannot transition directly from ${fromAlt} to ${toAlt}; pass through float")
+
+-- ------------------------------------------------------------------ M3: resting physics (§2.3, AC7)
+
+export pure func restWeightPresets() -> [(string, string, float)] = [
+  ("light", "Light (1.2x)", 1.2),
+  ("standard", "Standard (1.5x)", 1.5),
+  ("heavy", "Heavy (2.0x)", 2.0)
+]
+
+-- Net downward weight (N) resting on the ground: max(0, (m_eff - rho*V) * g).
+export pure func netWeightN(meffKg: float, rhoGround: float, radiusM: float, gravityMs2: float) -> float = {
+  let td = touchdownMassKg(rhoGround, radiusM);
+  if meffKg > td && gravityMs2 > 0.0 then (meffKg - td) * gravityMs2 else 0.0
+}
+
+-- Soil contact area (m^2) for a given resting weight and soil bearing capacity (Pa).
+export pure func socketAreaM2(weightN: float, bearingPa: float) -> float =
+  if weightN > 0.0 && bearingPa > 0.0 then weightN / bearingPa else 0.0
+
+-- Socket depth (m) in firm soil for a sphere of radius R resting with weight W on bearing capacity P.
+-- Contact disc area A = pi * r_c^2 = W / P, exact depth h = R - sqrt(R^2 - r_c^2).
+-- Earth twin 2x weight (5.03e7 N), 2e5 Pa: A = 252 m^2, h = 0.40 m (§2.3).
+export pure func socketDepthM(weightN: float, bearingPa: float, radiusM: float) -> float = {
+  let area = socketAreaM2(weightN, bearingPa);
+  if area <= 0.0 || radiusM <= 0.0 then 0.0
+  else {
+    let rc2 = area / pi();
+    let r2 = radiusM * radiusM;
+    if rc2 >= r2 then radiusM else radiusM - sqrt(r2 - rc2)
+  }
+}
+
+-- Socket wall slope tan(theta) = sqrt(2Rh - h^2) / (R - h) where cos(theta) = (R - h)/R (§2.3).
+export pure func socketSlopeTan(radiusM: float, depthM: float) -> float =
+  if radiusM <= 0.0 || depthM <= 0.0 then 0.0
+  else if depthM >= radiusM then 1.0e12
+  else {
+    let num = sqrt(depthM * (2.0 * radiusM - depthM));
+    let den = radiusM - depthM;
+    num / den
+  }
+
+-- Maximum lateral wind force (N) the socket slope holds without sliding: W * tan(theta).
+export pure func maxHeldWindForceN(weightN: float, radiusM: float, depthM: float) -> float =
+  if weightN <= 0.0 then 0.0 else weightN * socketSlopeTan(radiusM, depthM)
+
+-- Maximum wind speed (m/s) the socket slope holds (C_d = 2 specular sphere; §2.3).
+export pure func maxHeldWindSpeedMs(weightN: float, rhoGround: float, radiusM: float, depthM: float) -> float = {
+  let fMax = maxHeldWindForceN(weightN, radiusM, depthM);
+  let denom = rhoGround * pi() * radiusM * radiusM;
+  if fMax <= 0.0 || denom <= 0.0 then 0.0 else sqrt(fMax / denom)
+}
+
+-- True iff wind speed wMs beats the socket and slides the frictionless bubble across the ground (AC7).
+export pure func windSlides(windMs: float, weightN: float, rhoGround: float, radiusM: float, depthM: float) -> bool =
+  windForce(rhoGround, windMs, radiusM) > maxHeldWindForceN(weightN, radiusM, depthM)
+
+-- True iff a site slope (degrees) can be held by the socket.
+export pure func slopeCanHold(slopeDeg: float, radiusM: float, depthM: float) -> bool = {
+  let rad = absF(slopeDeg) * pi() / 180.0;
+  let tanSlope = sin(rad) / cos(rad);
+  tanSlope <= socketSlopeTan(radiusM, depthM)
+}
+
+-- Horizontal crush disc (HB-158, §2.3): radius (m), area (m^2), area (hectares).
+export pure func crushDiscRadiusM(radiusM: float, heightM: float) -> float =
+  if not inRadiusDomain(radiusM) || heightM < 0.0 || heightM > 2.0 * radiusM then 0.0
+  else crushRadius(radiusM, heightM)
+
+export pure func crushDiscAreaM2(radiusM: float, heightM: float) -> float = {
+  let r = crushDiscRadiusM(radiusM, heightM);
+  pi() * r * r
+}
+
+export pure func crushDiscAreaHa(radiusM: float, heightM: float) -> float =
+  crushDiscAreaM2(radiusM, heightM) / 10000.0
+
+-- Water landing (§2.3, AC7): immersed spherical cap volume V_cap(R, d) = pi * d^2 * (3R - d) / 3.
+pure func capVolume(radiusM: float, draftM: float) -> float =
+  pi() * draftM * draftM * (3.0 * radiusM - draftM) / 3.0
+
+pure func bisectDraft(lo: float, hi: float, steps: int, radiusM: float, targetV: float) -> float =
+  if steps <= 0 then 0.5 * (lo + hi)
+  else {
+    let mid = 0.5 * (lo + hi);
+    if capVolume(radiusM, mid) < targetV
+    then bisectDraft(mid, hi, steps - 1, radiusM, targetV)
+    else bisectDraft(lo, mid, steps - 1, radiusM, targetV)
+  }
+
+-- Draft (m) of a bubble of mass meffKg floating on water of density rhoWaterKgM3.
+-- Earth seawater (1,025 kg/m^3), R = 100 m: 5,900 t -> 4.4 m; 10,000 t -> 5.7 m (§2.3).
+export pure func waterDraftM(meffKg: float, rhoWaterKgM3: float, radiusM: float) -> float =
+  if meffKg <= 0.0 || rhoWaterKgM3 <= 0.0 || not inRadiusDomain(radiusM) then 0.0
+  else {
+    let targetV = meffKg / rhoWaterKgM3;
+    let maxV = displacedVolume(radiusM);
+    if targetV >= maxV then 2.0 * radiusM
+    else bisectDraft(0.0, 2.0 * radiusM, 60, radiusM, targetV)
+  }
+
+-- Mass required to submerge/dive in water: rho_water * V (~4.29e9 kg for seawater, far above ceiling (c)).
+export pure func waterDiveMassKg(rhoWaterKgM3: float, radiusM: float) -> float =
+  touchdownMassKg(rhoWaterKgM3, radiusM)
+
+-- Under ceiling (c), can the bubble dive in water? Always false on living worlds (§2.3, AC7).
+export pure func canDiveInWater(rhoWaterKgM3: float, radiusM: float, contentsKg: float, rhoLocalAir: float) -> bool =
+  meffCeilingWith(contentsKg, rhoLocalAir, radiusM) >= waterDiveMassKg(rhoWaterKgM3, radiusM)
+
+-- ------------------------------------------------------------------ M3: landing card (D-21, §2.6, AC6)
+
+export type WeightOption = {
+  id: string,
+  label: string,
+  mult: float,
+  meffKg: float,
+  netWeightN: float,
+  socketDepthM: float,
+  heldWindMs: float
+}
+
+export type LandingCard = {
+  world: string,
+  worldName: string,
+  site: int,
+  siteKind: string,
+  stayDays: float,
+  weightOptions: [WeightOption],
+  selectedWeight: WeightOption,
+  crushSubject: string,
+  crushHeightM: float,
+  crushRadiusM: float,
+  crushAreaHa: float,
+  deorbitMassKg: float,
+  climbMassKg: float,
+  roundTripMassKg: float,
+  ladderSteps: int,
+  descentTimeS: float,
+  stayTimeS: float,
+  climbTimeS: float,
+  totalTimeS: float,
+  totalShipYears: float,
+  totalEarthYears: float,
+  floatAltitudeM: float,
+  floatModelNote: string,
+  visibilitySummary: string,
+  heatSummary: string,
+  cdCaveat: string,
+  refusal: Option[string]
+}
+
+pure func buildWeightOption(atmo: AtmoParams, id: string, label: string, mult: float) -> WeightOption = {
+  let td = touchdownMassKg(atmo.rhoGroundKgM3, atmo.bubbleRadiusM);
+  let meff = td * mult;
+  let w = netWeightN(meff, atmo.rhoGroundKgM3, atmo.bubbleRadiusM, atmo.gravityMs2);
+  let depth = socketDepthM(w, atmo.soilBearingPa, atmo.bubbleRadiusM);
+  let wind = maxHeldWindSpeedMs(w, atmo.rhoGroundKgM3, atmo.bubbleRadiusM, depth);
+  { id: id, label: label, mult: mult, meffKg: meff, netWeightN: w, socketDepthM: depth, heldWindMs: wind }
+}
+
+pure func pickWeightOption(opts: [WeightOption], mult: float) -> WeightOption =
+  match find(\o. absF(o.mult - mult) < 0.01, opts) {
+    Some(o) => o,
+    None => match opts { [_, std, _] => std, o :: _ => o, [] => { id: "standard", label: "Standard (1.5x)", mult: 1.5, meffKg: 0.0, netWeightN: 0.0, socketDepthM: 0.0, heldWindMs: 0.0 } }
+  }
+
+-- Build the pure D-21 landing card binding every field of §2.6 before commit.
+-- Mass equals OB-230 de-orbit + OB-232 climb (AC6); ladder/ground/lift-off cost 0 kg.
+export pure func buildLandingCard(
+  world: string,
+  worldName: string,
+  atmo: AtmoParams,
+  site: int,
+  siteKind: string,
+  weightMult: float,
+  stayDays: float,
+  crushSubject: string,
+  crushHeightM: float
+) -> LandingCard = {
+  let opts = map(\p. match p { (id, lbl, m) => buildWeightOption(atmo, id, lbl, m) }, restWeightPresets());
+  let sel = pickWeightOption(opts, weightMult);
+  let crR = crushDiscRadiusM(atmo.bubbleRadiusM, crushHeightM);
+  let crHa = crushDiscAreaHa(atmo.bubbleRadiusM, crushHeightM);
+  let db = if hasAtmosphere(atmo) then (deorbitToFloatBurn(atmo, 1000000.0, defaultMeffKg())).burn.massKg else 0.0;
+  let cb = if hasAtmosphere(atmo) then (climbFromFloatBurn(atmo, defaultMeffKg())).massKg else 0.0;
+  let steps = ladderSteps(atmo.rhoGroundKgM3, defaultMeffKg(), atmo.bubbleRadiusM);
+  let floatAlt = floatAltitudeAtM(atmo, defaultMeffKg());
+  let descS = ladderTotalTimeS(steps);
+  let stayS = maxF(0.0, stayDays) * 86400.0;
+  let climbS = liftOffTimeS(floatAlt, atmo.bubbleRadiusM, atmo.gravityMs2);
+  let totS = descS + stayS + climbS;
+  let totYr = totS / julianYearS();
+  let ir = groundInfraredWm2(atmo.tempK);
+  let ref = if not hasAtmosphere(atmo) then Some("cannot land on ${worldName}: no atmosphere for ballast ladder")
+    else if isTooHotToStay(atmo) then Some("cannot land on ${worldName}: surface ${formatFixed(atmo.tempK, 0)} K (${formatFixed(ir, 0)} W/m2 IR) too hot to stay")
+    else None;
+  {
+    world: world,
+    worldName: worldName,
+    site: site,
+    siteKind: siteKind,
+    stayDays: stayDays,
+    weightOptions: opts,
+    selectedWeight: sel,
+    crushSubject: crushSubject,
+    crushHeightM: crushHeightM,
+    crushRadiusM: crR,
+    crushAreaHa: crHa,
+    deorbitMassKg: db,
+    climbMassKg: cb,
+    roundTripMassKg: db + cb,
+    ladderSteps: steps,
+    descentTimeS: descS,
+    stayTimeS: stayS,
+    climbTimeS: climbS,
+    totalTimeS: totS,
+    totalShipYears: totYr,
+    totalEarthYears: totYr,
+    floatAltitudeM: floatAlt,
+    floatModelNote: floatModelNote(atmo),
+    visibilitySummary: "visible to everyone within about 50 km on flat ground; 0.11 deg object at ${formatFixed(floatAlt / 1000.0, 1)} km float for days before",
+    heatSummary: "ground IR ${formatFixed(ir, 0)} W/m2 at ${formatFixed(atmo.tempK, 0)} K; shading needed by day",
+    cdCaveat: "canon C_d = 2 specular mirror (true drag in dense air likely lower; OQ-L7)",
+    refusal: ref
+  }
+}
+
+-- Convert a bound LandingCard into a contract Action (kind "land", neutral/non-judging language).
+export pure func landingCardAction(card: LandingCard, key: string) -> Action = {
+  key: key,
+  kind: "land",
+  label: "Land at ${card.worldName} (${card.siteKind})",
+  target: card.world,
+  choice: "${card.selectedWeight.id}:${formatFixed(card.stayDays, 0)}d",
+  cost: {
+    shipYears: card.totalShipYears,
+    earthYears: card.totalEarthYears,
+    massKg: card.roundTripMassKg,
+    lightAgeOnArrivalYears: None
+  },
+  reasons: [
+    "site ${show(card.site)} (${card.siteKind}); rest weight ${card.selectedWeight.label}",
+    "socket depth ${formatFixed(card.selectedWeight.socketDepthM, 2)} m; holds wind to ${formatFixed(card.selectedWeight.heldWindMs, 1)} m/s",
+    "crush disc: ${card.crushSubject} (${formatFixed(card.crushHeightM, 0)} m), radius ${formatFixed(card.crushRadiusM, 1)} m (${formatFixed(card.crushAreaHa, 2)} ha)",
+    "ladder ${show(card.ladderSteps)} steps (${formatFixed(card.descentTimeS / 3600.0, 1)} h), stay ${formatFixed(card.stayDays, 0)} d, climb ${formatFixed(card.climbTimeS / 60.0, 0)} min",
+    "round-trip drive mass ${formatFixed(card.roundTripMassKg * 1.0e6, 2)} mg (de-orbit OB-230 + climb OB-232; 0 kg on ladder)",
+    "float ${formatFixed(card.floatAltitudeM / 1000.0, 1)} km (${card.floatModelNote})",
+    card.visibilitySummary,
+    card.heatSummary,
+    card.cdCaveat
+  ]
+}
+
+-- ------------------------------------------------------------------ M4: ActEvidence v2 & reachAt (§6, AC12, AC13)
+
+export type Visibility =
+    Local
+  | Sphere
+  | Cone(Vec3, float)
+  | To(string)
+
+export type ActEvidence = {
+  act: string,
+  world: string,
+  tEmit: float,
+  kind: string,
+  magnitude: float,
+  extent: string,
+  attributable: bool,
+  id: string,
+  actSeq: int,
+  origin: string,
+  originPos: Vec3,
+  visibility: Visibility,
+  payload: string
+}
+
+-- Unique deterministic record id per §6: "<actSeq>.<kind>.<ordinal>".
+export pure func evidenceId(actSeq: int, kind: string, ordinal: int) -> string =
+  "${show(actSeq)}.${kind}.${show(ordinal)}"
+
+-- Delivery envelope id and day timestamp per §6 (for world-minds consumption).
+export pure func deliveryId(ev: ActEvidence, observer: string) -> string = "${ev.id}@${observer}"
+export pure func deliveryDay(reachT: float) -> int = floatToInt(floor(365.25 * reachT))
+
+pure func countKindSeq(xs: [ActEvidence], actSeq: int, kind: string) -> int =
+  match xs {
+    [] => 0,
+    e :: rest => (if e.actSeq == actSeq && e.kind == kind then 1 else 0) + countKindSeq(rest, actSeq, kind)
+  }
+
+-- Assign 0-based ordinals per (actSeq, kind) across a batch (combining float + descent + landing in
+-- one act keeps every ev.id unique per §6 and AC13 (e)).
+export pure func assignEvidenceOrdinals(existing: [ActEvidence], batch: [ActEvidence]) -> [ActEvidence] =
+  match batch {
+    [] => [],
+    e :: rest => {
+      let ord = countKindSeq(existing, e.actSeq, e.kind);
+      let fixed = { e | id: evidenceId(e.actSeq, e.kind, ord) };
+      fixed :: assignEvidenceOrdinals(fixed :: existing, rest)
+    }
+  }
+
+export pure func makeEvidence(
+  act: string,
+  world: string,
+  tEmit: float,
+  kind: string,
+  magnitude: float,
+  extent: string,
+  attributable: bool,
+  actSeq: int,
+  ordinal: int,
+  origin: string,
+  originPos: Vec3,
+  visibility: Visibility,
+  payload: string
+) -> ActEvidence = {
+  act: act,
+  world: world,
+  tEmit: tEmit,
+  kind: kind,
+  magnitude: magnitude,
+  extent: extent,
+  attributable: attributable,
+  id: evidenceId(actSeq, kind, ordinal),
+  actSeq: actSeq,
+  origin: origin,
+  originPos: originPos,
+  visibility: visibility,
+  payload: payload
+}
+
+-- The single reach function (§6, [Q181]): returns Some(tArrive) iff visibility admits observer,
+-- timed strictly from ev.originPos (NOT ev.world!).
+export pure func reachAt(ev: ActEvidence, observer: string, observerPos: Vec3) -> Option[float] =
+  match ev.visibility {
+    Local => if observer == ev.world then Some(ev.tEmit) else None,
+    Sphere => Some(ev.tEmit + norm(sub(observerPos, ev.originPos))),
+    Cone(axis, halfAngleDeg) => {
+      let delta = sub(observerPos, ev.originPos);
+      let d = norm(delta);
+      let ax = norm(axis);
+      if d <= 0.0 || ax <= 0.0 then None
+      else {
+        let cosA = dot(delta, axis) / (d * ax);
+        let lim = cos(halfAngleDeg * pi() / 180.0);
+        if cosA >= lim then Some(ev.tEmit + d) else None
+      }
+    },
+    To(receiver) => if observer == receiver then Some(ev.tEmit + norm(sub(observerPos, ev.originPos))) else None
+  }
+
+-- M4 ActEvidence builders for every channel in §6's table (survey, float, descent, landing, signal, lift-off, plan).
+
+export pure func evidenceOrbit1000(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float) -> [ActEvidence] = [
+  makeEvidence("survey_1000", world, tEmit, "seen_point", 0.011, "local", true, actSeq, 0, origin, originPos, Local, "minutes a pass")
+]
+
+export pure func evidenceOrbit400(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float) -> [ActEvidence] = [
+  makeEvidence("survey_400", world, tEmit, "seen_light", 0.029, "world", true, actSeq, 0, origin, originPos, Local, "stay"),
+  makeEvidence("survey_400", world, tEmit, "beam", 1.55e9, "world", true, actSeq, 0, origin, originPos, Local, "along the track")
+]
+
+export pure func evidenceFloat(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, entryJ: float, holdingWindMs: float, windBeamW: float) -> [ActEvidence] =
+  [
+    makeEvidence("float", world, tEmit, "streak", entryJ, "region", true, actSeq, 0, origin, originPos, Local, "aerobrake entry"),
+    makeEvidence("float", world, tEmit, "seen_object", 0.11, "region", true, actSeq, 0, origin, originPos, Local, "days")
+  ] ++ (if holdingWindMs > 0.0 && windBeamW > 0.0
+    then [makeEvidence("float", world, tEmit, "beam", windBeamW, "region", true, actSeq, 0, origin, originPos, Local, "holding against wind ${formatFixed(holdingWindMs, 0)} m/s")]
+    else [])
+
+export pure func evidenceDescent(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, durationS: float) -> [ActEvidence] = [
+  makeEvidence("descent", world, tEmit, "seen_object", 11.0, "region", true, actSeq, 0, origin, originPos, Local, "descending ladder"),
+  makeEvidence("descent", world, tEmit, "duration", durationS, "region", true, actSeq, 0, origin, originPos, Local, "ladder")
+]
+
+export pure func evidenceLanding(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, site: int, weightMult: float, crushAreaHa: float, crushSubject: string, durationS: float) -> [ActEvidence] = [
+  makeEvidence("landing", world, tEmit, "landed", weightMult, "local", true, actSeq, 0, origin, originPos, Local, "site=${show(site)}"),
+  makeEvidence("landing", world, tEmit, "crush", crushAreaHa, "local", true, actSeq, 0, origin, originPos, Local, crushSubject),
+  makeEvidence("landing", world, tEmit, "duration", durationS, "local", true, actSeq, 0, origin, originPos, Local, "landed")
+]
+
+-- Valid light-only signalling channels (§3.2). Sound, touch, and matter are forbidden through the wall.
+export pure func isLightOnlyChannel(contentKind: string) -> bool =
+  contentKind == "images" || contentKind == "math" || contentKind == "archive" || contentKind == "radio"
+
+export pure func evidenceSignalling(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, contentKind: string, volume: float, radioPowerW: float, radioBand: string) -> [ActEvidence] = {
+  let extent = if contentKind == "radio" then "world" else "local";
+  let payload = if contentKind == "radio"
+    then "radio;power=${formatFixed(radioPowerW, 1)};band=${radioBand}"
+    else contentKind;
+  [makeEvidence("signal", world, tEmit, "signal", volume, extent, true, actSeq, 0, origin, originPos, Local, payload)]
+}
+
+export pure func evidenceLiftOff(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, climbSpeedMs: float, durationS: float) -> [ActEvidence] = [
+  makeEvidence("lift_off", world, tEmit, "seen_object", climbSpeedMs, "local", true, actSeq, 0, origin, originPos, Local, "climbing"),
+  makeEvidence("lift_off", world, tEmit, "duration", durationS, "local", true, actSeq, 0, origin, originPos, Local, "lift-off")
+]
+
+export pure func evidencePlanHome(actSeq: int, world: string, origin: string, originPos: Vec3, tEmit: float, planId: string) -> ActEvidence =
+  makeEvidence("plan", world, tEmit, "plan", 0.0, "world", true, actSeq, 0, origin, originPos, To("sol"), planId)
+
+-- ------------------------------------------------------------------ M4: contact records & bundled GameState sub-record (§3.3)
+
+-- Ship-side record of what its light showed at a landing (no hidden intentions, beliefs, factions, or support; D-68).
+export type ContactRecord = {
+  id: string,
+  world: string,
+  actSeq: int,
+  earthYears: float,
+  site: int,
+  near: string,
+  light: string,
+  medium: string,
+  summary: string
+}
+
+-- Bundled into one GameState field (`contact`) to keep GameState below BC001's 256-register limit.
+-- `actEvidence` is kernel-only and NEVER projected to View (enforced by R13 in tools/loop_firewall.sh).
+export type ContactState = {
+  site: int,
+  siteKind: string,
+  restWeightMult: float,
+  socketDepthM: float,
+  onWater: bool,
+  records: [ContactRecord],
+  actEvidence: [ActEvidence]
+}
+
+export pure func emptyContactState() -> ContactState = {
+  site: 0,
+  siteKind: "",
+  restWeightMult: 0.0,
+  socketDepthM: 0.0,
+  onWater: false,
+  records: [],
+  actEvidence: []
+}

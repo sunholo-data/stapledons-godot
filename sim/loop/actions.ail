@@ -8,7 +8,7 @@ module stapledons/sim/loop/actions
 
 import stapledons/sim/loop/types (Action, Refusal, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
 import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, startMassKg, origin, chartedMax)
-import stapledons/sim/loop/landing (shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange)
+import stapledons/sim/loop/landing (shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange, AtmoParams, LandingCard, buildLandingCard, landingCardAction)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt, sweepProspect, watchProspect, sweepForecastLine, watchForecastLine)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -1283,3 +1283,19 @@ export pure func checkMeffChange(s: GameState, targetKg: float, rhoGround: float
     Err(reason) => Err({ key: "meff", reason: reason })
   }
 }
+
+-- R3-LOOP-LANDING-CONTACT M3 (D-21, §2.6): pure landing card builder & action wrapper.
+export pure func landingCardFor(
+  s: GameState,
+  atmo: AtmoParams,
+  site: int,
+  siteKind: string,
+  weightMult: float,
+  stayDays: float,
+  crushSubject: string,
+  crushHeightM: float
+) -> LandingCard =
+  buildLandingCard(s.at, s.atName, atmo, site, siteKind, weightMult, stayDays, crushSubject, crushHeightM)
+
+export pure func landingActionFor(card: LandingCard, key: string) -> Action =
+  landingCardAction(card, key)
