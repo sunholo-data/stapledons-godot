@@ -1,6 +1,6 @@
 # R3-LOOP-ALIEN-TEMPERAMENT: one mind scale for crew, Earth and aliens; who signals, who hides, and who heard us
 
-**Status:** Planned (design only; nothing built). Direction approved by Mark (attended, 2026-12-19): *"this is an interesting area that in-game could be reasoned and explored by the characters, players, crew and archive. lets give them a good basis and simualtion to work from."* Earlier the same session: *"ok so this depends on the civ to want to contact other life. we could perhaps model this to alient psychology - they may be dark forest fearful etc?"*, *"Is OCEAN human specific or is there allien friendly psyc we can use?"*, and then the direction this doc is built round: *"I would prefer is aliens and internal humans keep on same psychology scales - is that too much a rewrite for us or can we have a base that is the same, with human ocean added on top?"* Answer, §9: no rewrite. Published packages are untouched; about 3,500 lines of new kernel code, tests and oracle over ten headless slices, and about 100 changed lines in existing code.
+**Status:** Planned (design only; nothing built). Direction approved by Mark (attended, 2026-12-19): *"this is an interesting area that in-game could be reasoned and explored by the characters, players, crew and archive. lets give them a good basis and simualtion to work from."* Earlier the same session: *"ok so this depends on the civ to want to contact other life. we could perhaps model this to alient psychology - they may be dark forest fearful etc?"*, *"Is OCEAN human specific or is there allien friendly psyc we can use?"*, and then the direction this doc is built round: *"I would prefer is aliens and internal humans keep on same psychology scales - is that too much a rewrite for us or can we have a base that is the same, with human ocean added on top?"* Answer, §9: no rewrite. Published packages are untouched; about 3,500 lines of new kernel code, tests and oracle over ten headless slices, and about 100 changed lines in existing code. Ruled the same day as D-221 (darkness as a hidden universe parameter, harm inside the light-cone, the selection aligned, a 2100 start, Earth's leak history): §3.5, §4.2.1–§4.5, §6.1; the plan grows to about 4,300–5,500 lines over thirteen headless slices, and still no package changes.
 **Release:** R3, a slice of [R3-LOOP-LAB](loop-lab.md) (D-185: new rules go into the `sim/loop/` kernel and the TUI first). It fills the "quiet minds" ladder variant and the dark-forest extension UL-D of [universe-lab.md](universe-lab.md), and gives [loop-world-minds.md](loop-world-minds.md) §1.1 its foundations. No new roadmap row.
 **Priority:** P1 for the signalling half (it decides which minds the ship can hear at all, so it is upstream of every contact count), P2 for the exposure and response half.
 
@@ -19,7 +19,7 @@
 
 **Depends on:** AILANG v1.0.0. **LL-18** (the dish at its physics reach, D-219) lands first: every measurement here is taken after it. [loop-world-minds.md](loop-world-minds.md) WM1 (LL-14) for the answering half of responses (AM8); nothing else here waits for it.
 
-**Estimated LOC:** 3,200–4,200 including tests, the oracle and the attended screens, over ten headless slices of 60–90 minutes and five attended ones (§10). Planning ranges only.
+**Estimated LOC:** 4,300–5,500 including tests, the oracle and the attended screens, over thirteen headless slices of 60–90 minutes and six attended ones (§10; D-221 added the harm slice, Earth's leak history and harmful decoding). Planning ranges only.
 
 ---
 
@@ -27,11 +27,13 @@
 
 Every mind in the game, from the ship's medic to a faction on Earth to a people 300 light-years away, now sits on **the same five dials**: how much risk they will take, how far ahead they think, how curious they are, whether they meet strangers with trust or suspicion, and how tightly their group holds together. For the crew those dials come from the personalities they already have (OCEAN); for aliens they are drawn when their world first becomes technological. So the game can put a crew member, an Earth faction and an alien people on one chart and compare them.
 
-Those dials decide **what each civilisation does with its voice**. A curious, trusting, far-sighted people builds a beacon and aims it at living stars, which is why the ship can hear them from hundreds of light-years away. A short-sighted people simply leaks radio and never thinks about it. A wary, far-sighted people leaks for a few decades and then deliberately goes quiet; a very wary one goes quiet almost at once. About one in ten builds a beacon (the literature's top value, the one the game already uses), about three in four just leak, and about one in seven hides.
+Those dials decide **what each civilisation does with its voice**. A curious, trusting, far-sighted people builds a beacon and aims it at living stars, which is why the ship can hear them from hundreds of light-years away. A short-sighted people simply leaks radio and never thinks about it. A wary, far-sighted people leaks for a few decades and then deliberately goes quiet; a very wary one goes quiet almost at once. In a middling galaxy about one in ten builds a beacon (the literature's top value, the one the game already uses), about three in four just leak, and about one in seven hides. But **how dark the galaxy is varies from universe to universe** (Mark's ruling, D-221): in some, a quarter of all peoples build beacons; in others, almost none do and nearly a third hide. The game never says which kind of universe this is until the end.
 
 What the captain actually sees is **evidence, never the dials**. A beacon means someone chose to be found. Waste heat and industrial gases with no radio, at a distance where the dish should hear ordinary chatter, mean someone stopped talking, or is gone, or switched to cables. Radio heard on one visit and absent on the next, a few years after the ship's own transmission would have reached them, is a coincidence the crew will argue about. The Archive lays out the real theories (the Great Silence, the dark forest, the arguments for and against messaging the stars), says which ones the evidence fits, and can be wrong when its memory is damaged. Each crew member reads the same evidence through their own temperament: a crew member whose years aboard have made them anxious hears a threat in every silence; the curious archivist hears a people who moved to fibre.
 
 Over the voyage the Archive builds an estimate of **how dark this forest is**: what share of the minds the ship has met chose to hide. That estimate firms up as the ship hears more worlds, and it is the main thing the captain weighs before **transmitting**. Sending is now a real choice with real risk: the card shows the cone the message will sweep, which known stars lie in it and when the light reaches each. Listeners who hear it may reach out, may go quiet (and the ship loses a world it could have found), or may warn their neighbours about the ship. Nothing can be recalled once sent.
+
+**And some listeners can hurt us.** The voyage begins in 2100, so Earth has been leaking television and radar for well over a century: a shell of loud twentieth-century radio now lies between about 90 and 164 light-years from home, with a quieter, cabled Earth behind it. A rare kind of mind (deeply suspicious and bold) that hears Earth or the ship may launch something back: a slug pushed to half the speed of light by a giant laser, where one tonne carries the energy of about three gigatonnes of TNT. It can never arrive sooner than light allows, Earth may see the launch years before the impact, and a hit changes Earth's fate. The ship is a hard target while it moves and while its bubble is up; it is vulnerable when it rests near a hostile world, to a beam, or to a lure: a beacon that seems to welcome it from a world that otherwise stays silent. Decoding an unknown message can harm the Archive. And the crew must face the mirror: to everyone else, the relativistic ship is the most dangerous thing in the sky, so a people who hide from it are being sensible.
 
 At the end, the chronicle shows **what each mind really was**: its five dials, whether it beaconed, leaked or hid, who heard Earth and the ship, and what they did about it, beside what the ship believed.
 
@@ -75,13 +77,13 @@ Scored with the `game-vision-designer` skill (feature-validation mode, against `
 1. **One base scale for every mind** (§1): five substrate-neutral decision traits, defined from decision theory and behavioural ecology. Every engine parameter that concerns a mind reads only the base.
 2. **OCEAN as a human overlay** (§2): a declared, cited, pure mapping from OCEAN to the base, with check values. Published packages unchanged. Earth's factions get their base from OCEAN cohorts through the same mapping.
 3. **An explicit signalling decision** (§3): a contact appetite from the published expected-value framing, four outcomes (beacon, leak, hush, quiet), and an aggregate beacon share pinned to the ruled prevalence, honestly.
-4. **The dark forest as mechanics** (§4): listeners and exposure as pure geometry from link budgets run from the listener's side; responses (reach out, hide, warn, watch); the ship's transmissions as a deliberate, risky choice.
+4. **The dark forest as mechanics** (§4): listeners and exposure as pure geometry from link budgets run from the listener's side, Earth's real leakage history from 1936 to a 2100 start; responses (reach out, hide, warn, strike, lure, watch); harm computed inside the light-cone (D-221 A2); the ship's transmissions as a deliberate, risky choice.
 5. **Reasoning from records** (§5): per-world hypotheses and a galaxy darkness estimate built from the ship's records only (D-68); each advisor's reading through their base; the Archive's theories as sourced hypotheses; the chronicle's reveal.
 6. **Replay and the VM** (§8): versioned by a Setup field and a run-header key; old runs replay byte-identically; GameState stays at 42 fields; integer ppm maths on the strict VM.
 
 **Non-goals.**
-- Strikes and other physical consequences for Earth or the ship. They need "other species have the drive" (universe-lab, not built) and a ruling (OQ-A2). v1's consequences are informational: who answers, who hides, who warns.
-- Changing the selection bands (`found ∈ [3, 800]`) or any dial. §6 measures the interaction and reports; Mark rules (OQ-A3).
+- Self-replicating probes and other species' own relativistic ships: they need "other species have the drive" (universe-lab, not built). Kinetic strikes need only a launcher and are in (§4.5, D-221 A2).
+- Changing the selection bands (`found ∈ [3, 800]`) or any dial. The selection's knots are aligned with the truth (§6.1, D-221 A3); the bands stay.
 - Rewriting `social_dynamics`, `crew_core` or the counsel rules. OCEAN effects already built keep working (§2.4).
 - Temperament changing a world's history (its lifetime, its ending). Not in v1: it would couple temperament to the selection's lifetime factor (§6.1).
 - AI deciding anything (D-7). Words only.
@@ -98,13 +100,16 @@ Scored with the `game-vision-designer` skill (feature-validation mode, against `
 | Human overlay | base = M(OCEAN): a fixed linear map with signs from published correlations, clamped to [0.05, 0.95] | signs: literature; weights: Design | 2 |
 | Alien draw | each trait keyed-uniform in [0.05, 0.95] at technological onset, keyed (run seed, world, "mind", trait) | Design (IO2's range) | 1.3 |
 | Contact appetite | **S = t · β · x · d(h, 2R\*) − (1 − t) · (1 + 2(1 − b)) · d(h, R\*(1 + 1/v_w))**, d(h, T) = H(h)/(H(h) + T), H(h) = 10^(1+2h) years, β = 11/14 so S = 0 at the midpoint | form: Haqq-Misra et al. 2013, Kahneman & Tversky 1979; constants Design | 3.1 |
-| Policy | **beacon** if S > c; **hush** if S < −c; **leak** otherwise; c = 39,957 ppm (the cost of a beacon or of a hush, pinned so 10.0 % beacon) | Design, calibrated to the ruled prevalence | 3.2 |
+| Policy | **beacon** if S > c; **hush** if S < −c; **leak** otherwise; c = 39,957 ppm (the cost of a beacon or of a hush, pinned so 10.0 % beacon at neutral darkness) | Design, calibrated to the ruled prevalence as a median | 3.2, 3.5 |
 | Hush timing | a_hush = 50 (1 − h) + 10^(0.7 + 1.6 k) years after radio onset; **quiet** = a hush before 25 years; leakage after a hush × 10^(−1−2k) | Design | 3.3 |
 | Listeners | every technological world; dish area A_L = A_ship · 10^(3x) | Design | 4.1 |
 | Exposure | first galaxy time an emission's light reaches a listener above S/N 10 in its dish, while it is technological | Physics (sunholo/observe link budgets) | 4.2 |
-| Response | S recomputed at the real distance: reach out / hide / warn / watch | Design | 4.3 |
+| Darkness | per universe Δ ~ uniform [−0.35, +0.35] added to every stranger trust; hidden; revealed in the chronicle | Design (no data) | 3.5 |
+| Earth's leakage | per class from its real start (TV 1936, radar 1938–40, Moon 1946, planets 1961) to a voyage start of 2100; analogue TV ends, Arecibo ends 2020 | dates: sources; ends and EIRPs after them: Design | 4.2.1–4.2.2 |
+| Response | S recomputed at the real distance: reach out / hide / warn / strike / lure / watch | Design | 4.3 |
+| Harm | arrival = t_emit + d/c + τ + d/v; kinetic E = (γ−1)mc²; beams bounded by diffraction; lures; harmful decoding; hits feed Earth's fate | Physics (light-cone, relativity, diffraction); who and how much: Design | 4.5 |
 | Reading | per-world hypotheses from records; darkness estimate; advisors tilt by their own base | Design, View only | 5 |
-| Versions | `Setup.mindRules` 0 (today), 1 (§1–§3), 2 (+§4); header key `"minds"` | — | 8 |
+| Versions | `Setup.mindRules` 0 (today), 1 (§1–§3, darkness, aligned selection), 2 (+§4.1–§4.4), 3 (+§4.5 harm, Earth's leak history); header key `"minds"` | — | 8 |
 
 ### 1. The base: five traits every mind has
 
@@ -258,7 +263,25 @@ This is one reading of the published framing, not a result of it; de Vladar 2013
 
 #### 3.4 Why the leakage of most worlds stays on
 
-Earth's own leakage is changing for technical reasons (cable, fibre, digital). A natural quieting with age, regardless of fear, would be a ladder row (universe-lab: "loudness changes with age"), not a temperament; it is not in v1. It matters to the reasoning (§5.2): the Archive must offer it as a hypothesis for any silence, and must never be sure.
+A natural quieting with age, regardless of fear, would be a ladder row (universe-lab: "loudness changes with age"), not a temperament; it is not in v1. It matters to the reasoning (§5.2): the Archive must offer it as a hypothesis for any silence, and must never be sure. (Earth's own changing leakage is modelled as physics now: §4.2.2.)
+
+#### 3.5 How dark is this galaxy? A hidden parameter of the universe (D-221 A1)
+
+**The galaxy's darkness is not fixed.** Each universe draws a **darkness offset Δ** added to every mind's stranger trust (t' = clamp(t + Δ, 0.05, 0.95)), the same for every civilisation in that universe: a shared cultural climate, not a law of nature. No physical data constrains it.
+
+**The prior: Δ uniform on [−0.35, +0.35]**, median 0 (neutral), keyed by (run seed, the universe's draw index, "darkness"), drawn with the universe's other parameters.
+- *Why uniform:* no data says anything about its sign or size, and a flat prior over a bounded offset is the least-informative choice; the median stays at the neutral point the ruled beacon share was calibrated on.
+- *Why ±0.35:* it is about the widest offset that leaves most minds' trust unclamped (at ±0.35, 61 % of minds still sit strictly inside 0.05–0.95; at ±0.45 only half), so stranger trust still varies inside every universe; and it contains the named dark-forest scenario (−0.3) inside its dark tail, so "the dark forest" is a possible universe, not only a setting.
+- *What it does* (lattice, c fixed; AT-26):
+
+| Δ | −0.35 | −0.3 | −0.2 | −0.1 | 0 | +0.1 | +0.2 | +0.3 | +0.35 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| beacon share | 0.006 | 0.012 | 0.032 | 0.062 | **0.100** | 0.142 | 0.184 | 0.226 | 0.248 |
+| hush share | 0.307 | 0.285 | 0.237 | 0.189 | **0.140** | 0.095 | 0.058 | 0.031 | 0.021 |
+
+**The ruled 0.1 becomes the median, not a cap (recommended; OQ-A6).** c is the cost of a deliberate act; it should not depend on how trusting everyone else is. So c stays pinned at the 10 % share **at Δ = 0**, and bright universes have more beacons (up to a quarter of technological worlds), dark ones fewer (down to 0.6 %). A cap at 0.1 would need c to rise with Δ, making the price of a beacon depend on other minds' psychology, which has no physical meaning, and it would hide half the prior's effect on what the ship hears. The cost is honest: observation.md's beacon row sweeps 0 to 0.1 with "No source", so its range would widen to 0–0.25 (Design, still no source; an attended design-repo edit, AM-A5).
+
+**Revealed in the chronicle**, with the universe's other parameters (D-68: never on the wire before the end). Until then the Archive's darkness estimate (§5.2) is a real discovery: the ship is estimating a number that exists and differs from universe to universe. The **dark-forest start-up scenario** stays, fixing Δ = −0.3 instead of drawing it.
 
 ### 4. The dark forest: listeners, exposure, response
 
@@ -276,12 +299,35 @@ An **emission** is (source, start, end, EIRP, bandwidth, beam axis and width). E
 
 | Emission | Source and geometry | When |
 |---|---|---|
-| **Earth's leakage** (TV carrier, radar) | Sol, isotropic (radar by its beam fraction, as `evidence.ail` treats it) | from Earth's radio onset, R0 years before the voyage starts (OQ-A4) |
+| **Earth's leakage** (TV carrier, radar, planetary radar, mobile towers) | Sol, isotropic (radar by its beam fraction, as `evidence.ail` treats it) | a time series per class from its real start (§4.2.1), changing as Earth's technology changed (§4.2.2) |
 | **Earth's beam** to the ship | Sol, aimed at the newest plan's port; the beam covers the ray through the port and beyond (`earth_link.ail`, `lightcone.onBeamLine`) | while Earth sends |
 | **The ship's plans home** | the ship, aimed at Sol; the cone continues past Sol | each commit (`earth_link.ail`'s messages) |
 | **The ship's deliberate transmissions** | the ship: one star, a direction, or all-sky; power and beam chosen on the card (§4.4) | when sent |
 
 Exposure is computed lazily: for an emission, only listeners inside its cone and its light sphere, drawn from the rare technological layer LL-18 already slices and memoises. It is a report on its own (`make loop-exposure`, AM6): "by year t, how many minds could have heard Earth's leakage, Earth's beam, the ship's plans, the ship's broadcast". Under D-219 nothing is cut for cost.
+
+##### 4.2.1 When Earth started leaking (D-221 A4)
+
+**The voyage starts in 2100** (D-221; provisional until the premise fixes the ship's technology era). Each leak class is an emission row with its real start, so its shell's outer edge at the start is 2100 minus that year, in light-years:
+
+| Class | Start | Edge of its shell in 2100 | Source |
+|---|---|---:|---|
+| Television carriers | regular high-definition (≥ 240-line) public service from Alexandra Palace, **2 November 1936**; Berlin's 180-line station from March 1935, the 1936 Olympics broadcast live | 164 ly (165 for Berlin's weaker service) | Science and Media Museum chronology; Bundesarchiv |
+| Military radar | Chain Home's first five stations operational **August 1938**, 21 by September 1939; the US SCR-270 in service 1940 | 162 ly (Design rounds the class to 1940, 160 ly, as D-221 states it) | Wikipedia (Chain Home; SCR-270), the only pages that opened |
+| Radar to space | Project Diana's echo off the Moon, **10 January 1946** | 154 ly | IEEE Milestone |
+| Planetary radar | the first radar echo from Venus, Goldstone, **March–May 1961** | 139 ly | JPL; NASA SCaN history |
+
+The loudest classes, per Sullivan, Brown & Wetherill 1978, are TV video carriers and "BMEWS-type radar systems"; their follow-up puts Earth's leakage within reach of an Arecibo-class receiver at about 30 ly and of a Cyclops-class array (1,000 dishes of 100 m) at about 500 ly (Sullivan & Knowles 1985, summarising the 1978 work). In the game the reach is never quoted: it is the radiometer equation with the listener's dish (§4.1).
+
+##### 4.2.2 Earth's leakage changes with its technology (D-221 A5)
+
+Physics, now; no Earth decision involved:
+- **Television moves to cable, satellite and digital.** Forgan & Nichol 2011: improving communications make Earth "radio quiet", so an SKA-class eavesdropper struggles beyond about 100 pc; Saide, Garrett & Heeralall-Issur 2023: TV transmitters are "no longer a major contributor". A dated example: the US analogue switch-off of 12 June 2009 (the Federal Register's record of the DTV Delay Act). The analogue carrier row therefore runs 1936 to a Design end (2010, the decade of the big switch-offs), at its registry EIRP; after it, a digital-broadcast row at lower narrowband detectability (Design, flagged: no source quantifies the decline, and the text will not invent one).
+- **Mobile towers.** Saide et al. 2023 model them from real tower locations: peak leakage "~4GW", not detectable "within 10 light years" by a GBT-class telescope; even a full SKA falls about 100 times short. A row from 1990 at that EIRP, so it barely matters, which is the finding.
+- **Fewer planetary radars.** The Arecibo 305 m telescope collapsed on **1 December 2020**, and NSF's 2022 solicitation did not include rebuilding it (NSF). The planetary-radar row's duty steps down in 2020 (Design: one of the two radars in regular use, `observation.md:938`, left).
+- **The result in the game:** in 2100 Earth's loud analogue shell is a band between about 90 and 164 light-years from Sol, with a quieter Earth behind it. A listener inside 90 ly hears today's quieter Earth; one between 90 and 164 hears the loud twentieth century; one beyond hears nothing yet. Exposure, and so every response, follows that band.
+
+A deliberate Earth hush, Earth's factions choosing silence, waits for world-minds' Earth society (D-221 A5).
 
 #### 4.3 Response
 
@@ -292,11 +338,15 @@ A listener exposed to an emission reruns §3.1 for the specific case: the source
 | S' > c | **reach out** | first touch: its society is seeded (world-minds §1.2), and it may answer or beam (world-minds §9) | an answer, a new beam, at light delay |
 | S' < −c | **hide** | if leaking: hush now (a_hush = its present age; completeness as §3.3); if beaconing: the beacon stops | leakage or a beacon gone in later light |
 | S' < −c and it has web edges | **hide and warn** | as hide, plus an account to its known worlds (world-minds §7.1): fear of the source, as delivered evidence | others' messages mention the ship or Earth with fear |
+| S' < −c, t' ≤ 0.15, b ≥ 0.75, a launcher | **strike** (§4.5.1), and hide | a salvo launched at the source's predicted position | a launch flash or a beam's waste heat, if caught; the hit |
+| S' < −c, b ≥ 0.6, not a striker | **lure** (§4.5.3), and hide | a false beacon aimed at the source, or false accounts to its known worlds | a beacon that contradicts the world's other signs |
 | otherwise | **watch** | the source joins its watch list (world-minds §3.2) | nothing |
 
-A nearer source has larger discounted stakes on both sides, so near listeners react more strongly than far ones. Strikes, launches against Earth or the ship, and arms races beyond world-minds §7.4 are not in v1 (OQ-A2). Korhonen 2013's deterrence argument (unprovoked attacks are hard to make succeed, and a message may be a deception) and Jebari & Asker 2024's case (many unseen neighbours make restraint the focal point) are reasons the default leaves them out; Jebari & Olsson-Yaouzis 2018's Hobbesian trap (fear drives both sides to the risk-dominant strategy) is the reason to keep them as a ruled option.
+(t' is the listener's stranger trust after the universe's darkness offset, §3.5.) A nearer source has larger discounted stakes on both sides, so near listeners react more strongly than far ones: at 500 ly, 14 % of exposed minds hide and 0.7 % strike (neutral darkness); at 20 ly, 64 % hide and 2.5 % strike (AT-24).
 
-**Earth's own choice** is not in v1: Earth leaks freely. Earth's factions have bases (§2.3), so a later slice can let Earth hush by the same rule (OQ-A5).
+**Who strikes is rare by construction, and the deterrence literature is why.** Only a mind that already wants to hide (S' < −c), reads strangers as threats (t' ≤ 0.15) and accepts risk (b ≥ 0.75) strikes, and only with a launcher (§4.5.1). Korhonen 2013 argues that "rational decision-makers should avoid unprovoked attacks, because their success would be very difficult to assure"; Jebari & Asker 2024 that many unseen neighbours make restraint the focal point; Dam 2026 (preprint) that with an unknown set of players a first strike pays only when the chance of an unseen agent is below a threshold "generally under one half". On the other side, Jebari & Olsson-Yaouzis 2018's Hobbesian trap (fear drives both sides to the risk-dominant strategy) is why the rule exists at all. The thresholds are Design; the darkness offset moves how many minds pass them (0 % in the brightest universes, 3.6 % of exposed far listeners in the darkest; AT-24).
+
+**Earth's own choice** is not in v1: Earth leaks freely, changing only as its technology changes (§4.2.2). Earth's factions have bases (§2.3), so world-minds' Earth society can later let Earth hush by the same rule (D-221 A5).
 
 #### 4.4 The ship's transmissions: a deliberate choice with risk
 
@@ -307,6 +357,40 @@ A **transmit** action (attended, AM-A1) at rest or under way: content (a primer,
 - what cannot be undone: "the light will keep travelling".
 
 The ship's automatic plans home stay automatic; they are emissions too, and the exposure report counts them.
+
+#### 4.5 Harm (D-221 A2): what a listener can do, computed inside the light-cone
+
+Every harm obeys one causal bound. A listener at distance d from a source hears an emission at t_emit + d/c, takes a decision time τ (Design: its consensus lag 10^(0.7 + 1.6k) years, §3.3) and sends something at speed v:
+
+    t_arrive = t_emit + d/c + τ + d_target/v          (v = c for a beam)
+
+with d_target measured to where the target will be at t_arrive (`sunholo/observe` `lightcone`; positions from the ship's committed plan, which is all a listener can know). Nothing reaches anyone sooner, and the kernel asserts it (AT-22).
+
+##### 4.5.1 Relativistic kinetic strikes
+
+- **What it takes: a launcher, not a drive.** A projectile is pushed from home and the driver stays behind: Breakthrough Starshot's system model accelerates a 4.1 m sail to 0.2 c "for 9 minutes" (Parkin 2018); Lubin 2016's 50–70 GW array pushes a wafer craft to "about 26% the speed of light in about 10 minutes", and the same driver pushes 10,000 kg past 1,000 km/s. A listener gets a launcher at a technological age of 200 years (Design). Self-replicating probes are different: they need "other species have the drive" and wait for it (D-221).
+- **Energy:** E = (γ − 1) m c², with γ from `sunholo/relativity` 0.15.0 `kinematics.gammaOfBeta` (the pinned version; no copy elsewhere; at β ≥ 0.1 the subtraction loses nothing that matters). 1 t at 0.5 c: γ = 1.1547, **E = 1.390 × 10¹⁹ J ≈ 3.32 Gt TNT** (AT-21). Yurtsever & Wilkinson 2018 give 150 g at γ = 2 as about 36 Mt. Design salvo: n projectiles of 1 t at 0.5 c, n = 1 + ⌊999 · (b − 0.75)/0.2⌋, so 3.3 Gt to 3.3 Tt by the striker's boldness (OQ-A8). The medium erodes a projectile on the way (Hoang et al. 2017: dust erodes about 0.5 mm of a gram-scale craft over N_H ~ 3 × 10¹⁷ cm⁻²); a tonne-scale slug loses a negligible share (Design statement; the check is AM10's).
+- **Earth is predictable**: it is where it always was. **The ship is a hard target**: a listener aims at old light, the ship moves, and a strike lands only if the ship stays put from the moment its light left until t_arrive (resting near the listener, or a long study). And while the bubble is up, the wall "reflects every massive particle, dust included" (`physics/higgs-bubble.md:230`); whether that holds for a tonne at 0.5 c is a physics-spec question (OQ-A9). Landed or docked with the bubble down, the ship is as exposed as a world.
+- **Can Earth or the ship see it coming?** Only if they catch the launch or the projectile. The launch: a driver of tens of GW for a gram-scale sail, and far more for tonnes, is a bright, brief source of laser light and waste heat, caught by a target that watches the launcher's star (world-minds §3.2's watch list and its chances: Earth watches every star within 20 ly at 0.5). Its light arrives at t_launch + d/c; the projectile at t_launch + d/v; the **warning is d(1/β − 1)** years: 20 years for a strike at 0.5 c from 20 ly, 80 years at 0.2 c (AT-23). The projectile itself: Yurtsever & Wilkinson predict CMB photons scattered off a relativistic hull make a THz–infrared source with "a rapid drop in temperature accompanied by a rapid rise in intensity", unlike any natural source; they give no detection range ("we are currently working to predict how far can we see this signature"), so the game gives the projectile no detection chance until a source does (Design, pure option). What a warning buys: for Earth, news (fear, arks; the Leavers grow); for the ship, the chance to leave.
+- **Hits feed Earth's fate track.** `earth-fate-home.md` §2 decides the fate at N from the run's state, and the kernel has it (`truth.ail:345-360`, `revealFate`). A hit before N adds a fate modifier by energy (Design tiers, OQ-A8): below 10²⁰ J *wounded* (Earth's factions' fear rises, its beam may pause); 10²⁰ to 10²² J *broken* (Earth's sending stops, salvation-path progress set back); above 10²² J *sterilised* (an outcome of its own, reached only by the boldest strikers, b ≳ 0.92). Every tier is Design (OQ-A8); a single tonne (1.4 × 10¹⁹ J) wounds. The ship learns of a hit only by light: a flash, a silence, the beam gone (`shown_fate`'s light gate, `earth-fate-home.md` §2).
+
+##### 4.5.2 Directed-energy beams
+
+- **Bounded by diffraction.** A driver of aperture d holds a target-sized spot only out to L₀ = dD/2λ (Lubin 2016); beyond, the spot grows linearly with range. For a 10 km aperture at 1 µm the Airy spot (first-null diameter 2.44 λL/d) is 231 km at 0.1 ly, 2,308 km at 1 ly and 23,084 km at 10 ly (AT-25). Matching sunlight (1,361 W/m²) over the 10 ly spot needs 5.7 × 10¹⁷ W; 1 MW/m² on the ship at 1 ly needs 4.2 × 10¹⁸ W.
+- **Visible as waste heat.** A driver of 10¹⁷–10¹⁸ W radiates most of that as heat; Wright et al. 2014's waste-heat search assumes only conservation of energy and thermodynamics. The ship's mid-IR reading of a world (§3.3) shows a beam-builder.
+- **No warning beyond the beam.** Light from the driver and the beam arrive together. So beams are a near-range harm: a listener within a few light-years of a resting ship, or a very large builder against Earth. Photons pass the bubble wall (the ship sees out), so the ship is exposed to beams while the bubble is up.
+
+##### 4.5.3 Lures and false accounts (deception)
+
+A hider that is bold but not a striker deceives (Design rule, §4.3): it aims a **false beacon** at the source's star (the ship rests where it is heard; Earth's survey hears it), or it sends **false accounts** of the source to its own known worlds (world-minds §7.1), lowering their trust in Earth and the ship. Korhonen 2013 already counts deception among the reasons a wary mind distrusts any message; Hippke & Learned 2018 (preprint) work a lure through: a message headed "We are friends. The galactic library is attached". The tell the crew can find: a beacon from a world whose leakage is hushed, or a beacon from a world that never leaked at all; a lure answers nothing it is asked. A ship that flies to a lure rests near a hostile listener (§4.5.1, §4.5.2).
+
+##### 4.5.4 Harmful messages: a hazard of the ship's own choice
+
+Decoding (contact-console §4) a message from an unknown sender can hurt the decoder. Carrigan 2006 asks whether SETI signals "need to be decontaminated" (his 2004 abstract: they "might also contain harmful information"); Hippke & Learned 2018 argue "a message from ETI cannot be decontaminated with certainty", that the risk is "small, but not zero", and that printing a message on paper removes code but not the hazard in its meaning. In the game: a decode card offers **sandboxed** (slower: Design × 3 the crew time; no compute damage) or **direct** decoding. Directly decoding a deceiver's message (§4.5.3) costs Archive Memory Health (archive-voice §5; Design hit) and may plant a false account in the ship's records, flagged only when contradicted. Nothing here is forced on the ship; every harm is a consequence of its decision to listen closely.
+
+##### 4.5.5 The symmetry: the ship is a weapon too
+
+The relativistic ship is itself the most dangerous object in a listener's sky: the bubble can strike (D-203; `loop-landing-contact.md` §4), and Korhonen 2013 notes that starfaring capability "might be seen as a threat". So "hide and warn about the ship" is the rational response of a wary mind, not hostility, and the Archive says so. A captain who strikes (D-203) confirms every wary listener's prior; the evidence of a strike reaches others as `flash` and `damage` (world-minds §3.2) and moves their fear.
 
 ### 5. Reasoning from records: the player, the crew and the Archive
 
@@ -322,6 +406,8 @@ All from records the ship already makes (`evidence.ail`, `knowledge.ail`), each 
 | Leakage heard, later absent at a look deep enough to hear it | two looks at different light ages | hush, ending, fibre |
 | Heat, CF4 or night lights with no radio at a look deep enough for ordinary leakage | technosignature confirmed + radio "not seen" | quiet, hushed, or a different technology |
 | A change dated just after our light reached them | the ship's own emission times and the world's distance (the ship knows both) | they heard us. Or a coincidence |
+| A launch flash or a beam-builder's waste heat at a star that heard us | a `flash` or mid-IR record at a watched star | someone is sending something; the warning is d(1/β − 1) years for a projectile, none for a beam |
+| A beacon from a world whose leakage is hushed, or that never leaked | a beacon record beside the world's radio and technosignature records | a lure (§4.5.3), or an unusual people; the crew should ask before flying there |
 
 "Deep enough" is a View number: the look's leak reach (`radioRestReachLy`) against the world's distance.
 
@@ -349,6 +435,8 @@ So the crew and the aliens literally use one equation, and a crew argument over 
 4. **"Why a beacon is a promise"**: costly signalling (Zahavi 1975; Grafen 1990) and the cost-optimised beacon (Benford, Benford & Benford 2010): narrow searchlight beams, short dwells, stars covered rising as the square of cost.
 5. **"Heat cannot hide"**: waste heat (Wright et al. 2014); loud and quiet civilisations (Hanson et al. 2021: quiet aliens "are much harder to see").
 6. **"Minds on one scale"**: why the crew are measured by OCEAN and strangers are not: OCEAN's lexical origin, the Tsimane (Gurven et al. 2013), HEXACO (Ashton & Lee 2007), animal temperament (Réale et al. 2007; Gosling & John 1999); and the five dials every mind has.
+7. **"Who could hurt us, and how fast"**: the light-cone bound on every harm; the kinetic energy of a relativistic slug ((γ − 1)mc²: a tonne at half light speed carries about 3.3 gigatonnes of TNT); Starshot-class launchers (Parkin 2018; Lubin 2016); diffraction and the limits of beams; the THz glow a relativistic hull might show (Yurtsever & Wilkinson 2018); why the ship is a hard target and Earth is not; and why the ship itself frightens others (Korhonen 2013).
+8. **"Earth's radio shell"**: 1936, 1938, 1946, 1961; the loud analogue century now a shell between about 90 and 164 light-years out; cable, fibre and mobile towers (Saide et al. 2023); Arecibo's fall in 2020; how far a listener could hear us (Sullivan et al. 1978; Sullivan & Knowles 1985; Forgan & Nichol 2011).
 
 Entries go to the design repo's `lore/archive/` in its format; the Archive speaks in-world (D-67); numbers only from check values.
 
@@ -358,7 +446,7 @@ Numbers and decisions come from the sim. AI writes: a species' names for its own
 
 #### 5.6 The chronicle's reveal
 
-At the end (with the universe's reveal; the loop's chronicle): for every world the ship heard or touched, its true base (a five-spoke glyph beside the crew's and Earth's), its policy and hush age, every exposure (which emission, when) and the response, beside the ship's last posterior and the darkness estimate against the true shares. "They hid in E.Y. 1,148, four years after our beam reached them" is said only here as fact.
+At the end (with the universe's reveal; the loop's chronicle): for every world the ship heard or touched, its true base (a five-spoke glyph beside the crew's and Earth's), its policy and hush age, every exposure (which emission, when) and the response, beside the ship's last posterior; the universe's darkness offset Δ and its true shares beside the Archive's estimate (§3.5); every strike, beam and lure with its launch, its arrival and what the ship or Earth saw of it. "They hid in E.Y. 1,148, four years after our beam reached them" is said only here as fact.
 
 ### 6. The selection and measurement
 
@@ -366,13 +454,25 @@ At the end (with the universe's reveal; the loop's chronicle): for every world t
 
 The selection (`universe.ail:171-179`; `found ∈ [3, 800]`, `ended ≥ 10`, `late ≥ 0.25`; acceptance p = 0.0276, one in 36.2, `truth.ail` `selectAcceptance`) counts living detectable civilisations with φ(L), the share of a lifetime during which at least one ladder class is on and in reach, built from the reach knots (`universe.ail:140-160`) with Design duty shares per lifetime: radar 0.05–0.20, beacon 0.02–0.40, mid-IR 0–0.80.
 
-What mindRules 1 changes, in closed form:
-- **Radar/TV column** × (1 − 0.140 + 0.140 · s̄), s̄ the mean residual reach-volume factor after a hush, for lifetimes much longer than a_hush (all knots ≥ 1,000 years; the 100-year knot loses only hushers with a_hush < 100 years). At most a 14 % cut in that column.
-- **Beacon column**: unchanged in aggregate (10 %), but the knots already use 0.02–0.40, above the truth's 0.1: an existing mismatch (loop-lab `:199`: "the selection … overstates what this ship can hear"). This doc does not fix it.
-- **Mid-IR column**: unchanged (heat is not hushed).
-- **Temperament never touches L or the ending**, so `ended` and `late` move only through φ.
+**Aligned now (D-221 A3: judge a universe by the rules it is played with).** Under mindRules ≥ 1 the selection uses a new setting whose knots carry the truth's own shares; mindRules 0 keeps today's setting and pin, so old runs replay.
+- **Beacon column:** the truth's share at each lifetime knot: 0.1 × the share of a lifetime after the beacon is built (a_beacon = 50 + 10^(0.7 + 1.6k) years, k uniform), at the universe's Δ: 0.019, 0.090, 0.099, 0.100, 0.100, 0.100 for L = 10², 10³, 10⁴, 10⁵, 10⁶, 10⁸ years at Δ = 0. Today's knots use 0.02, 0.12, 0.30, 0.40, 0.35, 0.25.
+- **Radar/TV column:** today's duty × (1 − f_hush + f_hush · min(1, a_hush/L)), the hushers' leakage on only until their hush (the residual trace after it is below 3 % of the volume and is left out): × 0.933, 0.868, 0.861, 0.860, 0.860, 0.860 at Δ = 0.
+- **Mid-IR column:** unchanged (heat is not hushed). **Temperament never touches L or the ending**, so `ended` and `late` move only through φ.
+- **Darkness enters the acceptance test** (the honest reading of "the rules it is played with", OQ-A7): the knots depend on Δ, so p is integrated over the prior by 5-point Gauss–Legendre on [−0.35, 0.35].
+- **Volume factors are today's** (the beacon's reach covers the 3,000 ly sphere under both today's 5 × 10¹³ W design beacon and the truth's 10¹⁷ W one). That beacons aim only at listed living stars within about 464 ly of their builder is a further mismatch the closed form cannot see; AM5 measures it in voyages.
 
-So in the default model S_found falls by at most about 14 % where radar dominates, less where beacons or heat do; the bands are wide (a factor 267), so most accepted universes stay accepted, and 1/p moves by a few percent. The dark-forest scenario moves the beacon column by × 0.12 and the radar column by up to × 0.72: it needs its own setting and its own 1/N (universe-lab: scenarios as data). AM5 computes both with the package's `acceptanceProbability` on modified knots and reports; no knot is changed until Mark rules (OQ-A3). This is also the honest answer to "how much tilt does a darker galaxy need": its own 1-in-N.
+**How far one-in-N moves** (computed 2026-12-19 with the package's own `selection.acceptanceProbability`, grid 4, from a scratch module that reproduced today's pin p = 0.027618610155051158 exactly; AT-27):
+
+| Setting | p | one in N |
+|---|---:|---:|
+| Today (`stapledon3000LyAgedSetting`, the kernel's pin) | 0.027619 | **36.2** |
+| Beacon column aligned only (Δ = 0) | 0.023231 | 43.0 |
+| Beacon and hush aligned, Δ = 0 | 0.022992 | 43.5 |
+| Aligned, integrated over the darkness prior | **0.023094** | **43.3** |
+| …at Δ = −0.317, −0.188, 0, +0.188, +0.317 (the quadrature nodes) | 0.02088 … 0.02564 | 47.9, 46.4, 43.5, 40.6, 39.0 |
+| Dark-forest scenario (Δ = −0.3 fixed) | 0.020766 | 48.2 |
+
+So aligning costs about **one fifth more luck (36.2 → 43.3 draws)**, almost all of it from the beacon column (the old knots assumed 30–40 % of long-lived worlds beaconing; the truth has 10 %). Hushing adds little because waste heat dominates long-lived worlds' detectability. The darkness prior tilts accepted universes only mildly toward brightness: acceptance at the brightest node is 1.23 times that at the darkest. New games pin the new p; the scratch module was deleted, and AM5 commits the computation and the pin and measures contacts per voyage.
 
 #### 6.2 Measurement plan (after LL-18)
 
@@ -411,12 +511,20 @@ Values from the scratch oracle (a throwaway spike in the session scratchpad, not
 | AT-18 | exposure: a listener 100 ly from Sol, 5° off that ray, the same beam | never | exact |
 | AT-19 | response: the AT-6 mind exposed at d = 50 ly | hide | — |
 | AT-20 | twin truths with identical records give identical hypotheses, darkness and advisor stances | equal | exact |
+| AT-21 | kinetic energy (γ − 1)mc², 1 t at 0.5 c (`sunholo/relativity`) | γ 1.154701, 1.3904 × 10¹⁹ J, 3.323 Gt TNT (4.184 × 10¹⁸ J/Gt); 1 t at 0.2 c: 1.853 × 10¹⁸ J | 10⁻⁶ relative |
+| AT-22 | light-cone arrival: emission at t = 0 from Sol, listener 20 ly, τ = 10 y, return to Earth at 0.5 c | hears at 20, launches at 30, arrives at 70; and no harm ever arrives before t_emit + 2d/c (property test over random cases) | exact |
+| AT-23 | warning time d(1/β − 1) from a caught launch: d 10, 20, 100 ly at β 0.5; 20 ly at 0.2 | 10, 20, 100 y; 80 y | exact |
+| AT-24 | strike and hide shares among exposed listeners (lattice; strike: S' < −c, t' ≤ 0.15, b ≥ 0.75): at 500 ly / 20 ly, Δ = 0 | hide 0.1400 / 0.6391; strike 0.0072 / 0.0247; at Δ = −0.35: strike 0.0359 / 0.1111; at Δ = +0.35: 0 / 0 | 0.001 |
+| AT-25 | Airy first-null spot 2.44 λL/d for λ = 1 µm, d = 10 km at 0.1, 1, 10 ly; power for 1,361 W/m² over the 10 ly spot | 230.8 km, 2,308 km, 23,084 km; 5.70 × 10¹⁷ W | 10⁻³ relative |
+| AT-26 | beacon and hush shares against Δ (the §3.5 table) | as tabled | 0.001 |
+| AT-27 | selection p: today's setting reproduces the kernel pin; aligned and integrated over the darkness prior | 0.027618610155051158 (exact); 0.023094 (one in 43.3) | pin exact; aligned 10⁻⁶ relative |
+| AT-28 | Earth's leak shells in 2100: TV 1936, radar 1940, Moon 1946, planets 1961 | 164, 160, 154, 139 ly | exact |
 
 #### 7.2 Firewall: rule R11 (or the next free number when it lands)
 
 `tools/loop_firewall.sh` gains R11:
 - `sim/loop/mind.ail` (the base, the OCEAN map, the appetite equation: public science, used by the crew too) may be imported by clients and by `counsel.ail`; `sim/loop/temper.ail` (alien draws, c, policies, listeners, exposures, responses) is a **truth module**, listed with `truth.ail` under R1 and R3.
-- No View field is named like an alien trait, appetite, policy, hush age, listener dish, exposure or response; the chronicle's reveal is the one exception, after the end (as the universe reveal is today).
+- No View field is named like an alien trait, appetite, policy, hush age, listener dish, exposure, response, the darkness offset, a launch that has not been seen, or a lure flag; the chronicle's reveal is the one exception, after the end (as the universe reveal is today).
 - `sim/loop/reading.ail` (hypotheses, darkness) imports neither `truth` nor `temper`, and reads only the View and the ship's records (like R9 for counsel). Twin-truth control AT-20.
 - Controls (mutants the guard must catch): a client importing `temper`; a View field `appetite`; `reading.ail` reading `c`; the Archive's likelihood table importing the truth's shares.
 
@@ -424,7 +532,9 @@ Values from the scratch oracle (a throwaway spike in the session scratchpad, not
 
 - **No dominant ship policy**: across the sweep, neither "transmit everything" nor "never transmit" is better on every recorded fact in most seeds.
 - **Broadcast is a real gamble**: in a majority of seeds where the Broadcaster sends to at least 5 exposed listeners, at least one reaches out and at least one hides.
-- **No dead outcome**: under mindRules 1 each outcome (beacon, leak, hush, quiet) occurs among heard or read worlds in at least one seed of 12; each response occurs in at least one seed under mindRules 2.
+- **No dead outcome**: under mindRules 1 each outcome (beacon, leak, hush, quiet) occurs among heard or read worlds in at least one seed of 12; each response occurs in at least one seed under mindRules 2 (strike and lure across the darkness prior, or in the dark-forest scenario, since they are rare by construction).
+- **Causality guard**: no harm arrives before t_emit + d/c + d_target/c (AT-22, a property test).
+- **No dominant silence**: across the persona sweep, a ship that never transmits must not dominate one that does on every descriptor; if it does, the harm tiers are too high (finding, never auto-tuned).
 - **No dead evidence**: every evidence row of §5.1 occurs in some seed.
 - **Leak guard**: no truth value in any View (R11) and the darkness estimate never equals a truth share by construction (its prior and likelihoods are the Archive's).
 
@@ -432,11 +542,12 @@ Values from the scratch oracle (a throwaway spike in the session scratchpad, not
 
 #### 8.1 Versioning
 
-`Setup.mindRules: int` (a new Setup field; Setup is not GameState): 0 = today (flat beacon 0.1, leakage always on, no exposure); 1 = §1–§3 (policies decide beacons and hushes); 2 = 1 plus §4 (exposure and responses). New games play the newest the kernel offers. The run header writes `"minds": n` only when n > 0 (`record.ail:84-100`'s pattern), so every run recorded before carries no key, decodes as 0, and replays byte-identically (`make replay`, the replay goldens).
+`Setup.mindRules: int` (a new Setup field; Setup is not GameState): 0 = today (flat beacon 0.1, leakage always on, no exposure); 1 = §1–§3 (policies decide beacons and hushes); 2 = 1 plus §4.1–§4.4 (exposure and responses); 3 = 2 plus §4.5 (harm) and Earth's time-varying leakage. The darkness offset applies from 1; mindRules ≥ 1 also selects the aligned selection setting and its pin (§6.1). New games play the newest the kernel offers. The run header writes `"minds": n` only when n > 0 (`record.ail:84-100`'s pattern), so every run recorded before carries no key, decodes as 0, and replays byte-identically (`make replay`, the replay goldens).
 
 #### 8.2 State: GameState stays at 42 fields
 
-- Base, policy, hush age: pure functions of (seed, world); nothing stored.
+- Base, policy, hush age, the darkness offset: pure functions of (seed, world) or (seed, universe draw); nothing stored.
+- Launches, projectiles in flight, lures and hits (mindRules 3): inside `Truth.minds`, committed at events; a projectile is (launch time, origin, target, aim point, mass, β), its arrival a pure function of those.
 - Exposures and responses (mindRules 2): a new field `minds` inside `Truth` (`truth.ail:76`), not GameState. Committed only at events, like world-minds' commits.
 - The ship's transmissions, hypotheses and darkness estimate: a new field `minds` inside `Knowledge` (`knowledge.ail:87`), the ship's own records, the same place the hunt's records went to keep 42 fields.
 
@@ -472,7 +583,7 @@ LL-14's scope is untouched: σ, `Setup.societyRules` and the one-faction reducti
 
 ### 9. Cost to us
 
-Mark asked whether one scale for everyone is too much of a rewrite. **It is not: no published package changes, about 100 lines of existing kernel code change, and the rest is new code in new modules.**
+Mark asked whether one scale for everyone is too much of a rewrite. **It is not: no published package changes, about 100 lines of existing kernel code change, and the rest is new code in new modules.** D-221's additions (harm, Earth's leak history, the aligned selection) add about 30 changed lines (the fate hook, the leak classes) and about 1,100 new ones; `sunholo/relativity` already exports what (γ − 1)mc² needs, so it too is unchanged.
 
 | Where | What changes | Existing lines changed | New lines (code + tests) |
 |---|---|---:|---:|
@@ -483,6 +594,10 @@ Mark asked whether one scale for everyone is too much of a rewrite. **It is not:
 | `sim/loop/mind.ail` (new, public) | base type, LUTs, OCEAN map, appetite, policy, hush timing | — | 350 + 250 |
 | `sim/loop/temper.ail` (new, truth) | alien draws, the two pinned constants, policies per world, listeners, exposure, responses | — | 650 + 400 |
 | `sim/loop/reading.ail` (new, ship) | hypotheses, darkness estimate | — | 350 + 250 |
+| `sim/loop/harm.ail` (new, truth) | strike and lure rules, salvo, light-cone arrival, warning, beam spot, hits to the fate modifier; harmful decoding | — | 450 + 300 |
+| `sim/loop/truth.ail` fate (`:345-360`) | a pre-N hit modifier read by `revealFate`; old fates unchanged at mindRules < 3 | about 20 | 60 |
+| `sim/universe.ail` | the aligned setting (a new exported setting; the old one stays) and the Δ quadrature; `combineIndependent`, `clampShare` reused in-module | 0 | 120 |
+| `sim/evidence.ail` leak classes | per-class start dates and the post-2009/2020 rows (§4.2.2) under mindRules 3 | about 10 | 80 |
 | `sim/evidence.ail` | `hasBeacon` asks the policy under mindRules ≥ 1; the leak classes scale after a hush | about 40 | 60 |
 | `sim/loop/types.ail`, `record.ail`, `session.ail` | `Setup.mindRules`, the header key, its decode | about 30 | 20 |
 | `sim/loop/truth.ail`, `knowledge.ail` | one field each (`minds`), wired through | about 20 | 40 |
@@ -491,7 +606,7 @@ Mark asked whether one scale for everyone is too much of a rewrite. **It is not:
 | `mk/loop-temper.mk` | `loop-temper-test`, `loop-temper-guard`, `loop-exposure` | — | 40 |
 | `loop-world-minds.md` | §8.4's rename (a doc pass; WM is unbuilt) | — | — |
 | Screens, TUI, companion, Archive entries (attended) | the minds strip, the five-dial chart, the transmit card, the reveal; six entries | — | 400–700 |
-| **Total** | | **about 100** | **3,200–4,200** |
+| **Total** | | **about 130** | **4,300–5,500** |
 
 The world-minds design gains its foundations instead of losing work: its formulas are unchanged, three axes flip sign in the text, and the voice field it left undefined for humans is defined.
 
@@ -506,18 +621,22 @@ Each slice is sized for a 60–90 minute executor run. **Loop** slices are pure 
 | AM2 | `sim/loop/temper.ail` draws and policies per Target; AT-15; R11 truth-module half and its controls | 350 | loop | AM1 | `make loop-temper-test`; `make loop-firewall` |
 | AM3 | Kernel wiring under `mindRules` 1: beacons from the policy and `a_beacon`, leakage scaled after `a_hush`; Setup field, header key; old runs replay | 400 | loop | AM2, **LL-18** | `make loop-replay-test`; `make loop-test`; `make loop-tui-golden` unchanged at mindRules 0 |
 | AM4 | Measurement: `make loop-minds` third table (§6.2) at mindRules 0, 1 and the dark-forest scenario; finding written into this doc | 150 | loop | AM3 | `make loop-minds` |
-| AM5 | Selection report: S_found and 1/p on the modified knots (§6.1), default and dark forest; finding only, no knot changed | 100 | loop | AM3 | `make loop-minds` (a fourth table) |
+| AM5 | Aligned selection (D-221 A3): the new setting and the Δ quadrature in `universe.ail`, a new pin for mindRules ≥ 1 (AT-27: today's pin exact; aligned about 0.0231); then measure contacts per voyage against the old setting | 220 | loop | AM3 | `make loop-temper-test`; `make loop-minds` (a fourth table); `make loop-replay-test` |
 | AM6 | Exposure (mindRules 2, part 1): emissions (Earth leakage, Earth beam, ship's plans), listeners, exposure times; AT-17, AT-18; `make loop-exposure` report | 650 | loop | AM3 | `make loop-temper-test`; `make loop-exposure` |
 | AM7 | `sim/loop/reading.ail`: hypotheses and darkness from records; View fields; R11's reading half; AT-20 | 600 | loop | AM3 | `make loop-temper-test`; `make loop-firewall` |
 | AM8 | Responses: hide and watch in the truth; reach out and warn as world-minds events (a recorded first-touch event until WM1 lands); AT-19; the guardrails | 450 | loop | AM6, AM7 | `make loop-temper-test`; `make loop-temper-guard` |
 | AM9 | Counsel: advisors' base, reading tilt, stance (data only; counsel goldens); the persona sweep's descriptors | 270 | loop | AM7 | `make loop-counsel-test`; `make loop-temper-guard` |
+| AM10 | **Strike and lure slice** (mindRules 3, headless): `harm.ail`; strike and lure responses; projectiles with light-cone arrival, warning from a caught launch, the bubble rule as ruled under OQ-A9; hits to Earth's fate modifier; AT-21..AT-25; a `make loop-harm` report ("by year t: launches, arrivals, warnings, hits, lures, by darkness") | 750 | loop | AM8 | `make loop-temper-test`; `make loop-harm`; `make loop-temper-guard`; `make strict`; `make parity` |
+| AM11 | Earth's leak history (mindRules 3): per-class start dates, the analogue end and the Arecibo step; AT-28; exposure report shows the 90–164 ly shell | 200 | loop | AM6 | `make loop-temper-test`; `make loop-exposure` |
+| AM12 | Harmful decoding: the sandboxed/direct decode choice as data, the Archive Memory Health cost, false accounts flagged on contradiction | 250 | loop | AM10 | `make loop-temper-test`; `make loop-firewall` |
 | AM-A1 | The transmit action and card (TUI and companion); a think-aloud run with Mark | 250 | attended | AM8, AM9 | Mark's play; `make loop-tui-golden` |
 | AM-A2 | The minds strip on world cards and the shared five-dial chart (crew, Earth, aliens as the ship estimates them); visual first | 250 | attended | AM7 | Mark's play; screen goldens |
 | AM-A3 | Six Archive entries (§5.4) in the design repo's `lore/archive/`, each source re-opened by a second reader | docs | attended | — | design repo review |
 | AM-A4 | The chronicle's reveal (§5.6) | 150 | attended | AM8 | Mark's play |
-| AM-A5 | Rulings OQ-A1..OQ-A5; if OQ-A2 is yes, a strike design after "other species have the drive" | docs | attended | — | the ledger |
+| AM-A5 | Rulings OQ-A6..OQ-A10; the observation.md beacon-row range (0–0.25) and earth-fate-home §2's pre-N hit modifier in the design repo; the physics spec's answer on macroscopic projectiles at the bubble wall | docs | attended | — | the ledger; design repo review |
+| AM-A6 | Strike, beam and lure on screen: the launch flash, the warning, the hit seen from the ship, the lure's tell; Archive entries 7 and 8; visual first | 300 | attended | AM10, AM11 | Mark's play; screen goldens |
 
-Order: AM0 → AM1 → AM2 → (LL-18) → AM3 → {AM4, AM5, AM6, AM7} → {AM8, AM9} → attended. AM4 and AM5 can run before AM6 and answer OQ-A1 and OQ-A3 with numbers.
+Order: AM0 → AM1 → AM2 → (LL-18) → AM3 → {AM4, AM5, AM6, AM7} → {AM8, AM9, AM11} → AM10 → AM12 → attended. AM10 waits on OQ-A9's ruling only for the bubble rule; until then it treats the wall as reflecting (the spec's text) and says so in its report.
 
 ## Acceptance criteria
 
@@ -539,7 +658,9 @@ Order: AM0 → AM1 → AM2 → (LL-18) → AM3 → {AM4, AM5, AM6, AM7} → {AM8
 | Risk | Mitigation |
 |---|---|
 | The model looks measured when it is a reading of a debate | Every constant is labelled; §3.1 says it is one reading of Haqq-Misra et al.'s framing; the Archive presents rival theories; the dark-forest scenario and the pure option (mindRules 0) are always available |
-| Hushing cuts what the ship can hear, so contacts per voyage fall | Measured first (AM4) after LL-18; heat and gases are not hushed; the selection's interaction is computed (AM5) before any band or dial is touched (OQ-A3) |
+| Hushing cuts what the ship can hear, so contacts per voyage fall | Measured first (AM4) after LL-18; heat and gases are not hushed; the selection is aligned (AM5, one in 43.3) and contacts per voyage measured against the old setting |
+| Harm makes silence dominant: a captain who never transmits always does better | The no-dominant-silence guardrail (§7.3) on the persona sweep; strikes are rare by construction and Earth's leakage already exposes it whatever the ship does; a finding, never auto-tuned |
+| Strike numbers look measured | Only the light-cone, (γ − 1)mc² and diffraction are physics; who strikes, salvo size and fate tiers are Design, labelled, and OQ-A8; no paper on relativistic kill vehicles exists to lean on (verification log) |
 | The shared scale makes aliens look human | The scale is built from decision theory and behavioural ecology; humans cluster mid-scale, aliens span it (§1.4); species keep their own words |
 | The OCEAN map over-claims | Signs only from published correlations; weights Design and small; check values pin the map; counsel's existing OCEAN rules are untouched |
 | The Archive's reading leaks the truth | Its likelihoods and prior are its own (§5.2) and assume the literature's middle beacon share, not the truth's; R11; twin-truth control |
@@ -550,13 +671,25 @@ Order: AM0 → AM1 → AM2 → (LL-18) → AM3 → {AM4, AM5, AM6, AM7} → {AM8
 
 Checked first against the design repo (contact-console §7 rules "not OCEAN" for aliens and a declared mapping; seti-factors lists the dark forest as a scenario; observation.md fixes the beacon range 0–0.1; galactic-web leaves transcended listeners and other travellers open). These are what remains.
 
+**Ruled (D-221, Mark attended 2026-12-19):**
+
+| Id | Question | Ruling | Where |
+|---|---|---|---|
+| OQ-A1 | How dark is the default galaxy? | Not fixed: a hidden per-universe parameter from a wide prior, neutral median, revealed in the chronicle; the dark forest stays a named scenario | §3.5 |
+| OQ-A2 | Can listeners harm Earth or the ship? | Yes, computed exactly inside the light-cone: kinetic strikes, beams, lures, harmful decoding; self-replicating probes wait for "other species have the drive" | §4.3, §4.5 |
+| OQ-A3 | Re-fit the selection? | Align the beacon and hush columns with the truth now; AM5 stays the measurement | §6.1 (one in 36.2 → 43.3) |
+| OQ-A4 | Earth's radio age at the start | The voyage starts in 2100 (provisional until the premise fixes the ship's era); leak ages by class | §4.2.1 |
+| OQ-A5 | Earth's own leakage | Changes with technology as physics now; a deliberate Earth hush waits for world-minds' Earth society | §4.2.2 |
+
+**New:**
+
 | Id | Question, in plain words | Options | Recommendation |
 |---|---|---|---|
-| OQ-A1 | **How dark is the default galaxy?** The default makes a mind with every dial in the middle indifferent to being heard: 1 in 10 beacon, about 3 in 4 just leak, about 1 in 7 hide. | (a) this neutral default, with the dark forest as a start-up scenario (1 in 80 beacon, more than 1 in 4 hide); (b) a darker default | **(a).** It is the least assumption, it keeps the ruled beacon share, and the dark forest stays one switch away for players who want it. AM4 measures both before anything ships. |
-| OQ-A2 | **Can listeners who hear us actually harm Earth or the ship?** | (a) not in v1: a fearful listener hides and warns its neighbours, which already costs the ship worlds and goodwill; (b) strikes and probes now | **(a).** Harm needs other species with a drive, which is an unbuilt scenario, and the deterrence literature argues strikes are irrational more often than not. Revisit when "other species have the drive" is built. |
-| OQ-A3 | **The selection still counts beacons more generously than the truth, and hiding lowers leakage.** Re-fit the selection? | (a) measure first (AM5) and keep the bands; (b) align the selection's beacon column to the truth's prevalence now | **(a), then (b) if AM5 shows the one-in-N moves by more than about 10 %.** D-219 already says to measure contacts per voyage after LL-18 before any dial change. |
-| OQ-A4 | **How long has Earth been leaking radio when the voyage starts?** The premise gives no start year, and it decides which near worlds heard Earth before the voyage began. | a value R0 in years | **100 years** (Design): Earth's radio age at a start late this century. Worlds within about 100 ly may already have answered or gone quiet at the start, which gives the opening sky its first mystery. |
-| OQ-A5 | **Should Earth itself be able to go quiet?** Earth's factions now have the same dials. | (a) not in v1: Earth leaks freely; (b) Earth decides by the same rule through its society | **(a) now, (b) with world-minds' Earth society.** It is a strong late-game beat ("Earth went silent while you were away") but it needs Earth's factions first. |
+| OQ-A6 | **Is the ruled one-in-ten beacon share the median universe or a ceiling?** | (a) median: bright universes have up to a quarter beaconing, dark ones almost none; (b) cap: no universe exceeds one in ten | **(a).** The cost of a beacon stays one constant; a cap would make it depend on everyone else's psychology. The design repo's beacon row (0–0.1, "No source") widens to 0–0.25 (AM-A5). |
+| OQ-A7 | **Does the selection of playable universes see the darkness offset?** Dark universes hold fewer beacons, so slightly fewer pass the "found" band. | (a) yes: integrate over the prior (accepted universes lean mildly bright: acceptance 1.23 × at the brightest node against the darkest); (b) no: select at neutral darkness, then draw Δ | **(a).** "Judge a universe by the rules it is played with" (D-221 A3); the lean is small and real, and the chronicle reveals both. |
+| OQ-A8 | **How big are strikes, and what does a hit do to Earth?** | Design salvo 1 to 1,000 tonnes at 0.5 c by boldness; fate tiers wounded (< 10²⁰ J), broken (10²⁰–10²² J), sterilised (> 10²² J) | **Accept as Design for AM10,** then tune only on AM10's `loop-harm` report and Mark's play (never to a target number). Earth-fate-home §2 gains the pre-N modifier in the design repo. |
+| OQ-A9 | **Does the bubble wall stop a tonne at half light speed?** The spec says the wall "reflects every massive particle, dust included" (`physics/higgs-bubble.md:230`), which would make the ship immune to slugs while the bubble is up. | (a) yes, the wall reflects it (the spec's reading); (b) the spec rules on macroscopic projectiles separately | **(a) until the physics spec says otherwise**: it is the spec's text, and it leaves the ship exposed where the story needs it (bubble down, landed, docked; beams always). A physics-spec question for AM-A5. |
+| OQ-A10 | **Can anyone see a slug in flight?** Yurtsever & Wilkinson 2018 predict a distinctive THz–IR glow from a relativistic hull but give no detection range. | (a) no detection until a source gives a range (pure option); (b) a Design range | **(a).** Only the launch is seen. Revisit if the authors or another source publish a range. |
 
 The pace-of-life coupling (§1.3) is built only as an off-by-default sweep variant and needs no ruling unless AM4 suggests it changes play.
 
@@ -613,9 +746,32 @@ Opened but not used in the text: Musso 2012 (*Acta Astronautica* 78:43–54; bib
 | L36 | Digman 1997, *JPSP* 73:1246–1256, doi 10.1037/0022-3514.73.6.1246 | Europe PMC PMID 9418278 | two higher-order factors: A, C, Emotional Stability (alpha); E, Intellect (beta) | yes |
 | L37 | Bleidorn, Hopwood & Lucas 2018, *J. Personality* 86:83–96, doi 10.1111/jopy.12286; Haehner, Krämer, Wright & Bleidorn (PsyArXiv doi 10.31234/osf.io/jcbu4_v2) | Europe PMC PMID 27716921; Europe PMC preprint record | "some evidence that life events can lead to changes in personality traits", "still preliminary"; seven panels, N = 196,256, "average bstd = 0.06" | yes (Haehner a preprint) |
 
+**Added for D-221** (opened 2026-12-19 by a second web-reading agent; same rules)
+
+| # | Source | Opened | What it says (as used here) | Verified |
+|---|---|---|---|---|
+| L38 | Carrigan 2006, "Do potential SETI signals need to be decontaminated?", *Acta Astronautica* 58(2):112–117, doi 10.1016/j.actaastro.2005.05.004; companion Carrigan 2004, IAU Symp. 213:519–522, doi 10.1017/s0074180900193829 | Crossref; Semantic Scholar; centauri-dreams.org 2006-01-27 | 2004 abstract: signals "might also contain harmful information"; 2006 quoted: "It would help to understand the motivations of a message before reading too much of it" | partial (2006 abstract not served; argument via the 2004 abstract and quotes) |
+| L39 | Hippke & Learned 2018, "Interstellar communication. IX. Message decontamination is impossible", arXiv 1802.02180 (preprint) | arXiv abstract; ar5iv full text | "a message from ETI cannot be decontaminated with certainty"; risk "small, but not zero"; the lure "We are friends. The galactic library is attached"; paper removes code but not meaning | yes (preprint) |
+| L40 | Science and Media Museum, "A chronology of British television"; Bundesarchiv, the 1936 Olympics in radio, television and film | blog.scienceandmediamuseum.org.uk; bundesarchiv.de | "2 November 1936 – BBC Television begins broadcasting regular high-definition programmes from Alexandra Palace"; Berlin station on air 22 March 1935; Olympics opening broadcast live 1 August 1936 | yes |
+| L41 | Wikipedia, "Chain Home" and "SCR-270" | en.wikipedia.org | Chain Home: first five stations operational August 1938, 21 by September 1939, 20–55 MHz; SCR-270 introduced 1940, first fixed unit October 1940 | partial (encyclopaedia; IWM and RAF Museum pages did not open) |
+| L42 | IEEE Spectrum, "Project Diana honored with an IEEE Milestone" | spectrum.ieee.org | "On 10 January 1946 … reflected the first radar signals off the moon"; "the beginning of radar astronomy" | yes |
+| L43 | JPL news (radar astronomy) and NASA SCaN history, March 1961 | jpl.nasa.gov; nasa.gov | the 1961 Goldstone tests "captured the first radar echo bounced off another planet, Venus"; campaign March–May 1961 | yes (exact day not on a page opened) |
+| L44 | NSF, Arecibo Observatory page | nsf.gov/arecibo | "after its collapse on Dec. 1, 2020"; the 2022 solicitation "does not include rebuilding the 305-meter telescope" | yes |
+| L45 | Saide, Garrett & Heeralall-Issur 2023, *MNRAS* 522(2):2393–2402, doi 10.1093/mnras/stad378, arXiv 2304.13779 | arXiv; ar5iv full text; Crossref | mobile-tower leakage peak "~4GW"; not detectable "within 10 light years" by a GBT-class telescope; TV transmitters "no longer a major contributor" | yes |
+| L46 | Sullivan, Brown & Wetherill 1978, *Science* 199:377–388, doi 10.1126/science.199.4327.377; Sullivan & Knowles 1985, IAU Symp. 112:327–334, doi 10.1017/S0074180900146662 | Crossref; Europe PMC; the 1985 PDF | 1978: most detectable are "BMEWS-type radar systems" and TV; 1985 summarising it: Arecibo-like antenna "~30 light years", Cyclops-like array "~500 light years" | partial (1978 body not opened; distances from the 1985 paper) |
+| L47 | Forgan & Nichol 2011, *Int. J. Astrobiology* 10(2):77–81, doi 10.1017/S1473550410000236, arXiv 1007.0850 | arXiv; Crossref | SKA could detect Earth-like leakage to about 100 pc, but improving technology makes Earth "radio quiet"; chance of accidental mutual detection about 10⁻⁷ | yes |
+| L48 | Federal Register 74 FR 11299 (17 March 2009), FCC 09-19 | govinfo.gov PDF | "the DTV Delay Act … extended the DTV transition deadline from February 17, 2009, to June 12, 2009" | yes (fcc.gov refused the fetcher) |
+| L49 | Parkin 2018, "The Breakthrough Starshot system model", *Acta Astronautica* 152:370–384, arXiv 1805.01306 | arXiv | a 4.1 m sail to 0.2 c "accelerated for 9 minutes"; the beam director stays on the ground | yes |
+| L50 | Lubin 2016, "A roadmap to interstellar flight", *JBIS* 69:40–72, arXiv 1604.01356 | arXiv abstract; PDF pp. 1–8 | 50–70 GW to "about 26% the speed of light in about 10 minutes"; 10,000 kg past 1,000 km/s; L₀ = dD/2λ, beyond which the spot outgrows the sail | yes |
+| L51 | Yurtsever & Wilkinson 2018, "Limits and signatures of relativistic spaceflight", *Acta Astronautica* 142:37–44, doi 10.1016/j.actaastro.2017.10.014, arXiv 1503.05845 | arXiv full text (11 pp.) | 150 g at γ = 2 about 36 Mt TNT; a THz–IR signature from CMB scattering, "a rapid drop in temperature accompanied by a rapid rise in intensity"; "We are currently working to predict how far can we see this signature" | yes (no detection range given) |
+| L52 | Hoang, Lazarian, Burkhart & Loeb 2017, *ApJ*, doi 10.3847/1538-4357/aa5da6, arXiv 1608.05284 | arXiv abstract | gram-scale craft at 0.2 c: dust erodes about 0.5 mm after N_H ~ 3 × 10¹⁷ cm⁻² | partial (volume and article number not confirmed) |
+| L53 | Dam 2026, arXiv 2609.12003 (preprint) | arXiv abstract | with an open, unknown set of players, a first strike is optimal only if the chance of an unseen agent is below a threshold "generally under one half" | yes (preprint) |
+
+Re-read for D-221 (already logged): L17 Korhonen 2013 (deterrence; starfaring capability "might be seen as a threat"), L21 Wright et al. 2014 (waste heat), L23 Jebari & Olsson-Yaouzis 2018 and L24 Jebari & Asker 2024 (second agent re-confirmed both). No peer-reviewed paper on relativistic kill vehicles as such was found: the strike is a game concept built from L49–L52's physics and L17, L23, L24, L53's decision logic.
+
 Opened and not relied on: Hirsh, Morisano & Peterson 2008 (*JRP* 42:1646–1650; finding known only through a citing paper).
 
-**Count:** 37 literature sources opened and logged (L1–L37), plus Musso 2012, Kerins 2021, Friedkin & Johnsen 1990 and Hirsh et al. 2008 opened and not relied on: 41 in all.
+**Count:** 53 literature sources opened and logged (L1–L37; L38–L53 for D-221), plus Musso 2012, Kerins 2021, Friedkin & Johnsen 1990 and Hirsh et al. 2008 opened and not relied on: 57 in all.
 
 **Repository and design sources** (read in the clones named in the header, 2026-12-19)
 
@@ -635,9 +791,15 @@ Opened and not relied on: Hirsh, Morisano & Peterson 2008 (*JRP* 42:1646–1650;
 | V12 | Contact-console §7, seti-factors, observation §7.3, archive-voice, galactic-web | `grep`/`sed` in the design clone at `b5efb7a` and PR #68's branch | quoted in the header |
 | V13 | Check-value ids | `git grep -E "\bAT-[0-9]+\b"` over this repo's branches and the design repo | free |
 | V14 | Check values AT-1..AT-14 | a throwaway Python spike in the session scratchpad (`lattice.py`, `spike2.py`), not committed | the values in §7.1; AM0 commits the oracle |
+| V15 | Earth's fate in the kernel and the design | `sed -n 340,362p sim/loop/truth.ail`; `grep -n "^##" features/future/earth-fate-home.md` | `:345-360` fate at N from passAu and fateDraw; §2 "How the sim decides the fate state" |
+| V16 | The bubble wall and massive particles | `sed -n 225,235p physics/higgs-bubble.md` (design clone) | `:230` the wall "reflects every massive particle, dust included" |
+| V17 | Earth's watch list, `flash` catch | `sed -n 215,225p design_docs/planned/r3/loop-world-minds.md` | `:217` 0.9 / 0.5 / 0.02; `:224` every star within 20 ly at 0.5 |
+| V18 | One-in-N on aligned knots (AT-27) | a scratch AILANG module calling `selection.acceptanceProbability` (`sunholo/worlds` 0.6.0, AILANG v1.0.0, grid 4), deleted after | reproduced today's pin 0.027618610155051158 exactly; aligned 0.022992 at Δ = 0; 0.023094 over the prior |
+| V19 | AT-21..AT-26 | throwaway Python spikes in the session scratchpad (`strike.py`, `dark.py`), not committed | the values in §7.1; AM0/AM10 commit the oracle rows |
 
 ## Change log
 
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-19 | Created | Mark, attended: "lets give them a good basis and simualtion to work from"; then one scale for humans and aliens with OCEAN on top |
+| 2026-12-19 | D-221 rulings: darkness as a hidden per-universe prior (§3.5); harm inside the light-cone: kinetic strikes, beams, lures, harmful decoding, the ship as a weapon (§4.5); selection aligned, one in 36.2 → 43.3 (§6.1); start 2100 and Earth's leak history (§4.2.1–4.2.2); AT-21..AT-28; AM10–AM12, AM-A6; OQ-A6..A10; L38–L53 | Mark, attended, D-221 |
