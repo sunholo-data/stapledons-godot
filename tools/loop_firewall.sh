@@ -41,8 +41,12 @@
 #      cellStarLookup, cellStarById, cellFullLeaf, cellCandidatesInLeaf, cellRareCandidates,
 #      cellTargetsInBall, cellCandidatesNear, cellAgedHook, withCellPool, radioOnlyTargetsWith or
 #      CellPool; tests are exempt.
+#   R11 (R3-LOOP-WORLD-MINDS WM1, D-68, §10.1) society is truth: no client imports society by any path
+#      or names society-truth support/sigma/faction/bloc helpers or fields, and types.ail declares no
+#      View field named sigma, support, factionPower, factionUnrest, worldUnrest, worldSigma, bloc or
+#      blocs (crew unrest in CrewView.unrest and astrometric sigmaMas stay distinct).
 # Plus the kernel-side rules that keep the projection honest: the contract's types
-# (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
+# (sim/loop/types.ail) import only std, and inside the kernel only truth.ail and society.ail read histories.
 #
 # Full-line comments (--) are skipped; anything else is checked, trailing comments and string
 # literals included (a false alarm there fails safe). Usage: sh tools/loop_firewall.sh <scratch dir>
@@ -99,8 +103,20 @@ r10() {
   hits=$(code "$1" | grep -E "$re_cells_name") && { echo "$1: names truth-only cell/pool helpers (R10): $hits"; return 1; }
   return 0
 }
+re_soc_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?society[[:space:](]'
+re_soc_name='(^|[^[:alnum:]_])(societySupportAt|scalarAt|scalarBeamingAt|scalarAnsweringAt|societyBeamingAt|societyAnsweringAt|sendingAt|ScalarSupport|SupportEvent|supportSigma|sigmaPpm|factionPower|factionUnrest|worldUnrest|worldSigma|blocMember|blocMembers|worldAccount)([^[:alnum:]_]|$)|\.(sigma|support|factionPower|factionUnrest|worldUnrest|worldSigma|bloc|blocs)[^[:alnum:]_]|σ'
+re_soc_type='(^|[^[:alnum:]_])(sigma|support|factionPower|factionUnrest|worldUnrest|worldSigma|bloc|blocs|SupportEvent|ScalarSupport)[[:space:]]*:|σ'
+r11() {
+  hits=$(code "$1" | grep -E "$re_soc_import") && { echo "$1: imports the society truth module (R11): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_soc_name") && { echo "$1: names society-truth support/sigma/faction/bloc (R11): $hits"; return 1; }
+  return 0
+}
+r11_types() {
+  hits=$(code "$1" | grep -E "$re_soc_type") && { echo "$1: declares a society-truth field on the client contract (R11): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -135,13 +151,14 @@ r9() { bad=$(game_imports "$1" | grep -vx 'types'); [ -z "$bad" ] || { echo "$1:
 client "$counsel" || fail=1
 r9 "$counsel" || fail=1
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
+r11_types sim/loop/types.ail || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
 done
 for f in sim/loop/*.ail; do
-  [ "$f" = sim/loop/truth.ail ] && continue
-  hits=$(code "$f" | grep -E "$re_history") && { echo "$f: reads world histories outside truth.ail: $hits"; fail=1; }
+  case "$f" in sim/loop/truth.ail|sim/loop/society.ail) continue ;; esac
+  hits=$(code "$f" | grep -E "$re_history") && { echo "$f: reads world histories outside truth.ail and society.ail: $hits"; fail=1; }
 done
 [ $fail = 0 ] || { echo "loop-firewall: FAIL (D-68: a client can reach the truth)"; exit 1; }
 
@@ -206,8 +223,25 @@ control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
 control "catalogue.ail importing cells" r10 "$scratch/firewall-catalogue-cells.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let r = cellStarLookup(s.seed, p, h, 3000.0)'; } > "$scratch/firewall-view-cells.ail"
 control "view.ail naming cellStarLookup" r10 "$scratch/firewall-view-cells.ail"
+control "absolute society import" r11 "$(c soc-abs 'import stapledons/sim/loop/society (Society)')"
+control "relative ./society import" r11 "$(c soc-rel 'import ./society (scalarAt)')"
+control "bare society import" r11 "$(c soc-bare 'import society (Society)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let x = societySupportAt(s.soc, 10)'; } > "$scratch/firewall-view-soc-fn.ail"
+control "view.ail calling societySupportAt" r11 "$scratch/firewall-view-soc-fn.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let b = sendingAt(t_e)'; } > "$scratch/firewall-view-sendingat.ail"
+control "view.ail calling sendingAt" r11 "$scratch/firewall-view-sendingat.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let p = w.factionPower'; } > "$scratch/firewall-view-factionpower.ail"
+control "view.ail reading factionPower" r11 "$scratch/firewall-view-factionpower.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let s = w.sigma'; } > "$scratch/firewall-view-sigma.ail"
+control "view.ail reading .sigma" r11 "$scratch/firewall-view-sigma.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let g = "σ"'; } > "$scratch/firewall-view-glyph-sigma.ail"
+control "view.ail naming σ" r11 "$scratch/firewall-view-glyph-sigma.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadView = { support: float }'; } > "$scratch/firewall-types-support.ail"
+control "types.ail declaring a support View field" r11_types "$scratch/firewall-types-support.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadView2 = { bloc: string }'; } > "$scratch/firewall-types-bloc.ail"
+control "types.ail declaring a bloc View field" r11_types "$scratch/firewall-types-bloc.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers (R10); society is truth and no client imports society or names sigma/support/faction/bloc (R11); $n controls caught)"
