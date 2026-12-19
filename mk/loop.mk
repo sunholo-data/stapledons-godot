@@ -22,7 +22,7 @@ LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
 LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-firewall loop-interp-test ci-loop
+.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-firewall loop-interp-test ci-loop
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
@@ -57,6 +57,15 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "\"$$legacy.ndjson\"" sim/tools/loop_run_events.ail > $(SCRATCH)/loop-legacy-events.txt 2> $(SCRATCH)/loop-legacy-events.err || { tail -3 $(SCRATCH)/loop-legacy-events.err; echo "loop-replay-test: FAIL the legacy run did not replay"; exit 1; }; \
 	  cmp -s $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt || { diff $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt | head -5; echo "loop-replay-test: FAIL a run recorded before the universe modes no longer replays as played"; exit 1; }; \
 	  echo "loop-replay-test: a run recorded before the universe modes (no universe in its header) replays as dial:stapledon to its original $$(wc -l < $${legacy}_events.txt | tr -d ' ') events"
+
+# OR-10 (LL-21, D-224): the scripted canon game (plain mode, seed 7, canon-standard, embedded)
+# equals its committed golden transcript and run file byte for byte. Never auto-updates.
+loop-canon-golden: ## R3-LOOP-ONE-RULE-SET OR-10 (AC-3): scripted canon game equals canon_golden.{md,ndjson} byte for byte
+	@mkdir -p $(SCRATCH); out=$$(mktemp -d $(abspath $(SCRATCH))/loop-canon.XXXXXX); \
+	  env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"canon\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"canon-standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"embedded\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/canon_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-canon-golden: FAIL the scripted canon game failed"; exit 1; }; \
+	  cmp $$out/canon-7.md $(LOOP_TUI_FIX)/canon_golden.md || { diff $$out/canon-7.md $(LOOP_TUI_FIX)/canon_golden.md | head -20; echo "loop-canon-golden: FAIL transcript differs from $(LOOP_TUI_FIX)/canon_golden.md"; exit 1; }; \
+	  cmp $$out/canon-7.ndjson $(LOOP_TUI_FIX)/canon_golden.ndjson || { diff $$out/canon-7.ndjson $(LOOP_TUI_FIX)/canon_golden.ndjson | head -20; echo "loop-canon-golden: FAIL run file differs from $(LOOP_TUI_FIX)/canon_golden.ndjson"; exit 1; }; \
+	  echo "loop-canon-golden: ok ($$(wc -l < $$out/canon-7.md | tr -d ' ') transcript lines, $$(wc -l < $$out/canon-7.ndjson | tr -d ' ') run lines identical)"
 
 # AC3: the D-68 firewall (eval F2: one guard over every client). tools/loop_firewall.sh checks the
 # projection (view.ail) and every rendering client (screens, draw, tui, session, loop_play, the agent
