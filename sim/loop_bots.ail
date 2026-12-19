@@ -1,0 +1,329 @@
+module stapledons/sim/loop_bots
+
+-- R3-LOOP-SEARCH H15 (design loop-search-and-advisors.md §B2, AC-H17, AC-H19; Gate 7 of CLAUDE.md):
+-- Advisor-driven captain personas as pure View -> Action policies, plus MAP-Elites illumination and
+-- dominance flagging across incommensurable currencies (NO single total score or ranking!).
+--
+-- Personas:
+--   FollowTrusted   follows the advisor with the highest trust in the captain on every counsel card
+--   FollowAnalyst   follows the analyst (finds per ship year) on every counsel card; actively hunts
+--                   holes and sweeps when docked
+--   IgnoreCounsel   avoids the majority-backed counsel key when another legal action exists;
+--                   favours short, conservative hops and rests
+--
+-- D-68 firewall: imports ONLY stapledons/sim/loop/types, stapledons/sim/loop/counsel, and std/*.
+-- Never imports truth.ail, state.ail, step.ail, society.ail, cells.ail, or worlds/history.
+
+import stapledons/sim/loop/types (View, Action, FaceView, CandidateView, ProfileView)
+import stapledons/sim/loop/counsel (Counsel, Advice, CounselCard, counselOn, cardFor, shownCard, backers, isSweepKey, isWatchKey)
+import std/list (map, filter, flatMap, foldl, find, any, length, sortBy, nthOr)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed)
+
+-- ------------------------------------------------------------------ personas
+
+export type BotPersona =
+    FollowTrusted
+  | FollowAnalyst
+  | IgnoreCounsel
+
+export pure func personaName(p: BotPersona) -> string = match p {
+  FollowTrusted => "FollowTrusted",
+  FollowAnalyst => "FollowAnalyst",
+  IgnoreCounsel => "IgnoreCounsel"
+}
+
+export pure func allPersonas() -> [BotPersona] = [FollowTrusted, FollowAnalyst, IgnoreCounsel]
+
+-- ------------------------------------------------------------------ helpers over View
+
+pure func actionByKey(v: View, key: string) -> Option[Action] =
+  find(\a. a.key == key, v.actions)
+
+pure func hasKey(v: View, key: string) -> bool =
+  any(\a. a.key == key, v.actions)
+
+pure func firstOfKind(v: View, kind: string) -> Option[Action] =
+  find(\a. a.kind == kind, v.actions)
+
+pure func roleRank(role: string) -> int = match role {
+  "pilot" => 0,
+  "medic" => 1,
+  "engineer" => 2,
+  "analyst" => 3,
+  "counselor" => 4,
+  _ => 5
+}
+
+-- Highest-trust face aboard (deterministic tie-break by founder role order).
+pure func mostTrustedRole(v: View) -> Option[string] = {
+  let best = foldl(\acc f. match acc {
+    None => Some(f),
+    Some(b) =>
+      if f.trust > b.trust then Some(f)
+      else if f.trust == b.trust && roleRank(f.role) < roleRank(b.role) then Some(f)
+      else Some(b)
+  }, None, v.crew.faces);
+  match best { Some(f) => Some(f.role), None => None }
+}
+
+pure func adviceKeyForRole(c: Counsel, role: string) -> Option[string] =
+  match find(\a. a.role == role, c.advice) {
+    Some(a) => Some(a.key),
+    None => None
+  }
+
+-- The search or decision card open right now, if any.
+pure func activeCard(v: View) -> Option[CounselCard] =
+  match shownCard(v, "", 0) {
+    Some(c) => Some(c),
+    None => match find(\a. isSweepKey(a.key), v.actions) {
+      Some(a) => cardFor(v, a.key),
+      None => match find(\a. isWatchKey(a.key), v.actions) {
+        Some(a) => cardFor(v, a.key),
+        None => match v.candidates {
+          c :: _ => shownCard(v, "", c.index),
+          [] => None
+        }
+      }
+    }
+  }
+
+-- Choose the legal key on a card with the fewest counsel backers (avoiding trusted/analyst ties).
+pure func leastBackedKey(v: View, card: CounselCard, c: Counsel) -> Option[Action] = {
+  let trusted = mostTrustedRole(v);
+  let trustedKey = match trusted { Some(r) => adviceKeyForRole(c, r), None => None };
+  let analystKey = adviceKeyForRole(c, "analyst");
+  let penalty = \k.
+    (if analystKey == Some(k) then 10 else 0) +
+    (if trustedKey == Some(k) then 5 else 0);
+  let scored = map(\k. (k, length(backers(c, k)) * 100 + penalty(k)), card.keys);
+  let best = foldl(\acc ks. match (acc, ks) {
+    (None, x) => Some(x),
+    (Some((bk, bs)), (k, sc)) => if sc < bs then Some((k, sc)) else Some((bk, bs))
+  }, None, scored);
+  match best { Some((k, _)) => actionByKey(v, k), None => None }
+}
+
+pure func bestDestinationAction(v: View, mode: string) -> Option[Action] = {
+  let scored = flatMap(\c.
+    flatMap(\p.
+      if not p.affordable then []
+      else {
+        let score = if mode == "finds" then
+            (if c.kind == "darklens" then 1000.0 else 0.0) + c.techNow * 500.0 + c.livingNow * 100.0 - p.cost.shipYears * 5.0
+          else if mode == "conserve" then
+            0.0 - p.cost.massKg * 0.01 - p.cost.earthYears * 0.2
+          else
+            c.techNow * 200.0 + c.livingNow * 80.0 - p.cost.earthYears * 0.1;
+        match actionByKey(v, p.key) { Some(a) => [(a, score)], None => [] }
+      }, c.profiles), v.candidates);
+  match foldl(\acc x. match (acc, x) {
+    (None, y) => Some(y),
+    (Some((ba, bs)), (a, sc)) => if sc > bs then Some((a, sc)) else Some((ba, bs))
+  }, None, scored) {
+    Some((a, _)) => Some(a),
+    None => None
+  }
+}
+
+pure func fallbackAction(v: View) -> Option[Action] =
+  match v.actions {
+    a :: _ => Some(a),
+    [] => None
+  }
+
+-- ------------------------------------------------------------------ persona policies (pure View -> Action)
+
+pure func trustedPick(v: View) -> Option[Action] =
+  if v.phase == "planned" then actionByKey(v, "y")
+  else if v.phase == "decision" || v.phase == "survey" then (
+    match activeCard(v) {
+      Some(card) => {
+        let cn = counselOn(v, card);
+        match mostTrustedRole(v) {
+          Some(r) => match adviceKeyForRole(cn, r) {
+            Some(k) => match actionByKey(v, k) { Some(a) => Some(a), None => firstOfKind(v, "choose") },
+            None => firstOfKind(v, "choose")
+          },
+          None => firstOfKind(v, "choose")
+        }
+      },
+      None => match firstOfKind(v, "choose") { Some(a) => Some(a), None => firstOfKind(v, "survey") }
+    }
+  )
+  else match activeCard(v) {
+    Some(card) => {
+      let cn = counselOn(v, card);
+      match mostTrustedRole(v) {
+        Some(r) => match adviceKeyForRole(cn, r) {
+          Some(k) => match actionByKey(v, k) { Some(a) => Some(a), None => bestDestinationAction(v, "balanced") },
+          None => bestDestinationAction(v, "balanced")
+        },
+        None => bestDestinationAction(v, "balanced")
+      }
+    },
+    None => match bestDestinationAction(v, "balanced") { Some(a) => Some(a), None => actionByKey(v, "w") }
+  }
+
+pure func analystPick(v: View) -> Option[Action] =
+  if v.phase == "planned" then actionByKey(v, "y")
+  else if v.phase == "survey" then (match actionByKey(v, "2") { Some(a) => Some(a), None => firstOfKind(v, "survey") })
+  else if v.phase == "decision" then (
+    match activeCard(v) {
+      Some(card) => {
+        let cn = counselOn(v, card);
+        match adviceKeyForRole(cn, "analyst") {
+          Some(k) => match actionByKey(v, k) { Some(a) => Some(a), None => firstOfKind(v, "choose") },
+          None => firstOfKind(v, "choose")
+        }
+      },
+      None => firstOfKind(v, "choose")
+    }
+  )
+  else match find(\a. a.kind == "deepsurvey" && isSweepKey(a.key), v.actions) {
+    Some(a) => Some(a),
+    None => match activeCard(v) {
+      Some(card) => {
+        let cn = counselOn(v, card);
+        match adviceKeyForRole(cn, "analyst") {
+          Some(k) => match actionByKey(v, k) { Some(a) => Some(a), None => bestDestinationAction(v, "finds") },
+          None => bestDestinationAction(v, "finds")
+        }
+      },
+      None => match actionByKey(v, "H5") {
+        Some(a) => Some(a),
+        None => match bestDestinationAction(v, "finds") { Some(a) => Some(a), None => actionByKey(v, "w") }
+      }
+    }
+  }
+
+pure func ignorePick(v: View) -> Option[Action] =
+  if v.phase == "planned" then actionByKey(v, "y")
+  else if v.phase == "survey" then (match actionByKey(v, "1") { Some(a) => Some(a), None => firstOfKind(v, "survey") })
+  else if v.phase == "decision" then (
+    match activeCard(v) {
+      Some(card) => match leastBackedKey(v, card, counselOn(v, card)) {
+        Some(a) => Some(a),
+        None => firstOfKind(v, "choose")
+      },
+      None => firstOfKind(v, "choose")
+    }
+  )
+  else match actionByKey(v, "w") {
+    Some(a) => if v.ship.legsFlown < 1 then (match bestDestinationAction(v, "conserve") { Some(d) => Some(d), None => Some(a) }) else Some(a),
+    None => match bestDestinationAction(v, "conserve") { Some(a) => Some(a), None => fallbackAction(v) }
+  }
+
+-- Pure View -> Action policy. Always returns an Action in v.actions (or None when ended).
+export pure func chooseAction(persona: BotPersona, v: View, _seed: int, _stepIdx: int) -> Option[Action] =
+  if length(v.actions) == 0 then None
+  else {
+    let raw = match persona {
+      FollowTrusted => trustedPick(v),
+      FollowAnalyst => analystPick(v),
+      IgnoreCounsel => ignorePick(v)
+    };
+    match raw {
+      Some(a) => if hasKey(v, a.key) then Some(a) else fallbackAction(v),
+      None => fallbackAction(v)
+    }
+  }
+
+-- ------------------------------------------------------------------ Gate 7: MAP-Elites illumination & dominance flags
+
+export type TrajectoryPoint = {
+  persona: string,
+  seed: int,
+  shipYears: float,
+  earthYears: float,
+  freeMassKg: float,
+  massSpentKg: float,
+  legsFlown: int,
+  endedKind: string,
+  watches: int,
+  sweeps: int,
+  finds: int,
+  actionCounts: [(string, int)]
+}
+
+export type ElitesCell = {
+  massBin: int,
+  earthBin: int,
+  persona: string,
+  seed: int,
+  point: TrajectoryPoint
+}
+
+-- AC-H17: flag any action kind chosen > 80% or < 5% across personas (never suppressed or ranked).
+export type DominanceFlag = { actionKind: string, count: int, total: int, share: float, flag: string }
+
+export type IlluminationReport = {
+  runs: int,
+  distinctCells: int,
+  cells: [ElitesCell],
+  dominanceFlags: [DominanceFlag],
+  actionTotals: [(string, int)]
+}
+
+pure func addCount(xs: [(string, int)], k: string, n: int) -> [(string, int)] =
+  if any(\x. match x { (key, _) => key == k }, xs)
+  then map(\x. match x { (key, m) => if key == k then (key, m + n) else (key, m) }, xs)
+  else xs ++ [(k, n)]
+
+export pure func mergeActionCounts(a: [(string, int)], b: [(string, int)]) -> [(string, int)] =
+  foldl(\acc kv. match kv { (k, n) => addCount(acc, k, n) }, a, b)
+
+export pure func recordActionCount(xs: [(string, int)], actionKind: string) -> [(string, int)] =
+  addCount(xs, actionKind, 1)
+
+-- Bin edges for MAP-Elites over incommensurable currencies (mass spent vs Earth years).
+export pure func massBinOf(spentKg: float) -> int =
+  if spentKg <= 10.0 then 0 else if spentKg < 500.0 then 1 else if spentKg < 5000.0 then 2 else if spentKg < 20000.0 then 3 else 4
+
+export pure func earthBinOf(earthYears: float) -> int =
+  if earthYears < 5.0 then 0 else if earthYears < 25.0 then 1 else if earthYears < 100.0 then 2 else if earthYears < 500.0 then 3 else 4
+
+pure func placeCell(cells: [ElitesCell], pt: TrajectoryPoint) -> [ElitesCell] = {
+  let mb = massBinOf(pt.massSpentKg);
+  let eb = earthBinOf(pt.earthYears);
+  if any(\c. c.massBin == mb && c.earthBin == eb, cells) then cells
+  else cells ++ [{ massBin: mb, earthBin: eb, persona: pt.persona, seed: pt.seed, point: pt }]
+}
+
+export pure func dominanceFlags(points: [TrajectoryPoint]) -> [DominanceFlag] = {
+  let totals = foldl(\acc p. mergeActionCounts(acc, p.actionCounts), [], points);
+  let sumAll = foldl(\acc kv. match kv { (_, n) => acc + n }, 0, totals);
+  if sumAll <= 0 then []
+  else foldl(\acc kv. match kv { (k, n) => {
+    let sh = intToFloat(n) / intToFloat(sumAll);
+    if sh > 0.80 then acc ++ [{ actionKind: k, count: n, total: sumAll, share: sh, flag: "over_80pct" }]
+    else if sh < 0.05 then acc ++ [{ actionKind: k, count: n, total: sumAll, share: sh, flag: "under_5pct" }]
+    else acc
+  } }, [], totals)
+}
+
+-- Pure MAP-Elites illumination report across advisor personas (no total score, no ranking!).
+export pure func illuminationReport(points: [TrajectoryPoint]) -> IlluminationReport = {
+  let cells = foldl(placeCell, [], points);
+  let totals = foldl(\acc p. mergeActionCounts(acc, p.actionCounts), [], points);
+  {
+    runs: length(points),
+    distinctCells: length(cells),
+    cells: cells,
+    dominanceFlags: dominanceFlags(points),
+    actionTotals: totals
+  }
+}
+
+export pure func formatIllumination(rep: IlluminationReport) -> string = {
+  let cellLines = map(\c.
+    "  cell(mass=${show(c.massBin)},earth=${show(c.earthBin)}) ${c.persona} seed=${show(c.seed)} tau=${formatFixed(c.point.shipYears, 1)}y t=${formatFixed(c.point.earthYears, 1)}y spent=${formatFixed(c.point.massSpentKg, 0)}kg legs=${show(c.point.legsFlown)} watches=${show(c.point.watches)} sweeps=${show(c.point.sweeps)} end=${c.point.endedKind}",
+    rep.cells);
+  let flagLines = if length(rep.dominanceFlags) == 0 then ["  dominance flags: none"]
+    else map(\f. "  flag ${f.flag}: ${f.actionKind} ${formatFixed(100.0 * f.share, 1)}% (${show(f.count)}/${show(f.total)})", rep.dominanceFlags);
+  join("\n", [
+    "MAP-Elites illumination: ${show(rep.runs)} runs, ${show(rep.distinctCells)} distinct cells (no total/ranking)"
+  ] ++ cellLines ++ flagLines)
+}

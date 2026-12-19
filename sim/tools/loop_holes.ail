@@ -57,7 +57,7 @@ pure func watchRec(index: int, key: string, at: string, from: Vec3, years: float
 pure func confirmedFrom(seed: int, at: string, from: Vec3, years: float, w: int) -> ([DarkLensRec], [FoundHole]) = {
   let key = if years <= 1.0 then "H1" else if years <= 5.0 then "H5" else "H10";
   let recs = watchPassages(seed, from, 0.0, years, 0.0, w);
-  let (_, found) = confirmAt({ watches: [watchRec(w, key, at, from, years)], records: recs, found: [] }, years);
+  let (_, found) = confirmAt({ watches: [watchRec(w, key, at, from, years)], records: recs, found: [], queue: [] }, years);
   (recs, found)
 }
 

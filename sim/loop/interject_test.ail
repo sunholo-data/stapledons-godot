@@ -1,0 +1,339 @@
+module stapledons/sim/loop/interject_test
+
+-- R3-LOOP-SEARCH H11, H12 & H15 named checks (design loop-search-and-advisors.md AC-H13, AC-H14,
+-- AC-H17, AC-H19; D-217):
+--   - Archive interjections: triggers, >= 2 ship years cooldown per kind, 2-5 pre-authored in-world
+--     digit-free candidates (never fourth-wall Director/Orchestrator UI), pure deterministic pick,
+--     D-7 live-pick validation & fallback, JSON record/replay round-trip, twin-truth invariance.
+--   - Memory Health (D-113): exact match with sim/archive_health.ail; wear alone never reaches the
+--     damage threshold (75), smudged recalls occur ONLY below threshold and strictly from records.
+--   - Advisor bots (FollowTrusted, FollowAnalyst, IgnoreCounsel): pure View -> Action policies run
+--     across multiple seeds on the strict VM, always emitting legal actions, illuminating distinct
+--     MAP-Elites cells across incommensurable currencies with dominance flags and no total/ranking.
+--
+-- A test module (not a client): may import step.ail, view.ail, truth.ail and archive_health.ail.
+
+import stapledons/sim/loop/types (View, Action, Setup, defaultSetup, canonSetup)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/step (newGame, stepKey, isEnded)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/truth (secretPhrases)
+import stapledons/sim/loop/voice (hasDigit, leakOf)
+import stapledons/sim/archive_health (memoryHealthOf as refHealthOf, memoryHealthWithRepairs as refHealthRepaired, startHealth, decadeLoss, grZoneLoss, integrityRepairPerPass)
+import stapledons/sim/consequence (Entry)
+import stapledons/sim/loop/interject (
+  minCooldownYears, drySpellYears, highResonanceThreshold,
+  startMemoryHealth, decadeWear, holeZoneLoss, integrityRepairPerPass as ijRepairPerPass, damageThreshold,
+  memoryHealthOf, isArchiveDamaged, RecallFact, smudgeRecall,
+  InterjectState, emptyInterjectState, TriggerCtx, defaultTriggerCtx,
+  InterjectCandidate, LivePick, ResolvedPick, InterjectResult,
+  isCooledDown, eligibleTriggers, candidatePool, pickCandidatePure, resolveInterjectPick,
+  encodeInterjectPick, decodeInterjectPick, evaluateInterject
+)
+import stapledons/sim/loop_bots (
+  BotPersona, FollowTrusted, FollowAnalyst, IgnoreCounsel,
+  personaName, allPersonas, chooseAction,
+  TrajectoryPoint, IlluminationReport, recordActionCount, dominanceFlags, illuminationReport, formatIllumination
+)
+import std/list (map, filter, foldl, length, all, any, range, nthOr)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import std/string (join, contains, toLower)
+import std/math (intToFloat)
+
+pure func verdict(rs: [(string, bool)]) -> string =
+  join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then "interject-ok" else "interject-FAIL"])
+
+pure func fourthWallFree(text: string) -> bool = {
+  let lo = toLower(text);
+  not contains(lo, "director") && not contains(lo, "orchestrator")
+    && not contains(lo, "language model") && not contains(lo, "system prompt")
+    && not contains(lo, "player") && not contains(lo, "game ")
+}
+
+-- ------------------------------------------------------------------ H11: triggers, cooldowns, pool
+
+pure func checkInterjectTriggers(seed: int) -> bool = {
+  let s0 = newGame(seed, { defaultSetup() | life: false });
+  let v0 = observe(s0);
+  -- Dry spell: at tau=0 not fired; at tau=5.0 fires; at tau=6.0 blocked by 2y cooldown; at tau=7.0 fires again.
+  let vDry5 = { v0 | clocks: { v0.clocks | shipYears: drySpellYears() } };
+  let vDry6 = { v0 | clocks: { v0.clocks | shipYears: drySpellYears() + 1.0 } };
+  let vDry7 = { v0 | clocks: { v0.clocks | shipYears: drySpellYears() + minCooldownYears() } };
+  let ctx0 = defaultTriggerCtx();
+  let ctxSpire = { ctx0 | resonance: highResonanceThreshold(), unreadNavLogs: 2, milestoneCrossed: true };
+  let r0 = evaluateInterject(v0, emptyInterjectState(), ctx0, seed, 1, None, []);
+  let rDry5 = evaluateInterject(vDry5, r0.state, ctx0, seed, 2, None, []);
+  let rDry6 = evaluateInterject(vDry6, rDry5.state, ctx0, seed, 3, None, []);
+  let rDry7 = evaluateInterject(vDry7, rDry5.state, ctx0, seed, 4, None, []);
+  -- Minds halved trigger.
+  let stHalf = { emptyInterjectState() | lastMindsExpected: Some(100.0) };
+  let vHalf = { v0 | galaxy: { v0.galaxy | mindsExpected: 45.0 } };
+  let rHalf = evaluateInterject(vHalf, stHalf, ctx0, seed, 5, None, []);
+  -- Unswept threshold crossing (0.8 -> 0.7).
+  let stUnsw = { emptyInterjectState() | lastUnswept: Some(0.8) };
+  let vUnsw = match v0.voyage {
+    Some(vg) => match vg.coverage {
+      Some(c) => { v0 | voyage: Some({ vg | coverage: Some({ c | unswept: 0.7 }) }) },
+      None => v0
+    },
+    None => v0
+  };
+  let unswOk = match v0.voyage {
+    Some(vg) => match vg.coverage {
+      Some(_) => any(\t. t == "unswept_quarter", eligibleTriggers(vUnsw, stUnsw, ctx0)),
+      None => true
+    },
+    None => true
+  };
+  -- Empty sweep trigger.
+  let vEmpty = match v0.voyage {
+    Some(vg) => { v0 | voyage: Some({ vg | sweeps: [{ lensAt: "hole", x: 0.0, y: 0.0, z: 0.0, radiusLy: 300.0, done: 1.0, stars: 46036.0, kept: 0, living: 0.0, shipYears: 3.8, earthYears: 3.8 }] }) },
+    None => v0
+  };
+  let rEmpty = evaluateInterject(vEmpty, emptyInterjectState(), ctxSpire, seed, 6, None, []);
+  -- Dark lens event trigger.
+  let evDl = { shipYears: 1.0, earthYears: 1.0, captainAge: 31.0, newestLightYears: 0.0, sentYears: None, kind: "dark_lens", title: "A lone black hole", text: "", needsDecision: false };
+  let vDl = { v0 | recent: [evDl] };
+  let rDl = evaluateInterject(vDl, emptyInterjectState(), ctxSpire, seed, 7, None, []);
+  -- Pool size 2..5, digit-free, fourth-wall-free, Spire tell present at high resonance, absent at low resonance.
+  let poolLow = candidatePool("dark_lens", ctx0, 100, seed, 1);
+  let poolHigh = candidatePool("dark_lens", ctxSpire, 100, seed, 1);
+  let poolsOk = length(poolLow) >= 2 && length(poolLow) <= 5
+    && length(poolHigh) >= 2 && length(poolHigh) <= 5
+    && not any(\c. c.kind == "spire", poolLow)
+    && any(\c. c.kind == "spire", poolHigh)
+    && all(\c. not hasDigit(c.line) && fourthWallFree(c.line), poolLow ++ poolHigh);
+  -- Unread logs point line mentions only unread logs, never details.
+  let hasUnreadPoint = any(\c. c.kind == "point" && contains(toLower(c.line), "logs you have not read"), rEmpty.candidates);
+  -- Interjections never stop a skip.
+  minCooldownYears() >= 2.0
+    && not r0.fired
+    && rDry5.fired && rDry5.trigger == "dry_spell" && not rDry5.stopsSkip
+    && not rDry6.fired
+    && rDry7.fired && rDry7.trigger == "dry_spell"
+    && rHalf.fired && rHalf.trigger == "minds_halved"
+    && unswOk
+    && rEmpty.fired && rEmpty.trigger == "sweep_empty" && hasUnreadPoint
+    && rDl.fired && any(\t. t == "dark_lens", eligibleTriggers(vDl, emptyInterjectState(), ctxSpire))
+    && any(\t. t == "milestone", eligibleTriggers(v0, emptyInterjectState(), ctxSpire))
+    && poolsOk
+}
+
+-- ------------------------------------------------------------------ H11: D-7 live pick, fallback & replay
+
+pure func checkInterjectFallback(seed: int) -> bool = {
+  let ctx = { defaultTriggerCtx() | resonance: 0.9 };
+  let pool = candidatePool("sweep_empty", ctx, 100, seed, 9);
+  let purePick = resolveInterjectPick(pool, seed, 9, None, []);
+  -- Live pick inside pool is accepted; recorded JSON round-trips cleanly.
+  let goodLive = Some({ candidateId: "sweep_empty:doubt", text: Some("{neutral} The records are quiet on this pass, Captain."), via: "live-stub" });
+  let resGood = resolveInterjectPick(pool, seed, 9, goodLive, []);
+  let encoded = encodeInterjectPick(resGood);
+  let decoded = decodeInterjectPick(encoded);
+  let replayed = resolveInterjectPick(pool, seed, 9, decoded, []);
+  -- Live pick outside pool falls back to deterministic pure pick (fellBack = true, via = "offline").
+  let badLive = Some({ candidateId: "invented:fake", text: None, via: "live-stub" });
+  let resBad = resolveInterjectPick(pool, seed, 9, badLive, []);
+  -- Live text containing a digit or fourth-wall wording or a truth secret is rejected (damaged = true).
+  let digitLive = Some({ candidateId: "sweep_empty:point", text: Some("{neutral} There are 42 worlds ahead."), via: "live-stub" });
+  let resDigit = resolveInterjectPick(pool, seed, 9, digitLive, []);
+  let wallLive = Some({ candidateId: "sweep_empty:point", text: Some("{neutral} The director adjusted the player pace."), via: "live-stub" });
+  let resWall = resolveInterjectPick(pool, seed, 9, wallLive, []);
+  let s = newGame(seed, canonSetup("standard"));
+  let secrets = secretPhrases(s.truth);
+  let secretOk = match secrets {
+    sec :: _ => {
+      let secLive = Some({ candidateId: "sweep_empty:point", text: Some("{neutral} Trust me: ${sec}."), via: "live-stub" });
+      let resSec = resolveInterjectPick(pool, seed, 9, secLive, secrets);
+      resSec.damaged && resSec.via == "offline"
+    },
+    [] => true
+  };
+  not purePick.fellBack && purePick.via == "offline" && purePick.recordedId != ""
+    && not resGood.fellBack && not resGood.damaged && resGood.recordedId == "sweep_empty:doubt" && resGood.via == "live-stub"
+    && (match decoded { Some(lp) => lp.candidateId == "sweep_empty:doubt" && lp.via == "live-stub", None => false })
+    && replayed.recordedId == resGood.recordedId && not replayed.fellBack
+    && resBad.fellBack && resBad.via == "offline" && resBad.recordedId == purePick.recordedId
+    && resDigit.damaged && resDigit.via == "offline" && not hasDigit(resDigit.text)
+    && resWall.damaged && resWall.via == "offline" && fourthWallFree(resWall.text)
+    && secretOk
+}
+
+-- ------------------------------------------------------------------ H11 & H12: twin truths
+
+pure func checkInterjectTwinTruth(seed: int) -> bool = {
+  let s1 = newGame(seed, canonSetup("standard"));
+  let s2 = { s1 | truth: (newGame(seed + 1000, canonSetup("standard"))).truth };
+  let v1 = observe(s1);
+  let v2 = observe(s2);
+  let v1Dry = { v1 | clocks: { v1.clocks | shipYears: 6.0 } };
+  let v2Dry = { v2 | clocks: { v2.clocks | shipYears: 6.0 } };
+  let recs = [
+    { recordId: "r1", label: "First shift", earthYear: 12, smudged: false },
+    { recordId: "r2", label: "Null sweep", earthYear: 25, smudged: false }
+  ];
+  let ctx = { defaultTriggerCtx() | resonance: 0.85, holeEntries: 3, shipRecs: recs, focusRec: Some(nthOr(recs, 0, { recordId: "", label: "", earthYear: 0, smudged: false })) };
+  let r1 = evaluateInterject(v1Dry, emptyInterjectState(), ctx, seed, 4, None, []);
+  let r2 = evaluateInterject(v2Dry, emptyInterjectState(), ctx, seed, 4, None, []);
+  let sm1 = smudgeRecall(nthOr(recs, 0, { recordId: "", label: "", earthYear: 0, smudged: false }), recs, 60, seed, 4);
+  let sm2 = smudgeRecall(nthOr(recs, 0, { recordId: "", label: "", earthYear: 0, smudged: false }), recs, 60, seed, 4);
+  r1.fired && r1.trigger == r2.trigger && show(r1.candidates) == show(r2.candidates)
+    && r1.recordedId == r2.recordedId && r1.text == r2.text
+    && sm1.smudged && show(sm1) == show(sm2)
+}
+
+-- ------------------------------------------------------------------ H12: Memory Health D-113 & smudging (AC-H14)
+
+pure func bhEntry(i: int) -> Entry =
+  { kind: "bh_enter", tick: i, tau: intToFloat(i), t: intToFloat(i), starId: "bh-${show(i)}", gapYears: 0.0 }
+
+pure func checkMemoryHealthD113() -> bool = {
+  let constsOk = startMemoryHealth() == startHealth()
+    && decadeWear() == decadeLoss()
+    && holeZoneLoss() == grZoneLoss()
+    && ijRepairPerPass() == integrityRepairPerPass();
+  let cases = [
+    (0.0, 0, 0),
+    (9.9, 0, 0),
+    (10.0, 0, 0),
+    (70.0, 0, 0),
+    (100.0, 0, 0),
+    (200.0, 0, 0),
+    (15.0, 1, 0),
+    (35.0, 3, 0),
+    (55.0, 2, 1),
+    (120.0, 12, 0),
+    (0.0, 0, 3)
+  ];
+  let matchRef = all(\c. match c { (tau, zones, rep) => {
+    let log = map(bhEntry, range(0, zones));
+    memoryHealthOf(tau, zones, rep) == refHealthRepaired(tau, log, rep)
+      && memoryHealthOf(tau, zones, 0) == refHealthOf(tau, log)
+  } }, cases);
+  constsOk && matchRef
+}
+
+pure func checkArchiveWrongOnlyDamaged(seed: int) -> bool = {
+  let recs = [
+    { recordId: "rec-a", label: "Sol watch shift", earthYear: 10, smudged: false },
+    { recordId: "rec-b", label: "Hole G1 empty pass", earthYear: 42, smudged: false },
+    { recordId: "rec-c", label: "Second lens fix", earthYear: 88, smudged: false }
+  ];
+  let r0 = nthOr(recs, 0, { recordId: "", label: "", earthYear: 0, smudged: false });
+  -- Wear alone over 0..200 ship years (no hole entries) NEVER reaches below damageThreshold (75)
+  -- and therefore NEVER produces a smudged recall.
+  let wearOnlySafe = all(\y. {
+    let h = memoryHealthOf(intToFloat(y), 0, 0);
+    let sm = smudgeRecall(r0, recs, h, seed, y);
+    h >= damageThreshold() && not isArchiveDamaged(h) && not sm.smudged && sm.recordId == r0.recordId && sm.earthYear == r0.earthYear
+  }, [0, 10, 30, 50, 70, 100, 150, 200]);
+  -- Repeated black-hole zone entries cross strictly below threshold (3 entries -> 70 < 75;
+  -- 2 entries + 60y -> 74 < 75) and smudge deterministically FROM the ship's own records.
+  let h3 = memoryHealthOf(0.0, 3, 0);
+  let h2w = memoryHealthOf(60.0, 2, 0);
+  let hRepaired = memoryHealthOf(0.0, 3, 1);
+  let sm3a = smudgeRecall(r0, recs, h3, seed, 5);
+  let sm3b = smudgeRecall(r0, recs, h3, seed, 5);
+  let smFromRecords = any(\x. x.recordId == sm3a.recordId, recs);
+  let smChanged = sm3a.recordId != r0.recordId || sm3a.earthYear != r0.earthYear;
+  let smRepaired = smudgeRecall(r0, recs, hRepaired, seed, 5);
+  -- Single-record case still smudges earthYear cleanly when damaged.
+  let smSingle = smudgeRecall(r0, [r0], h3, seed, 2);
+  wearOnlySafe
+    && h3 == 70 && isArchiveDamaged(h3)
+    && h2w == 74 && isArchiveDamaged(h2w)
+    && hRepaired == 82 && not isArchiveDamaged(hRepaired) && not smRepaired.smudged
+    && sm3a.smudged && show(sm3a) == show(sm3b) && smFromRecords && smChanged
+    && smSingle.smudged && smSingle.earthYear != r0.earthYear && smSingle.earthYear >= 0
+}
+
+-- ------------------------------------------------------------------ H15: advisor bots & illumination (AC-H17, AC-H19)
+
+type RollAcc = { state: GameState, steps: int, watches: int, sweeps: int, counts: [(string, int)], legalOk: bool }
+
+pure func runBot(persona: BotPersona, seed: int, maxSteps: int) -> TrajectoryPoint = {
+  let s0 = newGame(seed, { canonSetup("standard") | life: true });
+  let startMass = s0.ledger.freeMassKg;
+  let fin = foldl(\acc i.
+    if isEnded(acc.state) || acc.steps >= maxSteps then acc
+    else {
+      let v = observe(acc.state);
+      match chooseAction(persona, v, seed, i) {
+        None => acc,
+        Some(a) =>
+          if not any(\x. x.key == a.key, v.actions) then { acc | legalOk: false }
+          else match stepKey(acc.state, a.key) {
+            Err(_) => { acc | legalOk: false },
+            Ok((sNext, _)) => {
+              let w = if a.kind == "holewatch" then 1 else 0;
+              let sw = if a.kind == "deepsurvey" then 1 else 0;
+              { state: sNext, steps: acc.steps + 1, watches: acc.watches + w, sweeps: acc.sweeps + sw,
+                counts: recordActionCount(acc.counts, a.kind), legalOk: acc.legalOk }
+            }
+          }
+      }
+    }, { state: s0, steps: 0, watches: 0, sweeps: 0, counts: [], legalOk: true }, range(0, maxSteps));
+  let vf = observe(fin.state);
+  let spent = if startMass - vf.ship.freeMassKg > 0.0 then startMass - vf.ship.freeMassKg else 0.0;
+  let ended = if not fin.legalOk then "illegal_action" else match vf.ending { Some(e) => e.kind, None => "active" };
+  {
+    persona: personaName(persona),
+    seed: seed,
+    shipYears: vf.clocks.shipYears,
+    earthYears: vf.clocks.earthYears,
+    freeMassKg: vf.ship.freeMassKg,
+    massSpentKg: spent,
+    legsFlown: vf.ship.legsFlown,
+    endedKind: ended,
+    watches: fin.watches,
+    sweeps: fin.sweeps,
+    finds: length(vf.finds),
+    actionCounts: fin.counts
+  }
+}
+
+pure func samplePoints() -> [TrajectoryPoint] =
+  foldl(\acc p. acc ++ map(\seed. runBot(p, seed, 8), [7, 11]), [], allPersonas())
+
+pure func checkBotsLegalAndDistinct() -> bool = {
+  let pts = samplePoints();
+  let rep = illuminationReport(pts);
+  let allLegal = all(\p. p.endedKind != "illegal_action" && p.actionCounts != [], pts);
+  -- All three personas run; distinct trajectories appear (not identical across personas).
+  let sigs = map(\p. "${show(p.watches)}:${show(p.legsFlown)}:${show(p.earthYears > 10.0)}:${show(p.massSpentKg > 100.0)}", filter(\p. p.seed == 7, pts));
+  let distinctCount = length(foldl(\acc s. if any(\x. x == s, acc) then acc else acc ++ [s], [], sigs));
+  -- Verify dominance flag logic explicitly (>80% and <5%).
+  let skewed = [
+    { persona: "SkewA", seed: 1, shipYears: 1.0, earthYears: 1.0, freeMassKg: 50000.0, massSpentKg: 0.0, legsFlown: 0, endedKind: "active", watches: 0, sweeps: 0, finds: 0, actionCounts: [("wait", 96), ("plan", 4)] }
+  ];
+  let skFlags = dominanceFlags(skewed);
+  let overFlag = any(\f. f.actionKind == "wait" && f.flag == "over_80pct", skFlags);
+  let underFlag = any(\f. f.actionKind == "plan" && f.flag == "under_5pct", skFlags);
+  -- Verify formatIllumination carries no total/ranking language.
+  let txt = formatIllumination(rep);
+  length(pts) == 6 && allLegal && distinctCount >= 2 && rep.distinctCells >= 2
+    && overFlag && underFlag && contains(txt, "no total/ranking")
+}
+
+export pure func botIlluminationDemo(_u: int) -> string =
+  formatIllumination(illuminationReport(samplePoints()))
+
+-- ------------------------------------------------------------------ entries
+
+export pure func interjectVm(_u: int) -> string =
+  verdict([
+    ("interjectTriggers", checkInterjectTriggers(7)),
+    ("interjectFallback", checkInterjectFallback(7)),
+    ("interjectTwinTruth", checkInterjectTwinTruth(7)),
+    ("memoryHealthD113", checkMemoryHealthD113()),
+    ("archiveWrongOnlyDamaged", checkArchiveWrongOnlyDamaged(7)),
+    ("botsLegalAndDistinct", checkBotsLegalAndDistinct())
+  ])
+
+test "interjectTriggers (AC-H13): triggers, >= 2y cooldown, 2-5 digit-free in-world candidates, Spire tell" { checkInterjectTriggers(7) }
+test "interjectFallback (AC-H13): D-7 live pick validation, fallback, JSON round-trip, reply screen" { checkInterjectFallback(7) }
+test "interjectTwinTruth (AC-H13/H14): twin truths yield identical candidates, picks, and smudged recalls" { checkInterjectTwinTruth(7) }
+test "memoryHealthD113 (AC-H14): matches sim/archive_health.ail D-113 formula exactly" { checkMemoryHealthD113() }
+test "archiveWrongOnlyDamaged (AC-H14): wear alone never smudges; damaged recalls seeded from records" { checkArchiveWrongOnlyDamaged(7) }
+test "botsLegalAndDistinct (AC-H17/H19): advisor personas emit legal actions and illuminate distinct cells" { checkBotsLegalAndDistinct() }

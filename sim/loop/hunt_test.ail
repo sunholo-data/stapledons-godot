@@ -4,8 +4,12 @@ module stapledons/sim/loop/hunt_test
 -- Reads the hidden truth (a test, never a client). Entries: huntVm (one line per check, verdict
 -- last: hunt-ok), huntCaptures (the watch card and the voyage lens's coverage at 60 and 80 columns).
 
-import stapledons/sim/loop/truth (LoneHole, loneHolesWithin, loneDensityPc3, loneCellMean, watchPassages, locateLoneHole, loneHoleAt)
-import stapledons/sim/loop/hunt (Hunt, Watch, FoundHole, DarkLensRec, emptyHunt, forecastFor, watchDepthLy, confirmAt, foundById)
+import stapledons/sim/loop/truth (LoneHole, loneHolesWithin, loneDensityPc3, loneCellMean, watchPassages, trackerPassages, locateLoneHole, loneHoleAt)
+import stapledons/sim/loop/hunt (Hunt, Watch, FoundHole, DarkLensRec, PrivateReading, ReleaseBatch, emptyHunt, forecastFor, watchDepthLy, confirmAt, foundById,
+  shipBands, navTrackerBands, navTrackerSigmaScale, rereduceSnrFloor, rereduceSnrCeiling, rereduceFalsePositiveProb, hintFalsePositiveProb,
+  queueTrustBand, highNeuroticismThreshold, shouldReleaseReading, trackerReadingOf, rereduceReadingOf, rereduceFromSweep,
+  enqueueReading, enqueueTrackerReadings, enqueueRereduceReadings, releaseDueReadings, releasedReadings, withheldReadings, unreadCount, unreadLogPoint)
+import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/types (Event, Setup, View, defaultSetup, canonSetup)
 import stapledons/sim/loop/state (GameState, Phase, Docked, Council)
 import stapledons/sim/loop/step (newGame, stepKey, legal, isStopWatch, stopWatchId)
@@ -13,7 +17,6 @@ import stapledons/sim/loop/actions (refreshOptions, unsweptFgk, sweepPlanOf, swe
 import stapledons/sim/loop/knowledge (Knowledge, Prospect, SweepProspect, WatchProspect, WorldProspect, NoProspect, literature, sweepProspect, watchProspect, prospectOf, prospectBand, sweepForecastLine, watchForecastLine, baseGasFades)
 import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, HostFGK)
 import stapledons/sim/universe (hzWorldsPerStar)
-import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/record (Input, input, inputLine, replay, replayDigest, headerLine, decodeRun, encodeRun, replayRun)
 import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
 import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Plans, Chart)
@@ -159,7 +162,7 @@ export pure func checkDarkLensRecords(seed: int) -> bool = {
   let hs = loneHolesWithin(seed, sol(), 1000.0, 0.0);
   let recs = watchPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
   let good = filter(\r. recordGood(hs, r), recs);
-  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [] }, 10.0);
+  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [], queue: [] }, 10.0);
   let fits = filter(\f. match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
       Some((_, m)) => absF(f.massSun - m) <= f.massErr,
       None => false
@@ -172,7 +175,7 @@ export pure func recordsProbe(seed: int) -> string = {
   let hs = loneHolesWithin(seed, sol(), 1000.0, 0.0);
   let recs = watchPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
   let good = filter(\r. recordGood(hs, r), recs);
-  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [] }, 10.0);
+  let (_, found) = confirmAt({ watches: [tenYears()], records: recs, found: [], queue: [] }, 10.0);
   let fits = map(\f. match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
       Some((p, m)) => "${f.name} ${formatFixed(f.distanceLy, 1)} ly fit ${formatFixed(f.massSun, 2)}±${formatFixed(f.massErr, 2)} true ${formatFixed(m, 2)} at ${formatFixed(norm(p), 1)} ly n=${show(f.records)}",
       None => "${f.name} ${formatFixed(f.distanceLy, 1)} ly NOT LOCATED"
@@ -427,6 +430,92 @@ export pure func checkForecastCards(seed: int) -> bool = {
   sweepOrderOk && sweepLinesOk && watchLinesOk && watchScreenOk
 }
 
+-- ------------------------------------------------------------------ H10: private readings & release queue (AC-H12)
+
+-- OQ-H6: navigation's tracker passages use 3x the watch's sigma on every Gaia band, run the same
+-- 5-sigma rule over the hidden lone-hole population, yield no more passages than a dedicated watch
+-- over 10 years, and are deterministic.
+export pure func checkTrackerSigma3x(seed: int) -> bool = {
+  let sb = shipBands();
+  let tb = navTrackerBands();
+  let scaled = length(tb) == length(sb) && navTrackerSigmaScale() == 3.0
+    && all(\i. match (nth(sb, i), nth(tb, i)) {
+      (Some(a), Some(b)) => a.count == b.count && near(b.sigmaMas, 3.0 * a.sigmaMas, 1.0e-12),
+      _ => false
+    }, range(0, length(sb)));
+  let wRecs = watchPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
+  let tRecs = trackerPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
+  let tRecs2 = trackerPassages(seed, sol(), 0.0, 10.0, 0.0, 64);
+  let valid = all(\r. r.snr >= 5.0 - 1.0e-9 && r.sigmaMas > 0.0, tRecs);
+  scaled && valid && length(tRecs) <= length(wRecs) && show(tRecs) == show(tRecs2)
+}
+
+-- Archive re-reduction runs at S/N in [3.0, 5.0), carrying a false-positive probability far above
+-- the 5-sigma hint floor so marginal candidates weigh little; deterministic from sweep metadata.
+export pure func checkRereduceMarginal(seed: int) -> bool = {
+  let fp3 = rereduceFalsePositiveProb();
+  let fp5 = hintFalsePositiveProb();
+  let r1 = rereduceFromSweep("hole:G1", 46036, seed, 5.0, 4.0, 1);
+  let r2 = rereduceFromSweep("hole:G1", 46036, seed, 5.0, 4.0, 1);
+  let r0 = rereduceFromSweep("hole:G1", 0, seed, 5.0, 4.0, 1);
+  let rOk = all(\r. r.department == "archive" && r.kind == "rereduce" && r.isCandidate
+    && r.snr >= rereduceSnrFloor() && r.snr < rereduceSnrCeiling()
+    && r.fpWeight > fp5 && r.fpWeight <= fp3 + 1.0e-9
+    && (match r.sharedEpoch { None => true, Some(_) => false }), r1);
+  fp3 > 0.001 && fp3 < 0.002 && fp5 > 0.0 && fp5 < 1.0e-6
+    && length(r0) == 0 && show(r1) == show(r2) && rOk
+}
+
+-- §B3 & §B4 release rules across every trust band, personality tilt, ask, recovery, and succession.
+export pure func checkReadingQueue(seed: int) -> bool = {
+  let sampleRec = { watch: 0, epoch: 2.0, from: sol(), dir: unit({ x: 1.0, y: 0.0, z: 0.0 }),
+    shiftMas: 0.5, sigmaMas: 0.06, snr: 8.3, thetaEMas: 50.0, parallaxMas: 50.0, muMasYr: 500.0, relErr: 0.12 };
+  let rNav = trackerReadingOf(sampleRec, "nav:1", 2.0, 1);
+  let rArc = rereduceReadingOf("hole:G1", "marginal:1", 3.5, 2.0, 2.0, 1, "arc:1");
+  let h0 = enqueueReading(enqueueReading(emptyHunt(), rNav), rArc);
+  -- High and fair release immediately.
+  let bHigh = releaseDueReadings(h0, "navigation", "high", 35, 2.0, 2.0, 1, false);
+  let bFair = releaseDueReadings(h0, "navigation", "fair", 35, 2.0, 2.0, 1, false);
+  -- Low holds before +1y when unasked and low Neuroticism; releases on +1y, on ask, or high Neuroticism.
+  let bLowHold = releaseDueReadings(h0, "navigation", "low", 35, 2.5, 2.5, 1, false);
+  let bLowYear = releaseDueReadings(h0, "navigation", "low", 35, 3.0, 3.0, 1, false);
+  let bLowAsk = releaseDueReadings(h0, "navigation", "low", 35, 2.2, 2.2, 1, true);
+  let bLowNeur = releaseDueReadings(h0, "navigation", "low", highNeuroticismThreshold(), 2.1, 2.1, 1, false);
+  -- None holds across +5y and ask; releases on trust recovery or successor (gen > madeGen).
+  let bNoneHold = releaseDueReadings(h0, "navigation", "none", 80, 7.0, 7.0, 1, true);
+  let bNoneSucc = releaseDueReadings(h0, "navigation", "none", 35, 7.0, 7.0, 2, false);
+  let bArcHigh = releaseDueReadings(bNoneHold.hunt, "archive", "high", 40, 7.0, 7.0, 1, false);
+  let (relOk, relWhy) = shouldReleaseReading(rNav, "low", highNeuroticismThreshold(), 2.1, 1, false);
+  -- Tracker readings enter Hunt.records only once released.
+  length(bHigh.released) == 1 && bHigh.stopSkip && length(bHigh.hunt.records) == 1
+    && length(bFair.released) == 1 && bFair.stopSkip
+    && length(bLowHold.released) == 0 && not bLowHold.stopSkip && length(bLowHold.hunt.records) == 0
+    && length(bLowYear.released) == 1 && length(bLowAsk.released) == 1 && length(bLowNeur.released) == 1
+    && relOk && relWhy == "I'd rather you knew"
+    && length(bNoneHold.released) == 0 && unreadCount(bNoneHold.hunt, "navigation") == 1
+    && length(bNoneSucc.released) == 1 && unreadCount(bNoneSucc.hunt, "navigation") == 0
+    && length(bArcHigh.released) == 1 && length(releasedReadings(bArcHigh.hunt)) == 1
+    && length(withheldReadings(bArcHigh.hunt)) == 1
+    && queueTrustBand(80) == "high" && queueTrustBand(60) == "fair" && queueTrustBand(30) == "low" && queueTrustBand(10) == "none"
+}
+
+-- AC-H12 / §B8: a withheld queued reading changes NO View field (encodeView byte-identical),
+-- exposing only the unread-log count via unreadLogPoint for the Archive's §B5 "point" line.
+export pure func checkQueueHidden(seed: int) -> bool = {
+  let s0 = newGame(seed, quiet());
+  let sampleRec = { watch: 0, epoch: 1.0, from: sol(), dir: unit({ x: 0.0, y: 1.0, z: 0.0 }),
+    shiftMas: 0.4, sigmaMas: 0.06, snr: 6.7, thetaEMas: 40.0, parallaxMas: 40.0, muMasYr: 400.0, relErr: 0.15 };
+  let hWithheld = enqueueTrackerReadings(s0.knowledge.hunt, [sampleRec], "nav", s0.tau, 1);
+  let hWithBoth = enqueueRereduceReadings(hWithheld, "hole:G1", 46036, seed, s0.t, s0.tau, 1);
+  let sWithheld = { s0 | knowledge: { s0.knowledge | hunt: hWithBoth } };
+  let sameView = encodeView(observe(s0)) == encodeView(observe(sWithheld));
+  let ptNav = unreadLogPoint(hWithBoth, "navigation");
+  let ptNone = unreadLogPoint(s0.knowledge.hunt, "navigation");
+  sameView && unreadCount(hWithBoth, "navigation") == 1
+    && ptNav == Some("navigation has logs you have not read")
+    && ptNone == None
+}
+
 export pure func huntVm(_u: int) -> string =
   verdict([
     ("holePopulation", checkHolePopulation(7) && checkHolePopulation(11) && checkHolePopulation(126)),
@@ -439,7 +528,11 @@ export pure func huntVm(_u: int) -> string =
     ("foundHoleRange", checkFoundHoleRange(7)),
     ("prospectSwept", checkProspectSwept(7)),
     ("prospectFixture", checkProspectFixture(7)),
-    ("forecastCards", checkForecastCards(7))
+    ("forecastCards", checkForecastCards(7)),
+    ("trackerSigma3x", checkTrackerSigma3x(7)),
+    ("rereduceMarginal", checkRereduceMarginal(7)),
+    ("readingQueue", checkReadingQueue(7)),
+    ("queueHidden", checkQueueHidden(7))
   ])
 
 -- ------------------------------------------------------------------ captures (for review)

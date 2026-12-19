@@ -59,7 +59,7 @@ import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale, dot)
 import pkg/sunholo/observe/microlens (StarBand, einsteinAngleMas, parallaxMas, properMotionMasYr, astrometricPassages)
 import pkg/sunholo/observe/constants (parsecM, lightYearM)
-import stapledons/sim/loop/hunt (DarkLensRec, shipBands, passageSigmas)
+import stapledons/sim/loop/hunt (DarkLensRec, shipBands, navTrackerBands, passageSigmas)
 import std/list (map, filter, flatMap, foldl, any, length, nthOr, reverse, range, sortBy)
 import std/map (Map, fromList, member, insert, lookup)
 import std/option (Option, Some, None)
@@ -1070,8 +1070,11 @@ export pure func loneHolesWithin(seed: int, c: Vec3, radiusLy: float, t: float) 
 
 type BandRate = { band: StarBand, dn: float }
 
+pure func bandsAddedFor(thetaE: float, mu: float, base: float, years: float, bands: [StarBand]) -> [BandRate] =
+  map(\b. { band: b, dn: astrometricPassages(thetaE, mu, base + years, passageSigmas(), [b]) - (if base > 0.0 then astrometricPassages(thetaE, mu, base, passageSigmas(), [b]) else 0.0) }, bands)
+
 pure func bandsAdded(thetaE: float, mu: float, base: float, years: float) -> [BandRate] =
-  map(\b. { band: b, dn: astrometricPassages(thetaE, mu, base + years, passageSigmas(), [b]) - (if base > 0.0 then astrometricPassages(thetaE, mu, base, passageSigmas(), [b]) else 0.0) }, shipBands())
+  bandsAddedFor(thetaE, mu, base, years, shipBands())
 
 pure func pickBand(rs: [BandRate], x: float) -> StarBand = match rs {
   [] => { count: 0.0, sigmaMas: 1.0 },
@@ -1102,7 +1105,7 @@ pure func passageOf(seed: int, h: LoneHole, from: Vec3, t0: float, years: float,
     thetaEMas: off(thetaE, g1), parallaxMas: off(piMas, g2), muMasYr: off(mu, g3), relErr: rel }
 }
 
-pure func holePassages(seed: int, h: LoneHole, from: Vec3, t0: float, years: float, base: float, w: int) -> [DarkLensRec] = {
+pure func holePassagesFor(seed: int, h: LoneHole, from: Vec3, t0: float, years: float, base: float, w: int, bands: [StarBand]) -> [DarkLensRec] = {
   let r = sub(loneHoleAt(h, t0), from);
   let dLy = norm(r);
   if dLy <= 0.0001 then [] else {
@@ -1113,20 +1116,29 @@ pure func holePassages(seed: int, h: LoneHole, from: Vec3, t0: float, years: flo
     let piMas = parallaxMas(dPc);
     let thetaE = einsteinAngleMas(h.massSun, piMas);
     let mu = properMotionMasYr(vtKmS, dPc);
-    let rs = bandsAdded(thetaE, mu, base, years);
+    let rs = bandsAddedFor(thetaE, mu, base, years, bands);
     let total = foldl(\a x. a + x.dn, 0.0, rs);
     let k = poissonDraw(total, passU(seed, h.key, w * 4096));
     if k == 0 then [] else map(\q. passageOf(seed, h, from, t0, years, w, q, thetaE, piMas, mu, rs, total), range(0, k))
   }
 }
 
+-- Every passage over five sigma recorded using the given astrometric bands, in epoch order.
+export pure func watchPassagesWith(seed: int, from: Vec3, t0: float, years: float, base: float, w: int, bands: [StarBand]) -> [DarkLensRec] =
+  if years <= 0.0 then []
+  else sortBy(\a b. if a.epoch < b.epoch then 0 - 1 else if a.epoch > b.epoch then 1 else 0,
+    flatMap(\h. holePassagesFor(seed, h, from, t0, years, base, w, bands), loneHolesWithin(seed, from, watchReachLy(), t0)))
+
 -- Every passage over five sigma the ship's watch number w records from `from`, watching `years` from
 -- Earth year t0 after `base` years already watched there: the hunt's records (hunt.DarkLensRec),
 -- in the order of their epochs.
 export pure func watchPassages(seed: int, from: Vec3, t0: float, years: float, base: float, w: int) -> [DarkLensRec] =
-  if years <= 0.0 then []
-  else sortBy(\a b. if a.epoch < b.epoch then 0 - 1 else if a.epoch > b.epoch then 1 else 0,
-    flatMap(\h. holePassages(seed, h, from, t0, years, base, w), loneHolesWithin(seed, from, watchReachLy(), t0)))
+  watchPassagesWith(seed, from, t0, years, base, w, shipBands())
+
+-- R3-LOOP-SEARCH H10 (OQ-H6): navigation's routine star-tracker passages at 3x the watch's sigma,
+-- made without a dedicated watch. Same hidden lone-hole population and 5-sigma rule, lower precision.
+export pure func trackerPassages(seed: int, from: Vec3, t0: float, years: float, base: float, w: int) -> [DarkLensRec] =
+  watchPassagesWith(seed, from, t0, years, base, w, navTrackerBands())
 
 -- The hole the ship finds on reaching a found one (hunt.FoundHole): along the direction it was
 -- watched in (within half a degree, from `from`), the one nearest the fitted distance, within half of
