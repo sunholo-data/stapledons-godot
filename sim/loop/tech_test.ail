@@ -265,10 +265,12 @@ pure func checkSupportPhysicsAndGates() -> bool =
   let tsScorched = applyEarthFate(ts, 100.0, "scorched") in
   let tsSaved = applyEarthFate(ts, 100.0, "saved") in
   let fateOk = sendingAt(tsScorched, 99.0) && not sendingAt(tsScorched, 100.0) && sendingAt(tsSaved, 100.0) in
-  -- Deterministic upheaval stream per seed
+  -- Deterministic upheaval stream & interval additivity (no year-1 duplication across ensureUpheavalsThrough)
   let uA = earthUpheavalsIn(7, 0.0, 2000.0) in
   let uB = earthUpheavalsIn(7, 0.0, 2000.0) in
-  let streamOk = uA == uB in
+  let uAdd = (earthUpheavalsIn(7, 0.0, 1.0) ++ earthUpheavalsIn(7, 1.0, 500.0)) == earthUpheavalsIn(7, 0.0, 500.0) in
+  let uEnsure = (ensureUpheavalsThrough(ensureUpheavalsThrough(ts, 1.0), 500.0)).earthUpheavals == earthUpheavalsIn(9, 0.0, 500.0) in
+  let streamOk = uA == uB && uAdd && uEnsure in
   nearInt(s1p.after, 830000, 15000) && nearInt(s1p.before, 780000, 15000) &&
   nearInt(s1r.after, 940000, 15000) && nearInt(s1r.before, 870000, 15000) &&
   nearInt(s2p.after, 530000, 15000) && nearInt(s2p.before, 380000, 15000) &&
@@ -297,17 +299,28 @@ pure func checkSupportHiddenTwin() -> bool =
   let vB = observeTech(twinB, l0, 250.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
   -- At t = 250 (te = 150), twins MUST be byte-identical (no leak of future upheaval or fate)!
   let twinEqual = vA == vB in
+  -- D-68 relay contact hiding: a third-party relay reaching Sol at E.Y. 170 MUST NOT leak at t=250 (te=150)!
+  let twinARelay = recordEarthContact(twinA, 9, 170.0, "relay") in
+  let vAR150 = observeTech(twinARelay, l0, 250.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let relayHiddenAt150 = vAR150 == vB in
+  -- Also ensure advanceBeamDelivery does NOT record relay contact at E.Y. 170 when tLight1 = 150 < 170!
+  let advRelay = advanceBeamDelivery(twinARelay, 140.0, 150.0, 100.0, true, None, 5.0, 250.0, 35.0) in
+  let relayAdvHidden = advRelay.state.lastWordArrivedYear == None in
+  -- D-68 programme announcement hiding: announced at E.Y. 10.0 MUST NOT leak at t=105 (te=5 < 10)!
+  let unann = defaultTechState(7) in
+  let vAnnEarly = observeTech(base, l0, 105.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let vUnannEarly = observeTech(unann, l0, 105.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let progHiddenEarly = vAnnEarly == vUnannEarly in
   -- At t = 280 (te = 180), without recent contact the revolution cuts sigma below 0.2 -> BOTH news AND silence appear!
   let vA180 = observeTech(twinA, l0, 280.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
   let newsSilentAt180 = match vA180.beams { b :: _ => b.news == Some("unrest and upheaval on Earth") && not b.inBeam && b.reason == "silent", [] => false } in
-  -- With a relay contact at E.Y. 170 (lifts sigma to ~0.65), revolution at 180 halves it to ~0.31 > 0.2 -> news visible, STILL in beam!
-  let twinARelay = recordEarthContact(twinA, 9, 170.0, "relay") in
+  -- With a relay contact at E.Y. 170 (now visible at te=180! lifts sigma to ~0.65), revolution at 180 halves it to ~0.31 > 0.2 -> news & lastWord=170 visible, STILL in beam!
   let vAR180 = observeTech(twinARelay, l0, 280.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
-  let newsBeamAt180 = match vAR180.beams { b :: _ => b.news == Some("unrest and upheaval on Earth") && b.inBeam, [] => false } in
+  let newsBeamAt180 = match vAR180.beams { b :: _ => b.news == Some("unrest and upheaval on Earth") && b.inBeam && b.lastWordArrivedYear == Some(170.0), [] => false } in
   -- At t = 300 (te = 200), fate IS visible AND beam reads out ("silent") even with the relay contact!
   let vA200 = observeTech(twinARelay, l0, 300.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
   let fateAt200 = match vA200.beams { b :: _ => not b.inBeam && b.reason == "silent" && b.news == Some("Earth lost: scorched"), [] => false } in
-  twinEqual && newsSilentAt180 && newsBeamAt180 && fateAt200
+  twinEqual && relayHiddenAt150 && relayAdvHidden && progHiddenEarly && newsSilentAt180 && newsBeamAt180 && fateAt200
 
 -- ------------------------------------------------------------------ AC-T10: screens at 48-160 cols
 

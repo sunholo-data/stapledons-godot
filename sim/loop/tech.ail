@@ -330,7 +330,7 @@ pure func upheavalsLoop(seed: int, y: int, yEnd: int, acc: [EarthUpheaval]) -> [
 export pure func earthUpheavalsIn(seed: int, t0: float, t1: float) -> [EarthUpheaval] =
   if t1 < t0 || t1 <= 0.0 then []
   else
-    let y0 = if t0 <= 1.0 then 1 else floatToInt(floor(t0)) + 1 in
+    let y0 = if t0 < 1.0 then 1 else floatToInt(floor(t0)) + 1 in
     let y1 = floatToInt(floor(t1)) in
     if y1 < y0 then [] else upheavalsLoop(seed, y0, y1, [])
 
@@ -700,7 +700,9 @@ export pure func advanceBeamDelivery(
   let pair = deliverItems(ts, ts.programme, tLight0, tLight1, distanceLy, geomInBeam, shipYears, earthYears, captainAge, tLight1, [], []) in
   let nextLastBeamY = if beamingNow then Some(tLight1) else ts.lastBeamYear in
   let nextLastWord =
-    foldl(\acc c. if c.arrivedYear <= earthYears then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
+    foldl(\acc c.
+      let vis = if c.kind == "relay" then c.arrivedYear <= tLight1 else c.arrivedYear <= earthYears in
+      if vis then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
           ts.lastWordArrivedYear, ts.earthContacts) in
   match pair {
     (prog2, techEvs) => {
@@ -932,7 +934,8 @@ pure func itemViewOf(
   baskKgPerYear: float,
   distanceLy: float,
   dopplerLeg: float,
-  beamingVisible: bool
+  beamingVisible: bool,
+  progVisible: bool
 ) -> TechItemView =
   let eff = sharedGapEffect(ts, sp, lessons, waterNow, gardenNow) in
   let studyShare = if sp.sharesWithStudy == "" then 0.0 else learnedOf(lessons, sp.sharesWithStudy) in
@@ -944,7 +947,7 @@ pure func itemViewOf(
     effectNow: effNow, effectNext: "", massKg: 0.0, readyYear: None,
     bitsShare: 1.0, bitsTotal: 0.0, toFinishAtRestYears: None, toFinishOnLegYears: None,
     catchText: sp.catchText, sharedGapNote: "", reachable: true, buildKey: ""
-  } else match progItemById(ts, sp.id) {
+  } else match (if progVisible then progItemById(ts, sp.id) else None) {
     Some(it) =>
       if it.built then {
         id: sp.id, name: sp.name, section: "built", source: sp.source, sourceGlyph: sp.sourceGlyph,
@@ -1016,10 +1019,13 @@ export pure func observeTech(
   let newsMsg = match newsPair { (m, _) => m } in
   let newsYr = match newsPair { (_, y) => y } in
   let lastWord = foldl(
-    \acc c. if c.arrivedYear <= t then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
+    \acc c.
+      let vis = if c.kind == "relay" then c.arrivedYear <= te else c.arrivedYear <= t in
+      if vis then (match acc { Some(m) => if c.arrivedYear > m then Some(c.arrivedYear) else acc, None => Some(c.arrivedYear) }) else acc,
     None,
     ts.earthContacts
   ) in
+  let progVisible = match ts.announcedAtEarthY { Some(ay) => ay <= te, None => false } in
   let earthBeam: BeamView = {
     sender: "Earth",
     senderGlyph: "☉",
@@ -1035,7 +1041,7 @@ export pure func observeTech(
     news: newsMsg,
     newsYear: newsYr
   } in
-  let items = map(\sp. itemViewOf(ts, sp, lessons, waterNow, gardenNow, baskKgPerYear, dLy, dopplerLeg, inB), techCatalogue()) in
+  let items = map(\sp. itemViewOf(ts, sp, lessons, waterNow, gardenNow, baskKgPerYear, dLy, dopplerLeg, inB, progVisible), techCatalogue()) in
   {
     beams: [earthBeam],
     items: items,
