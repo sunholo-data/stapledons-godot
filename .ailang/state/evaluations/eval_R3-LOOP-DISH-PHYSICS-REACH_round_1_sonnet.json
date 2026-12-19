@@ -1,0 +1,54 @@
+{
+  "sprint_id": "R3-LOOP-DISH-PHYSICS-REACH",
+  "round": 1,
+  "evaluator": "sonnet (independent; generator != judge)",
+  "head": "e56bf1a5",
+  "score": 88,
+  "pass": true,
+  "breakdown": {"tests": 19, "lint_firewall": 10, "acceptance": 26, "code_quality": 12, "documentation": 12, "design_fidelity": 9},
+  "gates_run": {
+    "make loop-firewall": "PASS, 46 controls caught (new farBeaconLayer control real: removing the names from R10 fails the gate)",
+    "make loop-chart-test": "62 tests: 62 passed, 0 failed, strict VM, 2m52s",
+    "git diff --exit-code c9073554 -- tests/fixtures/loop/": "clean (no fixture changed)",
+    "not run (controller)": ["loop-test", "loop-parity", "loop-chart-parity", "play-quick", "loop-real-chart", "loop-far-beacons"]
+  },
+  "findings": [
+    {"severity": "important", "file": "sim/loop/chart_test.ail:2854 (checkDr1)", "evidence": "DR-1 proves the short-list memo equals the parent's by self-consistency against references built inside the new kernel, not against the parent's output. Byte-identity of short-list games rests on the unchanged fixtures plus loop-real-chart/loop-parity, which I was told not to run. Textually the short path of growCellPool, withCellPool and the scanAtRest ordering match the parent (verified by reading the diff), so I judge it sound, but the controller's long gates must confirm: loop-parity, loop-real-chart seed-7 replay, play-quick."},
+    {"severity": "nit", "file": "sim/cells.ail (scanCandidateSlotsNearWith, dCtr2 <= inner2)", "evidence": "Mutation `<=` to `<` at the shell's inner boundary survives. Equivalent in practice (a star at exactly the slice radius has probability zero), but the seam inclusivity is not pinned by any test."},
+    {"severity": "nit", "file": "sim/cells.ail (scanZRangeNearWith, leafMaxDist2 > inner2 prune)", "evidence": "Removing the leaf-level inner prune survives all checks. It is a performance-only prune and result-equivalent, but a cost regression would not be caught (no cost assertion outside the loop-far-beacons report)."},
+    {"severity": "nit", "file": "sim/loop/chart_test.ail checkDr2/checkDr3", "evidence": "DR-3 alone does not kill dropping the far list bound (M4); only DR-9 does. The witness w2000 is beyond L of the site from Sol, but DR-3's region would be empty anyway because farBeaconNeeded is false. Coverage holds through DR-9, so no gap overall."},
+    {"severity": "nit", "file": "sim/loop/chart_test.ail checkDr13 comment", "evidence": "Seed 18's list equality is vacuous (acknowledged in a comment, P16d); DR-14 carries the non-vacuous grow case. Honest and sound. Mutations M6 and M10 (dish filter off, merge unsorted) survive DR-13 but die in DR-14, as the plan says."}
+  ],
+  "no_blocking_findings": true,
+  "answers": {
+    "far_builder_heard_beyond_leak_radius": "Yes. DR-2 (seed 34 pure, w2000 at 2,000 ly, Sol memo pre-seeded) is killed by dropping `far` from the builders (M5) and by inverting the region (M3). The leak radius is unchanged: radioRestReachLy is not touched in the diff, and DR-4 asserts 646.3579 for a stop look and for a 1,000-year listen.",
+    "short_list_identical": "Short path of growCellPool is a line-for-line copy of the parent's withCellPool logic. The ship-centred memo record is asserted in DR-1 (forcing longList always true kills DR-1 and DR-7, M12). The old cellRareCandidatesNearWith passes inner2 = -1 (never excludes), so output is unchanged apart from the exact minds-first prefilter, which DR-5 checks against cellFullLeafWith. Fixtures untouched. Whole-voyage byte identity needs the controller's long gates.",
+    "purity_determinism": "No new effects. All new code is `pure func` in sim/cells.ail, sim/lab_source.ail, sim/loop/truth.ail. The memo is a grow-only record in Truth.measured, so there is no hidden state. longList reads tr.priorVec, which is truth-only. The strict VM ran all 62 checks. VM = interpreter was not run here (loop-chart-parity is the controller's).",
+    "d68_firewall": "R10 now names farBeaconLayer, farNeedLy and cellCandidatesShell. Control `view.ail naming farBeaconLayer` is real: M15 (names removed from the regex) makes make loop-firewall fail. longList and farBeaconNeeded are exported from truth.ail but are not in the R10 list. They hold no world history and are only reachable through the truth import, which is already barred for clients, so this is fine.",
+    "d224_scope": "No new catalogue id, Setup field or header flag in the diff (12 files, none touches types or setup). The rule replaces the old one, and farPool still serves the old near builders.",
+    "plan_decisions": "Sound: one Sol-centred grow-only memo for long lists, with the parent's ship-centred memo for short lists. A single longList predicate with inSystemLy margin (killed by M1, M2). One growth radius farNeedLy covering both dish and list (M17 killed), capped at the 3,000 ly cell edge (M9 killed). A covered-filter predicate that mirrors the scan's own dist2 association (inBall2). The exact minds-first prefilter (M8, M19 killed). Sorted merge (M10 killed by DR-14)."
+  },
+  "mutation_drills": [
+    {"id": "M1", "file": "sim/loop/truth.ail", "edit": "farBeaconNeeded: drop `+ inSystemLy()`", "result": "killed", "by": "DR-7"},
+    {"id": "M2", "file": "sim/loop/truth.ail", "edit": "longList: drop `+ inSystemLy()`", "result": "killed", "by": "DR-7"},
+    {"id": "M3", "file": "sim/loop/truth.ail", "edit": "inFarRegion: `> radR` to `< radR`", "result": "killed", "by": "DR-2, DR-9"},
+    {"id": "M4", "file": "sim/loop/truth.ail", "edit": "inFarRegion: list bound replaced by 1e9", "result": "killed", "by": "DR-9 (DR-3 survives)"},
+    {"id": "M5", "file": "sim/loop/truth.ail", "edit": "scanAtRest: builders no longer `++ far`", "result": "killed", "by": "DR-2"},
+    {"id": "M6", "file": "sim/loop/truth.ail", "edit": "growCellPool covered branch returns the whole pool instead of the inBall2 filter", "result": "killed", "by": "DR-14 (DR-13 survives)"},
+    {"id": "M7", "file": "sim/cells.ail", "edit": "shell scan `dCtr2 <= inner2` to `< inner2`", "result": "SURVIVED", "by": "none (measure-zero equivalent)"},
+    {"id": "M8", "file": "sim/cells.ail", "edit": "mindsPossibleSlot: u3 draws index 2 instead of 3", "result": "killed", "by": "DR-5"},
+    {"id": "M9", "file": "sim/loop/truth.ail", "edit": "farNeedLy: remove the re3RadiusLy cap", "result": "killed", "by": "DR-8"},
+    {"id": "M10", "file": "sim/loop/truth.ail", "edit": "shell merge without sortBy", "result": "killed", "by": "DR-14 (DR-13 survives)"},
+    {"id": "M11", "file": "sim/loop/truth.ail", "edit": "scanAtRest: skip the grow step (`if false &&`)", "result": "killed", "by": "DR-13 (DR-14 survives, as it calls growCellPool directly)"},
+    {"id": "M12", "file": "sim/loop/truth.ail", "edit": "longList always true", "result": "killed", "by": "DR-1, DR-7"},
+    {"id": "M13", "file": "sim/loop/truth.ail", "edit": "farBeaconLayer: catalogue candidates dropped", "result": "killed", "by": "DR-9"},
+    {"id": "M14", "file": "sim/loop/truth.ail", "edit": "farBeaconLayer: drop the not-in-ts dedupe", "result": "killed", "by": "DR-9"},
+    {"id": "M15", "file": "tools/loop_firewall.sh", "edit": "remove farBeaconLayer|farNeedLy|cellCandidatesShell from re_cells_name", "result": "killed", "by": "make loop-firewall (new control fails)"},
+    {"id": "M16", "file": "sim/cells.ail", "edit": "remove `leafMaxDist2 > inner2` leaf prune", "result": "SURVIVED", "by": "none (performance-only, equivalent)"},
+    {"id": "M17", "file": "sim/loop/truth.ail", "edit": "farNeedLy: need = dish only", "result": "killed", "by": "DR-8, DR-13"},
+    {"id": "M18", "file": "sim/cells.ail", "edit": "shell scan ignores inner2 (`dCtr2 <= inner2 ||` removed)", "result": "killed", "by": "DR-6a, DR-14"},
+    {"id": "M19", "file": "sim/cells.ail", "edit": "prefilter u3 < fTech * 0.5", "result": "killed", "by": "DR-5, DR-6a"}
+  ],
+  "mutation_summary": "19 drills: 17 killed, 2 survived (M7 and M16, both result-equivalent). Every revert was verified with git diff --quiet HEAD.",
+  "pending_controller_gates": ["make loop-parity", "make loop-chart-parity (VM = interpreter)", "make loop-real-chart (seed-7 replay identical)", "make play-quick", "make loop-far-beacons (DR-12, AC-9)", "make loop-test"]
+}

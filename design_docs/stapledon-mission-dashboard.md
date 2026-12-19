@@ -1,38 +1,37 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-19, iteration 192. **LL-9 is in your game: #560 merged into `play/loop-lab` (`f5e12904`).** `make play` now defaults to `STARS=reach-100pc-4`: the NASA Exoplanet Archive's planets sit on their real stars (1,578 on 1,060 stars). At Sol the telescope finds Proxima Centauri b, c, d and TRAPPIST-1 b–h by name instead of invented worlds. Independent judge 88 PASS.
+Updated 2026-12-19, iteration 193. **LL-18 is in your game: #562 merged into `play/loop-lab` (`b71562e9`).** The dish now hears a beacon aimed at the ship's star from any builder in the 3,000 ly sphere, at the beacon's own link budget, not only from within the 646.36 ly leak radius (D-219). It replaces the old rule (D-224). Independent judge 88 PASS.
 
 Your calls, first:
-- **No new ask this iteration.** Play note (OQ-E1, informational): a star's measured planets replace its invented ones, as in Universe Lab, so life near Sol thins (seed 7: 303 living / 22 minded invented worlds at planet stars become 17 / 1). If that plays badly, "measured planets plus an HZ slot" is a worlds-model change for GUI and loop together.
-- **Lanes need an attended fix:** codex refuses (sign-in and ration); Ollama Cloud GLM and Kimi unreachable, so Neon was the quorum's only reviewer both rounds.
+- **No new ask this iteration.** Your dial question, measured over 24 universes (`make loop-far-beacons`): +0 far contacts in every one. Where life is common the beacon lists end near 465 ly, so no far list holds the Sun; where the lists are long, life is too rare for any builder within 3,000 ly. The count of far contacts is set by the list size (160,000 targets) and beacon prevalence (0.1), not by the dish.
+- **Lanes need an attended fix:** codex over ration; Ollama Cloud GLM, Kimi and DeepSeek refusing; OpenRouter over ration. This fire the quorum's second round had no independent reviewer, agy refused a `read_file` mid-run, and the build and the judge were both Anthropic models (different models).
 - **D-189**, **D-199**, **D-188**; older asks unchanged.
 
-**What changed since iteration 191:**
-- LL-9 designed (Opus; two quorum rounds blocked on verification gaps, fixed by [Q192] and [C192]), planned (Opus) and built (Neon, three clean agy runs, nine slices), EX-1..EX-15; firewall rule R11.
-- Measured on real data: `planetcheck planets=1578 hosts=1060 in59=279 band=1299 … synthAtHosts=0 uninhabitable=1561`; M1–M3 pins unchanged; strict VM = interpreter; `play-quick` ok (113); CI 3/3 green.
-- The judge's one test gap (a heard planet host could show invented worlds undetected) fixed and re-drilled.
-- `play/loop-lab` also took the LL-1/3/5/6 designs and oracles and the alien temperament design (D-220, D-221) today.
+**What changed since iteration 192:**
+- LL-18 designed (Opus; two quorum rounds blocked on completeness and test non-vacuity, fixed by [Q193] and [C193]), planned (Opus, seven slices) and built (agy Neon for D1a, then Opus), DR-1..DR-14.
+- Measured: short-list games byte-identical (fixtures and M1–M4 pins unchanged); strict VM = interpreter; `play-quick` ok (113); CI 3/3 green. A rare-life pure universe's opening costs +15–40 s once (OQ-D1).
+- `play/loop-lab` also took your Wave-1 integration (#561: LL-11, LL-12, LL-13, LL-14, LL-16, Search H5+H7) today.
 
 R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
 Next:
-- LL-9 follow-ups: EX-14's probe and LL-8's AC-C5 on a quieter host; the judge's two nits.
-- LL-8 follow-ups, WM6 (`drift` → `driftWith`), LL-7b.
-- Then LL-10 (real chart M6, headless: agent step mode and the persona sweep).
+- LL-21 (one current rule set; "next after LL-18").
+- LL-18 follow-ups: the `longList` guard on the grow call (cost only), OQ-D1, OQ-D4.
+- LL-9 and LL-8 follow-ups, WM6, LL-7b; then LL-19, LL-20, LL-10.
 
 Current PRs:
-- Drafts: #552, #550, #545, #544, #543, #532 (draft + record), #511 (#549, #551, #553, #554 merged into `play/loop-lab` today).
-- ailang-packages: #249, #246 (both published, open), #247, #248, #244, #245.
+- Drafts: #552, #550, #545, #544, #543, #532 (draft + record); open: #511.
+- ailang-packages: 28 open from the bot account (#251 newest).
 
 Bookkeeping thread: **#547** (week of 2026-12-14).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins on main: AILANG v1.0.0, Godot 4.7.2.
 Lanes this fire:
 - Designer: Opus via `claude-sub` (two runs).
-- Quorum: Neon only ($0.14).
+- Quorum: Neon ($0.04), then Fable recalled (author's vendor; every independent seat absent).
 - Planner: Opus via the Agent tool.
-- Executor: agy Neon (3 runs, no failures).
-- Judge: Sonnet via the Agent tool (95,904 tok).
-- Metered: about $0.14 of $5.
+- Executor: agy Neon (run A, soft-denied after D1a), then Opus via the Agent tool (runs B, C).
+- Judge: Sonnet via the Agent tool (74,132 tok).
+- Metered: about $0.04 of $5.
 
-Cadence: two-hour driver; google bucket about 28 % of the week before this fire (pace line about 61 %).
+Cadence: two-hour driver; google bucket 37 % of the week (pace line about 67 %).
 Canonical checkout: attended `backup/dispatch-review-20261212` at `b81aaa26`, clean; untouched.
-Side clones: `../stapledons-godot-iter192` (#560), (verify and judge clones deleted), `../stapledons-godot-iter158` (record), `../ll6-iter186/pkgs` (#249).
-Full history: stapledon-mission-log.md, entry 192.
+Side clones: `../stapledons-godot-iter193` (#562), (verify and judge clones deleted), `../stapledons-godot-iter158` (record), `../ll6-iter186/pkgs` (#249).
+Full history: stapledon-mission-log.md, entry 193.
