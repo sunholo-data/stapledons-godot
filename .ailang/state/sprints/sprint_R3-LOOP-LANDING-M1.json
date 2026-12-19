@@ -1,0 +1,182 @@
+{
+  "sprint_id": "R3-LOOP-LANDING-M1",
+  "design_doc": "design_docs/planned/r3/loop-landing-contact.md",
+  "milestones": [
+    {
+      "id": "M1.1",
+      "title": "Landing and Earth reference profile",
+      "files": [
+        "rel/packages/relativity/bubble_landing_test.ail",
+        "rel/packages/relativity/bubble.ail",
+        "rel/packages/relativity/_smoke.ail",
+        "rel/packages/relativity/ailang.toml",
+        "rel/packages/relativity/README.md",
+        "rel/packages/relativity/AGENT.md",
+        "rel/packages/relativity/CHANGELOG.md"
+      ],
+      "tests": [
+        "HB-150",
+        "HB-151",
+        "HB-152",
+        "HB-153",
+        "HB-154",
+        "HB-155",
+        "HB-156",
+        "HB-157",
+        "HB-158"
+      ],
+      "gates": [
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test bubble_landing_test.ail",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test --strict-bytecode bubble_landing_test.ail",
+        "cd <work>/rel/packages/relativity && python3 -IB -c 'import subprocess as s,sys; x=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --entry bubbleDigest --args-json 64 _smoke.ail\".split()); y=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --bytecode --strict-bytecode --entry bubbleDigest --args-json 64 _smoke.ail\".split()); sys.exit(0 if x.strip() and x==y else 1)'",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang check --package .",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang pkg quality"
+      ],
+      "estimate_min": 60,
+      "status": "completed",
+      "commit": "ailang-packages f6a595b"
+    },
+    {
+      "id": "M1.2",
+      "title": "Boost, momentum and physical comparisons",
+      "files": [
+        "rel/packages/relativity/bubble_strike_test.ail",
+        "rel/packages/relativity/bubble.ail",
+        "rel/packages/relativity/_smoke.ail",
+        "rel/packages/relativity/ailang.toml",
+        "rel/packages/relativity/README.md",
+        "rel/packages/relativity/AGENT.md",
+        "rel/packages/relativity/CHANGELOG.md"
+      ],
+      "tests": [
+        "HB-160",
+        "HB-161",
+        "HB-162",
+        "HB-163",
+        "HB-164",
+        "HB-165",
+        "HB-166",
+        "HB-167",
+        "HB-168",
+        "HB-169",
+        "HB-170",
+        "HB-171",
+        "HB-172",
+        "HB-173",
+        "HB-174",
+        "HB-241",
+        "HB-182"
+      ],
+      "gates": [
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test bubble_strike_test.ail",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test --strict-bytecode bubble_strike_test.ail",
+        "cd <work>/rel/packages/relativity && python3 -IB -c 'import subprocess as s,sys; x=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --entry bubbleDigest --args-json 64 _smoke.ail\".split()); y=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --bytecode --strict-bytecode --entry bubbleDigest --args-json 64 _smoke.ail\".split()); sys.exit(0 if x.strip() and x==y else 1)'",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang check --package .",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang pkg quality"
+      ],
+      "estimate_min": 55,
+      "status": "completed",
+      "commit": "ailang-packages aa6dad1"
+    },
+    {
+      "id": "M1.3",
+      "title": "Stopping columns, glow and gravity drop",
+      "files": [
+        "rel/packages/relativity/bubble_stop_test.ail",
+        "rel/packages/relativity/bubble.ail",
+        "rel/packages/relativity/_smoke.ail",
+        "rel/packages/relativity/ailang.toml",
+        "rel/packages/relativity/README.md",
+        "rel/packages/relativity/AGENT.md",
+        "rel/packages/relativity/CHANGELOG.md"
+      ],
+      "tests": [
+        "HB-159",
+        "HB-175",
+        "HB-176",
+        "HB-177",
+        "HB-178",
+        "HB-179",
+        "HB-180",
+        "HB-181",
+        "HB-242",
+        "HB-243",
+        "HB-244",
+        "HB-245",
+        "HB-246"
+      ],
+      "gates": [
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test bubble_landing_test.ail bubble_strike_test.ail bubble_stop_test.ail",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test --strict-bytecode bubble_landing_test.ail bubble_strike_test.ail bubble_stop_test.ail",
+        "cd <work>/rel/packages/relativity && python3 -IB -c 'import subprocess as s,sys; x=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --entry bubbleDigest --args-json 64 _smoke.ail\".split()); y=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --bytecode --strict-bytecode --entry bubbleDigest --args-json 64 _smoke.ail\".split()); sys.exit(0 if x.strip() and x==y else 1)'",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang check --package .",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang test",
+        "cd <work>/rel/packages/relativity && <stapledons-godot>/runtime/bin/ailang pkg quality"
+      ],
+      "estimate_min": 65,
+      "status": "completed",
+      "commit": "ailang-packages edf32c2"
+    },
+    {
+      "id": "M1.4",
+      "title": "Strike flash and host contrast",
+      "files": [
+        "obs/packages/observe/flash_test.ail",
+        "obs/packages/observe/flash.ail",
+        "obs/packages/observe/_smoke.ail",
+        "obs/packages/observe/ailang.toml",
+        "obs/packages/observe/README.md",
+        "obs/packages/observe/AGENT.md",
+        "obs/packages/observe/CHANGELOG.md"
+      ],
+      "tests": [
+        "OB-233",
+        "OB-234",
+        "OB-235"
+      ],
+      "gates": [
+        "cd <work>/obs/packages/observe && <stapledons-godot>/runtime/bin/ailang test flash_test.ail",
+        "cd <work>/obs/packages/observe && <stapledons-godot>/runtime/bin/ailang test --strict-bytecode flash_test.ail",
+        "cd <work>/obs/packages/observe && python3 -IB -c 'import subprocess as s,sys; x=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --entry flashProbe --args-json 64 _smoke.ail\".split()); y=s.check_output(\"<stapledons-godot>/runtime/bin/ailang run --quiet --relax-modules --bytecode --strict-bytecode --entry flashProbe --args-json 64 _smoke.ail\".split()); sys.exit(0 if x.strip() and x==y else 1)'",
+        "cd <work>/obs/packages/observe && <stapledons-godot>/runtime/bin/ailang check --package .",
+        "cd <work>/obs/packages/observe && <stapledons-godot>/runtime/bin/ailang test",
+        "cd <work>/obs/packages/observe && <stapledons-godot>/runtime/bin/ailang pkg quality"
+      ],
+      "estimate_min": 45,
+      "status": "completed",
+      "commit": "ailang-packages d5ce23b + 9f872ba (judge note: solar V-scale label)"
+    }
+  ],
+  "out_of_scope": [
+    "AC3 sim pin and make loop-test loop-parity in an attended PR against play/loop-lab",
+    "Game data/lore/physics/higgs-bubble.md and design repository edits, including registry insertion",
+    "All kernel code, escape redesign and M5",
+    "View bank OB-218..OB-232",
+    "Executor commits and publication"
+  ],
+  "row_ids_new": [
+    "HB-241",
+    "HB-242",
+    "HB-243",
+    "HB-244",
+    "HB-245",
+    "HB-246"
+  ],
+  "status": "completed",
+  "completed": "2026-12-17",
+  "published": {
+    "sunholo/relativity": "0.15.0 (ailang-packages #243, merged a8fd3cdde)",
+    "sunholo/observe": "0.9.0 (ailang-packages #244, open in the observe PR chain)"
+  },
+  "evaluation": {
+    "file": ".ailang/state/evaluations/eval_R3-LOOP-LANDING-M1_round_1.json",
+    "judge": "Agent tool, sonnet",
+    "score": 95,
+    "verdict": "PASS"
+  },
+  "open_after_m1": [
+    "AC3: the sim pins relativity 0.15.0 / observe 0.9.0 in an attended PR against play/loop-lab"
+  ]
+}

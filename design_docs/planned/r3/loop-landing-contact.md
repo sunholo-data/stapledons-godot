@@ -107,9 +107,9 @@ The pocket displaces V = 4/3 π R³ = **4.189 × 10⁶ m³** (HB-150). It floats
 | m_eff | Float altitude | Check |
 |---|---|---|
 | 1 kg (D-69) | 104.9 km | OB-229 (view bank) |
-| 1 t | 62.0 km | HB-151 |
-| 200 t (the ship's contents) | 23.9 km | HB-152 |
-| 6,892 kg (the largest strike, §4.1) | 46.5 km | HB-153 |
+| 1 t | 62.06 km | HB-151 |
+| 200 t (the ship's contents) | 23.89 km | HB-152 |
+| 6,892 kg (the largest strike, §4.1) | 46.30 km | HB-153 |
 | 5,131 t (sea-level air, 1.2250 kg/m³) | sea level: the touchdown mass | HB-150 |
 
 **Other worlds.** The loop's living worlds carry `surfaceK`, `gravity` and `pressureBar` from `sunholo/biosphere` 0.1.1 (`traits.drawBiosphere`; the pressure is drawn log-uniform over a decade about Earth's, raised half a decade per decade of planet mass, Design in that package), and `airRel = airDensityRel(pBar, T)`. The touchdown mass is exact from those fields: **ρ_ground V = 1.225 airRel V**. The float altitude needs a profile the package does not have, so the kernel uses an **isothermal atmosphere** (Design): h = H ln(ρ_ground V / m_eff), H = R T / (μ g), μ = 0.02896 kg/mol (Earth air; Design for alien air). On Earth the isothermal model says 130 km where the 1976 profile says 104.9 km, because the real middle atmosphere is colder: a 24 % overestimate, shown as such on the card ("about 130 km, isothermal model"). The touchdown mass, which decides whether the ship can land, does not depend on the profile.
@@ -289,7 +289,7 @@ where Σ is the column of air swept per unit area. The 1976 profile turns the co
 | HB-177 | 1 kg | 1 km/s | 4.23 × 10⁻⁴ | 115 km |
 | HB-178 | 6,892 kg (the largest) | 99 % shed / u = 1 / 1 km/s | 0.0306 / 0.193 / 2.92 | 87 / 76 / 58 km |
 
-**Every strike stops in the upper air.** An Earth twin's whole column is 10,330 kg/m². The largest pocket comes to rest at about 58 km and floats up to 46.5 km (HB-153) unless m_eff is lowered. It cannot fly through a world, and on a world with air it never reaches the ground (D-203 (1)). On an airless body it stops in about 70 µm of rock: the same column at 2,700 kg/m³.
+**Every strike stops in the upper air.** An Earth twin's whole column is 10,330 kg/m². The largest pocket comes to rest at about 58 km and floats up to 46.3 km (HB-153) unless m_eff is lowered. It cannot fly through a world, and on a world with air it never reaches the ground (D-203 (1)). On an airless body it stops in about 70 µm of rock: the same column at 2,700 kg/m³.
 
 **Where the energy is deposited is not yet known, and it decides the local effects.** The wall reflects the air elastically (§5 there), so in the galaxy frame the energy first goes into the reflected air. Each reflected nucleus leaves the wall at about 9.4 × 10⁵ GeV per nucleon at the start (HB-60). The reflected air outruns the pocket by only c/(2γ²), so it piles up as a thin sheet just ahead of it. The physics then allows two bounds:
 
@@ -346,7 +346,7 @@ D-206 owns how the survivors and everyone else react: unrest, factions, support.
   - Whether the prompt light in the first milliseconds can be outrun is M0's to bound. Until then the card shows the crew's exposure as a range, from "none" to "lethal in the dome's sight", labelled.
 - **The ship is left where physics leaves it.**
   - With an escape, the ship ends at rest wherever its escape leg brakes. It is at the struck system, as D-203 says, with the free mass that remains.
-  - Without one (the free mass all spent), it floats at the struck world (46.5 km up at 6,892 kg, or the float altitude at 1 kg once m_eff is lowered).
+  - Without one (the free mass all spent), it floats at the struck world (46.3 km up at 6,892 kg, or the float altitude at 1 kg once m_eff is lowered).
   - Basking keeps 0.0203 kg a year at a Sun-like star (CONTRACT "Basking"), so a stranded ship needs **about 130 years of rest** to afford one 2.65 kg escape. The card says so.
 
 **D-207 qualifies D-203's "crew unharmed": it is true of the deceleration only.** It holds for the light only below about 6 Gt with a timely escape. The largest strike damages the ship by canon's glow. Mark kept the canon reading (OQ-L3, D-207): no departure exempts strikes from the glow, and the card presets the escape.
@@ -399,7 +399,7 @@ So the forecast counts **finds**, by the ship's own `kind` and `sure`, and gives
 | The largest | **15.9** | 20.9 |
 | For scale: a Sun-like host star | 2.26 | 7.26 |
 
-   The largest flash is 13.6 magnitudes fainter than its star (OB-234: 3.6 × 10⁻⁶ of its light), but 3 × 10⁴ times brighter than an Earth twin's reflected light. Only an observer with a coronagraph watching that world at that moment catches it. **The flash is not seen by everyone in range.** **D-207 qualifies D-203 (4)'s "every civilisation in range sees the flash":** every world in range is *reached* by its light, and only a world watching that star at that moment sees it (D-206 decides who watches).
+   The largest flash is about 13.7 magnitudes fainter than its star (OB-234: 3.43 × 10⁻⁶ of its light), but 3 × 10⁴ times brighter than an Earth twin's reflected light. Only an observer with a coronagraph watching that world at that moment catches it. **The flash is not seen by everyone in range.** **D-207 qualifies D-203 (4)'s "every civilisation in range sees the flash":** every world in range is *reached* by its light, and only a world watching that star at that moment sees it (D-206 decides who watches).
 2. **The lasting change.** Night lights go out, and soot and nitrogen oxides appear in the spectrum for years (Toon et al.'s optical depths). Any later look sees it through the ship's own evidence model, which is how the ship itself sees a world go dark (`sunholo/observe` techno rows, D-196).
 3. **The world's own silence.** A struck technological world's leakage and beacons stop. Its last signals keep travelling.
 4. **The boost pulse.** The drive's light, m_eff c² φ (4.49 × 10²¹ J for the largest: the 50 t of free mass as light), is a collimated beam pointing *away* from the target. It is seen only near its line (galactic-web §6.4). **[Q181]** It leaves from where the boost happens, not from the target: the ship's resting system for a strike from afar, the target's system for a strike from rest there. The escape's boost (§4.5) is a second pulse, from the target's system, pointing back along the escape.
@@ -610,9 +610,9 @@ Each becomes a `data/lore/archive/*.md` entry in M8, in the existing format (`id
 | ID | Quantity | Value | Unit |
 |---|---|---|---|
 | HB-150 | Displaced volume V = 4/3 π R³ | 4.189 × 10⁶ | m³ |
-| HB-151 | Float altitude at m_eff 1 t, Earth twin (1976 profile) | 62.0 | km |
-| HB-152 | Float altitude at m_eff 200 t | 23.9 | km |
-| HB-153 | Float altitude at m_eff 6,892 kg | 46.5 | km |
+| HB-151 | Float altitude at m_eff 1 t, Earth twin (US Standard Atmosphere 1976, exact layers, 1.01325 bar surface) [I182] | 62.06 | km |
+| HB-152 | Float altitude at m_eff 200 t [I182] | 23.89 | km |
+| HB-153 | Float altitude at m_eff 6,892 kg [I182] | 46.30 | km |
 | HB-154 | Bob period at neutral buoyancy near sea level, 2π √(1.5 H_ρ / g), H_ρ 10.42 km | 251 | s |
 | HB-155 | Lift-off terminal climb speed at m_eff ≪ ρV, √(4/3 R g), C_d 2 | 36.2 | m/s |
 | HB-156 | Touchdown speed at 2 % overweight, √(δ 4/3 R g), C_d 2 | 5.11 | m/s |
@@ -628,7 +628,7 @@ HB-159 and HB-179 are the strike's glow fluences (§4.5). Rows that hold several
 | ID | Quantity | Value | Unit |
 |---|---|---|---|
 | OB-233 | Apparent magnitude of the largest strike's flash at 10 ly (30 % of 4.374 × 10²³ J over 100 s, both Design) | 15.9 | mag |
-| OB-234 | The same flash over a Sun-like host's light | 3.6 × 10⁻⁶ | — |
+| OB-234 | The same flash over a Sun-like host's light (power ratio, L☉ 3.828 × 10²⁶ W) [I182] | 3.428 × 10⁻⁶ | — |
 | OB-235 | Apparent magnitude of a 15 Gt flash at 10 ly (same Design inputs) | 25.5 | mag |
 
 **Proposed `sunholo/relativity` functions** (package first, gate 3): `bubble.displacedVolume(r)`, `bubble.floatDensity(mEff, r)` (shared with observe's OB-229), `bubble.isothermalFloatAltitude(rhoGround, tK, g, mu, mEff, r)`, `bubble.bobPeriod(hRho, g)`, `bubble.terminalSpeed(overweightFrac, r, g)`, `bubble.windForce(rho, w, r)`, `bubble.crushRadius(r, h)`, `bubble.strikeEnergy(mEff, phi)` = 2 sinh²(φ/2) m c², `bubble.strikeMomentum(mEff, phi)` = m c sinh φ, `bubble.strikeMeffFor(freeKg, phi)` = F/φ, `bubble.stopColumn(mEff, r, u0, u1)` = (m/A)(asinh(1/u₁) − asinh(1/u₀)), `bubble.strikeGlowFluence(eps, fIn, e, r)`, `bubble.gravityDropEnergy(mEff, vEsc)`. `sunholo/observe`: `flash.apparentMagnitude(e, fRad, tau, dLy)`. Each function is tested against its rows, gets a CHANGELOG entry and a `[release] kind`, and passes `ailang pkg quality` before the sim pins it.
@@ -698,7 +698,7 @@ Kernel first (D-185). Each milestone is 60–90 minutes and merges on the fast t
 | M | What | LOC | Depends on |
 |---|---|---|---|
 | **M0** ✅ (iteration 181: see "M0 finding") | Spike: where a relativistic pocket's energy lands in air (bounds A and B, §4.3), and the prompt light at the stop (§4.5). It reads Blandford & McKee 1976, the shower literature, and Collins et al. 2005 (unopened here), and writes a Python oracle (allow-listed, role `oracle`). The output is a finding for Mark, not code in the sim | 150–250 (oracle) | none |
-| **M1** | `sunholo/relativity` `bubble` functions and HB-150..HB-182; `sunholo/observe` OB-233..OB-235; publish; the sim pins them (AC1–AC3) | 300–450 | none |
+| **M1** ✅ (iteration 182: relativity 0.15.0, observe 0.9.0 published; sim pin AC3 open) | `sunholo/relativity` `bubble` functions and HB-150..HB-182; `sunholo/observe` OB-233..OB-235; publish; the sim pins them (AC1–AC3) | 300–450 | none |
 | **M2** | Kernel: `meffKg`, the at-rest rule, the ceiling, `altitude`; header field; replay of old runs (AC4, AC17) | 200–300 | M1 |
 | **M3** | Kernel: land and lift; the ladder; resting (socket, wind, crush, water); the landing card (AC5–AC7) | 300–450 | M2; the view bank's altitude pick |
 | **M4** | Kernel: `ActEvidence` (version 2: `id`, `actSeq`, `origin`, `originPos`, `visibility`, `payload`) and `reachAt` for survey altitudes, float, descent, landing, signalling and lift-off; contact records; firewall controls (AC12, AC13) | 200–300 | M3; D-206's consumer stub; **[Q181] the §6 version-2 contract, and world minds' matching edit (§6 "Changes the consumer needs") agreed before code** |
@@ -793,6 +793,7 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 | 2026-12-17 | Proposed. Landing (buoyancy, the ladder, resting, lift-off), rung 10, being seen and signalling, the strike (checked against D-203, its stop, its effects by band, the crew and ship, the card, witnesses), sharing the bubble, the evidence interface to world minds (D-206), Archive drafts, check rows HB-150..HB-182 and OB-233..OB-235 |
 | 2026-12-17 | Approved by Mark (D-207): *"yep sounds good"*. OQ-L1..OQ-L8 and OQ-L11 resolved as recommended; OQ-L9 and OQ-L10 deferred to stapledons-design PR #68. D-207 qualifies D-203: "crew unharmed" is true of the deceleration only, and the flash's witnesses are only the worlds watching that star |
 | 2026-12-17 | **Quorum revision 2026-12-17 (mission iteration 181).** The pick-time quorum blocked the doc; two objections, applied additively. Direction, rulings, physics numbers, M0 and M1 unchanged. Every revised passage is tagged **[Q181]**. (1) From **codex:gpt-6.3-astra** (D-68): the strike card's witness field becomes a **reach forecast** from View inputs only (chart finds, light ages, catalogue positions, evidence received), each entry labelled with its light age and each input traced to its accessor or the milestone that adds it (§4.6, V18, V19); detection and attribution stay in the truth (§4.7); AC12 gains `strikeCardTruthBlind`, byte-identical cards across two hidden truths (V20); AC9 reworded to match. (2) From **oc-kimi-k3-1-pro**: §6's record becomes version 2, adding `id`, `actSeq`, `origin`, `originPos`, `visibility` (`Local`, `Sphere`, `Cone`, `To`, reusing galactic-web §2.2's receiver shape) and `payload`, plus one `reachAt` function; world minds' delivery is reused as the one envelope, and the plan reuses `earth_link`'s `heardT` (V14–V17); the pulse and the plan are timed from their origins (§4.7); a "Changes the consumer needs (for Mark)" list; AC13 gains the off-axis and on-axis pulse, two strikes on one world, and the plan from the ship (V22); M4 and M7 now depend on the contract, and M5 carries the forecast. A third reviewer's empty reply was not an objection |
+| 2026-12-17 | **M1 check-value corrections (mission iteration 182, LL-2; marked [I182]).** Measured while planning M1, which AC1 asks to hold to 4 significant figures. (1) HB-151..HB-153 were read off a 10 km log-interpolated sampling of the 1976 tables; the exact US Standard Atmosphere 1976 (hydrostatic layers to 86 km, geopotential altitude, 101,325 Pa and 288.15 K at the surface) gives 62.06 / 23.89 / 46.30 km (were 62.0 / 23.9 / 46.5; the M0 finding's finer grid already read 62.06 / 23.89 / 46.31). (2) OB-234 was formed from two rounded magnitudes (15.9 − 2.26 = 13.6 mag → 3.6 × 10⁻⁶); the power ratio of the flash to the Sun-like host, L☉ 3.828 × 10²⁶ W, is 3.428 × 10⁻⁶ (13.66 mag). Direction, rulings and every other row unchanged; `sunholo/relativity` 0.15.0 and `sunholo/observe` 0.9.0 assert the corrected values. |
 
 ## M0 finding
 
