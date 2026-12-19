@@ -107,6 +107,12 @@ loop-survey: ## D-196: the deep survey's finds (G from Sol, the lensable ceiling
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainLensable --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainHole --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 
+HOLES_SEEDS ?= 16
+HOLES_UNIVERSES ?= "select","pure"
+.PHONY: loop-holes
+loop-holes: ## R3-LOOP-SEARCH H5 (AC-H7): lone-hole counts, watch finds from Sol and 300 ly out, nearest found, and G1 from nearest found hole beyond 200 ly (a finding for Mark, not a gate)
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(HOLES_SEEDS),"universes":[$(HOLES_UNIVERSES)]}' sim/tools/loop_holes.ail
+
 BIO_SEEDS ?= [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,200]
 .PHONY: loop-biospheres
 loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, distinct keys, worlds per bucket, examples); a finding, not a gate

@@ -1,0 +1,258 @@
+module stapledons/sim/tools/loop_holes
+
+-- R3-LOOP-SEARCH H5 (design loop-search-and-advisors.md §A3, AC-H7; ledger D-217):
+-- `make loop-holes`, a measurement for Mark, not a gate.
+-- An offline evaluator: it reads the hidden lone-hole population and truth (never a client),
+-- living outside sim/loop/ for the same reason as sim/tools/loop_minds.ail.
+--
+-- Per seed (default 1..16) and universe mode (default select, pure), with canon's opening (life off):
+--   rho          the seed's drawn lone-hole density (per 10^4 pc^3; literature range 0.67-1.60)
+--   50/100/300   true lone holes within 50, 100 and 300 ly of Sol (at Earth year 0)
+--   sol 1/5/10   confirmed holes found by a 1-, 5- or 10-year watch from Sol (hunt.confirmAt)
+--   near         nearest confirmed hole from Sol after a 10-year watch (ly; "-" if none)
+--   300 1/5/10   confirmed holes found by a 1-, 5- or 10-year watch from a point 300 ly out (+x)
+--   far>200      nearest confirmed hole beyond 200 ly from Sol (combining the two 10-year watches),
+--                its distance from Sol (ly) and source (S = Sol watch, F = 300-ly watch)
+--   new%         OB-242 share of that hole's 300-ly G1 sphere not covered by a G1 at the canon hole
+--   newFGK       new FGK stars in that G1 sphere (catalogueStars(300) * new%)
+--   makers       unique worlds showing makers' gases (CF4 or CFC-11) in a G1 sweep from that hole
+--   ship/kg      that G1 sweep's ship years and mass (using the hole's true mass)
+--   fit          AC-H4 offline check: confirmed holes whose fitted mass is within massErr of truth
+
+import stapledons/sim/loop/types (Setup, canonSetup)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/truth (LoneHole, loneDensityPc3, loneHolesWithin, loneHoleAt, watchPassages, locateLoneHole, lensSweepWith)
+import stapledons/sim/loop/hunt (Watch, FoundHole, DarkLensRec, confirmAt)
+import stapledons/sim/loop/lens (darkLens, darkLensRate, holeRadiusM, hoverKg, lensSettleYears)
+import stapledons/sim/loop/hole (holeAt, holeMassSun)
+import stapledons/sim/loop/actions (catalogueStars)
+import stapledons/sim/evidence (isTechnoQ)
+import pkg/sunholo/observe/microlens (shellNewShare)
+import pkg/sunholo/observe/survey (nnTourLengthEstimate, hopMassKg, hopTimeS)
+import pkg/sunholo/observe/constants (auM)
+import pkg/sunholo/relativity/medium (julianYearS)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, foldl, length, range, any, sortBy, nthOr)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed, padLeft)
+import std/math (sqrt, floatToInt, intToFloat)
+import std/io (println)
+
+export type Args = { seeds: int, universes: [string] }
+
+pure func sol() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+pure func out300() -> Vec3 = { x: 300.0, y: 0.0, z: 0.0 }
+pure func g1RadiusLy() -> float = 300.0
+pure func g1Beta() -> float = 0.01
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
+
+pure func uniqStrings(xs: [string]) -> [string] =
+  foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+
+pure func watchRec(index: int, key: string, at: string, from: Vec3, years: float) -> Watch =
+  { index: index, key: key, at: at, from: from, years: years, done: years, t0: 0.0, tau0: 0.0, base: 0.0, parts: 1 }
+
+pure func confirmedFrom(seed: int, at: string, from: Vec3, years: float, w: int) -> ([DarkLensRec], [FoundHole]) = {
+  let key = if years <= 1.0 then "H1" else if years <= 5.0 then "H5" else "H10";
+  let recs = watchPassages(seed, from, 0.0, years, 0.0, w);
+  let (_, found) = confirmAt({ watches: [watchRec(w, key, at, from, years)], records: recs, found: [] }, years);
+  (recs, found)
+}
+
+type FarPick = { hole: FoundHole, src: string, truePos: Vec3, trueMass: float, solDist: float }
+
+type SeedWatch = {
+  seed: int,
+  density: float,
+  in50: int,
+  in100: int,
+  in300: int,
+  sol1: int,
+  sol5: int,
+  sol10: int,
+  solNearestLy: float,
+  out1: int,
+  out5: int,
+  out10: int,
+  farPick: Option[FarPick],
+  fitChecked: int,
+  fitOk: int
+}
+
+pure func nearestDist(from: Vec3, fs: [FoundHole]) -> float =
+  foldl(\m f. { let d = norm(sub(f.pos, from)); if d < m then d else m }, 1.0e300, fs)
+
+-- Pick the nearest confirmed hole beyond 200 ly from Sol (combining the two 10-year watches)
+-- and locate its true position and mass offline for the G1 sweep measurement.
+pure func pickFarHole(seed: int, solFound: [FoundHole], outFound: [FoundHole]) -> Option[FarPick] = {
+  let tagged = map(\f. (f, "S"), solFound) ++ map(\f. (f, "F"), outFound);
+  let candidates = filter(\fx. match fx { (f, _) => norm(f.pos) > 200.0 }, tagged);
+  let ordered = sortBy(\a b. match (a, b) {
+    ((fa, _), (fb, _)) => {
+      let da = norm(fa.pos);
+      let db = norm(fb.pos);
+      if da < db then 0 - 1 else if da > db then 1 else 0
+    }
+  }, candidates);
+  foldl(\acc fx. match acc {
+    Some(_) => acc,
+    None => match fx {
+      (f, src) => match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
+        Some((p, m)) => if norm(p) > 200.0 then Some({ hole: f, src: src, truePos: p, trueMass: m, solDist: norm(p) }) else None,
+        None => None
+      }
+    }
+  }, None, ordered)
+}
+
+pure func checkFits(seed: int, fs: [FoundHole]) -> (int, int) =
+  foldl(\acc f. match acc {
+    (tot, ok) => match locateLoneHole(seed, f.from, f.dir, f.distanceLy, 10.0) {
+      Some((_, m)) => (tot + 1, ok + (if absF(f.massSun - m) <= f.massErr then 1 else 0)),
+      None => (tot + 1, ok)
+    }
+  }, (0, 0), fs)
+
+pure func seedWatchOf(seed: int) -> SeedWatch = {
+  let hs = loneHolesWithin(seed, sol(), 300.0, 0.0);
+  let in50 = length(filter(\h. norm(loneHoleAt(h, 0.0)) <= 50.0, hs));
+  let in100 = length(filter(\h. norm(loneHoleAt(h, 0.0)) <= 100.0, hs));
+  let in300 = length(hs);
+  let (_, fS1) = confirmedFrom(seed, "Sol", sol(), 1.0, 1);
+  let (_, fS5) = confirmedFrom(seed, "Sol", sol(), 5.0, 5);
+  let (_, fS10) = confirmedFrom(seed, "Sol", sol(), 10.0, 10);
+  let (_, fO1) = confirmedFrom(seed, "out300", out300(), 1.0, 11);
+  let (_, fO5) = confirmedFrom(seed, "out300", out300(), 5.0, 15);
+  let (_, fO10) = confirmedFrom(seed, "out300", out300(), 10.0, 20);
+  let (fitTot, fitOk) = checkFits(seed, fS10 ++ fO10);
+  {
+    seed: seed,
+    density: loneDensityPc3(seed),
+    in50: in50,
+    in100: in100,
+    in300: in300,
+    sol1: length(fS1),
+    sol5: length(fS5),
+    sol10: length(fS10),
+    solNearestLy: if length(fS10) > 0 then nearestDist(sol(), fS10) else 0.0 - 1.0,
+    out1: length(fO1),
+    out5: length(fO5),
+    out10: length(fO10),
+    farPick: pickFarHole(seed, fS10, fO10),
+    fitChecked: fitTot,
+    fitOk: fitOk
+  }
+}
+
+type G1Result = {
+  ran: bool,
+  src: string,
+  solDist: float,
+  newShare: float,
+  newFgk: float,
+  makers: int,
+  shipYears: float,
+  massKg: float
+}
+
+pure func g1CostOf(mSun: float, fgk: float) -> (float, float) = {
+  let dl = darkLens(mSun);
+  let rAu = holeRadiusM(dl) / auM();
+  let tour = nnTourLengthEstimate(rAu, fgk);
+  let beta = g1Beta();
+  let gamma = 1.0 / sqrt(1.0 - beta * beta);
+  let hopEarth = hopTimeS(tour * auM(), beta) / julianYearS();
+  let settle = fgk * lensSettleYears();
+  let ship = hopEarth / gamma + settle;
+  let earth = hopEarth + settle;
+  let kg = (fgk + 1.0) * hopMassKg(1.0, beta) + hoverKg(dl, earth);
+  (ship, kg)
+}
+
+pure func g1Measure(setup: Setup, sw: SeedWatch) -> G1Result =
+  match sw.farPick {
+    None => { ran: false, src: "-", solDist: 0.0 - 1.0, newShare: 0.0, newFgk: 0.0, makers: 0, shipYears: 0.0, massKg: 0.0 },
+    Some(fp) => {
+      let s = newGame(sw.seed, setup);
+      let canonPos = holeAt(setup.earthClockYears, 10.0);
+      let dCanon = norm(sub(fp.truePos, canonPos));
+      let newShare = shellNewShare(g1RadiusLy(), dCanon);
+      let fgk = (catalogueStars(g1RadiusLy())).fgk;
+      let newFgk = fgk * newShare;
+      let dl = darkLens(fp.trueMass);
+      let (shipY, kg) = g1CostOf(fp.trueMass, fgk);
+      let swept = lensSweepWith(s.truth, sw.seed, fp.truePos, 10.0, shipY, g1RadiusLy(), 0.0, 1.0,
+        darkLensRate(dl), lensSettleYears() * julianYearS(), [], [], s.knowledge.predictive, [], true);
+      let makers = length(uniqStrings(map(\o. o.world, filter(\o. isTechnoQ(o.quantity), swept.techno))));
+      { ran: true, src: fp.src, solDist: fp.solDist, newShare: newShare, newFgk: newFgk, makers: makers, shipYears: shipY, massKg: kg }
+    }
+  }
+
+pure func sortF(xs: [float]) -> [float] = foldl(\acc x. insertF(x, acc), [], xs)
+pure func insertF(x: float, xs: [float]) -> [float] = match xs { [] => [x], y :: rest => if x <= y then x :: xs else y :: insertF(x, rest) }
+pure func quantile(xs: [float], q: float) -> float =
+  if length(xs) == 0 then 0.0 else { let ys = sortF(xs); nthOr(ys, floatToInt(q * intToFloat(length(ys) - 1) + 0.5), 0.0) }
+
+pure func header() -> string =
+  join(" ", [
+    cell(4, "seed"), cell(5, "rho"), cell(10, "50/100/300"),
+    cell(9, "sol 1/5/10"), cell(6, "near"), cell(9, "300 1/5/10"),
+    cell(8, "far>200"), cell(5, "new%"), cell(7, "newFGK"),
+    cell(6, "makers"), cell(6, "ship y"), cell(6, "kg"), cell(6, "fit")
+  ])
+
+pure func rowLine(sw: SeedWatch, g: G1Result) -> string = {
+  let farTxt = if g.ran then "${formatFixed(g.solDist, 0)}${g.src}" else "-";
+  let nearTxt = if sw.solNearestLy >= 0.0 then formatFixed(sw.solNearestLy, 0) else "-";
+  join(" ", [
+    cell(4, show(sw.seed)),
+    cell(5, formatFixed(sw.density * 10000.0, 2)),
+    cell(10, "${show(sw.in50)}/${show(sw.in100)}/${show(sw.in300)}"),
+    cell(9, "${show(sw.sol1)}/${show(sw.sol5)}/${show(sw.sol10)}"),
+    cell(6, nearTxt),
+    cell(9, "${show(sw.out1)}/${show(sw.out5)}/${show(sw.out10)}"),
+    cell(8, farTxt),
+    cell(5, if g.ran then "${formatFixed(100.0 * g.newShare, 0)}%" else "-"),
+    cell(7, if g.ran then formatFixed(g.newFgk, 0) else "-"),
+    cell(6, if g.ran then show(g.makers) else "-"),
+    cell(6, if g.ran then formatFixed(g.shipYears, 1) else "-"),
+    cell(6, if g.ran then formatFixed(g.massKg, 0) else "-"),
+    cell(6, "${show(sw.fitOk)}/${show(sw.fitChecked)}")
+  ])
+}
+
+pure func sumI(f: SeedWatch -> int, ws: [SeedWatch]) -> int = foldl(\a x. a + f(x), 0, ws)
+
+pure func universeTable(u: string, ws: [SeedWatch]) -> string = {
+  let setup = { canonSetup("standard") | universe: u, life: false };
+  let rows = map(\sw. (sw, g1Measure(setup, sw)), ws);
+  let ran = filter(\rg. match rg { (_, g) => g.ran }, rows);
+  let g1s = map(\rg. match rg { (_, g) => g }, ran);
+  let n = length(ws);
+  let nearYs = map(\sw. sw.solNearestLy, filter(\sw. sw.solNearestLy >= 0.0, ws));
+  let totFit = sumI(\sw. sw.fitChecked, ws);
+  let okFit = sumI(\sw. sw.fitOk, ws);
+  let fitPct = if totFit > 0 then formatFixed(100.0 * intToFloat(okFit) / intToFloat(totFit), 1) else "-";
+  let makersHits = length(filter(\g. g.makers > 0, g1s));
+  let makersTot = foldl(\a g. a + g.makers, 0, g1s);
+  let newShares = map(\g. 100.0 * g.newShare, g1s);
+  join("\n", [
+    "lone-hole hunt (R3-LOOP-SEARCH H5, AC-H7), universe ${u}: canon opening (life off), seeds 1..${show(n)}; rho in 1e-4 pc^-3; 300-ly watch at (300, 0, 0) ly; S=Sol watch, F=300-ly watch",
+    header()
+  ] ++ map(\rg. match rg { (sw, g) => rowLine(sw, g) }, rows) ++ [
+    "holes within 50/100/300 ly (medians): ${formatFixed(quantile(map(\w. intToFloat(w.in50), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.in100), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.in300), ws), 0.5), 0)}",
+    "finds from Sol (1/5/10 y medians): ${formatFixed(quantile(map(\w. intToFloat(w.sol1), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.sol5), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.sol10), ws), 0.5), 0)}; nearest found (10 y): ${if length(nearYs) > 0 then "${formatFixed(quantile(nearYs, 0.5), 0)} ly median (${show(length(nearYs))}/${show(n)} seeds)" else "none"}",
+    "finds from 300 ly out (1/5/10 y medians): ${formatFixed(quantile(map(\w. intToFloat(w.out1), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.out5), ws), 0.5), 0)} / ${formatFixed(quantile(map(\w. intToFloat(w.out10), ws), 0.5), 0)}",
+    "G1 from nearest found hole > 200 ly: ${show(length(g1s))}/${show(n)} seeds; new share median ${if length(newShares) > 0 then "${formatFixed(quantile(newShares, 0.5), 0)}%" else "-"}; makers' finds ${show(makersTot)} total (${show(makersHits)}/${show(length(g1s))} seeds with >= 1)",
+    "AC-H4 fit accuracy (offline vs true mass, within massErr): ${show(okFit)}/${show(totFit)} (${fitPct}%)"
+  ])
+}
+
+export pure func report(a: Args) -> string = {
+  let ws = map(seedWatchOf, range(1, a.seeds + 1));
+  join("\n\n", map(\u. universeTable(u, ws), a.universes))
+}
+
+export func main(a: Args) -> () ! {IO} = println(report(a))

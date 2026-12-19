@@ -74,6 +74,15 @@ pure func forecastRows(h: HuntView, o: WatchOptView, w: int) -> [[Span]] = {
 
 pure func pct(x: float) -> string = fixed(100.0 * x, 0)
 
+-- Same band cutoffs as knowledge.prospectBand / counsel.chanceBand (<0.1, <0.4, <0.75);
+-- kept local because hunt_screens is a rendering client and may not import knowledge (firewall R5).
+pure func forecastBand(p: float) -> string =
+  if p <= 0.0 then "none"
+  else if p < 0.1 then "long shot"
+  else if p < 0.4 then "fair odds"
+  else if p < 0.75 then "likely"
+  else "near certain"
+
 -- The card (D-21): what a watch does, every preset with both clocks and its mass, then the ship's own
 -- forecast for the open one with its range, before the key. Never "recommended" (§A2): the crew's
 -- counsel follows, by itself (a search card, §B6). asked: C pressed (the words at any width); face: the
@@ -93,7 +102,7 @@ export pure func watchCard(v: View, h: HuntView, k: string, asked: bool, face: s
      [sp(Dim, "THE SHIP'S FORECAST · ${yearsWord(o.left)} · Gaia's precision")]] ++
     forecastRows(h, o, w) ++
     [[tx(" "), sp(Plain, "chance of at least one within 100 ly: "), sp(Strong, "${pct(o.chanceLo)} – ${pct(o.chanceHi)} %")],
-     ] ++ (if w >= 70 then [[sp(Dim, " the range is how many holes there might be; finds will narrow it")]]
+     [tx(" "), sp(Dim, "P(>=1) within 100 ly · "), sp(Plain, "${forecastBand(0.5 * (o.chanceLo + o.chanceHi))}")]] ++ (if w >= 70 then [[sp(Dim, " the range is how many holes there might be; finds will narrow it")]]
        else [[sp(Dim, " the range is how many holes there might be;")], [sp(Dim, " finds will narrow it")]]) ++
     (if h.baseYears > 0.0 then [[sp(Dim, " already watched from here: ${clockY(h.baseYears)}; only the new years count")]] else []) ++
     (if h.records > 0 then [[sp(Dim, " records so far: ${show(h.records)} stars moved · ${show(length(h.found))} holes found · ${show(h.open)} not yet sure")]] else []) ++
