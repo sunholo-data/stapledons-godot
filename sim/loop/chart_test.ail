@@ -12,7 +12,10 @@ import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, scanAtRest, lookTargets, beaconSiteAt)
 import stapledons/sim/data/presets (allPresets)
-import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets)
+import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged)
+import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
+import pkg/sunholo/worlds/history (History)
+import std/json (encode, jo, kv, js, jnum, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn)
 import stapledons/sim/loop/state (GameState, origin)
 import stapledons/sim/loop/knowledge (literature)
@@ -232,6 +235,8 @@ export pure func chartVm(_u: int) -> string =
     ("RG-9", checkRg9()),
     ("CC-1", checkCc1()),
     ("CC-2", checkCc2()),
+    ("CC-3", checkCc3()),
+    ("CC-4", checkCc4()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7))
@@ -806,6 +811,202 @@ pure func checkCc2() -> bool = {
   modesOk && diffsOk && paramsOk
 }
 
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3a.2)
+
+pure func cdense(p: WorldParams) -> WorldParams =
+  { p | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: 2.0e7, remnantLoYr: 1.0e7, remnantHiYr: 2.0e7 }
+
+pure func ccLeaves() -> [(int, int, int)] =
+  [(10, 0, 0), (-12, 3, -1), (24, 10, -1), (40, 0, 0)]
+
+pure func leafCenterVec(cx: int, cy: int, cz: int) -> Vec3 =
+  { x: (intToFloat(cx) + 0.5) * 40.0, y: (intToFloat(cy) + 0.5) * 40.0, z: (intToFloat(cz) + 0.5) * 40.0 }
+
+pure func leafHostPrefix(cx: int, cy: int, cz: int) -> string =
+  "syn1:${show(cx)},${show(cy)},${show(cz)}:"
+
+pure func encodeOptFloatCc(x: Option[float]) -> string =
+  match x { None => "none", Some(v) => show(v) }
+
+pure func encodeHistoryCc(h: History) -> string = {
+  let mindJ = match h.mind {
+    None => jn(),
+    Some(m) => jo([
+      kv("pre", jnum(m.preTechT)),
+      kv("tech", jnum(m.techT)),
+      kv("end", jnum(m.endT)),
+      kv("ending", js(show(m.ending))),
+      kv("traces", jnum(m.tracesUntilT))
+    ])
+  };
+  encode(jo([kv("bio", js(show(h.biosphere))), kv("mind", mindJ)]))
+}
+
+pure func encodeRareTargetCc(t: Target) -> string =
+  encode(jo([
+    kv("id", js(t.host)),
+    kv("world", js(t.world)),
+    kv("x", jnum(t.pos.x)),
+    kv("y", jnum(t.pos.y)),
+    kv("z", jnum(t.pos.z)),
+    kv("history", js(encodeHistoryCc(t.history)))
+  ]))
+
+pure func encodeFullTargetCc(t: Target) -> string =
+  encode(jo([
+    kv("id", js(t.host)),
+    kv("world", js(t.world)),
+    kv("x", jnum(t.pos.x)),
+    kv("y", jnum(t.pos.y)),
+    kv("z", jnum(t.pos.z)),
+    kv("a", js(encodeOptFloatCc(t.aAu))),
+    kv("p", js(encodeOptFloatCc(t.periodD))),
+    kv("nx", jnum(t.normal.x)),
+    kv("ny", jnum(t.normal.y)),
+    kv("nz", jnum(t.normal.z)),
+    kv("history", js(encodeHistoryCc(t.history)))
+  ]))
+
+pure func encodeCellStarCc(st: CellStar) -> string =
+  encode(jo([
+    kv("id", js(st.id)),
+    kv("x", jnum(st.pos.x)),
+    kv("y", jnum(st.pos.y)),
+    kv("z", jnum(st.pos.z)),
+    kv("v", jnum(st.v)),
+    kv("teff", jnum(st.teff)),
+    kv("fgk", jb(st.hostIsFgk)),
+    kv("lSun", jnum(st.row.lSun)),
+    kv("rSun", jnum(st.row.rSun)),
+    kv("mSun", jnum(st.row.mSun)),
+    kv("prim", match st.primaryTarget { None => jn(), Some(t) => js(encodeFullTargetCc(t)) })
+  ]))
+
+pure func eqStringsTail(xs: [string], ys: [string]) -> bool =
+  match (xs, ys) {
+    ([], []) => true,
+    (a :: ar, b :: br) => if a == b then eqStringsTail(ar, br) else false,
+    _ => false
+  }
+
+pure func agedPairOk(a: CellStar, u: CellStar) -> (bool, int) =
+  if a.id != u.id then (false, 0)
+  else match (a.primaryTarget, u.primaryTarget) {
+    (None, None) => (true, 0),
+    (Some(ta), Some(tu)) => {
+      let geomOk = ta.world == tu.world
+        && ta.pos.x == tu.pos.x && ta.pos.y == tu.pos.y && ta.pos.z == tu.pos.z
+        && encodeOptFloatCc(ta.aAu) == encodeOptFloatCc(tu.aAu)
+        && encodeOptFloatCc(ta.periodD) == encodeOptFloatCc(tu.periodD)
+        && ta.normal.x == tu.normal.x && ta.normal.y == tu.normal.y && ta.normal.z == tu.normal.z;
+      let mindOk = match (ta.history.mind, tu.history.mind) {
+        (None, _) => true,
+        (Some(ma), Some(mu)) =>
+          ma.preTechT == mu.preTechT
+            && ma.techT == mu.techT
+            && ma.endT == mu.endT
+            && ma.tracesUntilT == mu.tracesUntilT,
+        (Some(_), None) => false
+      };
+      let diff = if encodeHistoryCc(ta.history) != encodeHistoryCc(tu.history) then 1 else 0;
+      (geomOk && mindOk, diff)
+    },
+    _ => (false, 0)
+  }
+
+pure func checkAgedStarPairs(xs: [CellStar], ys: [CellStar], ok: bool, diffs: int) -> (bool, int) =
+  match (xs, ys) {
+    ([], []) => (ok, diffs),
+    (a :: ar, b :: br) => match agedPairOk(a, b) {
+      (pok, d) => checkAgedStarPairs(ar, br, ok && pok, diffs + d)
+    },
+    _ => (false, diffs)
+  }
+
+pure func checkCc3() -> bool = {
+  let sol = origin();
+  let maxR = re3RadiusLy();
+  let leaves = ccLeaves();
+  let (ok, leafStars, shellHits) = foldl(\sacc seed. {
+    let (allOk, sCnt, hCnt) = sacc;
+    let p = cdense((universeFor(seed, "select")).params);
+    let idHook = \_ _. p;
+    let (leavesOk, lCnt) = foldl(\lacc leaf. match leaf {
+      (cx, cy, cz) => {
+        let (lok, cnt) = lacc;
+        let fullRef = cellFullLeaf(seed, p, cx, cy, cz, maxR);
+        let fullWith = cellFullLeafWith(seed, p, idHook, cx, cy, cz, maxR);
+        let eqLeaf = eqStringsTail(map(encodeCellStarCc, fullWith), map(encodeCellStarCc, fullRef));
+        (lok && eqLeaf, cnt + length(fullRef))
+      }
+    }, (true, 0), leaves);
+    let (radiiOk, rCnt) = foldl(\racc r. {
+      let (rok, cnt) = racc;
+      let near = cellRareCandidatesNearWith(seed, p, idHook, sol, r, maxR);
+      let shell = cellRareCandidatesInShell(seed, p, sol, 326.1563777, r);
+      let eqShell = eqStringsTail(map(encodeFullTargetCc, near), map(encodeFullTargetCc, shell));
+      (rok && eqShell, cnt + length(shell))
+    }, (true, 0), [400.0, 450.0]);
+    let clipOk = if seed == 1 then {
+      let clipped = cellRareCandidatesNearWith(seed, p, idHook, sol, 450.0, 400.0);
+      let ref400 = cellRareCandidatesInShell(seed, p, sol, 326.1563777, 400.0);
+      all(\t. norm(t.pos) <= 400.0, clipped)
+        && eqStringsTail(map(encodeFullTargetCc, clipped), map(encodeFullTargetCc, ref400))
+    } else true;
+    (allOk && leavesOk && radiiOk && clipOk, sCnt + lCnt, hCnt + rCnt)
+  }, (true, 0, 0), [1, 2, 3]);
+  ok && leafStars > 0 && shellHits > 0
+}
+
+pure func checkCc4ForParams(seed: int, p: WorldParams) -> (bool, int, int) = {
+  let maxR = re3RadiusLy();
+  let hook = cellAgedHook(seed, p);
+  foldl(\lacc leaf. match leaf {
+    (cx, cy, cz) => {
+      let (lok, diffSum, rareSum) = lacc;
+      let ctr = leafCenterVec(cx, cy, cz);
+      let pfx = leafHostPrefix(cx, cy, cz);
+      let fullAged = cellFullLeafWith(seed, p, hook, cx, cy, cz, maxR);
+      let fullUnaged = cellFullLeaf(seed, p, cx, cy, cz, maxR);
+      let (pairsOk, diffs) = checkAgedStarPairs(fullAged, fullUnaged, true, 0);
+      let agedPrims = sortBy(\a b. compare(a.world, b.world),
+        flatMap(\st. match st.primaryTarget { Some(t) => [t], None => [] }, fullAged));
+      let fullRare = filter(\t. hasRareTraceInWindow(t.history, playWindowLoYr(), playWindowHiYr()), agedPrims);
+      let nearAll = cellRareCandidatesNearWith(seed, p, hook, ctr, 35.0, maxR);
+      let nearLeaf = filter(\t. startsWith(t.host, pfx), nearAll);
+      let nearAgedApi = filter(\t. startsWith(t.host, pfx), cellCandidatesNearAged(seed, p, ctr, 35.0));
+      let eqRare = eqStringsTail(map(encodeRareTargetCc, fullRare), map(encodeRareTargetCc, nearLeaf));
+      let eqApi = eqStringsTail(map(encodeRareTargetCc, nearAgedApi), map(encodeRareTargetCc, nearLeaf));
+      let ballLeaf = sortBy(\a b. compare(a.world, b.world),
+        filter(\t. startsWith(t.host, pfx), cellTargetsInBallAged(seed, p, maxR, ctr, 35.0)));
+      let eqBall = eqStringsTail(map(encodeRareTargetCc, ballLeaf), map(encodeRareTargetCc, agedPrims));
+      (lok && pairsOk && eqRare && eqApi && eqBall, diffSum + diffs, rareSum + length(fullRare))
+    }
+  }, (true, 0, 0), ccLeaves())
+}
+
+pure func checkCc4() -> bool = {
+  let (ok, denseDiffs, denseRare) = foldl(\sacc seed. {
+    let (allOk, dSum, rSum) = sacc;
+    let pOwn = (universeFor(seed, "select")).params;
+    let (ownOk, _, _) = checkCc4ForParams(seed, pOwn);
+    let (dOk, diffs, rares) = checkCc4ForParams(seed, cdense(pOwn));
+    (allOk && ownOk && dOk, dSum + diffs, rSum + rares)
+  }, (true, 0, 0), [1, 2, 3]);
+  -- Verify ageing actively thins rare candidates inside cellRareCandidatesNearWith (not just common-layer stars).
+  let sol = origin();
+  let maxR = re3RadiusLy();
+  let pd1 = cdense((universeFor(1, "select")).params);
+  let unaged450 = cellRareCandidatesInShell(1, pd1, sol, 326.1563777, 450.0);
+  let aged450 = cellRareCandidatesNearWith(1, pd1, cellAgedHook(1, pd1), sol, 450.0, maxR);
+  let zeroMinds450 = cellRareCandidatesNearWith(1, pd1, \_ _. { pd1 | fMinds: 0.0 }, sol, 450.0, maxR);
+  let agedActsOnRare = length(unaged450) > 0
+    && length(aged450) > 0
+    && length(aged450) < length(unaged450)
+    && length(zeroMinds450) == 0;
+  ok && denseDiffs > 0 && denseRare > 0 && agedActsOnRare
+}
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
@@ -824,6 +1025,8 @@ test "RG-8 M1 rules still replay" { checkRg8() }
 test "RG-9 embedded and goldens unchanged" { checkRg9() }
 test "CC-1 ids and rules" { checkCc1() }
 test "CC-2 the envelope's premises" { checkCc2() }
+test "CC-3 existing cells and identity hook" { checkCc3() }
+test "CC-4 ageing is exact" { checkCc4() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }
