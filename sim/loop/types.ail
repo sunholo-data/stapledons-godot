@@ -952,6 +952,54 @@ export type HoleView = {
   earthConfirmed: bool
 }
 
+-- R3-LOOP-TECH (design_docs/planned/r3/loop-tech.md §6.3; D-68, D-197, D-198): the ship's view of
+-- beams and technologies. Strictly player-visible only: NO support / sigma / future-upheaval fields.
+export type BeamView = {
+  sender: string,
+  senderGlyph: string,
+  inBeam: bool,
+  reason: string,
+  doppler: float,
+  newestLightYear: float,
+  photonsPerS: float,
+  distanceLy: float,
+  windowYears: float,
+  lastBeamYear: Option[float],
+  lastWordArrivedYear: Option[float],
+  news: Option[string],
+  newsYear: Option[float]
+} deriving (Eq)
+
+export type TechItemView = {
+  id: string,
+  name: string,
+  section: string,
+  source: string,
+  sourceGlyph: string,
+  effectNow: string,
+  effectNext: string,
+  massKg: float,
+  readyYear: Option[float],
+  bitsShare: float,
+  bitsTotal: float,
+  toFinishAtRestYears: Option[float],
+  toFinishOnLegYears: Option[float],
+  catchText: string,
+  sharedGapNote: string,
+  reachable: bool,
+  buildKey: string
+} deriving (Eq)
+
+export type TechView = {
+  beams: [BeamView],
+  items: [TechItemView],
+  notInTree: [string],
+  notInTreeReason: string,
+  freeMassKg: float,
+  mindsBelieved: int,
+  beamEventNote: string
+} deriving (Eq)
+
 -- destRank: how this game's chart ranks its destinations (Setup.destRank): "interest" (new games)
 -- or "kind" (a run recorded before the interest order). Clients show the chances the order reads.
 -- voyage: the voyage so far (VoyageView) when Setup.voyageView; None in a run recorded before it.

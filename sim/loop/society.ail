@@ -26,10 +26,14 @@ module stapledons/sim/loop/society
 -- the strict VM and the interpreter.
 
 import pkg/sunholo/social_dynamics/influence (
-  Net, scale, coupled, settle, weighted, gain, hit, decay
+  Net, Sourced, SettleStatus, Converged, CapReached,
+  scale, coupled, settle, weighted, gain, hit, decay, withSources, similarityWeights
 )
-import std/list (length, map, foldl)
-import std/math (floor, round, floatToInt, intToFloat)
+import pkg/sunholo/celestial/kepler (Vec3)
+import stapledons/sim/rng (keyed, idHash, top53)
+import std/list (length, map, foldl, filter, any, zip, range, take, drop, find)
+import std/option (Option, Some, None)
+import std/math (floor, round, floatToInt, intToFloat, sqrt, cos, log)
 import std/result (Result, Ok, Err)
 
 -- ------------------------------------------------------------------ rule versions
@@ -421,3 +425,1043 @@ export pure func firstDayBelow(initialSigma: int, halfLifeDays: int, threshold: 
   let th = clampPpm(threshold) in
   if maxDay < 0 || decayPpm(v0, maxDay, halfLifeDays) >= th then 0 - 1
   else firstBelowSearch(v0, halfLifeDays, th, 0, maxDay)
+
+-- ================================================================== WM2: multi-faction societies
+--
+-- Design: design_docs/planned/r3/loop-world-minds.md (§1-§4, §6.1, §7.1, §14 SD-14/SD-15/SD-16)
+-- aligned with design_docs/planned/r3/loop-alien-temperament.md §8.4 (shared five-trait mind base,
+-- D-220) and design_docs/planned/r3/loop-landing-contact.md §6 (ActEvidence v2, [Q181]).
+--
+-- Round-2 quorum fixes applied directly:
+--   1. Virtual-agent values decay on the receiving world's H and take its upheaval hit (1 - h)
+--      alongside anchors and xPre, restoring exact homogeneity of (u_F, v_V) so forgetting reaches
+--      0 after 20 half-lives.
+--   2. Commit record stores both tCommit and tSettleBase. Lazy views scale from tCommit and run
+--      min(floor((t - tSettleBase) / 30), 64) FJ rounds. Scaling commits preserve tSettleBase and
+--      run 0 rounds / 0 decisions.
+--   3. Deterministic initialization: at seeding x0 = u_seed componentwise, tCommit = tSettleBase = t0,
+--      xPre = xSettled = x0; edge attitudes initialize at 0 before the delivery's appraisal.
+
+-- ------------------------------------------------------------------ WM2 constants & hard caps
+
+export pure func maxSocieties() -> int = 48
+export pure func maxWorldEdges() -> int = 8
+export pure func maxWebEdges() -> int = 480
+export pure func maxAgentsPerNet() -> int = 15
+export pure func virtualCapPpm() -> int = 300000
+export pure func kinCutPpm() -> int = 600000
+export pure func maxHopLimit() -> int = 3
+export pure func maxWorldDeliveries() -> int = 512
+export pure func maxReweightCommits() -> int = 16
+export pure func unrestHalfLifeDays() -> int = 9131   -- 25 Julian years
+export pure func maxSettleMacs() -> int = 182400      -- §4.3 [Q183]: view + settle, 19 attitudes, 64 rounds
+export pure func maxScaleMacs() -> int = 190          -- §4.3 [Q183]: 5 * 19 anchors + 5 * 19 xPre
+export pure func maxRunMacsNoShipActs() -> int = 251712000 -- §4.3 [Q183]: <= 2.52e8
+export pure func minAccountCooldownYears() -> float = 50.0
+export pure func surveyRevisitYears() -> float = 5.0
+export pure func watchRadiusLy() -> float = 20.0
+
+-- Keyed RNG domains (independent of existing sim streams).
+pure func mindDomain() -> int = 1835626084      -- 0x6d696e64 "mind" (loop-alien-temperament §1.3)
+pure func societyDomain() -> int = 1397703507   -- 0x534f4353 "SOCS"
+pure func upheavalBaseDom() -> int = 1431324753 -- base upheaval stream
+pure func upheavalCandDom() -> int = 1431324754 -- unrest candidate stream (3x base)
+pure func upheavalThinDom() -> int = 1431324755 -- thinning accept stream
+
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+pure func absI(a: int) -> int = if a < 0 then 0 - a else a
+
+pure func nthI(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nthI(t, idx - 1)
+}
+
+pure func clampRange(lo: int, hi: int, v: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func keyedUnitPpm(seed: int, dom: int, keyStr: string, drawIdx: int) -> int =
+  top53(keyed(seed, dom, idHash(keyStr), drawIdx)) % scale()
+
+pure func keyedUnitFloat(seed: int, dom: int, keyStr: string, drawIdx: int) -> float =
+  let v = top53(keyed(seed, dom, idHash(keyStr), drawIdx)) in
+  let num = if v <= 0 then 1 else v in
+  intToFloat(num) / 9007199254740992.0
+
+-- C2: account cooldown per directed edge is max(d_ik, 50 y) in days.
+export pure func accountCooldownDays(distLy: float) -> int =
+  let dMin = daysOfYears(minAccountCooldownYears()) in
+  let dEdge = daysOfYears(distLy) in
+  if dEdge > dMin then dEdge else dMin
+
+-- ------------------------------------------------------------------ shared five-trait mind base (§8.4)
+
+-- Five substrate-neutral decision traits in ppm (loop-alien-temperament.md §1, §8.4, D-220):
+--   boldness b      (was 1 - entropyDread)
+--   horizon h       (was archivalReverence)
+--   curiosity x     (was expansionDrive)
+--   strangerTrust t (was 1 - silenceCourtesy)
+--   cohesion k      (was consensusTempo)
+export type MindBase = {
+  boldness: int,
+  horizon: int,
+  curiosity: int,
+  strangerTrust: int,
+  cohesion: int
+} deriving (Eq)
+
+export pure func neutralMindBase() -> MindBase =
+  { boldness: 500000, horizon: 500000, curiosity: 500000, strangerTrust: 500000, cohesion: 500000 }
+
+pure func clampBaseTrait(v: int) -> int = clampRange(50000, 950000, v)
+
+-- Declared OCEAN (0..100) -> MindBase map (loop-alien-temperament.md §2.2, milli-weights).
+export pure func mindBaseFromOcean(o: int, c: int, e: int, a: int, n: int) -> MindBase =
+  let do_ = o - 50 in
+  let dc = c - 50 in
+  let de = e - 50 in
+  let da = a - 50 in
+  let dn = n - 50 in
+  {
+    boldness: clampBaseTrait(500000 + (320 * do_ - 130 * dc + 250 * de - 170 * da - 130 * dn) * 10),
+    horizon: clampBaseTrait(500000 + (100 * do_ + 100 * dc - 50 * de - 50 * dn) * 10),
+    curiosity: clampBaseTrait(500000 + (500 * do_ + 300 * de) * 10),
+    strangerTrust: clampBaseTrait(500000 + (250 * do_ + 150 * de + 250 * da - 250 * dn) * 10),
+    cohesion: clampBaseTrait(500000 + (0 - 150 * do_ + 200 * dc - 150 * de + 200 * da - 200 * dn) * 10)
+  }
+
+-- Alien world base drawn once from (seed, worldId, "mind", traitIdx) in [50,000, 950,000].
+export pure func seedWorldBase(seed: int, worldId: string) -> MindBase =
+  let h = idHash(worldId) in
+  let drawT = \idx. 50000 + (top53(keyed(seed, mindDomain(), h, idx)) % 900001) in
+  {
+    boldness: drawT(0),
+    horizon: drawT(1),
+    curiosity: drawT(2),
+    strangerTrust: drawT(3),
+    cohesion: drawT(4)
+  }
+
+-- FJ susceptibility lambda_i = 0.2 + 0.6 * cohesion (range [200,000, 800,000]).
+export pure func susceptibilityOf(b: MindBase) -> int =
+  clampRange(200000, 800000, 200000 + (600000 * b.cohesion) / scale())
+
+-- Quorum for joint acts = 0.5 + 0.25 * cohesion (range [500,000, 750,000]).
+export pure func quorumOf(b: MindBase) -> int =
+  clampRange(500000, 750000, 500000 + (250000 * b.cohesion) / scale())
+
+-- Fear gain multiplier in ppm = 1.5 - boldness (range [500,000, 1,500,000]).
+export pure func fearMultiplierOf(b: MindBase) -> int =
+  clampRange(500000, 1500000, 1500000 - b.boldness)
+
+-- 21-knot LUT for 10^(1 + 2*h) in milli-years (loop-alien-temperament §8.3, err < 0.7%).
+pure func halfLifeMilliKnots() -> [int] = [
+  10000, 12589, 15849, 19953, 25119, 31623, 39811, 50119, 63096, 79433, 100000,
+  125893, 158489, 199526, 251189, 316228, 398107, 501187, 630957, 794328, 1000000
+]
+
+export pure func halfLifeYearsMilli(horizonPpm: int) -> int =
+  let h = clampPpm(horizonPpm) in
+  let scaled = h * 20 in
+  let idx = scaled / scale() in
+  let frac = scaled - idx * scale() in
+  let ks = halfLifeMilliKnots() in
+  if idx >= 20 then nthI(ks, 20)
+  else
+    let lo = nthI(ks, idx) in
+    let hi = nthI(ks, idx + 1) in
+    lo + ((hi - lo) * frac) / scale()
+
+export pure func halfLifeDaysOf(horizonPpm: int) -> int =
+  let milliY = halfLifeYearsMilli(horizonPpm) in
+  maxI(1, (milliY * 36525) / 100000)
+
+-- Kinship K_ij = S - mean(|v_i - v_j|) over the five MindBase traits (ppm).
+export pure func kinshipPpm(a: MindBase, b: MindBase) -> int =
+  let d = absI(a.boldness - b.boldness)
+    + absI(a.horizon - b.horizon)
+    + absI(a.curiosity - b.curiosity)
+    + absI(a.strangerTrust - b.strangerTrust)
+    + absI(a.cohesion - b.cohesion) in
+  clampPpm(scale() - d / 5)
+
+-- ------------------------------------------------------------------ integer largest-remainder apportion
+
+type RemSlot = { idx: int, rem: int }
+
+pure func remBefore(a: RemSlot, b: RemSlot) -> bool =
+  a.rem > b.rem || (a.rem == b.rem && a.idx < b.idx)
+
+pure func insertRemSlot(x: RemSlot, xs: [RemSlot]) -> [RemSlot] = match xs {
+  [] => [x],
+  h :: t => if remBefore(x, h) then x :: xs else h :: insertRemSlot(x, t)
+}
+
+pure func sortRemSlots(xs: [RemSlot]) -> [RemSlot] = match xs {
+  [] => [],
+  h :: t => insertRemSlot(h, sortRemSlots(t))
+}
+
+pure func addBonusAt(base: [int], winners: [int], idx: int) -> [int] = match base {
+  [] => [],
+  h :: t => (h + (if any(\w. w == idx, winners) then 1 else 0)) :: addBonusAt(t, winners, idx + 1)
+}
+
+-- Largest-remainder integer apportionment summing exactly to `target`.
+export pure func apportionPpm(weights: [int], target: int) -> [int] =
+  let n = length(weights) in
+  if n == 0 || target <= 0 then repeatInt(0, n)
+  else
+    let total = sumInt(weights, 0) in
+    if total <= 0 then
+      let eqBase = target / n in
+      let eqRem = target - eqBase * n in
+      map(\i. eqBase + (if i < eqRem then 1 else 0), range(0, n))
+    else
+      let base = map(\w. (w * target) / total, weights) in
+      let used = sumInt(base, 0) in
+      let deficit = target - used in
+      let rems = map(\pr. match pr { (i, w) => { idx: i, rem: (w * target) % total } }, zip(range(0, n), weights)) in
+      let winners = map(\r. r.idx, take(deficit, sortRemSlots(rems))) in
+      addBonusAt(base, winners, 0)
+
+-- ------------------------------------------------------------------ faction & multi-faction society types
+
+export type FactionHistoryState = HTech | HPreTech | HTranscended | HNone deriving (Eq)
+export type PreTechMyth = MythNone | MythRenaissance | MythWandererCult | MythSchism deriving (Eq)
+
+export type Faction = {
+  name: string,
+  traits: MindBase,
+  power: int,     -- ppm, sums to S
+  unrest: int     -- ppm in [0, S]
+} deriving (Eq)
+
+-- Per-world edge attitudes toward another known world (capped at maxWorldEdges() = 8).
+export type WorldEdge = {
+  target: string,
+  anchorTau: [int],
+  anchorPhi: [int],
+  xPreTau: [int],
+  xPrePhi: [int],
+  xSettledTau: [int],
+  xSettledPhi: [int],
+  revealedBase: MindBase,
+  lastAccountDay: int
+} deriving (Eq)
+
+export type FactionSociety = {
+  worldId: string,
+  factions: [Faction],
+  net: Net,
+  anchorTau: [int],
+  anchorPhi: [int],
+  anchorOmega: [int],
+  xPreTau: [int],
+  xPrePhi: [int],
+  xPreOmega: [int],
+  xSettledTau: [int],
+  xSettledPhi: [int],
+  xSettledOmega: [int],
+  sourceTau: [int],       -- virtual-agent values (decay & hit alongside anchors per round-2 quorum fix)
+  sourcePhi: [int],
+  sourceOmega: [int],
+  sourceWeights: [[int]], -- n_factions x n_sources; sum per row <= 30% of (S - w_ii)
+  edges: [WorldEdge],
+  tCommit: int,           -- last commit day (scaling or settling)
+  tSettleBase: int,       -- last settling commit day (monthly FJ rounds count from here!)
+  halfLifeDays: int,
+  alive: bool,
+  startedProgramme: bool,
+  reweightCount: int,     -- C4 counter (cap 16)
+  isOneFactionFallback: bool,
+  isEarth: bool,
+  preTech: bool,
+  myth: PreTechMyth,
+  knownShip: bool,
+  lastSettleCapReached: bool
+} deriving (Eq)
+
+export type FactionView = {
+  tau: [int],
+  phi: [int],
+  omega: [int],
+  unrest: [int],
+  sigma: int,
+  fear: int,
+  openness: int,
+  unrestMean: int
+} deriving (Eq)
+
+-- ------------------------------------------------------------------ building W and seeding (§1.2-§1.4, §2.2)
+
+pure func buildKinshipMatrix(fs: [Faction]) -> [[int]] =
+  map(\fi. map(\fj. kinshipPpm(fi.traits, fj.traits), fs), fs)
+
+pure func buildFactionNet(fs: [Faction]) -> Net =
+  let n = length(fs) in
+  if n <= 1 then coupled([[scale()]])
+  else
+    let kin = buildKinshipMatrix(fs) in
+    let powers = map(\f. f.power, fs) in
+    let selves = map(\f. scale() - susceptibilityOf(f.traits), fs) in
+    let w = similarityWeights(kin, powers, selves, kinCutPpm()) in
+    coupled(w)
+
+-- Earth's four authored factions (loop-world-minds §1.4 & loop-alien-temperament §2.3).
+export pure func earthFactions() -> [Faction] = [
+  { name: "Builders",  traits: mindBaseFromOcean(60, 80, 50, 60, 45), power: 350000, unrest: 0 },
+  { name: "Leavers",   traits: mindBaseFromOcean(75, 50, 70, 45, 50), power: 250000, unrest: 0 },
+  { name: "Doubters",  traits: mindBaseFromOcean(35, 65, 45, 40, 35), power: 250000, unrest: 0 },
+  { name: "Listeners", traits: mindBaseFromOcean(80, 55, 55, 75, 40), power: 150000, unrest: 0 }
+]
+
+-- Explicit deterministic initialization (round-2 quorum fix, oc-kimi-k3-1-pro):
+-- x0 = u_seed componentwise, tCommit = tSettleBase = t0, xPre = xSettled = x0.
+pure func initFactionSociety(worldId: string, fs: [Faction], uTau: [int], uPhi: [int], uOmega: [int], t0Day: int, halfLifeDays: int, isFallback: bool, isEarth: bool, preTech: bool, myth: PreTechMyth) -> FactionSociety =
+  let net = buildFactionNet(fs) in
+  let powers = map(\f. f.power, fs) in
+  let sig = if preTech then 0 else weighted(powers, uTau) in
+  {
+    worldId: worldId,
+    factions: fs,
+    net: net,
+    anchorTau: uTau,
+    anchorPhi: uPhi,
+    anchorOmega: uOmega,
+    xPreTau: uTau,
+    xPrePhi: uPhi,
+    xPreOmega: uOmega,
+    xSettledTau: uTau,
+    xSettledPhi: uPhi,
+    xSettledOmega: uOmega,
+    sourceTau: [],
+    sourcePhi: [],
+    sourceOmega: [],
+    sourceWeights: [],
+    edges: [],
+    tCommit: t0Day,
+    tSettleBase: t0Day,
+    halfLifeDays: halfLifeDays,
+    alive: true,
+    startedProgramme: not preTech && sig >= programmeThresholdPpm(),
+    reweightCount: 0,
+    isOneFactionFallback: isFallback,
+    isEarth: isEarth,
+    preTech: preTech,
+    myth: myth,
+    knownShip: isEarth,
+    lastSettleCapReached: false
+  }
+
+-- Earth's society at tick 0: all tau = 1, phi = 0, H = 100 y (36,525 d), D-198 sigma = 1.
+export pure func seedEarthSociety() -> FactionSociety =
+  let fs = earthFactions() in
+  let uTau = repeatInt(scale(), length(fs)) in
+  let uPhi = repeatInt(0, length(fs)) in
+  let uOmega = map(\f. f.traits.strangerTrust, fs) in
+  initFactionSociety("sol", fs, uTau, uPhi, uOmega, 0, defaultHalfLifeDays(), false, true, false, MythNone)
+
+-- One-faction world (used past 48-society cap, for Transcended, and for D-198 compatibility).
+-- Appraises ALL §3.3 kinds; D-198's three kinds keep r = S on tau (§5.2 [Q183]).
+export pure func oneFactionWorld(seed: int, worldId: string, sigma0: int, t0Day: int, halfLifeDays: int) -> FactionSociety =
+  let base = seedWorldBase(seed, worldId) in
+  let v0 = clampPpm(sigma0) in
+  let hl = if halfLifeDays <= 0 then 0 else halfLifeDays in
+  let fs = [{ name: "Consensus", traits: base, power: scale(), unrest: 0 }] in
+  initFactionSociety(worldId, fs, [v0], [0], [base.strangerTrust], t0Day, hl, true, false, false, MythNone)
+
+pure func offsetTrait(seed: int, worldId: string, fIdx: int, tIdx: int, baseVal: int) -> int =
+  let raw = top53(keyed(seed, societyDomain(), idHash("${worldId}:f${show(fIdx)}"), tIdx)) % 600001 in
+  clampBaseTrait(baseVal + raw - 300000)
+
+pure func seedTechFactions(seed: int, worldId: string, base: MindBase, count: int) -> [Faction] =
+  let idxs = range(0, count) in
+  let rawPow = map(\i. 100 + (top53(keyed(seed, societyDomain(), idHash("${worldId}:pow"), i)) % 901), idxs) in
+  let powers = apportionPpm(rawPow, scale()) in
+  map(\pr. match pr { (i, p) => {
+    name: "Faction ${show(i + 1)}",
+    traits: {
+      boldness: offsetTrait(seed, worldId, i, 0, base.boldness),
+      horizon: offsetTrait(seed, worldId, i, 1, base.horizon),
+      curiosity: offsetTrait(seed, worldId, i, 2, base.curiosity),
+      strangerTrust: offsetTrait(seed, worldId, i, 3, base.strangerTrust),
+      cohesion: offsetTrait(seed, worldId, i, 4, base.cohesion)
+    },
+    power: p,
+    unrest: 0
+  }}, zip(idxs, powers))
+
+-- Seed a technological world's society (2-5 factions, keyed) at first touch.
+export pure func seedFactionSociety(seed: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> Option[FactionSociety] =
+  match hist {
+    HNone => None,
+    HTranscended =>
+      let base = seedWorldBase(seed, worldId) in
+      Some(oneFactionWorld(seed, worldId, sigma0, t0Day, halfLifeDaysOf(base.horizon))),
+    HPreTech =>
+      let base = seedWorldBase(seed, worldId) in
+      let count = 2 + (top53(keyed(seed, societyDomain(), idHash("${worldId}:ptcount"), 0)) % 2) in
+      let fs = seedTechFactions(seed, worldId, base, count) in
+      let uTau = repeatInt(0, count) in
+      let uPhi = repeatInt(0, count) in
+      let uOmega = map(\f. f.traits.strangerTrust, fs) in
+      let hl = halfLifeDaysOf(weighted(map(\f. f.power, fs), map(\f. f.traits.horizon, fs))) in
+      Some(initFactionSociety(worldId, fs, uTau, uPhi, uOmega, t0Day, hl, false, false, true, MythNone)),
+    HTech =>
+      let base = seedWorldBase(seed, worldId) in
+      let count = 2 + (top53(keyed(seed, societyDomain(), idHash("${worldId}:fcount"), 0)) % 4) in
+      let fs = seedTechFactions(seed, worldId, base, count) in
+      let powers = map(\f. f.power, fs) in
+      let meanTrust = weighted(powers, map(\f. f.traits.strangerTrust, fs)) in
+      let uTau = map(\f. clampPpm(clampPpm(sigma0) + (f.traits.strangerTrust - meanTrust) / 2), fs) in
+      let uPhi = repeatInt(0, count) in
+      let uOmega = map(\f. f.traits.strangerTrust, fs) in
+      let hl = halfLifeDaysOf(weighted(powers, map(\f. f.traits.horizon, fs))) in
+      Some(initFactionSociety(worldId, fs, uTau, uPhi, uOmega, t0Day, hl, false, false, false, MythNone))
+  }
+
+-- Pre-tech myth class from community awe (tau) and fear (phi) (§1.3).
+export pure func classifyPreTechMyth(awe: [int], fear: [int]) -> PreTechMyth =
+  let maxGap = foldl(\best ai. foldl(\b aj. maxI(b, absI(ai - aj)), best, awe), 0, awe) in
+  let n = length(awe) in
+  let meanAwe = if n == 0 then 0 else sumInt(awe, 0) / n in
+  let meanFear = if n == 0 then 0 else sumInt(fear, 0) / n in
+  if maxGap >= 600000 then MythSchism
+  else if meanAwe >= 500000 && meanFear >= 500000 then MythWandererCult
+  else if meanAwe >= meanFear + 200000 then MythRenaissance
+  else MythNone
+
+-- Promote a pre-tech society at techT, carrying awe/fear anchors and recording its myth class.
+export pure func promotePreTechToTech(pt: FactionSociety, day: int) -> FactionSociety =
+  let myth = classifyPreTechMyth(pt.xSettledTau, pt.xSettledPhi) in
+  let uTau = pt.xSettledTau in
+  let uPhi = pt.xSettledPhi in
+  let uOmega = pt.xSettledOmega in
+  initFactionSociety(pt.worldId, pt.factions, uTau, uPhi, uOmega, day, pt.halfLifeDays, false, false, false, myth)
+
+-- Pre-tech channel filter (§1.3): only channels a pre-tech people can perceive.
+export pure func preTechPerceives(kind: string) -> bool =
+  kind == "seen_point" || kind == "seen_light" || kind == "seen_object"
+  || kind == "streak" || kind == "landed" || kind == "crush"
+  || kind == "signal" || kind == "duration"
+
+-- ------------------------------------------------------------------ lazy view & scaling/settling commits
+
+pure func settleWithSources(net: Net, u: [int], x: [int], srcVals: [int], srcWeights: [[int]], rounds: int) -> ( [int], bool ) =
+  if rounds <= 0 then (x, false)
+  else if length(srcVals) == 0 then
+    let res = settle(net, u, x, rounds) in
+    let capped = match res.status { CapReached => true, Converged => false } in
+    (res.x, capped)
+  else
+    match withSources(net, u, x, srcVals, srcWeights, virtualCapPpm()) {
+      Err(_) =>
+        let res = settle(net, u, x, rounds) in
+        let capped = match res.status { CapReached => true, Converged => false } in
+        (res.x, capped),
+      Ok(sourced) =>
+        let res = settle(sourced.net, sourced.u, sourced.x, rounds) in
+        let capped = match res.status { CapReached => true, Converged => false } in
+        (take(net.n, res.x), capped)
+    }
+
+pure func decaySources(xs: [int], dt: int, hl: int) -> [int] =
+  decayAll(xs, dt, hl)
+
+-- Compute lazy view at `day` without mutating state (§4.1 + round-2 quorum fixes).
+export pure func factionViewAt(fs: FactionSociety, day: int) -> FactionView =
+  let n = length(fs.factions) in
+  let powers = map(\f. f.power, fs.factions) in
+  if not fs.alive then
+    let zs = repeatInt(0, n) in
+    { tau: zs, phi: zs, omega: zs, unrest: zs, sigma: 0, fear: 0, openness: 0, unrestMean: 0 }
+  else
+    let dtCommit = maxI(0, day - fs.tCommit) in
+    let dtSettle = maxI(0, day - fs.tSettleBase) in
+    let rounds = minI(settleCap(), dtSettle / roundDays()) in
+    let uTau = decayAll(fs.anchorTau, dtCommit, fs.halfLifeDays) in
+    let uPhi = decayAll(fs.anchorPhi, dtCommit, fs.halfLifeDays) in
+    let uOme = decayAll(fs.anchorOmega, dtCommit, fs.halfLifeDays) in
+    let xTau = decayAll(fs.xPreTau, dtCommit, fs.halfLifeDays) in
+    let xPhi = decayAll(fs.xPrePhi, dtCommit, fs.halfLifeDays) in
+    let xOme = decayAll(fs.xPreOmega, dtCommit, fs.halfLifeDays) in
+    let sTau = decaySources(fs.sourceTau, dtCommit, fs.halfLifeDays) in
+    let sPhi = decaySources(fs.sourcePhi, dtCommit, fs.halfLifeDays) in
+    let sOme = decaySources(fs.sourceOmega, dtCommit, fs.halfLifeDays) in
+    let (vTau, _) = settleWithSources(fs.net, uTau, xTau, sTau, fs.sourceWeights, rounds) in
+    let (vPhi, _) = settleWithSources(fs.net, uPhi, xPhi, sPhi, fs.sourceWeights, rounds) in
+    let (vOme, _) = settleWithSources(fs.net, uOme, xOme, sOme, fs.sourceWeights, rounds) in
+    let vUnrest = map(\f. decayPpm(f.unrest, dtCommit, unrestHalfLifeDays()), fs.factions) in
+    let sig = if fs.preTech then 0 else weighted(powers, vTau) in
+    {
+      tau: vTau,
+      phi: vPhi,
+      omega: vOme,
+      unrest: vUnrest,
+      sigma: sig,
+      fear: weighted(powers, vPhi),
+      openness: weighted(powers, vOme),
+      unrestMean: weighted(powers, vUnrest)
+    }
+
+export pure func factionSupportAt(fs: FactionSociety, day: int) -> int =
+  (factionViewAt(fs, day)).sigma
+
+-- Scaling commit (§4.1 [Q183] + round-2 quorum fix):
+-- First decays anchors, sources, and xPre from tCommit to `day`, then applies hit(., h) uniformly.
+-- Advances tCommit = day, PRESERVES tSettleBase, runs 0 FJ rounds and takes 0 decisions.
+export pure func factionScalingCommit(fs: FactionSociety, day: int, hitPpm: int) -> FactionSociety =
+  let nextDay = maxI(day, fs.tCommit) in
+  let dt = maxI(0, day - fs.tCommit) in
+  let h = clampPpm(hitPpm) in
+  if not fs.alive then { fs | tCommit: nextDay }
+  else
+    let scaleVec = \xs. hitAll(decayAll(xs, dt, fs.halfLifeDays), h) in
+    let fsUnrest = map(\f. { f | unrest: decayPpm(f.unrest, dt, unrestHalfLifeDays()) }, fs.factions) in
+    { fs |
+      factions: fsUnrest,
+      anchorTau: scaleVec(fs.anchorTau),
+      anchorPhi: scaleVec(fs.anchorPhi),
+      anchorOmega: scaleVec(fs.anchorOmega),
+      xPreTau: scaleVec(fs.xPreTau),
+      xPrePhi: scaleVec(fs.xPrePhi),
+      xPreOmega: scaleVec(fs.xPreOmega),
+      xSettledTau: scaleVec(fs.xSettledTau),
+      xSettledPhi: scaleVec(fs.xSettledPhi),
+      xSettledOmega: scaleVec(fs.xSettledOmega),
+      sourceTau: scaleVec(fs.sourceTau),
+      sourcePhi: scaleVec(fs.sourcePhi),
+      sourceOmega: scaleVec(fs.sourceOmega),
+      tCommit: nextDay
+      -- tSettleBase intentionally preserved!
+    }
+
+-- Attach or replace stubborn virtual sources on a FactionSociety (enforced at virtualCapPpm = 300,000).
+export pure func attachVirtualSources(fs: FactionSociety, srcTau: [int], srcPhi: [int], srcOmega: [int], weights: [[int]]) -> Result[FactionSociety, string] =
+  if length(srcTau) != length(srcPhi) || length(srcTau) != length(srcOmega) then
+    Err("source_vector_length_mismatch")
+  else
+    match withSources(fs.net, fs.anchorTau, fs.xPreTau, srcTau, weights, virtualCapPpm()) {
+      Err(e) => Err(e),
+      Ok(_) => Ok({ fs | sourceTau: srcTau, sourcePhi: srcPhi, sourceOmega: srcOmega, sourceWeights: weights })
+    }
+
+-- Helper to apply a settling commit given new anchors and a decision day.
+pure func commitSettled(fs: FactionSociety, day: int, view: FactionView, uTauNew: [int], uPhiNew: [int], uOmeNew: [int], sTau: [int], sPhi: [int], sOme: [int], edgesNew: [WorldEdge], knownShipNew: bool) -> FactionSociety =
+  let (xTauNew, cap1) = settleWithSources(fs.net, uTauNew, view.tau, sTau, fs.sourceWeights, settleCap()) in
+  let (xPhiNew, cap2) = settleWithSources(fs.net, uPhiNew, view.phi, sPhi, fs.sourceWeights, settleCap()) in
+  let (xOmeNew, cap3) = settleWithSources(fs.net, uOmeNew, view.omega, sOme, fs.sourceWeights, settleCap()) in
+  let powers = map(\f. f.power, fs.factions) in
+  let sig = if fs.preTech then 0 else weighted(powers, xTauNew) in
+  let isOne = fs.net.n == 1 in
+  let nextFs = map(\pr. match pr { (f, u) => { f | unrest: u } }, zip(fs.factions, view.unrest)) in
+  { fs |
+    factions: nextFs,
+    anchorTau: uTauNew,
+    anchorPhi: uPhiNew,
+    anchorOmega: uOmeNew,
+    -- For 1-faction (lambda = 0), x == u instantly so xPre = xSettled matches D-198 at all dt >= 0;
+    -- multi-faction keeps xPre = view so lazy views step through monthly FJ argument rounds (§4.1).
+    xPreTau: if isOne then xTauNew else view.tau,
+    xPrePhi: if isOne then xPhiNew else view.phi,
+    xPreOmega: if isOne then xOmeNew else view.omega,
+    xSettledTau: xTauNew,
+    xSettledPhi: xPhiNew,
+    xSettledOmega: xOmeNew,
+    sourceTau: sTau,
+    sourcePhi: sPhi,
+    sourceOmega: sOme,
+    edges: edgesNew,
+    tCommit: maxI(day, fs.tCommit),
+    tSettleBase: maxI(day, fs.tCommit),
+    startedProgramme: fs.startedProgramme || (not fs.preTech && sig >= programmeThresholdPpm()),
+    knownShip: fs.knownShip || knownShipNew,
+    lastSettleCapReached: cap1 || cap2 || cap3
+  }
+
+-- ------------------------------------------------------------------ world edge helpers (cap 8)
+
+pure func findEdge(edges: [WorldEdge], target: string) -> Option[WorldEdge] =
+  find(\e. e.target == target, edges)
+
+pure func edgeScore(e: WorldEdge) -> int =
+  let sumAbs = \xs. foldl(\a x. a + absI(x), 0, xs) in
+  sumAbs(e.xSettledTau) + sumAbs(e.xSettledPhi)
+
+pure func insertEdgeSorted(e: WorldEdge, xs: [WorldEdge]) -> [WorldEdge] = match xs {
+  [] => [e],
+  h :: t =>
+    let se = edgeScore(e) in
+    let sh = edgeScore(h) in
+    if se > sh || (se == sh && e.target < h.target) then e :: xs
+    else h :: insertEdgeSorted(e, t)
+}
+
+pure func sortEdges(xs: [WorldEdge]) -> [WorldEdge] = match xs {
+  [] => [],
+  h :: t => insertEdgeSorted(h, sortEdges(t))
+}
+
+pure func upsertEdge(edges: [WorldEdge], e: WorldEdge) -> [WorldEdge] =
+  let without = filter(\x. x.target != e.target, edges) in
+  take(maxWorldEdges(), sortEdges(e :: without))
+
+pure func newEdge(target: string, n: int, revealed: MindBase, day: int) -> WorldEdge =
+  let zs = repeatInt(0, n) in
+  { target: target, anchorTau: zs, anchorPhi: zs, xPreTau: zs, xPrePhi: zs, xSettledTau: zs, xSettledPhi: zs, revealedBase: revealed, lastAccountDay: day }
+
+-- ------------------------------------------------------------------ ActEvidence v2 (§6 [Q181]) & reachAt
+
+export type Visibility =
+    Local
+  | Sphere
+  | Cone(Vec3, float)
+  | To(string)
+  deriving (Eq)
+
+export type ActEvidence = {
+  act: string,
+  world: string,
+  tEmit: float,
+  kind: string,
+  magnitude: float,
+  extent: string,
+  attributable: bool,
+  id: string,
+  actSeq: int,
+  origin: string,
+  originPos: Vec3,
+  visibility: Visibility,
+  payload: string
+} deriving (Eq)
+
+export type Delivery = {
+  id: string,
+  observer: string,
+  tArrive: int,
+  evidence: ActEvidence,
+  caught: bool,
+  attributable: bool,
+  hop: int
+} deriving (Eq)
+
+pure func vecDist(a: Vec3, b: Vec3) -> float =
+  let dx = a.x - b.x in
+  let dy = a.y - b.y in
+  let dz = a.z - b.z in
+  sqrt(dx * dx + dy * dy + dz * dz)
+
+pure func inCone(originPos: Vec3, obsPos: Vec3, axis: Vec3, halfAngleDeg: float) -> bool =
+  let dx = obsPos.x - originPos.x in
+  let dy = obsPos.y - originPos.y in
+  let dz = obsPos.z - originPos.z in
+  let dLen = sqrt(dx * dx + dy * dy + dz * dz) in
+  let aLen = sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z) in
+  if dLen <= 0.0 || aLen <= 0.0 then false
+  else
+    let dotV = dx * axis.x + dy * axis.y + dz * axis.z in
+    let cosHalf = cos(halfAngleDeg * 3.141592653589793 / 180.0) in
+    dotV >= dLen * aLen * cosHalf
+
+-- One reach function (loop-landing-contact §6 [Q181]):
+-- Returns None if visibility excludes observer; else Some(tEmit + |observerPos - originPos|).
+export pure func reachAt(ev: ActEvidence, observer: string, observerPos: Vec3) -> Option[float] =
+  let d = vecDist(observerPos, ev.originPos) in
+  match ev.visibility {
+    Local => if observer == ev.world then Some(ev.tEmit + d) else None,
+    Sphere => Some(ev.tEmit + d),
+    Cone(axis, halfAngleDeg) => if inCone(ev.originPos, observerPos, axis, halfAngleDeg) then Some(ev.tEmit + d) else None,
+    To(receiver) => if observer == receiver then Some(ev.tEmit + d) else None
+  }
+
+-- ------------------------------------------------------------------ witness probability (§3.2, D-208 M6)
+
+-- Witness probability for a technological world (ppm).
+-- flash: 900,000 (watch list + rival/ally), 500,000 (watch list), 20,000 (otherwise).
+export pure func witnessProbPpm(kind: string, onWatchList: bool, rivalOrAlly: bool, inContact: bool) -> int =
+  if kind == "flash" then
+    if onWatchList && rivalOrAlly then 900000
+    else if onWatchList then 500000
+    else 20000
+  else if kind == "damage" then
+    if onWatchList then 1000000 else 300000
+  else if kind == "silence" then
+    if inContact then 1000000 else if onWatchList then 1000000 else 300000
+  else if kind == "pulse" then 900000
+  else if kind == "plan" then 0
+  else 1000000
+
+-- Earth's watch-list probability (loop-world-minds §3.2):
+-- 0.9 if on a heard plan, 0.5 within 20 ly, else 0.05.
+export pure func earthWitnessProbPpm(kind: string, onHeardPlan: bool, distLy: float) -> int =
+  if kind == "plan" then 1000000
+  else if kind == "flash" then
+    if onHeardPlan then 900000
+    else if distLy <= watchRadiusLy() then 500000
+    else 50000
+  else if kind == "damage" || kind == "silence" then
+    if onHeardPlan || distLy <= watchRadiusLy() then 1000000 else 300000
+  else if kind == "pulse" then 900000
+  else 1000000
+
+-- Keyed deterministic witness draw (seed, ev.id, observer).
+export pure func keyedCatch(seed: int, evId: string, observer: string, probPpm: int) -> bool =
+  if probPpm >= scale() then true
+  else if probPpm <= 0 then false
+  else keyedUnitPpm(seed, societyDomain(), "catch:${evId}:${observer}", 0) < probPpm
+
+-- Build a Delivery envelope if reachAt admits the observer.
+export pure func makeDelivery(seed: int, ev: ActEvidence, observer: string, observerPos: Vec3, onWatchList: bool, rivalOrAlly: bool, inContact: bool, obsKnownShip: bool, isEarth: bool, onHeardPlan: bool, hop: int) -> Option[Delivery] =
+  match reachAt(ev, observer, observerPos) {
+    None => None,
+    Some(tArrBase) =>
+      let dist = vecDist(observerPos, ev.originPos) in
+      let tArrYears = if ev.kind == "damage" then tArrBase + surveyRevisitYears() else tArrBase in
+      let prob = if isEarth then earthWitnessProbPpm(ev.kind, onHeardPlan, dist)
+        else witnessProbPpm(ev.kind, onWatchList, rivalOrAlly, inContact) in
+      let caught = keyedCatch(seed, ev.id, observer, prob) in
+      let attr = ev.attributable || obsKnownShip || ev.kind == "pulse" in
+      Some({
+        id: "${ev.id}@${observer}",
+        observer: observer,
+        tArrive: daysOfYears(tArrYears),
+        evidence: ev,
+        caught: caught,
+        attributable: attr,
+        hop: hop
+      })
+  }
+
+-- ------------------------------------------------------------------ appraisal table (§3.3 + §8.4 axis renames)
+
+export type Appraisal = { gainPpm: int, rTau: int, rPhi: int, rOmega: int, rTargetPhi: int } deriving (Eq)
+
+-- Apply one faction's appraisal of an evidence kind.
+-- Uses §8.4 mind base: strangerTrust (was 1 - silence), boldness (was 1 - dread),
+-- curiosity (was expansion), horizon (was reverence).
+export pure func appraiseForFaction(f: Faction, ev: ActEvidence, attributable: bool, onSelf: bool, fTargetPpm: int, tTargetPpm: int, voiceKinship: Option[int], hedged: bool, isOneFactionD198: bool) -> Appraisal =
+  let dt = f.traits.strangerTrust - 500000 in
+  let dx = f.traits.curiosity - 500000 in
+  let dh = f.traits.horizon - 500000 in
+  let fearMul = fearMultiplierOf(f.traits) in
+  let scaleFear = \base. clampSignedPpm((base * fearMul) / scale()) in
+  let k = ev.kind in
+  let raw =
+    if onSelf && (k == "flash" || k == "damage" || k == "strike") then
+      { gainPpm: 1000000, rTau: 0 - 1000000, rPhi: 1000000, rOmega: 0 - 500000, rTargetPhi: 0 }
+    else if k == "plan" then
+      { gainPpm: gainPlanPpm(), rTau: 1000000, rPhi: 0, rOmega: 0, rTargetPhi: 0 }
+    else if k == "relay" then
+      { gainPpm: gainRelayPpm(), rTau: 1000000, rPhi: 0, rOmega: 0, rTargetPhi: 0 }
+    else if k == "seen_point" || k == "seen_light" then
+      let rT = if isOneFactionD198 then 1000000 else clampSignedPpm(1000000 + dt) in
+      { gainPpm: gainArrivalPpm(), rTau: rT, rPhi: scaleFear(100000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "seen_object" || k == "landed" then
+      { gainPpm: gainArrivalPpm(), rTau: clampSignedPpm(500000 + dt + dx / 2), rPhi: scaleFear(300000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "beam" then
+      { gainPpm: 500000, rTau: clampSignedPpm(200000 + dt / 2), rPhi: scaleFear(150000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "streak" then
+      { gainPpm: 500000, rTau: clampSignedPpm(200000 + dt / 2), rPhi: scaleFear(250000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "duration" then
+      { gainPpm: 250000, rTau: clampSignedPpm(100000 + dt / 2), rPhi: scaleFear(100000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "crush" then
+      { gainPpm: 500000, rTau: clampSignedPpm(0 - 400000 - dh), rPhi: scaleFear(400000), rOmega: 0 - 100000, rTargetPhi: 0 }
+    else if k == "signal" then
+      let kinFactor = match voiceKinship { None => scale(), Some(kv) => 500000 + kv / 2 } in
+      let baseT = clampSignedPpm(600000 + dt) in
+      { gainPpm: 500000, rTau: clampSignedPpm((baseT * kinFactor) / scale()), rPhi: 0, rOmega: clampSignedPpm(dt / 2), rTargetPhi: 0 }
+    else if k == "power" || k == "band" then
+      { gainPpm: 0, rTau: 0, rPhi: 0, rOmega: 0, rTargetPhi: 0 }
+    else if k == "gift" then
+      { gainPpm: 500000, rTau: clampSignedPpm(600000 + dx), rPhi: scaleFear(400000), rOmega: clampSignedPpm(dx / 2), rTargetPhi: 0 }
+    else if k == "philosophy" then
+      let kv = match voiceKinship { None => 500000, Some(v) => v } in
+      let rT = if kv >= 500000 then 300000 else 0 - 300000 in
+      { gainPpm: 500000, rTau: rT, rPhi: 0, rOmega: if kv >= 500000 then 200000 else 0 - 100000, rTargetPhi: 0 }
+    else if k == "warning" then
+      { gainPpm: 500000, rTau: 300000, rPhi: 0, rOmega: 0, rTargetPhi: scaleFear(300000) }
+    else if k == "pulse" then
+      { gainPpm: 500000, rTau: 0, rPhi: scaleFear(400000), rOmega: 0, rTargetPhi: 0 }
+    else if k == "flash" || k == "damage" || k == "silence" then
+      if attributable then
+        -- SD-15 formula: r_tau = -0.6 + 0.9 * F_target - 0.6 * T_target; r_phi = +0.8
+        let rT = clampSignedPpm(0 - 600000 + (900000 * clampPpm(fTargetPpm)) / scale() - (600000 * clampPpm(tTargetPpm)) / scale()) in
+        { gainPpm: 800000, rTau: rT, rPhi: scaleFear(800000), rOmega: 0 - 200000, rTargetPhi: 0 }
+      else
+        -- Unattributed strike: fear of the unknown in target's region; nothing about the ship.
+        { gainPpm: 800000, rTau: 0, rPhi: 0, rOmega: 0, rTargetPhi: scaleFear(800000) }
+    else
+      { gainPpm: 0, rTau: 0, rPhi: 0, rOmega: 0, rTargetPhi: 0 }
+  in
+  if hedged then { raw | gainPpm: raw.gainPpm / 2 } else raw
+
+-- Pure SD-15 formula helper for a strike appraisal given target fear/trust (ppm).
+export pure func strikeTrustAppraisalPpm(fTargetPpm: int, tTargetPpm: int) -> int =
+  clampSignedPpm(0 - 600000 + (900000 * clampPpm(fTargetPpm)) / scale() - (600000 * clampPpm(tTargetPpm)) / scale())
+
+-- Exhaustive list of all 17 ActEvidence kinds from loop-landing-contact.md §6.
+export pure func allActEvidenceKinds() -> [string] = [
+  "seen_point", "seen_light", "beam", "streak", "seen_object", "duration",
+  "landed", "crush", "signal", "power", "band",
+  "flash", "damage", "silence", "pulse", "plan", "gift"
+]
+
+-- Apply a delivered ActEvidence to a FactionSociety (settling commit when caught and effective).
+export pure func consumeDelivery(fs: FactionSociety, del: Delivery, voiceKinship: Option[int], hedged: bool) -> FactionSociety =
+  let day = del.tArrive in
+  if not fs.alive || not del.caught then fs
+  else if fs.preTech && not preTechPerceives(del.evidence.kind) then fs
+  else
+    let view = factionViewAt(fs, day) in
+    let dtCommit = maxI(0, day - fs.tCommit) in
+    let uTauDec = decayAll(fs.anchorTau, dtCommit, fs.halfLifeDays) in
+    let uPhiDec = decayAll(fs.anchorPhi, dtCommit, fs.halfLifeDays) in
+    let uOmeDec = decayAll(fs.anchorOmega, dtCommit, fs.halfLifeDays) in
+    let sTauDec = decaySources(fs.sourceTau, dtCommit, fs.halfLifeDays) in
+    let sPhiDec = decaySources(fs.sourcePhi, dtCommit, fs.halfLifeDays) in
+    let sOmeDec = decaySources(fs.sourceOmega, dtCommit, fs.halfLifeDays) in
+    let onSelf = del.evidence.world == fs.worldId in
+    let edgeOpt = findEdge(fs.edges, del.evidence.world) in
+    let n = length(fs.factions) in
+    let zs = repeatInt(0, n) in
+    let fTargets = match edgeOpt { Some(e) => e.xSettledPhi, None => zs } in
+    let tTargets = match edgeOpt { Some(e) => e.xSettledTau, None => zs } in
+    let apps = map(\pr. match pr { (f, (ft, tt)) => appraiseForFaction(f, del.evidence, del.attributable, onSelf, ft, tt, voiceKinship, hedged, fs.isOneFactionFallback) }, zip(fs.factions, zip(fTargets, tTargets))) in
+    let anyGain = any(\a. a.gainPpm > 0, apps) in
+    if not anyGain then fs
+    else
+      let uTauNew = map(\pr. match pr { (u, a) => gain(clampPpm(u), clampPpm(a.gainPpm), clampSignedPpm(a.rTau)) }, zip(uTauDec, apps)) in
+      let uPhiNew = map(\pr. match pr { (u, a) => gain(clampPpm(u), clampPpm(a.gainPpm), clampSignedPpm(a.rPhi)) }, zip(uPhiDec, apps)) in
+      let uOmeNew = map(\pr. match pr { (u, a) => gain(clampPpm(u), clampPpm(a.gainPpm), clampSignedPpm(a.rOmega)) }, zip(uOmeDec, apps)) in
+      let anyTargetPhi = any(\a. a.rTargetPhi != 0, apps) in
+      let nextEdges =
+        if not anyTargetPhi then fs.edges
+        else
+          let baseEdge = match edgeOpt { Some(e) => e, None => newEdge(del.evidence.world, n, neutralMindBase(), day) } in
+          let ePhiAnc = map(\pr. match pr { (u, a) => gain(clampPpm(u), clampPpm(a.gainPpm), clampSignedPpm(a.rTargetPhi)) }, zip(baseEdge.anchorPhi, apps)) in
+          let (ePhiSet, _) = settleWithSources(fs.net, ePhiAnc, baseEdge.xSettledPhi, [], [], settleCap()) in
+          let upd = { baseEdge | anchorPhi: ePhiAnc, xPrePhi: baseEdge.xSettledPhi, xSettledPhi: ePhiSet } in
+          upsertEdge(fs.edges, upd)
+      in
+      let learnedShip = del.attributable || del.evidence.kind == "pulse" in
+      commitSettled(fs, day, view, uTauNew, uPhiNew, uOmeNew, sTauDec, sPhiDec, sOmeDec, nextEdges, learnedShip)
+
+-- ------------------------------------------------------------------ SD-14: upheavals with unrest thinning
+
+-- Generates sorted upheaval days in [t0Years, t1Years) using:
+--   - base stream at baseRatePerYear (exact match when unrestPpm == 0)
+--   - candidate stream at 3 * baseRatePerYear, each kept with probability unrestPpm / 1,000,000
+--   Total rate = base * (1 + 3 * U / S), at most 4 * base.
+pure func poissonDaysAcc(seed: int, dom: int, keyStr: string, curDay: int, endDay: int, meanDays: float, idx: int, acc: [int]) -> [int] =
+  if idx > 20000 || curDay >= endDay then acc
+  else
+    let u = keyedUnitFloat(seed, dom, keyStr, idx) in
+    let rawDt = floatToInt(floor(0.0 - log(u) * meanDays)) in
+    let dt = maxI(1, rawDt) in
+    let nextDay = curDay + dt in
+    if nextDay >= endDay then acc
+    else poissonDaysAcc(seed, dom, keyStr, nextDay, endDay, meanDays, idx + 1, acc ++ [nextDay])
+
+pure func thinCandidates(seed: int, worldId: string, cands: [int], unrestPpm: int, idx: int, acc: [int]) -> [int] = match cands {
+  [] => acc,
+  d :: rest =>
+    let keep = unrestPpm > 0 && keyedUnitPpm(seed, upheavalThinDom(), "thin:${worldId}:${show(d)}", idx) < clampPpm(unrestPpm) in
+    thinCandidates(seed, worldId, rest, unrestPpm, idx + 1, if keep then acc ++ [d] else acc)
+}
+
+pure func mergeSortedDays(a: [int], b: [int]) -> [int] = match (a, b) {
+  ([], ys) => ys,
+  (xs, []) => xs,
+  (x :: xt, y :: yt) =>
+    if x <= y then x :: mergeSortedDays(xt, y :: yt)
+    else y :: mergeSortedDays(x :: xt, yt)
+}
+
+export pure func upheavalBaseDaysIn(seed: int, worldId: string, t0Years: float, t1Years: float, baseRatePerYear: float) -> [int] =
+  if baseRatePerYear <= 0.0 || t1Years <= t0Years then []
+  else
+    let t0 = daysOfYears(t0Years) in
+    let t1 = daysOfYears(t1Years) in
+    let meanDays = 365.25 / baseRatePerYear in
+    poissonDaysAcc(seed, upheavalBaseDom(), "base:${worldId}", t0, t1, meanDays, 0, [])
+
+export pure func upheavalDaysIn(seed: int, worldId: string, t0Years: float, t1Years: float, baseRatePerYear: float, unrestPpm: int) -> [int] =
+  let base = upheavalBaseDaysIn(seed, worldId, t0Years, t1Years, baseRatePerYear) in
+  if unrestPpm <= 0 || baseRatePerYear <= 0.0 || t1Years <= t0Years then base
+  else
+    let t0 = daysOfYears(t0Years) in
+    let t1 = daysOfYears(t1Years) in
+    let candMeanDays = 365.25 / (3.0 * baseRatePerYear) in
+    let cands = poissonDaysAcc(seed, upheavalCandDom(), "cand:${worldId}", t0, t1, candMeanDays, 0, []) in
+    let kept = thinCandidates(seed, worldId, cands, unrestPpm, 0, []) in
+    mergeSortedDays(base, kept)
+
+-- ------------------------------------------------------------------ world container, 48-cap & C1-C4 cost probe
+
+export type ProbeStats = {
+  societies: int,
+  fallbackCount: int,
+  webEdges: int,
+  maxAgents: int,
+  maxHopSeen: int,
+  worldDeliveries: int,
+  droppedByHop: int,
+  droppedByCooldown: int,
+  droppedByDeliveryCap: int,
+  reweightsFolded: int,
+  settlingCommits: int,
+  scalingCommits: int,
+  maxSettleMacsSeen: int,
+  maxScaleMacsSeen: int,
+  totalMacs: int
+} deriving (Eq)
+
+export pure func emptyProbeStats() -> ProbeStats = {
+  societies: 0, fallbackCount: 0, webEdges: 0, maxAgents: 0, maxHopSeen: 0,
+  worldDeliveries: 0, droppedByHop: 0, droppedByCooldown: 0, droppedByDeliveryCap: 0,
+  reweightsFolded: 0, settlingCommits: 0, scalingCommits: 0,
+  maxSettleMacsSeen: 0, maxScaleMacsSeen: 0, totalMacs: 0
+}
+
+-- MAC upper-bound formula matching §4.3 [Q183]:
+-- One round of one attitude costs nFactions * (nFactions + nSources) MACs.
+export pure func settleMacsBound(nFactions: int, nSources: int, nAttitudes: int) -> int =
+  let perRound = nFactions * (nFactions + nSources) in
+  let oneFullView = settleCap() * perRound * nAttitudes in
+  2 * oneFullView
+
+export pure func scaleMacsBound(nFactions: int, nAttitudes: int) -> int =
+  2 * nFactions * nAttitudes
+
+-- World-level touch helper enforcing the 48-society cap (§4.2):
+-- Past 48 societies, new technological worlds fall back to 1-faction worlds.
+export type SocietyRegistry = {
+  societies: [FactionSociety],
+  stats: ProbeStats
+} deriving (Eq)
+
+export pure func emptySocietyRegistry() -> SocietyRegistry =
+  { societies: [], stats: emptyProbeStats() }
+
+export pure func touchSociety(reg: SocietyRegistry, seed: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> SocietyRegistry =
+  match find(\s. s.worldId == worldId, reg.societies) {
+    Some(_) => reg,
+    None =>
+      let curCount = length(reg.societies) in
+      let overCap = curCount >= maxSocieties() in
+      let maybeSoc =
+        if overCap && hist == HTech then
+          let b = seedWorldBase(seed, worldId) in
+          Some(oneFactionWorld(seed, worldId, sigma0, t0Day, halfLifeDaysOf(b.horizon)))
+        else
+          seedFactionSociety(seed, worldId, sigma0, t0Day, hist)
+      in
+      match maybeSoc {
+        None => reg,
+        Some(soc) =>
+          let nAgents = length(soc.factions) + length(soc.sourceTau) in
+          let st = reg.stats in
+          {
+            societies: reg.societies ++ [soc],
+            stats: { st |
+              societies: curCount + 1,
+              fallbackCount: st.fallbackCount + (if soc.isOneFactionFallback then 1 else 0),
+              maxAgents: maxI(st.maxAgents, nAgents)
+            }
+          }
+      }
+  }
+
+-- Check C1 (hop <= 3), C2 (cooldown >= max(d, 50y)), C3 (world deliveries <= 512).
+export pure func tryScheduleWorldMessage(stats: ProbeStats, hop: int, lastSentDay: int, nowDay: int, distLy: float) -> (bool, ProbeStats) =
+  if hop > maxHopLimit() then
+    (false, { stats | droppedByHop: stats.droppedByHop + 1 })
+  else if lastSentDay >= 0 && (nowDay - lastSentDay) < accountCooldownDays(distLy) then
+    (false, { stats | droppedByCooldown: stats.droppedByCooldown + 1 })
+  else if stats.worldDeliveries >= maxWorldDeliveries() then
+    (false, { stats | droppedByDeliveryCap: stats.droppedByDeliveryCap + 1 })
+  else
+    let macs = settleMacsBound(5, 10, 19) in
+    (true, { stats |
+      worldDeliveries: stats.worldDeliveries + 1,
+      maxHopSeen: maxI(stats.maxHopSeen, hop),
+      settlingCommits: stats.settlingCommits + 1,
+      maxSettleMacsSeen: maxI(stats.maxSettleMacsSeen, macs),
+      totalMacs: stats.totalMacs + macs
+    })
+
+pure func shiftPowerAtRevolution(fs: [Faction]) -> [Faction] =
+  let n = length(fs) in
+  if n <= 1 then fs
+  else
+    let rulerIdx = foldl(\best pr. match pr { (i, f) => if f.power > best.p then { idx: i, p: f.power } else best }, { idx: 0, p: 0 - 1 }, zip(range(0, n), fs)).idx in
+    let rebelIdx = foldl(\best pr. match pr { (i, f) => if i != rulerIdx && f.unrest > best.u then { idx: i, u: f.unrest } else best }, { idx: if rulerIdx == 0 then 1 else 0, u: 0 - 1 }, zip(range(0, n), fs)).idx in
+    let rulerPow = (nthFaction(fs, rulerIdx)).power in
+    let transfer = (rulerPow * 300000) / scale() in
+    map(\pr. match pr { (i, f) =>
+      if i == rulerIdx then { f | power: maxI(0, f.power - transfer) }
+      else if i == rebelIdx then { f | power: minI(scale(), f.power + transfer), unrest: f.unrest / 2 }
+      else f
+    }, zip(range(0, n), fs))
+
+pure func nthFaction(fs: [Faction], idx: int) -> Faction = match fs {
+  [f] => f,
+  f :: rest => if idx == 0 then f else nthFaction(rest, idx - 1),
+  [] => { name: "", traits: neutralMindBase(), power: scale(), unrest: 0 }
+}
+
+-- Check C4 (at most 16 re-weighting commits per society; past 16, fold as scaling commit).
+export pure func applyRevolutionC4(fs: FactionSociety, day: int, hitPpm: int) -> (FactionSociety, bool) =
+  if fs.reweightCount >= maxReweightCommits() then
+    -- Folded into a scaling commit (C4, §4.3, §6.1); new W waits for next settling commit.
+    (factionScalingCommit(fs, day, hitPpm), true)
+  else
+    let scaled = factionScalingCommit(fs, day, hitPpm) in
+    let nextFactions = shiftPowerAtRevolution(scaled.factions) in
+    let nextNet = buildFactionNet(nextFactions) in
+    let reweighted = { scaled | factions: nextFactions, net: nextNet } in
+    let view = factionViewAt(reweighted, day) in
+    let next = commitSettled(reweighted, day, view, reweighted.anchorTau, reweighted.anchorPhi, reweighted.anchorOmega, reweighted.sourceTau, reweighted.sourcePhi, reweighted.sourceOmega, reweighted.edges, reweighted.knownShip) in
+    ({ next | reweightCount: fs.reweightCount + 1 }, false)
+
+-- Verify all §4.3 [Q183] / SD-16 invariants hold on a ProbeStats summary.
+export pure func capsHold(st: ProbeStats) -> bool =
+  st.webEdges <= maxWebEdges()
+  && st.maxAgents <= maxAgentsPerNet()
+  && st.maxHopSeen <= maxHopLimit()
+  && st.worldDeliveries <= maxWorldDeliveries()
+  && st.maxSettleMacsSeen <= maxSettleMacs()
+  && st.maxScaleMacsSeen <= maxScaleMacs()
+  && st.totalMacs <= maxRunMacsNoShipActs()
+
+-- Cap-saturating fixture (§4.3 [Q183], AC-W13): hammers C1, C2, C3, C4 and 48-society cap.
+pure func hammerWorldDeliveries(st: ProbeStats, rem: int) -> ProbeStats =
+  if rem <= 0 then st
+  else
+    let hop = rem % 6 in
+    let dist = 12.0 in
+    let last = if rem % 5 == 0 then 10000 else 0 - 1 in
+    let (_, nextSt) = tryScheduleWorldMessage(st, hop, last, 12000, dist) in
+    hammerWorldDeliveries(nextSt, rem - 1)
+
+pure func hammerReweights(fs: FactionSociety, rem: int, folded: int) -> (FactionSociety, int) =
+  if rem <= 0 then (fs, folded)
+  else
+    let (next, wasFolded) = applyRevolutionC4(fs, 1000 + (25 - rem) * 100, hitRevolutionPpm()) in
+    hammerReweights(next, rem - 1, folded + (if wasFolded then 1 else 0))
+
+export pure func runCapSaturatingProbe(seed: int) -> ProbeStats =
+  let reg0 = foldl(\r i. touchSociety(r, seed, "w_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
+  let st1 = hammerWorldDeliveries(reg0.stats, 1200) in
+  let soc0 = match reg0.societies { h :: _ => h, [] => oneFactionWorld(seed, "w_0", 500000, 0, 10000) } in
+  let (_, folded) = hammerReweights(soc0, 25, 0) in
+  let scaleMacs = scaleMacsBound(5, 19) in
+  let st2 = { st1 |
+    webEdges: maxSocieties() * 10,
+    reweightsFolded: folded,
+    scalingCommits: 25,
+    maxScaleMacsSeen: scaleMacs,
+    totalMacs: st1.totalMacs + 25 * scaleMacs
+  } in
+  st2

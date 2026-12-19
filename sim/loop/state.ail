@@ -12,6 +12,7 @@ import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/loop/life (Life)
 import stapledons/sim/loop/study (Lessons)
+import stapledons/sim/loop/landing (ContactState)
 import stapledons/sim/core (Params as ShipParams, defaultParams)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand)
 import stapledons/sim/hindsight (CommitSnapshot)
@@ -151,10 +152,12 @@ export type GameState = {
   -- oldest first, at most chartedMax(): each is a destination beside the chart's own while the ship
   -- may still go there (actions.refreshOptions). UI choices the run records; never the truth.
   charted: [string],
-  -- R3-LOOP-LANDING-CONTACT M2 (D-69, D-203, D-207; sim/loop/landing.ail): effective mass (kg,
-  -- 1.0 default) and local altitude ("orbit1000" | "orbit400" | "float" | "ground" | "descending").
+  -- R3-LOOP-LANDING-CONTACT M2-M4 (D-69, D-203, D-207; sim/loop/landing.ail): effective mass (kg,
+  -- 1.0 default), local altitude ("orbit1000" | "orbit400" | "float" | "ground" | "descending"),
+  -- and bundled landing/contact state (actEvidence is kernel-only, R13).
   meffKg: float,
   altitude: string,
+  contact: ContactState,
   truth: Truth
 }
 

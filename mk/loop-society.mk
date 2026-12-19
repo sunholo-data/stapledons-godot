@@ -1,19 +1,33 @@
-# R3-LOOP-WORLD-MINDS WM1 (design_docs/planned/r3/loop-world-minds.md §14-§15; D-206, D-208, D-198):
-# pure sim/loop/society.ail strict-VM checks. Fast local gate.
+# R3-LOOP-WORLD-MINDS WM1/WM2/WM6 (design_docs/planned/r3/loop-world-minds.md §14-§15; D-206, D-208, D-198, D-220):
+# pure sim/loop/society.ail & sim/loop/cohorts.ail strict-VM checks. Fast local gate.
 
-.PHONY: loop-society-test loop-society-parity
+.PHONY: loop-society-test loop-society-parity loop-society-probe
 
-loop-society-test: ## R3-LOOP-WORLD-MINDS WM1: society.ail SD-1..SD-13b, 1-faction D-198 reduction, and Setup.societyRules checks on the strict VM
+loop-society-test: ## R3-LOOP-WORLD-MINDS WM1/WM2/WM6: society.ail SD-1..SD-16, D-198 reduction, ActEvidence, and cohorts.ail driftWith checks on the strict VM
 	@mkdir -p $(SCRATCH)
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail); \
 	  echo "$$out"; \
-	  test "$$(echo "$$out" | tail -1)" = "society-ok" || { echo "loop-society-test: FAIL"; exit 1; }
+	  test "$$(echo "$$out" | tail -1)" = "society-ok" || { echo "loop-society-test: FAIL (societyVm)"; exit 1; }
+	@cout=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry cohortsVm --args-json 0 sim/loop/cohorts_test.ail); \
+	  echo "$$cout"; \
+	  test "$$(echo "$$cout" | tail -1)" = "cohorts-ok" || { echo "loop-society-test: FAIL (cohortsVm)"; exit 1; }
 	@echo "loop-society-test: ok (strict VM)"
 
-loop-society-parity: ## R3-LOOP-WORLD-MINDS WM1 (AC-W8): societyVm agrees byte for byte between strict VM and interpreter
+loop-society-parity: ## R3-LOOP-WORLD-MINDS WM1/WM2/WM6 (AC-W8): societyVm and cohortsVm agree byte for byte between strict VM and interpreter
 	@mkdir -p $(SCRATCH)
-	@env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail > $(SCRATCH)/loop-society-vm.txt || { echo "loop-society-parity: FAIL (strict VM)"; exit 1; }
-	@env -u AI_LIVE $(LOOP_RUN) --entry societyVm --args-json 0 sim/loop/society_test.ail > $(SCRATCH)/loop-society-interp.txt || { echo "loop-society-parity: FAIL (interpreter)"; exit 1; }
-	@cmp $(SCRATCH)/loop-society-vm.txt $(SCRATCH)/loop-society-interp.txt || { echo "loop-society-parity: FAIL strict VM != interpreter"; exit 1; }
-	@test "$$(tail -1 $(SCRATCH)/loop-society-vm.txt)" = "society-ok" || { cat $(SCRATCH)/loop-society-vm.txt; echo "loop-society-parity: FAIL"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail > $(SCRATCH)/loop-society-vm.txt || { echo "loop-society-parity: FAIL (society strict VM)"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --entry societyVm --args-json 0 sim/loop/society_test.ail > $(SCRATCH)/loop-society-interp.txt || { echo "loop-society-parity: FAIL (society interpreter)"; exit 1; }
+	@cmp $(SCRATCH)/loop-society-vm.txt $(SCRATCH)/loop-society-interp.txt || { echo "loop-society-parity: FAIL society strict VM != interpreter"; exit 1; }
+	@test "$$(tail -1 $(SCRATCH)/loop-society-vm.txt)" = "society-ok" || { cat $(SCRATCH)/loop-society-vm.txt; echo "loop-society-parity: FAIL (society)"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry cohortsVm --args-json 0 sim/loop/cohorts_test.ail > $(SCRATCH)/loop-cohorts-vm.txt || { echo "loop-society-parity: FAIL (cohorts strict VM)"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --entry cohortsVm --args-json 0 sim/loop/cohorts_test.ail > $(SCRATCH)/loop-cohorts-interp.txt || { echo "loop-society-parity: FAIL (cohorts interpreter)"; exit 1; }
+	@cmp $(SCRATCH)/loop-cohorts-vm.txt $(SCRATCH)/loop-cohorts-interp.txt || { echo "loop-society-parity: FAIL cohorts strict VM != interpreter"; exit 1; }
+	@test "$$(tail -1 $(SCRATCH)/loop-cohorts-vm.txt)" = "cohorts-ok" || { cat $(SCRATCH)/loop-cohorts-vm.txt; echo "loop-society-parity: FAIL (cohorts)"; exit 1; }
 	@echo "loop-society-parity: ok (strict VM = interpreter)"
+
+loop-society-probe: ## R3-LOOP-WORLD-MINDS WM2 (AC-W13, SD-16): cap-saturating cost probe verifying C1-C4 on the strict VM
+	@mkdir -p $(SCRATCH)
+	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry societyProbeVm --args-json 0 sim/loop/society_test.ail); \
+	  echo "$$out"; \
+	  test "$$(echo "$$out" | tail -1)" = "probe-ok" || { echo "loop-society-probe: FAIL"; exit 1; }
+	@echo "loop-society-probe: ok (strict VM)"

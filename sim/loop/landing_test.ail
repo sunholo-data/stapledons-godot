@@ -1,7 +1,9 @@
 module stapledons/sim/loop/landing_test
 
--- R3-LOOP-LANDING-CONTACT M2 named checks (design_docs/planned/r3/loop-landing-contact.md
--- AC4, AC17; §§0-1, §9-§10): m_eff floor/ceiling, the at-rest rule, altitude validation, and
+-- R3-LOOP-LANDING-CONTACT M2/M3/M4 named checks (design_docs/planned/r3/loop-landing-contact.md
+-- AC4-AC7, AC12-AC13, AC17; §§0-3, §6, §9-§10): m_eff floor/ceiling, the at-rest rule, altitude
+-- validation, landing ladder, lift-off without drive below float, landing card D-21 binding,
+-- resting physics (socket/wind/crush/water), ActEvidence v2 + reachAt + contact records, and
 -- contact_rules versioning/replay. Run via `make loop-landing-test` (strict bytecode VM).
 
 import stapledons/sim/loop/landing (
@@ -9,15 +11,30 @@ import stapledons/sim/loop/landing (
   defaultBubbleRadiusM, earthSeaLevelDensity, allAltitudes, defaultAltitude,
   isValidAltitude, isRestAltitude, isRestPhase, validateAltitude, shipContentsKg,
   touchdownMassKg, meffCeilingWith, meffCeilingKg, altitudeDensityKgM3,
-  checkAtRestForMeff, validateMeffChange, validateAltitudeAt
+  checkAtRestForMeff, validateMeffChange, validateAltitudeAt,
+  AtmoParams, earthTwinAtmo, airlessAtmo, alienAtmo, hasAtmosphere, isTooHotToStay,
+  floatAltitudeAtM, canTouchDown, ladderSteps, ladderStepMassKg, ladderTotalTimeS,
+  ladderBobPeriodS, touchdownSpeedMs, touchdownEnergyJ, liftOffSpeedMs, liftOffTimeS,
+  driveMassBelowFloatKg, deorbitToFloatBurn, climbFromFloatBurn, orbitTransferMassKg, windHoldLoad,
+  validateAltitudeTransition, netWeightN, socketAreaM2, socketDepthM, socketSlopeTan,
+  maxHeldWindForceN, maxHeldWindSpeedMs, windSlides, slopeCanHold, crushDiscRadiusM,
+  crushDiscAreaM2, crushDiscAreaHa, seawaterDensityKgM3, waterDraftM, waterDiveMassKg,
+  canDiveInWater, buildLandingCard, landingCardAction,
+  Visibility, Local, Sphere, Cone, To, ActEvidence, evidenceId, deliveryId, deliveryDay,
+  makeEvidence, assignEvidenceOrdinals, reachAt, isLightOnlyChannel,
+  evidenceOrbit1000, evidenceOrbit400, evidenceFloat, evidenceDescent, evidenceLanding,
+  evidenceSignalling, evidenceLiftOff, evidencePlanHome
 )
 import stapledons/sim/loop/types (Setup, Refusal, defaultSetup, canonSetup)
 import stapledons/sim/loop/state (GameState, Phase, Docked, Planned, InFlight, Survey, Council, Over, startMassKg)
-import stapledons/sim/loop/actions (meffPhase, meffAtRestAllowed, localMeffCeilingKg, checkMeffChange)
-import stapledons/sim/loop/step (newGame, stepKey, setMeffAtRest, setAltitude, surveyDilemma, tripFor)
+import stapledons/sim/loop/actions (meffPhase, meffAtRestAllowed, localMeffCeilingKg, checkMeffChange, landingCardFor, landingActionFor)
+import stapledons/sim/loop/step (newGame, stepKey, setMeffAtRest, setAltitude, surveyDilemma, tripFor, stepAltitude, landAt, liftOffFrom, signalAtRest)
+import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, headerLine, decodeRun, encodeRun, replay, replayRun, replayDigest)
-import pkg/sunholo/relativity/bubble (displacedVolume, floatDensity)
-import std/list (map, all, length)
+import pkg/sunholo/relativity/bubble (displacedVolume, floatDensity, windForce)
+import pkg/sunholo/observe/flash (apparentMagnitude)
+import std/list (map, all, any, length, filter)
+import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, contains)
 
@@ -28,7 +45,15 @@ pure func isErr(r: Result[t, e]) -> bool = match r { Err(_) => true, Ok(_) => fa
 pure func isOk(r: Result[t, e]) -> bool = match r { Ok(_) => true, Err(_) => false }
 
 pure func errText(r: Result[t, string]) -> string = match r { Err(e) => e, Ok(_) => "" }
-pure func refText(r: Result[GameState, Refusal]) -> string = match r { Err(x) => x.reason, Ok(_) => "" }
+pure func refText(r: Result[a, Refusal]) -> string = match r { Err(x) => x.reason, Ok(_) => "" }
+
+pure func allUnique(xs: [string]) -> bool =
+  match xs {
+    [] => true,
+    x :: rest => not any(\y. y == x, rest) && allUnique(rest)
+  }
+
+-- ------------------------------------------------------------------ M2 checks (AC4, AC17)
 
 -- Check values from HB-150 and §1 ceiling (c) using sunholo/relativity/bubble.
 export pure func checkMeffCeiling() -> bool = {
@@ -40,15 +65,12 @@ export pure func checkMeffCeiling() -> bool = {
   let marsCeil = meffCeilingKg(0.020, r);
   let spentContents = shipContentsKg(20000.0, startMassKg());
   let spentCeil = meffCeilingWith(spentContents, 0.0, r);
-  -- Float at 150 t: neutral buoyancy rho = 150 t / V, so 2 * rho * V = 300 t > M_true (200 t)
   let floatRho150 = altitudeDensityKgM3("float", earthSeaLevelDensity(), 150000.0, r);
   let floatCeil150 = meffCeilingWith(contentsMassKg(), floatRho150, r);
-  -- Orbit ignores ground density so space ceiling remains M_true
   let orbitRho = altitudeDensityKgM3("orbit1000", earthSeaLevelDensity(), 1.0, r);
   let orbit400Rho = altitudeDensityKgM3("orbit400", earthSeaLevelDensity(), 1.0, r);
   let nan = 0.0 / 0.0;
   let posInf = 1.0 / 0.0;
-  -- HB-150: V = 4.189e6 m^3, Earth touchdown mass = 5,131 t
   near(v, 4188790.205, 1.0)
     && near(earthTouch, 5131268.001, 1.0)
     && near(spaceCeil, 200000.0, 1.0e-6)
@@ -59,20 +81,16 @@ export pure func checkMeffCeiling() -> bool = {
     && near(floatRho150, floatDensity(150000.0, r), 1.0e-12)
     && near(floatCeil150, 300000.0, 1.0e-3)
     && orbitRho == 0.0 && orbit400Rho == 0.0
-    -- Floor: 1 kg (D-69)
     && isOk(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 1.0))
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.99))
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0))
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0 - 5.0))
-    -- Ceiling in space (M_true = 200 t; falls to 170 t when 30 t spent)
     && isOk(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.0))
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.1))
     && isOk(validateMeffChange(1, "docked", "orbit1000", spentContents, 0.0, r, 170000.0))
     && isErr(validateMeffChange(1, "docked", "orbit1000", spentContents, 0.0, r, 170000.1))
-    -- Ceiling on ground (2 * rho * V on Earth twin)
     && isOk(validateMeffChange(1, "docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil))
     && isErr(validateMeffChange(1, "docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil + 1.0))
-    -- Invalid / non-finite domain guards
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, nan))
     && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, posInf))
     && isErr(validateMeffChange(1, "docked", "ground", contentsMassKg(), 0.0 - 0.1, r, 10.0))
@@ -81,8 +99,6 @@ export pure func checkMeffCeiling() -> bool = {
     && contains(errText(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 250000.0)), "ceiling")
 }
 
--- AC4: m_eff changes only at rest (phase == "docked" and valid altitude != "descending").
--- Every refusal carries a reason and leaves GameState unchanged.
 pure func checkAtRestPure() -> bool =
   isOk(checkAtRestForMeff(1, "docked", "orbit1000"))
     && isOk(checkAtRestForMeff(1, "docked", "orbit400"))
@@ -158,8 +174,6 @@ export pure func checkMeffAtRestOnly(seed: int) -> bool = {
     && meffPhase(s0.phase) == "docked"
 }
 
--- AC17: contact_rules header field is emitted for new games, omitted for old games, and old runs
--- replay byte-identically with m_eff fixed at 1 kg and changes refused.
 export pure func checkContactVersioned(seed: int) -> bool = {
   let newS = defaultSetup();
   let oldS = { defaultSetup() | contactRules: 0 };
@@ -195,15 +209,307 @@ export pure func checkContactVersioned(seed: int) -> bool = {
   hdrOk && stateOk && replayOk
 }
 
+-- ------------------------------------------------------------------ M3 checks (AC5, AC6, AC7)
+
+-- AC5: Earth twin touches down only above 5,131 t; ladder takes 23 steps; touchdown speed at 2% is
+-- 5.11 m/s; float altitudes match OB-229 and HB-151..153; bob period HB-154 = 251 s; transitions
+-- enforce float step and refuse airless / too-hot worlds.
+export pure func checkLandingLadder(seed: int) -> bool = {
+  let earth = earthTwinAtmo();
+  let r = earth.bubbleRadiusM;
+  let td = touchdownMassKg(earth.rhoGroundKgM3, r);
+  let steps = ladderSteps(earth.rhoGroundKgM3, 1.0, r);
+  let vTouch = touchdownSpeedMs(r, earth.gravityMs2);
+  let eTouch = touchdownEnergyJ(earth.rhoGroundKgM3, r, earth.gravityMs2);
+  let bobS = ladderBobPeriodS(earth);
+  let h1kg = floatAltitudeAtM(earth, 1.0);
+  let h10kg = floatAltitudeAtM(earth, 10.0);
+  let h30kg = floatAltitudeAtM(earth, 30.0);
+  let h1t = floatAltitudeAtM(earth, 1000.0);
+  let h6892 = floatAltitudeAtM(earth, 6892.0);
+  let h200t = floatAltitudeAtM(earth, 200000.0);
+  let alienEarth = alienAtmo("Iso Earth", earthSeaLevelDensity(), 288.15, 1.0, 0.02896, true);
+  let hIso = floatAltitudeAtM(alienEarth, 1.0);
+  let airless = airlessAtmo("Moon", 1.62, 1737400.0, 4.9048695e12);
+  let venus = alienAtmo("Venus-like", 65.0, 737.0, 0.9, 0.044, false);
+  let s0 = newGame(seed, defaultSetup());
+  let transOk =
+    isOk(validateAltitudeTransition(1, "docked", "orbit1000", "orbit400", earth, 1.0))
+    && isOk(validateAltitudeTransition(1, "docked", "orbit400", "float", earth, 1.0))
+    && (match validateAltitudeTransition(1, "docked", "float", "ground", earth, 1.0) {
+      Ok(tr) => tr.driveMassKg == 0.0 && tr.steps == 23 && near(tr.durationS, 13800.0, 1.0),
+      Err(_) => false
+    })
+    && isErr(validateAltitudeTransition(1, "docked", "orbit1000", "ground", earth, 1.0))
+    && isErr(validateAltitudeTransition(1, "docked", "float", "ground", airless, 1.0))
+    && isErr(validateAltitudeTransition(1, "docked", "float", "ground", venus, 1.0));
+  let stepSeqOk = match landAt(s0, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false) {
+    Ok((s1, evs)) =>
+      s1.altitude == "ground"
+        && near(s1.meffKg, 1.5 * td, 1.0)
+        && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - (deorbitToFloatBurn(earth, 1000000.0, 1.0)).burn.massKg, 1.0e-10)
+        && length(evs) == 1
+        && length(s1.contact.records) == 1
+        && length(s1.contact.actEvidence) > 0
+        -- Double-landing from ground and landing mid-descent must be refused
+        && isErr(landAt(s1, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false))
+        && isErr(landAt({ s0 | altitude: "descending" }, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false)),
+    Err(_) => false
+  };
+  let from400Ok = match landAt({ s0 | altitude: "orbit400" }, earth, 0, "edge", 1.5, 1.0, "canopy", 20.0, false) {
+    Ok((s1, _)) => {
+      let db400 = (deorbitToFloatBurn(earth, 400000.0, 1.0)).burn.massKg;
+      let db1000 = (deorbitToFloatBurn(earth, 1000000.0, 1.0)).burn.massKg;
+      db400 < db1000 && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - db400, 1.0e-10)
+    },
+    Err(_) => false
+  };
+  not canTouchDown(td, earth.rhoGroundKgM3, r)
+    && canTouchDown(td + 1.0, earth.rhoGroundKgM3, r)
+    && steps == 23
+    && near(ladderStepMassKg(1.0, td, 0, 23), 1.0, 1.0e-9)
+    && near(ladderStepMassKg(1.0, td, 22, 23), 0.95 * td, 1.0e-3)
+    && near(ladderStepMassKg(1.0, td, 23, 23), 1.02 * td, 1.0e-3)
+    && near(vTouch, 5.11, 0.02)
+    && near(eTouch, 1.02e8, 5.0e6)
+    && near(bobS, 251.0, 2.0)
+    && near(h1kg / 1000.0, 104.9, 0.2)
+    -- 86-100 km log-linear interpolation is continuous and strictly monotone (no 14 km jump at 29.1 kg)
+    && h10kg > 86000.0 && h10kg < 100000.0
+    && h1kg > h10kg && h10kg > h30kg && h30kg > h1t && h1t > h6892 && h6892 > h200t
+    && near(h1t / 1000.0, 62.06, 0.2)
+    && near(h6892 / 1000.0, 46.3, 0.3)
+    && near(h200t / 1000.0, 23.89, 0.2)
+    && near(hIso / 1000.0, 130.0, 2.0)
+    && not hasAtmosphere(airless)
+    && isTooHotToStay(venus)
+    && transOk
+    && stepSeqOk
+    && from400Ok
+}
+
+-- AC5: lift-off climbs at 36.2 m/s (HB-155) for ~48 min; NO drive mass used below the float.
+export pure func checkLiftNoBeam(seed: int) -> bool = {
+  let earth = earthTwinAtmo();
+  let r = earth.bubbleRadiusM;
+  let hf = floatAltitudeAtM(earth, 1.0);
+  let vClimb = liftOffSpeedMs(r, earth.gravityMs2);
+  let tClimb = liftOffTimeS(hf, r, earth.gravityMs2);
+  let climbBurn = climbFromFloatBurn(earth, 1.0);
+  let s0 = newGame(seed, defaultSetup());
+  let transOk = match validateAltitudeTransition(1, "docked", "ground", "float", earth, 1.5 * touchdownMassKg(earth.rhoGroundKgM3, r)) {
+    Ok(tr) => tr.driveMassKg == 0.0 && near(tr.newMeffKg, 1.0, 1.0e-9) && near(tr.durationS / 60.0, 48.3, 0.5),
+    Err(_) => false
+  };
+  let liftFlowOk = match landAt(s0, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false) {
+    Err(_) => false,
+    Ok((landed, _)) =>
+      match liftOffFrom(landed, earth, "float") {
+        Err(_) => false,
+        Ok((atFloat, _)) =>
+          atFloat.altitude == "float"
+            && near(atFloat.meffKg, 1.0, 1.0e-9)
+            && near(atFloat.ledger.freeMassKg, landed.ledger.freeMassKg, 1.0e-12)
+            && (match stepAltitude(atFloat, "orbit400", earth) {
+              Ok((inOrb, _)) =>
+                inOrb.altitude == "orbit400"
+                  && near(inOrb.ledger.freeMassKg, atFloat.ledger.freeMassKg - climbBurn.massKg, 1.0e-10),
+              Err(_) => false
+            })
+      }
+  };
+  let waterLiftOk = match landAt(s0, earth, 0, "contrast", 1.5, 1.0, "open sea", 0.0, true) {
+    Err(_) => false,
+    Ok((onSea, _)) =>
+      onSea.altitude == "ground"
+        && onSea.contact.onWater
+        && isErr(stepAltitude(onSea, "orbit400", earth))
+        && (match liftOffFrom(onSea, earth, "orbit1000") {
+          Ok((in1000, _)) => {
+            let expectedKg = climbBurn.massKg + orbitTransferMassKg(earth, hf, 1000000.0, 1.0);
+            let transMatch = match validateAltitudeTransition(1, "docked", "float", "orbit1000", earth, 1.0) {
+              Ok(tr) => near(tr.driveMassKg, expectedKg, 1.0e-12),
+              Err(_) => false
+            };
+            in1000.altitude == "orbit1000"
+              && not in1000.contact.onWater
+              && near(in1000.meffKg, 1.0, 1.0e-9)
+              && in1000.tau > onSea.tau
+              && near(in1000.ledger.freeMassKg, onSea.ledger.freeMassKg - expectedKg, 1.0e-10)
+              && transMatch
+          },
+          Err(_) => false
+        })
+  };
+  driveMassBelowFloatKg() == 0.0
+    && near(vClimb, 36.2, 0.2)
+    && near(tClimb / 60.0, 48.3, 0.5)
+    && near(climbBurn.dvMs, 7370.0, 100.0)
+    && near(climbBurn.massKg, 2.46e-5, 5.0e-7)
+    && transOk
+    && liftFlowOk
+    && waterLiftOk
+}
+
+-- AC6: landing card binds every field of §2.6 before commit; mass == OB-230 + OB-232.
+export pure func checkLandingCardBound(seed: int) -> bool = {
+  let earth = earthTwinAtmo();
+  let airless = airlessAtmo("Airless", 1.62, 1737400.0, 4.9048695e12);
+  let venus = alienAtmo("Venus-like", 65.0, 737.0, 0.9, 0.044, false);
+  let s0 = newGame(seed, defaultSetup());
+  let card = landingCardFor(s0, earth, 1, "edge", 1.5, 30.0, "canopy", 20.0);
+  let db = deorbitToFloatBurn(earth, 1000000.0, 1.0);
+  let cb = climbFromFloatBurn(earth, 1.0);
+  let act = landingActionFor(card, "L");
+  let cardAirless = buildLandingCard("moon", "Moon", airless, 0, "heartland", 1.5, 1.0, "rock", 0.0);
+  let cardVenus = buildLandingCard("venus", "Venus", venus, 0, "heartland", 1.5, 1.0, "rock", 0.0);
+  card.site == 1
+    && card.siteKind == "edge"
+    && length(card.weightOptions) == 3
+    && card.selectedWeight.id == "standard"
+    && near(card.crushRadiusM, 60.0, 0.2)
+    && near(card.crushAreaHa, 1.131, 0.02)
+    && card.ladderSteps == 23
+    && near(card.deorbitMassKg, db.burn.massKg, 1.0e-12)
+    && near(card.deorbitMassKg, 8.0e-7, 5.0e-8)
+    && near(card.climbMassKg, cb.massKg, 1.0e-12)
+    && near(card.climbMassKg, 2.46e-5, 5.0e-7)
+    && near(card.roundTripMassKg, db.burn.massKg + cb.massKg, 1.0e-12)
+    && near(card.totalShipYears, card.totalEarthYears, 1.0e-12)
+    && card.descentTimeS > 0.0 && card.stayTimeS == 30.0 * 86400.0 && card.climbTimeS > 0.0
+    && contains(card.visibilitySummary, "50 km")
+    && contains(card.heatSummary, "IR")
+    && contains(card.cdCaveat, "C_d = 2")
+    && (match card.refusal { None => true, Some(_) => false })
+    && (match cardAirless.refusal { Some(r) => contains(r, "no atmosphere"), None => false })
+    && (match cardVenus.refusal { Some(r) => contains(r, "too hot"), None => false })
+    && act.kind == "land"
+    && near(act.cost.massKg, card.roundTripMassKg, 1.0e-12)
+    && near(act.cost.shipYears, card.totalShipYears, 1.0e-12)
+    && length(act.reasons) >= 8
+}
+
+-- AC7: socket holds 10 m/s wind at 2x weight and slides at 20 m/s; crush disc matches HB-158;
+-- sea landing floats at ~4.4 m (5,900 t) / ~5.7 m (10,000 t) and cannot dive.
+export pure func checkRestingOnGround() -> bool = {
+  let earth = earthTwinAtmo();
+  let r = earth.bubbleRadiusM;
+  let td = touchdownMassKg(earth.rhoGroundKgM3, r);
+  let w2x = netWeightN(2.0 * td, earth.rhoGroundKgM3, r, earth.gravityMs2);
+  let area = socketAreaM2(w2x, earth.soilBearingPa);
+  let depth = socketDepthM(w2x, earth.soilBearingPa, r);
+  let fWind10 = windForce(earth.rhoGroundKgM3, 10.0, r);
+  let fHeld = maxHeldWindForceN(w2x, r, depth);
+  let vHeld = maxHeldWindSpeedMs(w2x, earth.rhoGroundKgM3, r, depth);
+  let draft5900 = waterDraftM(5900000.0, seawaterDensityKgM3(), r);
+  let draft10000 = waterDraftM(10000000.0, seawaterDensityKgM3(), r);
+  let diveMass = waterDiveMassKg(seawaterDensityKgM3(), r);
+  near(w2x, 5.032e7, 1.0e5)
+    && near(area, 251.6, 1.0)
+    && near(depth, 0.40, 0.02)
+    && near(fWind10, 3.848e6, 2.0e4)
+    && fHeld > fWind10
+    && not windSlides(10.0, w2x, earth.rhoGroundKgM3, r, depth)
+    && windSlides(20.0, w2x, earth.rhoGroundKgM3, r, depth)
+    && not windSlides(20.0, w2x, earth.rhoGroundKgM3, r, 4.6)
+    && vHeld > 10.0 && vHeld < 20.0
+    && slopeCanHold(0.0, r, depth)
+    && not slopeCanHold(30.0, r, depth)
+    -- HB-158 crush discs
+    && near(crushDiscRadiusM(r, 20.0), 60.0, 0.1)
+    && near(crushDiscAreaHa(r, 20.0), 1.131, 0.02)
+    && near(crushDiscRadiusM(r, 10.0), 43.59, 0.1)
+    && near(crushDiscRadiusM(r, 2.0), 19.90, 0.1)
+    && crushDiscRadiusM(r, 0.0) == 0.0
+    -- Water landing: floats, cannot dive
+    && near(draft5900, 4.4, 0.2)
+    && near(draft10000, 5.7, 0.2)
+    && diveMass > 4.0e9
+    && not canDiveInWater(seawaterDensityKgM3(), r, contentsMassKg(), earth.rhoGroundKgM3)
+}
+
+-- ------------------------------------------------------------------ M4 checks (AC12, AC13)
+
+-- AC13 (a)-(e), §6 channel emission, contact records, OB-233/OB-235, and AC12 View blindness.
+export pure func checkActEvidenceAndContact(seed: int) -> bool = {
+  let earth = earthTwinAtmo();
+  let s0 = newGame(seed, defaultSetup());
+  -- §6 builders & channel checks
+  let e1000 = evidenceOrbit1000(1, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0);
+  let e400 = evidenceOrbit400(2, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0);
+  let db = deorbitToFloatBurn(earth, 1000000.0, 1.0);
+  let wh = windHoldLoad(floatDensity(1.0, 100.0), 50.0, 100.0);
+  let eFlt = evidenceFloat(3, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0, db.entryJ, 50.0, wh.beamW);
+  let eDesc = evidenceDescent(4, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0, 13800.0);
+  let eLand = evidenceLanding(5, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0, 0, 1.5, 1.13, "canopy", 86400.0);
+  let eSig = evidenceSignalling(6, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0, "radio", 1000.0, 500.0, "1420MHz");
+  let eLift = evidenceLiftOff(7, "w1", "star1", { x: 0.0, y: 0.0, z: 0.0 }, 10.0, 36.2, 2897.0);
+  let buildersOk = length(e1000) == 1 && length(e400) == 2 && length(eFlt) == 3
+    && length(eDesc) == 2 && length(eLand) == 3 && length(eSig) == 1 && length(eLift) == 2
+    && any(\e. e.kind == "beam" && near(e.magnitude, 1.55e9, 1.0e6), e400)
+    && any(\e. e.kind == "streak" && near(e.magnitude, 2.9e7, 2.0e6), eFlt)
+    && any(\e. e.kind == "beam" && near(e.magnitude, 5.6e9, 3.0e8), eFlt)
+    && any(\e. e.kind == "signal" && e.extent == "world" && contains(e.payload, "1420MHz"), eSig);
+  -- AC13 (a) off-axis pulse & (b) on-axis pulse from origin A (10,0,0) toward T (10,20,0)
+  let pulse = makeEvidence("strike", "T", 50.0, "pulse", 1.0e21, "world", true, 12, 0, "A", { x: 10.0, y: 0.0, z: 0.0 }, Cone({ x: 0.0, y: 0.0 - 1.0, z: 0.0 }, 1.0), "");
+  let offAxisOk = match reachAt(pulse, "obsOff", { x: 15.0, y: 0.0 - 5.0, z: 0.0 }) { None => true, Some(_) => false };
+  let onAxisOk = match reachAt(pulse, "obsOn", { x: 10.0, y: 0.0 - 5.0, z: 0.0 }) { Some(t) => near(t, 55.0, 1.0e-9), None => false };
+  -- AC13 (c) two strikes on one world give disjoint ids and ordered deliveries
+  let f1 = makeEvidence("strike", "T", 10.0, "flash", 1.0e22, "world", false, 12, 0, "T", { x: 0.0, y: 0.0, z: 0.0 }, Sphere, "");
+  let f2 = makeEvidence("strike", "T", 20.0, "flash", 1.0e22, "world", false, 31, 0, "T", { x: 0.0, y: 0.0, z: 0.0 }, Sphere, "");
+  let twoOk = f1.id == "12.flash.0" && f2.id == "31.flash.0" && deliveryId(f1, "W") != deliveryId(f2, "W") && deliveryDay(10.0) < deliveryDay(20.0);
+  -- AC13 (d) plan from ship at (3,4,0) at t=100 reaches Sol at 105, not 120
+  let planEv = evidencePlanHome(9, "target20ly", "ship", { x: 3.0, y: 4.0, z: 0.0 }, 100.0, "leg-9");
+  let planOk = (match reachAt(planEv, "sol", { x: 0.0, y: 0.0, z: 0.0 }) { Some(t) => near(t, 105.0, 1.0e-9), None => false })
+    && (match reachAt(planEv, "other", { x: 1.0, y: 0.0, z: 0.0 }) { None => true, Some(_) => false });
+  -- OB-233 / OB-235 flash magnitudes via sunholo/observe/flash
+  let flashOk = near(apparentMagnitude(4.374e23, 0.30, 100.0, 10.0), 15.9, 0.1)
+    && near(apparentMagnitude(6.346e19, 0.30, 100.0, 10.0), 25.5, 0.1);
+  -- AC13 (e) full sequence uniqueness + light-only enforcement + AC12 View blindness
+  let seqOk = match landAt(s0, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false) {
+    Err(_) => false,
+    Ok((s1, _)) =>
+      isErr(signalAtRest(s1, "sound", 1.0, 0.0, ""))
+        && isErr(signalAtRest(s1, "touch", 1.0, 0.0, ""))
+        && not isLightOnlyChannel("matter")
+        && (match signalAtRest(s1, "images", 12.0, 0.0, "") {
+          Err(_) => false,
+          Ok((s2, _)) =>
+            match liftOffFrom(s2, earth, "float") {
+              Err(_) => false,
+              Ok((s3, _)) => {
+                let ids = map(\e. e.id, s3.contact.actEvidence);
+                let planted = { s3 | contact: { s3.contact | actEvidence: s3.contact.actEvidence ++ [f1, f2] } };
+                allUnique(ids)
+                  && length(ids) >= 8
+                  && length(s3.contact.records) == 2
+                  && encodeView(observe(s3)) == encodeView(observe(planted))
+              }
+            }
+        })
+  };
+  buildersOk && offAxisOk && onAxisOk && twoOk && planOk && flashOk && seqOk
+}
+
 pure func verdict(rs: [(string, bool)]) -> string =
   join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then "landing-ok" else "landing-FAIL"])
 
 export pure func landingVm(_u: int) -> string = verdict([
   ("meffCeiling", checkMeffCeiling()),
   ("meffAtRestOnly", checkMeffAtRestOnly(7)),
-  ("contactVersioned", checkContactVersioned(7))
+  ("contactVersioned", checkContactVersioned(7)),
+  ("landingLadder", checkLandingLadder(7)),
+  ("liftNoBeam", checkLiftNoBeam(7)),
+  ("landingCardBound", checkLandingCardBound(7)),
+  ("restingOnGround", checkRestingOnGround()),
+  ("actEvidenceAndContact", checkActEvidenceAndContact(7))
 ])
 
 test "meffCeiling (AC4, HB-150): 1 kg floor, M_true space ceiling, 2*rho*V ground ceiling, float doubling, domain guards" { checkMeffCeiling() }
 test "meffAtRestOnly (AC4, D-203): m_eff changes only while docked and not mid-descent; refusals carry reasons" { checkMeffAtRestOnly(7) }
 test "contactVersioned (AC17): new header says contact_rules:1; old headers replay unchanged with m_eff fixed at 1 kg" { checkContactVersioned(7) }
+test "landingLadder (AC5): touchdown > 5,131 t, 23 ladder steps, 5.11 m/s touchdown, 251 s bob, transitions" { checkLandingLadder(7) }
+test "liftNoBeam (AC5): 36.2 m/s lift-off, ~48 min climb, 0 kg drive mass below float, OB-232 orbit climb" { checkLiftNoBeam(7) }
+test "landingCardBound (AC6): D-21 landing card binds all §2.6 fields and mass == OB-230 + OB-232" { checkLandingCardBound(7) }
+test "restingOnGround (AC7): socket holds 10 m/s wind and slides at 20 m/s, HB-158 crush discs, water floats and cannot dive" { checkRestingOnGround() }
+test "actEvidenceAndContact (AC12, AC13): §6 channels, reachAt cone/sphere/to/local, unique ids, OB-233/235, View blind" { checkActEvidenceAndContact(7) }

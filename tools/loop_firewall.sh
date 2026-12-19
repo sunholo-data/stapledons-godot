@@ -52,6 +52,14 @@
 #      or names society-truth support/sigma/faction/bloc helpers or fields, and types.ail declares no
 #      View field named sigma, support, factionPower, factionUnrest, worldUnrest, worldSigma, bloc or
 #      blocs (crew unrest in CrewView.unrest and astrometric sigmaMas stay distinct).
+#   R13 (R3-LOOP-LANDING-CONTACT M4, D-68, §3.3, §6, AC12) ActEvidence, struck events and gift gates
+#      are kernel-only: no client imports landing by any path or names ActEvidence, actEvidence, reachAt,
+#      StruckEvent, struckEvents, GiftGate, giftGates, or evidence* emitters; types.ail declares no
+#      actEvidence/struckEvents/giftGates field on the client contract.
+#   R14 (R3-LOOP-VIEW-BANK M9, D-68, AC19) viewbank_geo is truth: no client (the projection, every
+#      renderer, knowledge.ail, catalogue.ail, hunt.ail, counsel.ail) imports viewbank_geo by any path
+#      or names GeoSurface, drawGeoSurface, surfaceSliceAlbedo, rawLongitudeAlbedos, smoothAlbedoSlices,
+#      observeLightCurve or geoDomain, and types.ail declares no GeoSurface/geoSurface field.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail and society.ail read histories.
 #
@@ -62,7 +70,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -87,7 +95,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tui session picture media scope viewbank catalogue counsel advice"
+  allowed="types record draw screens hunt_screens tech_screens tui session picture media scope viewbank catalogue counsel advice"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -127,8 +135,32 @@ r12_types() {
   hits=$(code "$1" | grep -E "$re_soc_type") && { echo "$1: declares a society-truth field on the client contract (R12): $hits"; return 1; }
   return 0
 }
+re_land_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?landing[[:space:](]'
+re_land_name='(^|[^[:alnum:]_])(ActEvidence|actEvidence|reachAt|StruckEvent|struckEvents|GiftGate|giftGates|evidenceOrbit1000|evidenceOrbit400|evidenceFloat|evidenceDescent|evidenceLanding|evidenceSignalling|evidenceLiftOff|evidencePlanHome)([^[:alnum:]_]|$)|\.actEvidence[^[:alnum:]_]|\.contact\.actEvidence'
+re_land_type='(^|[^[:alnum:]_])(actEvidence|ActEvidence|struckEvents|StruckEvent|giftGates|GiftGate)[[:space:]]*:'
+r13() {
+  hits=$(code "$1" | grep -E "$re_land_import") && { echo "$1: imports the landing/evidence module (R13): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_land_name") && { echo "$1: names kernel-only ActEvidence/struck/gift-gate symbols (R13): $hits"; return 1; }
+  return 0
+}
+r13_types() {
+  hits=$(code "$1" | grep -E "$re_land_type") && { echo "$1: declares a kernel-only landing/evidence field on the client contract (R13): $hits"; return 1; }
+  return 0
+}
+re_geo_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?viewbank_geo[[:space:](]'
+re_geo_name='(^|[^[:alnum:]_])(GeoSurface|drawGeoSurface|surfaceSliceAlbedo|rawLongitudeAlbedos|smoothAlbedoSlices|observeLightCurve|geoDomain)([^[:alnum:]_]|$)'
+re_geo_type='(^|[^[:alnum:]_])(GeoSurface|geoSurface)([[:space:]:]|$)'
+r14() {
+  hits=$(code "$1" | grep -E "$re_geo_import") && { echo "$1: imports the hidden geo surface module (R14): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_geo_name") && { echo "$1: names hidden geo surface types/helpers (R14): $hits"; return 1; }
+  return 0
+}
+r14_types() {
+  hits=$(code "$1" | grep -E "$re_geo_type") && { echo "$1: declares a hidden geo surface field on the client contract (R14): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r13 "$1" || rc=1; r14 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -150,6 +182,9 @@ for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
 hunt="sim/loop/hunt.ail"
 [ -f "$hunt" ] || { echo "loop-firewall: FAIL $hunt is missing"; fail=1; }
 client "$hunt" || fail=1
+tech="sim/loop/tech.ail"
+[ -f "$tech" ] || { echo "loop-firewall: FAIL $tech is missing"; fail=1; }
+r1 "$tech" || fail=1; r2 "$tech" || fail=1; r3 "$tech" || fail=1; r10 "$tech" || fail=1; r11 "$tech" || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|sim/loop/step.ail|*_test.ail) continue ;; esac
   r8 "$f" || fail=1
@@ -164,6 +199,8 @@ client "$counsel" || fail=1
 r9 "$counsel" || fail=1
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 r12_types sim/loop/types.ail || fail=1
+r13_types sim/loop/types.ail || fail=1
+r14_types sim/loop/types.ail || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
@@ -258,8 +295,38 @@ control "view.ail naming σ" r12 "$scratch/firewall-view-glyph-sigma.ail"
 control "types.ail declaring a support View field" r12_types "$scratch/firewall-types-support.ail"
 { cat sim/loop/types.ail; printf '%s\n' 'export type BadView2 = { bloc: string }'; } > "$scratch/firewall-types-bloc.ail"
 control "types.ail declaring a bloc View field" r12_types "$scratch/firewall-types-bloc.ail"
+control "absolute landing import" r13 "$(c land-abs 'import stapledons/sim/loop/landing (ActEvidence)')"
+control "relative ./landing import" r13 "$(c land-rel 'import ./landing (reachAt)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let x = reachAt(ev, "sol", p)'; } > "$scratch/firewall-view-reachat.ail"
+control "view.ail calling reachAt" r13 "$scratch/firewall-view-reachat.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let e = s.contact.actEvidence'; } > "$scratch/firewall-view-actev.ail"
+control "view.ail reading contact.actEvidence" r13 "$scratch/firewall-view-actev.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let k = struckEvents(s)'; } > "$scratch/firewall-view-struck.ail"
+control "view.ail naming struckEvents" r13 "$scratch/firewall-view-struck.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let g = giftGates(s)'; } > "$scratch/firewall-view-giftgate.ail"
+control "view.ail naming giftGates" r13 "$scratch/firewall-view-giftgate.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadView3 = { actEvidence: [string] }'; } > "$scratch/firewall-types-actev.ail"
+control "types.ail declaring an actEvidence View field" r13_types "$scratch/firewall-types-actev.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadView4 = { struckEvents: [string] }'; } > "$scratch/firewall-types-struck.ail"
+control "types.ail declaring a struckEvents View field" r13_types "$scratch/firewall-types-struck.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadView5 = { giftGates: [string] }'; } > "$scratch/firewall-types-giftgate.ail"
+control "types.ail declaring a giftGates View field" r13_types "$scratch/firewall-types-giftgate.ail"
+control "absolute viewbank_geo import" r14 "$(c geo-abs 'import stapledons/sim/loop/viewbank_geo (GeoSurface)')"
+control "relative ./viewbank_geo import" r14 "$(c geo-rel 'import ./viewbank_geo (drawGeoSurface)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let g = drawGeoSurface(7, "w", "ocean", 0.7, 0.5, 24.0, false)'; } > "$scratch/firewall-view-geo.ail"
+control "view.ail calling drawGeoSurface (R14)" client "$scratch/firewall-view-geo.ail"
+{ cat sim/loop/viewbank.ail; printf '%s\n' '  let lc = observeLightCurve(g, 4.0, 259200.0, true, inp, 0.0, 1.57)'; } > "$scratch/firewall-viewbank-geo.ail"
+control "viewbank.ail calling observeLightCurve (R14)" renderer "$scratch/firewall-viewbank-geo.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadGeoView = { geoSurface: string }'; } > "$scratch/firewall-types-geo.ail"
+control "types.ail declaring a geoSurface View field (R14)" r14_types "$scratch/firewall-types-geo.ail"
+{ cat sim/loop/tech_screens.ail; printf '%s\n' 'import ./tech (TechState)'; } > "$scratch/firewall-techscreens-kernel.ail"
+control "tech_screens.ail importing the kernel's tech" r5 "$scratch/firewall-techscreens-kernel.ail"
+{ cat sim/loop/tech_screens.ail; printf '%s\n' 'import ./society (ScalarSupport)'; } > "$scratch/firewall-techscreens-society.ail"
+control "tech_screens.ail importing society" r12 "$scratch/firewall-techscreens-society.ail"
+{ cat sim/loop/tech.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-tech-truth.ail"
+control "tech.ail importing truth" r1 "$scratch/firewall-tech-truth.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); $n controls caught)"
