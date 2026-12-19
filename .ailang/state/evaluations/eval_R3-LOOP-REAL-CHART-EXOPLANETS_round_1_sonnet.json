@@ -1,0 +1,159 @@
+{
+ "sprint_id": "R3-LOOP-REAL-CHART-EXOPLANETS",
+ "round": 1,
+ "evaluator": "sonnet",
+ "score": 88,
+ "pass": true,
+ "rubric": {
+  "tests_and_gates": 18,
+  "lint_firewall": 10,
+  "acceptance_criteria": 26,
+  "code_quality": 12,
+  "documentation": 13,
+  "design_fidelity": 9,
+  "notes": "make loop-chart-test (whole) not run by me; every EX check I ran individually returned true at baseline"
+ },
+ "findings": [
+  {
+   "severity": "important",
+   "file": "sim/loop/chart_test.ail",
+   "line": 2150,
+   "summary": "EX-6/EX-7 do not detect a heard-path population without the archive planets. Replacing m.cat.planetList by [] in radioOnlyTargetsWith's `heard = populated(...)` survives both checkEx6 and checkEx7. In production the heard worlds at planet hosts would then be synthetic (synth:) worlds beside the catalogued ones, a D-68-adjacent phantom-world risk and a lossless-dish break.",
+   "evidence": "drill D16: checkEx7 => true, checkEx6 => true under the mutation. grep shows only the EX-4 check (chart_test.ail:1996) asserts no synth: world at a planet host, and only for lookTargets. Fix: in EX-7 assert that radioOnlyTargets at a planet host contains no synth: ids and only catalogued ids."
+  },
+  {
+   "severity": "nit",
+   "file": "sim/loop/chart_test.ail",
+   "line": 1972,
+   "summary": "checkEx4 alone does not kill the catalogued-list mutation (populated(cat.planetList) -> []); only EX-5 does. EX-4 and EX-5 together cover it, so this is benign.",
+   "evidence": "drill D12: checkEx5 false, checkEx4 true"
+  },
+  {
+   "severity": "nit",
+   "file": "sim/loop/truth.ail",
+   "line": 640,
+   "summary": "catBand is appended last to dedupTargets(heard ++ heardCells ++ knownBand ++ catBand). The order of radio-only targets on -4 therefore differs from a population order; benign (records compared by EX-7 are order-independent and -4 is a new id), but it is not asserted.",
+   "evidence": "read of the diff; EX-7 passes at baseline"
+  }
+ ],
+ "mutation_drills": [
+  {
+   "target": "catalogue.ail withPlanets",
+   "mutation": "drop the snapshotSha256 pin check",
+   "check": "checkEx2",
+   "result": "killed"
+  },
+  {
+   "target": "catalogue.ail withPlanets",
+   "mutation": "skip the host filter (keep stray planets)",
+   "check": "checkEx2, checkEx4",
+   "result": "killed"
+  },
+  {
+   "target": "catalogue.ail withPlanets",
+   "mutation": "drop the sortBy on kept planets",
+   "check": "checkEx2",
+   "result": "killed (checkEx4 survives, covered by EX-2)"
+  },
+  {
+   "target": "truth.ail quickGateStep",
+   "mutation": "remove || member(cat.planets, s.id) (planet hosts left on the quick path)",
+   "check": "checkEx6",
+   "result": "killed"
+  },
+  {
+   "target": "truth.ail radioOnlyTargetsWith",
+   "mutation": "drop ++ catBand",
+   "check": "checkEx7",
+   "result": "killed"
+  },
+  {
+   "target": "truth.ail radioOnlyTargetsWith",
+   "mutation": "heard populated with [] instead of m.cat.planetList",
+   "check": "checkEx7, checkEx6",
+   "result": "SURVIVED (test gap, finding 1)"
+  },
+  {
+   "target": "knowledge.ail habitableIn",
+   "mutation": "ignore k.uninhabitable",
+   "check": "checkEx8Prior",
+   "result": "killed"
+  },
+  {
+   "target": "step.ail baseState",
+   "mutation": "knowledge: literature() with no uninhabitable map",
+   "check": "checkEx8Prior",
+   "result": "killed (checkEx8Set survives: it tests the catalogue set only, expected)"
+  },
+  {
+   "target": "catalogue.ail uninhabitableWorlds",
+   "mutation": "flip == NotHabitable to !=",
+   "check": "checkEx8Set",
+   "result": "killed"
+  },
+  {
+   "target": "truth.ail sweepTargets",
+   "mutation": "observations [] for the sweep filter",
+   "check": "checkEx10",
+   "result": "killed"
+  },
+  {
+   "target": "lab_source.ail mindsPossibleWith",
+   "mutation": "draw plan with [] instead of obs",
+   "check": "checkEx10 (checkEx6 survives, expected: the gate does not use it)",
+   "result": "killed"
+  },
+  {
+   "target": "actions.ail worldNameIn",
+   "mutation": "planetNames lookup key corrupted",
+   "check": "checkEx9Names",
+   "result": "killed"
+  },
+  {
+   "target": "catalogue.ail catalogueAs",
+   "mutation": "do not clear planet fields on re-tag",
+   "check": "checkEx1",
+   "result": "killed"
+  },
+  {
+   "target": "catalogue.ail catalogueText",
+   "mutation": "planet sentence on cellsRules instead of planetsRules",
+   "check": "checkEx9Opening",
+   "result": "killed (checkEx3Game survives; it compares View encodings across c4 and c3, expected)"
+  },
+  {
+   "target": "catalogue.ail planetsRules",
+   "mutation": "true on -3 as well",
+   "check": "checkEx1",
+   "result": "killed (checkEx3Game survives; EX-1 covers it)"
+  }
+ ],
+ "gates_run": [
+  {
+   "command": "make loop-firewall",
+   "result": "PASS (R11 included, 35 controls caught)",
+   "secs": 60
+  },
+  {
+   "command": "make loop-real-chart (whole target)",
+   "result": "all steps passed, no FAIL; the M1, M2 and M3 games and pins unchanged; M4 game recorded and replayed; planetcheck line equals the pin: planetcheck planets=1578 hosts=1060 in59=279 band=1299 proxima=proxima-b,proxima-c,proxima-d trappist=7 synthAtHosts=0 uninhabitable=1561; grep of m4/chart-7.md for nasa-ps:/far:/syn1: gives 0 matches",
+   "secs": 1500
+  },
+  {
+   "command": "git diff --exit-code ffcb575d -- tests/fixtures/loop/",
+   "result": "unchanged",
+   "secs": 1
+  },
+  {
+   "command": "targeted ailang run --entry checkEx1/2/3Game/4/5/6/7/8Prior/8Set/9Names/9Opening/10 (strict VM)",
+   "result": "all true at baseline",
+   "secs": 25
+  }
+ ],
+ "recommendation": "PASS. Old ids are gated: every new branch is data-gated or empty-map gated (planets/planetList/planetNames/uninhabitable/catalogued are empty on embedded, -1, -2 and -3; the wrappers mindsPossible and lifePossible pass []; radioGateOf delegates with embedded()). D-68 holds: Knowledge.uninhabitable derives from habOf over the archive's published orbit, size and host star via catalogue.uninhabitableWorlds, which reads no history. Truth already makes NotHabitable planets sterile, so the prior matches. R11 covers the history and draw-plan builders in every client. catBand is lossless on the lookIds filter. Land it, and add a no-synth: assertion for the heard path to EX-7 as a follow-up (finding 1).",
+ "followup_1da2b7ec": {
+  "drill_result": "baseline checkEx6 true; with m.cat.planetList -> [] in radioOnlyTargetsWith heard populate checkEx6 false (killed); reverted, clone clean",
+  "sound": true,
+  "note": "New conjunct all(not startsWith(w.world,'synth:'), ro) runs in checkHostAt; the final result requires heardPosCnt > 0 (and heardNegCnt > 0), so planet hosts are really heard in that loop and the assertion is not vacuous. Important finding resolved. The clone is detached at 1da2b7ec."
+ }
+}
