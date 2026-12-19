@@ -93,7 +93,7 @@ pure func checkReplayOnCatalogue(seed: int) -> bool {
   let s0 = newGameIn(seed, defaultSetup(), cat);
   let ins = map(input, keysFor());
   let direct = replayIn(seed, s0.setup, cat, ins);
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, stars: "reach-100pc", inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: "reach-100pc", inputs: ins };
   let text = encodeRun(run);
   contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc\"")
     && contains(text, "\"stars\":\"reach-100pc\"")
@@ -440,7 +440,7 @@ pure func checkRg8() -> bool = {
         Some(m) => match m.radio { Some(_) => true, None => false },
         None => false
       };
-      let run1 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, stars: measuredId(), inputs: [] };
+      let run1 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: measuredId(), inputs: [] };
       let run2 = { run1 | stars: radioId() };
       let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
       let replayOk = match replayRunIn(run1, cat1) {
@@ -1350,7 +1350,7 @@ pure func checkCc13() -> bool =
       let r8 = replayIn(8, defaultSetup(), cat3, ins);
       let d7a = replayDigest(r7a);
       let detOk = d7a == replayDigest(r7b) && d7a != replayDigest(r8) && length(r7a.refusals) == 0;
-      let run3 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, stars: cellsId(), inputs: ins };
+      let run3 = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: cellsId(), inputs: ins };
       let replayOk = match decodeRun(encodeRun(run3)) {
         Err(_) => false,
         Ok(r) => match replayRunIn(r, cat3) {
@@ -1574,7 +1574,7 @@ pure func checkCc12() -> bool =
       let m2ScanCellsNone = match rs2P1.scan.truth.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
       let rulesOk = not cellsRules(cat1) && not cellsRules(cat2) && radioRules(cat2) && cellsRules(cat3);
       let ins = map(input, keysFor());
-      let baseRun = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, stars: radioId(), inputs: [] };
+      let baseRun = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, societyRules: 0, contactRules: 1, stars: radioId(), inputs: [] };
       let run1 = { baseRun | stars: measuredId() };
       let run2 = baseRun;
       let run2Steps = { baseRun | inputs: ins };

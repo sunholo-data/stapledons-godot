@@ -19,7 +19,8 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, 
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLifeWith, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli, successorLine)
-import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey)
+import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey, meffPhase, checkMeffChange)
+import stapledons/sim/loop/landing (defaultMeffKg, defaultAltitude, validateAltitudeAt)
 import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy)
@@ -98,6 +99,8 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   sweeps: [],
   fgkRows: None,
   charted: [],
+  meffKg: defaultMeffKg(),
+  altitude: defaultAltitude(),
   truth: newTruthIn(seed, setup, cat)
 }
 
@@ -906,6 +909,22 @@ pure func logLensLook(s: GameState, at: string, p: LensPlan, fresh: [WorldBelief
   { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: lensName(p), earthYears: s.t, shipYears: s.tau, snr: best, gainRelSun: p.geom.gainRelSun, radio: lensRadioGain(p) > 0.0 }] }
 }
 
+pure func lensHomePos(s: GameState, t: float) -> Vec3 =
+  if s.at == holeId() then restPos(s, t) else s.pos
+
+pure func finishLensLook(s: GameState, s1t: GameState, o: DestOption, p: LensPlan, le: Event, revs: [Event], heldS: float, dark: bool) -> (GameState, [Event]) = {
+  let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
+  let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.rate, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
+    lensRadioGain(p), s2.looks + 1, s2.radioCands);
+  let homePos = lensHomePos(s, s2.t);
+  let s3 = refreshOptions(relearn({ s2 | pos: homePos, beliefs: mergeBeliefs(s2.beliefs, ls.beliefs),
+    radioLedger: s2.radioLedger ++ ls.radio ++ ls.techno, radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks }));
+  let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish, focused too, heard the world." else " The dish, focused too, heard nothing from the world.") else "";
+  let seen = if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
+  let what = "${seen}${heard}";
+  (logLensLook(s3, s.at, p, ls.beliefs), [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+}
+
 pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
   match lensKeyed(s, a.key) {
     None => (s, []),
@@ -918,25 +937,15 @@ pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
           else "Out ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, to hold on the focal line.");
         let out = { s | pos: p.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - 2.0 * p.trip.cost.massKg - lensHoldKg(p) } };
         let (s1, revs, over) = advanceRest(out, 2.0 * p.trip.cost.shipYears + integ);
-        -- back where it began: at a star its place, at the hole where the hole now is (restPos)
-        let home = \st. if s.at == holeId() then restPos(s, st.t) else s.pos;
-        if over then ({ s1 | pos: home(s1) }, [le] ++ revs)
+        if over then ({ s1 | pos: lensHomePos(s, s1.t) }, [le] ++ revs)
         else {
           let extra = 2.0 * (p.trip.cost.earthYears - p.trip.cost.shipYears);
           let s1t = { s1 | t: s1.t + (if extra > 0.0 then extra else 0.0) };
-          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: home(s1t) }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
+          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: lensHomePos(s, s1t.t) }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
           else {
             let held = s1.tau - s.tau - 2.0 * p.trip.cost.shipYears;
             let heldS = (if held > 0.0 then held else 0.0) * julianYearS();
-            let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
-            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.rate, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
-              lensRadioGain(p), s2.looks + 1, s2.radioCands);
-            let s3 = refreshOptions(relearn({ s2 | pos: home(s2), beliefs: mergeBeliefs(s2.beliefs, ls.beliefs),
-              radioLedger: s2.radioLedger ++ ls.radio ++ ls.techno, radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks }));
-            let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish, focused too, heard the world." else " The dish, focused too, heard nothing from the world.") else "";
-            let seen = if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
-            let what = "${seen}${heard}";
-            (logLensLook(s3, s.at, p, ls.beliefs), [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+            finishLensLook(s, s1t, o, p, le, revs, heldS, dark)
           }
         }
       }
@@ -1442,6 +1451,23 @@ pure func heeded(s: GameState, key: string, s2: GameState) -> (GameState, [Event
 
 -- step by Action: only the key is used; the kernel applies its own copy of the action.
 export pure func step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] = stepKey(s, a.key)
+
+-- ------------------------------------------------------------------ landing & m_eff (R3-LOOP-LANDING-CONTACT M2)
+
+-- Enforce the at-rest rule (D-203 (2)), 1 kg floor (D-69), ceiling (c) (D-207), and contact_rules
+-- versioning (AC4, AC17). No player key mutates m_eff or altitude in M2; M3 wires the landing/lift
+-- cards on top of these kernel transitions.
+export pure func setMeffAtRest(s: GameState, targetKg: float, rhoGround: float) -> Result[GameState, Refusal] =
+  match checkMeffChange(s, targetKg, rhoGround) {
+    Ok(m) => Ok({ s | meffKg: m }),
+    Err(r) => Err(r)
+  }
+
+export pure func setAltitude(s: GameState, alt: string) -> Result[GameState, Refusal] =
+  match validateAltitudeAt(s.setup.contactRules, meffPhase(s.phase), alt) {
+    Ok(a) => Ok({ s | altitude: a }),
+    Err(reason) => Err({ key: "altitude", reason: reason })
+  }
 
 -- ------------------------------------------------------------------ the watch (R3-LOOP-SEARCH H3)
 

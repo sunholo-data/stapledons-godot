@@ -111,6 +111,10 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  "society_rules" absent), D-198 scalar support alone; 1, Friedkin-Johnsen
 --                  societies. Default stays 0 in WM1 until WM2 wires societies into step.ail, so
 --                  existing headers and replays remain byte-identical
+--   contactRules   R3-LOOP-LANDING-CONTACT M2 (D-203, D-207; sim/loop/landing.ail): 1, the ship
+--                  tracks m_eff (1 kg default) and altitude (orbit1000 default), enforcing the
+--                  at-rest rule and ceiling (c). A run recorded before it has no "contact_rules" in
+--                  its header (0) and replays with m_eff fixed at 1 kg and no changes allowed
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -147,6 +151,7 @@ export type Setup = {
   holeHunt: bool,
   counselRules: int,
   societyRules: int,
+  contactRules: int,
   opening: string,
   difficulty: string,
   stars: string
@@ -172,6 +177,7 @@ export pure func defaultSetup() -> Setup = {
   holeHunt: true,
   counselRules: 1,
   societyRules: 0,
+  contactRules: 1,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -216,6 +222,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   holeHunt: true,
   counselRules: 1,
   societyRules: 0,
+  contactRules: 1,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

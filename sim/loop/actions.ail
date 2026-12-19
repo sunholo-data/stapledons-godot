@@ -6,8 +6,9 @@ module stapledons/sim/loop/actions
 -- and finder.candidate). legal(s) lists the actions legal now; every cost is copied from those
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
-import stapledons/sim/loop/types (Action, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
-import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin, chartedMax)
+import stapledons/sim/loop/types (Action, Refusal, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
+import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, startMassKg, origin, chartedMax)
+import stapledons/sim/loop/landing (shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -1213,5 +1214,38 @@ pure func watchAction(s: GameState, pr: WatchPreset) -> Action = {
       "already watched from here: ${formatFixed(f.base, 1)} y"] ++ forecastLines(f) ++
       ["the range is how many holes there might be; finds will narrow it",
        "a crew card pauses the watch: answering it goes on; the card also offers to stop the watch there"] ++ baskReasons(s, left)
+  }
+}
+
+-- ------------------------------------------------------------------ landing & m_eff (R3-LOOP-LANDING-CONTACT M2)
+
+-- Explicit phase label for the at-rest rule: distinguishes InFlight from Council (phaseName maps
+-- both to "decision").
+export pure func meffPhase(p: Phase) -> string =
+  match p {
+    Docked => "docked",
+    Planned(_) => "planned",
+    InFlight(_) => "in_flight",
+    Survey(_) => "survey",
+    Council(_) => "council",
+    Over(_) => "ended"
+  }
+
+export pure func meffAtRestAllowed(s: GameState) -> Result[bool, Refusal] =
+  match checkAtRestForMeff(s.setup.contactRules, meffPhase(s.phase), s.altitude) {
+    Ok(ok) => Ok(ok),
+    Err(reason) => Err({ key: "meff", reason: reason })
+  }
+
+-- Effective-mass ceiling (c) at the ship's current altitude and local ground density (kg).
+-- In orbit1000 / orbit400, altitudeDensityKgM3 is 0 so the ceiling is M_true (shipContentsKg).
+export pure func localMeffCeilingKg(s: GameState, rhoGround: float) -> float =
+  meffCeilingWith(shipContentsKg(s.ledger.freeMassKg, startMassKg()), altitudeDensityKgM3(s.altitude, rhoGround, s.meffKg, s.params.bubbleRadiusM), s.params.bubbleRadiusM)
+
+export pure func checkMeffChange(s: GameState, targetKg: float, rhoGround: float) -> Result[float, Refusal] = {
+  let rhoLocal = altitudeDensityKgM3(s.altitude, rhoGround, s.meffKg, s.params.bubbleRadiusM);
+  match validateMeffChange(s.setup.contactRules, meffPhase(s.phase), s.altitude, shipContentsKg(s.ledger.freeMassKg, startMassKg()), rhoLocal, s.params.bubbleRadiusM, targetKg) {
+    Ok(m) => Ok(m),
+    Err(reason) => Err({ key: "meff", reason: reason })
   }
 }
