@@ -18,8 +18,8 @@
 #      projection of a question), observe or isEnded (so `show(s.st)`, `let g = s.st` or
 #      an encoder over it fail);
 #   R5 a rendering client imports, from the game, only the client contract and the TUI's own
-#      modules (types, record, draw, screens, hunt_screens, tui, session, picture, media, scope, counsel,
-#      advice) and the ship's star catalogue
+#      modules (types, record, draw, screens, hunt_screens, tui, session, picture, media, scope,
+#      viewbank, counsel, advice) and the ship's star catalogue
 #      (catalogue: measured public astrometry the shell reads from disk, loop-real-chart M1; itself
 #      held to R1-R3 below); session.ail alone may also import state (GameState and nothing
 #      else), step and view, to step the kernel and observe it;
@@ -55,7 +55,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -80,7 +80,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tui session picture media scope catalogue counsel advice"
+  allowed="types record draw screens hunt_screens tui session picture media scope viewbank catalogue counsel advice"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
