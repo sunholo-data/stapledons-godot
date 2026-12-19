@@ -42,9 +42,11 @@ module stapledons/sim/loop/knowledge
 
 import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evidenceOf, evidenceFadedOf, hasGasRecord)
 import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, BadLightAge, BadTravelTime, Refused)
-import stapledons/sim/loop/types (GalaxyView)
-import stapledons/sim/loop/hunt (Hunt, emptyHunt)
-import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy, hzWorldsPerStar)
+import stapledons/sim/loop/types (GalaxyView, Action)
+import stapledons/sim/loop/hunt (Hunt, Forecast, emptyHunt, forecastFor)
+import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy, hzWorldsPerStar, canonDisc)
+import pkg/sunholo/worlds/disc (starsWithin)
+import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, O2, O2CH4, RedEdge, ShortLivedGas, HostFGK, GasFade, GasEpoch, gasFadeOf, noGasFade, cappedLogUniformMeanYr)
 import pkg/sunholo/worlds/ensemble (Node, defaultGrid, priorNodes, mixVectors, reweigh)
 import pkg/sunholo/worlds/baseline (baseline)
@@ -54,7 +56,7 @@ import pkg/sunholo/worlds/dial (Params as WorldParams)
 import pkg/sunholo/worlds/age (AgeFactors, AgeEstimate, AgeNormal, AgeRange, AgeUnknown, ageFactors, paramsWith, habitableNodes, oxygenationYr, complexGate)
 import stapledons/sim/loop/stars (loopStarRows, starAgeEstimate, loopIdOrSelf)
 import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, take, drop, reverse, range)
-import std/math (log, exp)
+import std/math (log, exp, round, floatToInt)
 import std/string (split, startsWith, endsWith, formatFixed)
 import std/option (Option, Some, None)
 import std/map (fromList, member)
@@ -611,4 +613,113 @@ export pure func galaxyOf(k: Knowledge) -> GalaxyView {
     arrivalsLearned: length(k.arrivals),
     mindsTrail: map(\t. n * t, k.trail)
   }
+}
+
+-- ------------------------------------------------------------------ search forecasts (H7, D-217)
+
+-- R3-LOOP-SEARCH H7 (design loop-search-and-advisors.md §B1, OQ-H11, AC-H9): what the ship's own
+-- beliefs expect from a search action, computed strictly from Knowledge (the 1,080 weighted
+-- universes, the ship's hole-density prior, or predictAt) — never the truth (D-68).
+--   SweepProspect(newStars, expected, pAtLeastOne): expected makers' gas finds and P(>= 1) over
+--     the FGK stars in the sphere not yet checked by any sweep, using the same gas rows
+--     learnAllWith reads (faded per D-201 when fading is true).
+--   WatchProspect(forecast): the ship's hole-hunt Forecast (expected holes within 50/100/300 ly,
+--     prior density range, and P(>= 1) within 100 ly).
+--   WorldProspect(prediction): the finder's arrival prediction (predictAt).
+--   NoProspect: actions that are not search actions.
+export type Prospect =
+    SweepProspect(float, float, float)
+  | WatchProspect(Forecast)
+  | WorldProspect(Prediction)
+  | NoProspect
+
+pure func sweepLambdas(k: Knowledge, newFgkStars: float, fading: bool) -> [float] = {
+  let eta = hzWorldsPerStar();
+  if fading then {
+    let fades = fadesOf(map(\nd. nd.params, k.nodes), k.shares);
+    let gases = map(\f. likelihoodRowFaded(IndustrialGas, HostFGK, f), fades);
+    zipWith(\s gas. newFgkStars * eta * dot(s, gas), k.shares, gases)
+  } else {
+    let g = gasRow();
+    map(\s. newFgkStars * eta * dot(s, g), k.shares)
+  }
+}
+
+-- Forecast for a blind sweep over `newFgkStars` FGK stars not yet checked by any sweep:
+--   lambda_u = newFgkStars * eta * dot(s_u, gasRow_u)
+--   expected = sum_u w_u * lambda_u
+--   P(>= 1)  = sum_u w_u * (1 - exp(-lambda_u))
+export pure func sweepProspect(k: Knowledge, newFgkStars: float, fading: bool) -> Prospect =
+  if newFgkStars <= 0.0 then SweepProspect(0.0, 0.0, 0.0)
+  else {
+    let lambdas = sweepLambdas(k, newFgkStars, fading);
+    let expected = sumF(zipWith(\w lam. w * lam, k.weights, lambdas));
+    let pSome = sumF(zipWith(\w lam. w * (1.0 - exp(0.0 - lam)), k.weights, lambdas));
+    SweepProspect(newFgkStars, expected, pSome)
+  }
+
+-- Forecast for a watch of `years` from `pos`: the ship's prior over the literature hole densities
+-- (hunt.forecastFor, OB-239).
+export pure func watchProspect(k: Knowledge, pos: Vec3, years: float) -> Prospect =
+  WatchProspect(forecastFor(k.hunt, pos, years))
+
+pure func discFgkForSweepKey(key: string) -> float = {
+  let r = if key == "G1" then 300.0 else if key == "G2" || key == "G3" then 1000.0 else 0.0;
+  if r <= 0.0 then 0.0 else starsWithin(canonDisc(), r) * 0.20
+}
+
+-- §B1 API: forecast for a legal search action from Knowledge alone (never the truth, D-68).
+-- Callers that hold GameState call sweepProspect (with exact unswept FGK stars across all sweeps
+-- and the game's fading flag) and watchProspect (with the ship's position) directly.
+export pure func prospectOf(k: Knowledge, a: Action) -> Prospect =
+  if a.kind == "holewatch" then watchProspect(k, { x: 0.0, y: 0.0, z: 0.0 }, a.cost.shipYears)
+  else if a.kind == "deepsurvey" && (a.key == "G1" || a.key == "G2" || a.key == "G3") then
+    sweepProspect(k, if a.cost.shipYears <= 0.0 then 0.0 else discFgkForSweepKey(a.key), true)
+  else if a.kind == "lens" || a.kind == "plan" || a.kind == "commit" then
+    WorldProspect(predictAt(k, None, match a.cost.lightAgeOnArrivalYears { Some(l) => l, None => 0.0 }, a.cost.earthYears))
+  else NoProspect
+
+-- Band word for a probability (same cutoffs as counsel.chanceBand: <0.1, <0.4, <0.75).
+export pure func prospectBand(pSome: float) -> string =
+  if pSome <= 0.0 then "none"
+  else if pSome < 0.1 then "long shot"
+  else if pSome < 0.4 then "fair odds"
+  else if pSome < 0.75 then "likely"
+  else "near certain"
+
+pure func pad3k(n: int) -> string = if n < 10 then "00${show(n)}" else if n < 100 then "0${show(n)}" else show(n)
+pure func groupedCount(x: float) -> string = {
+  let n = floatToInt(round(x));
+  if n < 1000 then show(n)
+  else if n < 1000000 then "${show(n / 1000)},${pad3k(n % 1000)}"
+  else "${show(n / 1000000)},${pad3k((n / 1000) % 1000)},${pad3k(n % 1000)}"
+}
+pure func expectedText(x: float) -> string =
+  if x <= 0.0 then "0"
+  else if x < 0.01 then formatFixed(x, 3)
+  else if x < 1.0 then formatFixed(x, 2)
+  else if x < 10.0 then formatFixed(x, 1)
+  else formatFixed(x, 0)
+pure func chancePctText(p: float) -> string =
+  if p <= 0.0 then "0%"
+  else if p < 0.01 then "${formatFixed(100.0 * p, 2)}%"
+  else if p < 0.1 then "${formatFixed(100.0 * p, 1)}%"
+  else "${formatFixed(100.0 * p, 0)}%"
+
+-- Forecast line shown on sweep cards (D-21, OQ-H11: bound numbers + band word, never "recommended").
+export pure func sweepForecastLine(p: Prospect) -> string = match p {
+  SweepProspect(newStars, expFinds, pSome) =>
+    if newStars <= 0.0 then "forecast (makers' gas): expected 0 finds, P(>=1) 0% (0 unswept stars)"
+    else "forecast (makers' gas, ${prospectBand(pSome)}): expected ${expectedText(expFinds)} finds, P(>=1) ${chancePctText(pSome)} (${groupedCount(newStars)} unswept stars)",
+  _ => ""
+}
+
+-- Watch forecast summary line matching sweepForecastLine's band word (D-21, OQ-H11).
+export pure func watchForecastLine(p: Prospect) -> string = match p {
+  WatchProspect(f) => {
+    let lo100 = nthOr(f.lo, 1, 0.0);
+    let hi100 = nthOr(f.hi, 1, 0.0);
+    "forecast (100 ly, ${prospectBand(0.5 * (f.chanceLo + f.chanceHi))}): expected ${formatFixed(lo100, 2)}-${formatFixed(hi100, 2)} holes, P(>=1) ${chancePctText(f.chanceLo)}-${chancePctText(f.chanceHi)}"
+  },
+  _ => ""
 }
