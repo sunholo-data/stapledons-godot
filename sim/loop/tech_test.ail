@@ -1,0 +1,360 @@
+module stapledons/sim/loop/tech_test
+
+-- R3-LOOP-TECH T1 / T2 / T2s checks (design_docs/planned/r3/loop-tech.md; D-197, D-198, D-21, D-68):
+--   AC-T3:  BEAM-1..BEAM-11 link budget & cancellation-free Doppler check values.
+--   AC-T4:  bit-rate delivery on newest-light clock while in beam; off-plan light lost; outbound
+--           push leaves Coming; homeward leg completes; mid-span silence stops collection accurately.
+--   AC-T5:  earth_link.inBeam & triangle excess windowOf unchanged (60 y sideways from 40 ly; 0 on ray).
+--   AC-T6:  canon 12 rows + study lessons, sources/catches, hot radiators in Not in the tree (TECH-1..15).
+--   AC-T7:  shared gap closure with study.ail (no double-counting).
+--   AC-T9:  bound D-21 costs and reasons on build actions; u.<id> key never collides with legacy u.
+--   AC-T10: tech_screens renders cleanly at 48, 60, 80, 100, 160 cols; every glyph 1 cell; no sigma/support leak.
+--   AC-T13: SUP-1..SUP-5 via sim/loop/society.ail (ScalarSupport).
+--   AC-T14: beaming threshold 0.2, answering threshold 0.5, repeats while beaming.
+--   AC-T15: emission-time sendingAt(t_e); twin TechStates differing only in future upheavals / current
+--           sigma produce byte-identical TechView; silence/news visible only once light arrives.
+--   AC-T16: Earth starts at 1; 232 y no contact loses beam; deterministic upheaval stream; fate at N.
+--
+-- Usage:
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry techVm --args-json 0 sim/loop/tech_test.ail
+--   make loop-tech-test
+
+import stapledons/sim/loop/tech (
+  techRulesNow, techPanelKey,
+  txPowerW, wavelengthM, blueprintBits,
+  dopplerApproaching, dopplerReceding, dopplerFor,
+  photonRateAtRest, photonRate, beamRadiusAu,
+  beamTimeEarthSeconds, beamTimeEarthHours, beamTimeEarthDays,
+  deliveryShipHours, deliveryShipDays, deliveryShipYears,
+  hotRadiatorsPhysics, notInTree, hotRadiatorsArchiveReason,
+  techCatalogue, techSpecById, buildKeyOf, isBuildTechKey, idFromBuildKey,
+  earthUpheavalsIn, earthProgrammeFor, newTechState, defaultTechState,
+  announceEarthProgramme, ensureUpheavalsThrough, withEarthUpheavals,
+  recordEarthContact, applyEarthFate,
+  earthSupportAtYears, earthSigmaPpmAt, sendingAt, answeringAt,
+  linkAtEmission, earthInBeamAt, earthOutReasonAt, earthWindowYears,
+  activeEmittedYears, advanceBeamDelivery,
+  sharedGapEffect, canBuildItem, buildActions, buildTech,
+  observeTech
+)
+import stapledons/sim/loop/tech_screens (
+  techPanelKey as screenPanelKey, techGlyphs, techBarHint,
+  renderBeamsStrip, renderTechDetail, renderTechPanel
+)
+import stapledons/sim/loop/draw (cellOf, lineCells, lineText, renderLines)
+import stapledons/sim/loop/society (
+  defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm,
+  gainPlanPpm, gainRelayPpm, gainArrivalPpm,
+  periodicSteadyState, firstDayBelow, ppmScale, daysOfYears
+)
+import stapledons/sim/loop/study (noLessons, addYears)
+import stapledons/sim/loop/types (TechView, BeamView, TechItemView, Action, Event)
+import stapledons/sim/earth_link (emptyLink, sendPlan)
+import pkg/sunholo/relativity/optics (Vec3 as OptVec3)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (length, all, any, map, find, filter)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, contains, formatFixed, charCode as stdCharCode)
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func nearRel(a: float, b: float, tol: float) -> bool =
+  let denom = if absF(b) > 1.0e-12 then absF(b) else 1.0 in
+  absF(a - b) / denom <= tol
+pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
+pure func nearInt(a: int, b: int, tol: int) -> bool = absInt(a - b) <= tol
+
+pure func line(name: string, ok: bool) -> string =
+  if ok then "${name} ok" else "${name} FAIL"
+
+-- ------------------------------------------------------------------ AC-T6: catalogue & TECH-1..15
+
+pure func checkTechCatalogueCanon() -> bool =
+  let cat = techCatalogue() in
+  let hasBask = match techSpecById("basking") { Some(s) => s.source == "known" && s.reachable, None => false } in
+  let hasBrine = match techSpecById("brine_membranes") { Some(s) => s.buildKg == 270.0 && s.gapShareWater == 0.5 && s.reachable, None => false } in
+  let hasElectro = match techSpecById("electro_food") { Some(s) => s.buildKg == 130.0 && s.gapShareGarden == 0.15 && s.reachable, None => false } in
+  let hasLight = match techSpecById("light_to_food") { Some(s) => s.buildKg == 600.0 && s.gapShareGarden == 0.5 && s.gapShareWater == 0.2, None => false } in
+  let allHaveCatch = all(\s. s.catchText != "" && s.sourceGlyph != "", cat) in
+  let nit = notInTree() in
+  let hasHotRad = any(\x. x == "hot radiators", nit) in
+  let hasWarp = any(\x. x == "warp", nit) in
+  let hasZpe = any(\x. x == "zero-point energy", nit) in
+  let hp = hotRadiatorsPhysics() in
+  let techChecks =
+    nearRel(hp.wallAreaOnePctM2, 1256.64, 0.002) &&
+    nearRel(hp.massOnePctKg, 3644.25, 0.002) &&
+    nearRel(hp.heatAddedMw, 60.568, 0.002) &&
+    nearRel(hp.baskAddedKgPerY, 0.02127, 0.002) &&
+    nearRel(hp.shareForCanonPct, 70.53, 0.002) &&
+    nearRel(hp.massForCanonT, 257.04, 0.002) &&
+    nearRel(hp.paybackYears, 171358.2, 0.002) &&
+    nearRel(hp.repay60yTempK, 7310.4, 0.002) in
+  length(cat) == 13 &&
+  hasBask && hasBrine && hasElectro && hasLight &&
+  allHaveCatch && hasHotRad && hasWarp && hasZpe &&
+  hotRadiatorsArchiveReason() != "" &&
+  techChecks &&
+  techPanelKey() == "B" && screenPanelKey() == "B" &&
+  techRulesNow() == 1
+
+-- ------------------------------------------------------------------ AC-T3: BEAM-1..BEAM-11
+
+pure func checkBeamBudget() -> bool =
+  let bits = blueprintBits() in
+  -- BEAM-1: 4.37 ly (alpha Cen)
+  let r1 = photonRateAtRest(4.37) in
+  let t1 = beamTimeEarthSeconds(4.37, bits) in
+  -- BEAM-2: 100 ly
+  let r2 = photonRateAtRest(100.0) in
+  let t2 = beamTimeEarthHours(100.0, bits) in
+  -- BEAM-3: 202 ly
+  let r3 = photonRateAtRest(202.0) in
+  let t3 = beamTimeEarthDays(202.0, bits) in
+  -- BEAM-4: 1,000 ly
+  let r4 = photonRateAtRest(1000.0) in
+  let t4 = beamTimeEarthDays(1000.0, bits) in
+  -- BEAM-5: 3,000 ly
+  let r5 = photonRateAtRest(3000.0) in
+  let t5 = beamTimeEarthDays(3000.0, bits) in
+  -- BEAM-6: beam radius at 1,000 ly
+  let rad6 = beamRadiusAu(1000.0) in
+  -- BEAM-7..11: Doppler at 1,000 ly
+  let dRest = dopplerFor(1.0, false) in
+  let dRec7 = dopplerReceding(7.09) in
+  let dRec148 = dopplerReceding(148.0) in
+  let dApp7 = dopplerApproaching(7.09) in
+  let dApp148 = dopplerApproaching(148.0) in
+  let t7 = deliveryShipDays(1000.0, dRest, bits) in
+  let t8 = deliveryShipYears(1000.0, dRec7, bits) in
+  let t9 = deliveryShipYears(1000.0, dRec148, bits) in
+  let t10 = deliveryShipHours(1000.0, dApp7, bits) in
+  let t11 = deliveryShipHours(1000.0, dApp148, bits) in
+  -- Cancellation check: approaching * receding == 1.0 exactly even at gamma = 148
+  let unitCheck = nearRel(dApp148 * dRec148, 1.0, 1.0e-12) && nearRel(dApp7 * dRec7, 1.0, 1.0e-12) in
+  nearRel(r1, 1.817e10, 0.01) && nearRel(t1, 55.0, 0.02) &&
+  nearRel(r2, 3.469e7, 0.01) && nearRel(t2, 8.0, 0.02) &&
+  nearRel(r3, 8.503e6, 0.01) && nearRel(t3, 1.36, 0.03) &&
+  nearRel(r4, 3.469e5, 0.01) && nearRel(t4, 33.4, 0.02) &&
+  nearRel(r5, 3.855e4, 0.01) && nearRel(t5, 300.2, 0.02) &&
+  nearRel(rad6, 7.72, 0.02) &&
+  nearRel(dRec7, 0.0709, 0.02) && nearRel(t8, 1.29, 0.02) &&
+  nearRel(dRec148, 0.00338, 0.02) && nearRel(t9, 27.0, 0.02) &&
+  nearRel(dApp7, 14.11, 0.02) && nearRel(t10, 56.75, 0.02) &&
+  nearRel(dApp148, 296.0, 0.02) && nearRel(t11, 2.70, 0.02) &&
+  nearRel(t7, 33.4, 0.02) &&
+  unitCheck
+
+-- ------------------------------------------------------------------ AC-T5: earth_link geometry
+
+pure func checkBeamGeometry() -> bool =
+  let sol: OptVec3 = { x: 0.0, y: 0.0, z: 0.0 } in
+  let portA: OptVec3 = { x: 40.0, y: 0.0, z: 0.0 } in
+  let portB: OptVec3 = { x: 40.0, y: 30.0, z: 0.0 } in
+  let portRay: OptVec3 = { x: 100.0, y: 0.0, z: 0.0 } in
+  let l0 = sendPlan(emptyLink(), 1, "A", sol, portA, 0.0, 0.0, 45.0) in
+  let ts = defaultTechState(7) in
+  -- At portA at t=45, light left at t_e = 5 >= beamFrom(0) -> in beam!
+  let inAtA = earthInBeamAt(l0, ts, 45.0, { x: 40.0, y: 0.0, z: 0.0 }, None) in
+  -- On the ray beyond portA at (100, 0, 0), t=120 -> in beam!
+  let inOnRay = earthInBeamAt(l0, ts, 120.0, { x: 100.0, y: 0.0, z: 0.0 }, None) in
+  -- Sideways turn from portA (40,0,0) to portB (40,30,0), legT=30 -> triangle excess = |A| + |B| - |B - A| = 40 + 50 - 30 = 60 y!
+  let legSide = { planId: 2, from: portA, port: portB, t0: 45.0, legT: 30.0, flying: false } in
+  let winSide = earthWindowYears(l0, legSide) in
+  -- Continuing along Sol-A ray from portA (40,0,0) to (100,0,0), legT=60 -> triangle excess = 0 y!
+  let legRay = { planId: 2, from: portA, port: portRay, t0: 45.0, legT: 60.0, flying: false } in
+  let winRay = earthWindowYears(l0, legRay) in
+  inAtA && inOnRay &&
+  nearRel(winSide, 60.0, 0.01) &&
+  absF(winRay) < 0.01
+
+-- ------------------------------------------------------------------ AC-T4: beam delivery
+
+pure func checkBeamDelivery() -> bool =
+  let ts0 = announceEarthProgramme(defaultTechState(7), 10.0) in
+  let brineReady = match find(\p. p.id == "brine_membranes", ts0.programme) { Some(p) => p.readyYear, None => 9999.0 } in
+  -- 1. Before readyYear: zero bits delivered even while in beam.
+  let dBefore = advanceBeamDelivery(ts0, brineReady - 5.0, brineReady - 0.1, 1000.0, true, None, 1.0, brineReady + 999.9, 31.0) in
+  let bBefore = match find(\p. p.id == "brine_membranes", dBefore.state.programme) { Some(p) => p.bitsReceived, None => 0.0 - 1.0 } in
+  -- 2. Off-plan (geomInBeam = false): light emitted after readyYear is lost!
+  let dOff = advanceBeamDelivery(dBefore.state, brineReady, brineReady + 1.0, 1000.0, false, Some("off_line"), 2.0, brineReady + 1001.0, 32.0) in
+  let bOff = match find(\p. p.id == "brine_membranes", dOff.state.programme) { Some(p) => p.bitsReceived, None => 0.0 - 1.0 } in
+  let beamOffEv = any(\e. e.kind == "beam", dOff.events) in
+  -- 3. Outbound push at 1,000 ly (gamma=148, D=0.00338): 1 ship year advances emitted light by only ~0.00338 y (~1.23 d < 33.4 d), leaves it Coming!
+  let dOut = dopplerReceding(148.0) in
+  let dPush = advanceBeamDelivery(ts0, brineReady, brineReady + dOut, 1000.0, true, None, 1.0, brineReady + 1001.0, 31.0) in
+  let itPush = find(\p. p.id == "brine_membranes", dPush.state.programme) in
+  let pushStillComing = match itPush { Some(p) => not p.received && p.bitsReceived > 0.0 && p.bitsReceived < p.bitsTotal, None => false } in
+  -- 4. Homeward leg (1 y emitted light at 1,000 ly needs only 33.4 d = 0.091 y -> completes cleanly!).
+  let dHome = advanceBeamDelivery(dPush.state, brineReady + dOut, brineReady + 1.0, 1000.0, true, None, 2.0, brineReady + 1002.0, 32.0) in
+  let homeDone = match find(\p. p.id == "brine_membranes", dHome.state.programme) { Some(p) => p.received, None => false } in
+  let techEv = any(\e. e.kind == "tech", dHome.events) in
+  -- 5. Mid-span silence: Earth has NO contact and hits 0.2 at 232 y -> activeEmittedYears over [0, 300] == ~232 y, NOT 300 y!
+  let act0 = activeEmittedYears(defaultTechState(42), 0.0, 300.0) in
+  bBefore == 0.0 &&
+  bOff == 0.0 && beamOffEv &&
+  pushStillComing &&
+  homeDone && techEv &&
+  act0 > 230.0 && act0 < 234.0
+
+-- ------------------------------------------------------------------ AC-T7 & AC-T9: shared gap & build card
+
+pure func checkSharedGapAndCosts() -> bool =
+  let ts0 = announceEarthProgramme(defaultTechState(7), 10.0) in
+  let brineReady = match find(\p. p.id == "brine_membranes", ts0.programme) { Some(p) => p.readyYear, None => 9999.0 } in
+  let dDone = advanceBeamDelivery(ts0, brineReady, brineReady + 2.0, 100.0, true, None, 5.0, brineReady + 102.0, 35.0) in
+  let tsRecv = dDone.state in
+  -- Without study: brine membranes closes full 0.5 of gap from water=0.80 -> +0.10 (to 0.90), cost 270 kg
+  let acts0 = buildActions(tsRecv, noLessons(), 0.80, 0.70, 50000.0) in
+  let brineActOpt = find(\a. a.target == "brine_membranes", acts0) in
+  let cardOk = match brineActOpt {
+    Some(a) => a.key == "u.brine_membranes" && a.key != "u" && a.cost.massKg == 270.0 && length(a.reasons) >= 3,
+    None => false
+  } in
+  let keyCheck = isBuildTechKey("u.brine_membranes") && idFromBuildKey("u.brine_membranes") == "brine_membranes" && not isBuildTechKey("u") && not isBuildTechKey("u.warp") in
+  -- With heavy microbial study (100 y -> ~100% of microbial lesson = 0.5 water already closed!):
+  -- Building Earth's brine membranes adds 0.0 water delta (never double-counted!)
+  let fullMicro = addYears(noLessons(), "microbial", 100.0) in
+  let bSpec = match techSpecById("brine_membranes") { Some(s) => s, None => { id: "", name: "", canonRow: "", origin: None, source: "", sourceGlyph: "", effectKind: "", gapShareWater: 0.0, gapShareGarden: 0.0, buildKg: 0.0, catchText: "", reachable: false, sharesWithStudy: "" } } in
+  let effStudied = sharedGapEffect(tsRecv, bSpec, fullMicro, 0.90, 0.70) in
+  -- Without study: build succeeds, spends 270 kg, updates water 0.80 -> 0.90, and cannot be built twice.
+  let bRes = buildTech(tsRecv, "brine_membranes", noLessons(), 0.80, 0.70, 50000.0, 5.0, 100.0, 35.0, 90.0) in
+  let buildOk = match bRes {
+    Ok(r) =>
+      nearRel(r.waterAfter, 0.90, 1.0e-9) &&
+      r.spentKg == 270.0 &&
+      any(\e. e.kind == "build", r.events) &&
+      not canBuildItem(r.state, "brine_membranes", 50000.0),
+    Err(_) => false
+  } in
+  -- Insufficient free mass refuses cleanly
+  let poorFail = match buildTech(tsRecv, "brine_membranes", noLessons(), 0.80, 0.70, 100.0, 5.0, 100.0, 35.0, 90.0) {
+    Err(_) => true, Ok(_) => false
+  } in
+  cardOk && keyCheck && absF(effStudied.waterDelta) < 1.0e-4 && buildOk && poorFail
+
+-- ------------------------------------------------------------------ AC-T13..AC-T16: support (society.ail)
+
+pure func checkSupportPhysicsAndGates() -> bool =
+  let h = defaultHalfLifeDays() in
+  -- SUP-1..SUP-4 steady states (ppm) via society.ail
+  let s1p = periodicSteadyState(10.0, gainPlanPpm(), h) in
+  let s1r = periodicSteadyState(10.0, gainRelayPpm(), h) in
+  let s2p = periodicSteadyState(50.0, gainPlanPpm(), h) in
+  let s2r = periodicSteadyState(50.0, gainRelayPpm(), h) in
+  let s3p = periodicSteadyState(200.0, gainPlanPpm(), h) in
+  let s3r = periodicSteadyState(200.0, gainRelayPpm(), h) in
+  let s4p = periodicSteadyState(1000.0, gainPlanPpm(), h) in
+  let s4r = periodicSteadyState(1000.0, gainRelayPpm(), h) in
+  -- SUP-5: from 1.0 with no contact -> 0.5 at 100 y, below 0.2 at ~232 y
+  let dHalf = firstDayBelow(ppmScale(), h, 500000, 100000) in
+  let dBeam = firstDayBelow(ppmScale(), h, beamThresholdPpm(), 200000) in
+  let ts = defaultTechState(9) in
+  -- AC-T16: Earth starts at 1,000,000 ppm, beams at 0 y and 230 y, stops by 233 y with no contact
+  let startOk = earthSigmaPpmAt(ts, 0.0) == ppmScale() && sendingAt(ts, 0.0) && answeringAt(ts, 0.0) in
+  let decayBeamOk = sendingAt(ts, 230.0) && not sendingAt(ts, 233.0) && not answeringAt(ts, 101.0) in
+  -- Contact at 240 y (plan, g=0.25) lifts sigma above 0.2 and restarts beam!
+  let tsContact = recordEarthContact(ts, 1, 240.0, "plan") in
+  let resumeOk = not sendingAt(tsContact, 239.0) && sendingAt(tsContact, 240.0) in
+  -- Upheaval at 50 y (revolution, h=0.5) cuts sigma in half immediately on Earth's clock
+  let tsUp = withEarthUpheavals(ts, [{ year: 50.0, kind: "revolution", words: "unrest and upheaval on Earth" }]) in
+  let upBefore = earthSigmaPpmAt(tsUp, 49.0) in
+  let upAfter = earthSigmaPpmAt(tsUp, 50.0) in
+  let upDropOk = upAfter * 2 <= upBefore + 5000 && upAfter * 2 >= upBefore - 5000 in
+  -- Earth fate at N: scorched permanently ends beam at N; saved leaves beam alive!
+  let tsScorched = applyEarthFate(ts, 100.0, "scorched") in
+  let tsSaved = applyEarthFate(ts, 100.0, "saved") in
+  let fateOk = sendingAt(tsScorched, 99.0) && not sendingAt(tsScorched, 100.0) && sendingAt(tsSaved, 100.0) in
+  -- Deterministic upheaval stream per seed
+  let uA = earthUpheavalsIn(7, 0.0, 2000.0) in
+  let uB = earthUpheavalsIn(7, 0.0, 2000.0) in
+  let streamOk = uA == uB in
+  nearInt(s1p.after, 830000, 15000) && nearInt(s1p.before, 780000, 15000) &&
+  nearInt(s1r.after, 940000, 15000) && nearInt(s1r.before, 870000, 15000) &&
+  nearInt(s2p.after, 530000, 15000) && nearInt(s2p.before, 380000, 15000) &&
+  nearInt(s2r.after, 770000, 15000) && nearInt(s2r.before, 550000, 15000) &&
+  nearInt(s3p.after, 310000, 15000) && nearInt(s3p.before, 80000, 15000) &&
+  nearInt(s3r.after, 570000, 15000) && nearInt(s3r.before, 140000, 15000) &&
+  nearInt(s4p.after, 250000, 15000) && nearInt(s4p.before, 0, 5000) &&
+  nearInt(s4r.after, 500000, 15000) && nearInt(s4r.before, 0, 5000) &&
+  nearInt(dHalf, daysOfYears(100.0), 400) &&
+  nearInt(dBeam, daysOfYears(232.0), 400) &&
+  startOk && decayBeamOk && resumeOk && upDropOk && fateOk && streamOk
+
+-- ------------------------------------------------------------------ AC-T15: D-68 hiding & twin states
+
+pure func checkSupportHiddenTwin() -> bool =
+  let sol: OptVec3 = { x: 0.0, y: 0.0, z: 0.0 } in
+  let port: OptVec3 = { x: 100.0, y: 0.0, z: 0.0 } in
+  let l0 = sendPlan(emptyLink(), 1, "P", sol, port, 0.0, 0.0, 105.0) in
+  let posShip: Vec3 = { x: 100.0, y: 0.0, z: 0.0 } in
+  -- At ship Earth year t = 250, distance = 100 ly -> newest light te = 150!
+  let base = announceEarthProgramme(defaultTechState(7), 10.0) in
+  -- Twin A (no recent contact): future upheaval at E.Y. 180 (drops sigma 0.287->0.144<0.2!) and fate "scorched" at E.Y. 200
+  let twinA = applyEarthFate(withEarthUpheavals(base, [{ year: 180.0, kind: "revolution", words: "unrest and upheaval on Earth" }]), 200.0, "scorched") in
+  let twinB = base in
+  let vA = observeTech(twinA, l0, 250.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let vB = observeTech(twinB, l0, 250.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  -- At t = 250 (te = 150), twins MUST be byte-identical (no leak of future upheaval or fate)!
+  let twinEqual = vA == vB in
+  -- At t = 280 (te = 180), without recent contact the revolution cuts sigma below 0.2 -> BOTH news AND silence appear!
+  let vA180 = observeTech(twinA, l0, 280.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let newsSilentAt180 = match vA180.beams { b :: _ => b.news == Some("unrest and upheaval on Earth") && not b.inBeam && b.reason == "silent", [] => false } in
+  -- With a relay contact at E.Y. 170 (lifts sigma to ~0.65), revolution at 180 halves it to ~0.31 > 0.2 -> news visible, STILL in beam!
+  let twinARelay = recordEarthContact(twinA, 9, 170.0, "relay") in
+  let vAR180 = observeTech(twinARelay, l0, 280.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let newsBeamAt180 = match vAR180.beams { b :: _ => b.news == Some("unrest and upheaval on Earth") && b.inBeam, [] => false } in
+  -- At t = 300 (te = 200), fate IS visible AND beam reads out ("silent") even with the relay contact!
+  let vA200 = observeTech(twinARelay, l0, 300.0, posShip, None, 1.0, noLessons(), 0.8, 0.7, 50000.0, 0.020, 1, "") in
+  let fateAt200 = match vA200.beams { b :: _ => not b.inBeam && b.reason == "silent" && b.news == Some("Earth lost: scorched"), [] => false } in
+  twinEqual && newsSilentAt180 && newsBeamAt180 && fateAt200
+
+-- ------------------------------------------------------------------ AC-T10: screens at 48-160 cols
+
+pure func checkTechScreens() -> bool =
+  let sol: OptVec3 = { x: 0.0, y: 0.0, z: 0.0 } in
+  let port: OptVec3 = { x: 202.0, y: 0.0, z: 0.0 } in
+  let l0 = sendPlan(emptyLink(), 1, "P", sol, port, 0.0, 0.0, 205.0) in
+  let ts0 = announceEarthProgramme(defaultTechState(7), 10.0) in
+  let ts1 = withEarthUpheavals(recordEarthContact(ts0, 1, 140.0, "plan"), [{ year: 200.0, kind: "revolution", words: "unrest at home" }]) in
+  let brineReady = match find(\p. p.id == "brine_membranes", ts1.programme) { Some(p) => p.readyYear, None => 9999.0 } in
+  let ts2 = (advanceBeamDelivery(ts1, brineReady, brineReady + 5.0, 202.0, true, None, 5.0, brineReady + 207.0, 35.0)).state in
+  let tv = observeTech(ts2, l0, 414.0, { x: 202.0, y: 0.0, z: 0.0 }, None, 1.0, noLessons(), 0.8, 0.7, 48200.0, 0.020, 1, "") in
+  let widths = [48, 60, 80, 100, 160] in
+  let widthOk = all(\w.
+    let lines = renderTechPanel(tv, 1, w) in
+    length(lines) >= 8 && all(\l. lineCells(l) == w, lines),
+    widths) in
+  let glyphsOk = all(\g. cellOf(stdCharCode(g)) == 1, techGlyphs()) in
+  let plain = renderLines(false, renderTechPanel(tv, 1, 100)) in
+  let noLeak = not contains(plain, "sigma") && not contains(plain, "σ") && not contains(plain, "support") in
+  let hasContent = contains(plain, "BEAMS") && contains(plain, "BUILT") && contains(plain, "hot radiators") in
+  let hintText = lineText(techBarHint(tv)) in
+  let hintOk = contains(hintText, "[B]") && contains(hintText, "tech") in
+  widthOk && glyphsOk && noLeak && hasContent && hintOk
+
+-- ------------------------------------------------------------------ named test blocks & VM entry
+
+test "techCatalogueCanon" { assert checkTechCatalogueCanon() }
+test "beamBudget" { assert checkBeamBudget() }
+test "beamGeometry" { assert checkBeamGeometry() }
+test "beamDelivery" { assert checkBeamDelivery() }
+test "techSharedGapAndCosts" { assert checkSharedGapAndCosts() }
+test "supportPhysicsAndGates" { assert checkSupportPhysicsAndGates() }
+test "supportHiddenTwin" { assert checkSupportHiddenTwin() }
+test "techScreensWidths" { assert checkTechScreens() }
+
+export func techVm(_u: int) -> string =
+  let results = [
+    ("techCatalogueCanon", checkTechCatalogueCanon()),
+    ("beamBudget", checkBeamBudget()),
+    ("beamGeometry", checkBeamGeometry()),
+    ("beamDelivery", checkBeamDelivery()),
+    ("techSharedGapAndCosts", checkSharedGapAndCosts()),
+    ("supportPhysicsAndGates", checkSupportPhysicsAndGates()),
+    ("supportHiddenTwin", checkSupportHiddenTwin()),
+    ("techScreensWidths", checkTechScreens())
+  ] in
+  let lines = map(\p. match p { (n, ok) => line(n, ok) }, results) in
+  let okAll = all(\p. match p { (_, ok) => ok }, results) in
+  join("\n", lines ++ [if okAll then "tech-ok" else "tech-FAIL"])
