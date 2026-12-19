@@ -1,0 +1,345 @@
+poll_watchdog: process_pid=98782
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+instr_stim 1 0 485 12666 6333
+instr_stim 2 0 69 22240 11120
+instr_stim 3 0 79 22240 3604
+instr_stim 4 0 89 22240 7986
+instr_stim 5 0 66 22240 5134
+instr_stim 6 0 293 22240 120
+instr_stim 7 0 1160 22240 3066
+instr_stim 8 0 67 22240 3231
+instr_stim 9 0 63 22240 6843
+instr_stim 10 0 65 15972 7659
+instr_stim 11 0 68 15972 4249
+instr_stim 12 0 68 15972 3698
+instr_stim 13 0 60 29974 14987
+instr_stim 14 0 63 22240 6256
+instr_stim 15 0 163 22240 3077
+instr_stim 16 0 63 22240 8345
+instr_stim 17 0 55 22240 7103
+instr_stim 18 0 67 22240 10593
+instr_stim 19 0 63 22240 230
+instr_stim 20 0 90 29244 14622
+instr_stim 21 0 64 22240 1771
+instr_stim 22 0 66 22240 9296
+instr_stim 23 0 64 48530 24265
+instr_stim 24 0 66 29244 7716
+instr_stim 25 1 120 29244 5555
+instr_app 25 1255732
+ok late_poll_stimulus
+late_stream fixture pid=98865 pgid=98865
+late_stream begin 1 52650 29244
+late_stream end 1 0 2336
+late_stream begin 2 132867 50000
+late_stream end 2 0 9571
+late_stream begin 3 154998 29974
+late_stream end 3 0 2055
+late_stream begin 4 204781 29974
+late_stream end 4 0 2109
+late_stream begin 5 253138 29244
+late_stream end 5 0 534
+late_stream begin 6 313180 29244
+late_stream end 6 0 2110
+late_stream begin 7 434878 50000
+late_stream end 7 0 2188
+late_stream begin 8 437165 29974
+late_stream end 8 0 36
+late_stream begin 9 455306 29974
+late_stream end 9 0 2276
+late_stream begin 10 505534 29974
+late_stream end 10 0 354
+late_stream begin 11 614490 50000
+late_stream end 11 0 8847
+late_stream begin 12 623441 48530
+late_stream end 12 0 49
+late_stream begin 13 662824 48530
+late_stream end 13 0 4629
+late_stream begin 14 710071 48530
+late_stream end 14 0 8299
+late_stream begin 15 767350 48530
+late_stream end 15 0 5466
+late_stream begin 16 808855 48530
+late_stream end 16 0 395
+late_stream begin 17 850193 34620
+late_stream end 17 0 412
+late_stream begin 18 919204 38334
+late_stream end 18 0 1168
+late_stream begin 19 999022 50000
+late_stream end 19 0 4036
+late_stream begin 20 1003404 48530
+late_stream end 20 0 67
+late_stream begin 21 1056305 48530
+late_stream end 21 0 762
+late_stream begin 22 1116988 48530
+late_stream end 22 0 2150
+late_stream begin 23 1158130 48530
+late_stream end 23 0 322
+late_stream begin 24 1241230 50000
+late_stream end 24 0 2099
+late_stream begin 25 1286670 50000
+late_stream end 25 0 2112
+late_stream begin 26 1306703 50000
+late_stream end 26 0 806
+late_stream begin 27 1353229 50000
+late_stream end 27 0 370
+late_stream begin 28 1406028 50000
+late_stream end 28 0 491
+late_stream begin 29 1470484 50000
+late_stream end 29 0 3453
+late_stream begin 30 1502700 50000
+late_stream end 30 0 367
+late_stream begin 31 1556496 50000
+late_stream end 31 0 2097
+late_stream begin 32 1603578 50000
+late_stream end 32 0 2358
+late_stream begin 33 1668666 50000
+late_stream end 33 0 2096
+late_stream begin 34 1700077 50000
+late_stream end 34 0 2360
+late_stream begin 35 1806472 50000
+late_stream end 35 0 1491
+late_stream begin 36 1808056 50000
+late_stream end 36 0 254
+late_stream begin 37 1852324 50000
+late_stream end 37 0 285
+late_stream begin 38 1900955 50000
+late_stream end 38 0 2767
+late_stream begin 39 1981022 50000
+late_stream end 39 0 6697
+late_stream begin 40 2018739 50000
+late_stream end 40 -1 56778
+ok late_stream_no_newline
+ok late_bound
+ok late_timeout
+ok late_send_during_inflight
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:54)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:55)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:57)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:57)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:57)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:57)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:60)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:111)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:112)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:113)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:114)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:111)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:112)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:113)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:114)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:111)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:112)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:113)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:114)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:123)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:125)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+WARNING: Loaded resource as image file, this will not work on export: 'res://ui/theme/ink_panel.png'. Instead, import the image file as an Image resource and load it normally as a resource.
+     at: load_from_file (core/io/image.cpp:2780)
+     GDScript backtrace (most recent call first):
+         [0] _panel (res://ui/stapledon_theme.gd:204)
+         [1] build (res://ui/stapledon_theme.gd:125)
+         [2] theme (res://ui/stapledon_theme.gd:42)
+         [3] _init (res://ui/credits.gd:34)
+         [4] @implicit_new (res://ui/galaxy_map.gd:212)
+         [5] _late_map_boundary (res://tests/test_sim_late_reply.gd:334)
+         [6] _run (res://tests/test_sim_late_reply.gd:105)
+ok late_map_boundary
+ok late_tour_boundary
+ok late_order_identity
+ok late_child_exit
+ok late_child_exit_race
+ok late_cleanup_cursor
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=40089 super_entries=1 super_us=1974 window_us=50003 elapsed_us=11941
+ok late_partial_reply
+late-reply stimulus: samples=124 q90_us=41194 max_us=157542 bound_min_us=12666 bound_max_us=50000 force_inconclusive=0
+sim-late-reply: 12 passed, 0 failures

@@ -62,7 +62,10 @@ func tour(pipelined: bool, catalogue) -> Dictionary:
 		ok = ok and c.skip_stage()
 	var steps := 0
 	while ok and steps < 20000 and not (c.dwell_left > 0.0 and c.dwell_left < c.DWELL_SECONDS - 0.5):
+		var late_before := sim.late_skips
 		ok = c.step()
+		if sim.late_skips > late_before:
+			OS.delay_msec(roundi(1000.0 / c.TICK_HZ))
 		steps += 1
 	ok = ok and sim.drain()
 	var out := {"ok": ok, "steps": steps, "state": str(sim.world.journey.state), "sent": JSON.stringify(sim.sent_log), "world": JSON.stringify(sim.world)}

@@ -1,0 +1,25 @@
+evidence_dir=.godot/tmp/7bk-load/run.uEj9VL
+run 1 load { 10.89 9.76 12.00 }
+run 1 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 25 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=41838 super_entries=1 super_us=1286 window_us=50005 elapsed_us=9492
+late-reply stimulus: samples=130 q90_us=24831 max_us=65103 bound_min_us=40072 bound_max_us=50000 force_inconclusive=0
+run 2 load { 20.71 12.36 12.85 }
+run 2 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk-load/run.uEj9VL/run-2.log)
+late-reply-test: red log kept at .godot/tmp/late-reply-red/late-reply-20261204T092842Z-96584.log
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=45696 super_entries=1 super_us=1251 window_us=50003 elapsed_us=5598
+late-reply stimulus: samples=121 q90_us=29567 max_us=143798 bound_min_us=10000 bound_max_us=50000 force_inconclusive=0
+run 3 load { 22.56 13.75 13.34 }
+run 3 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=41853 super_entries=1 super_us=2313 window_us=50004 elapsed_us=10507
+late-reply stimulus: samples=135 q90_us=22955 max_us=47103 bound_min_us=36204 bound_max_us=50000 force_inconclusive=0
+run 4 load { 23.20 14.76 13.72 }
+run 4 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=42522 super_entries=1 super_us=687 window_us=50010 elapsed_us=8199
+late-reply stimulus: samples=135 q90_us=21164 max_us=81019 bound_min_us=10000 bound_max_us=50000 force_inconclusive=0
+counted=3/4
+workers_left=0
+rc=1

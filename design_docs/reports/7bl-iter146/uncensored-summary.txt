@@ -1,0 +1,49 @@
+run 1 load { 11.23 7.67 8.16 }
+run 1 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 23 s of 600 s)
+run 2 load { 20.28 10.43 9.14 }
+run 2 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 3 load { 24.68 12.81 10.08 }
+run 3 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 4 load { 27.06 14.72 10.88 }
+run 4 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 25 s of 600 s)
+run 5 load { 35.07 18.18 12.31 }
+run 5 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 6 load { 31.27 19.09 12.88 }
+run 6 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 7 load { 31.66 20.68 13.75 }
+run 7 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 23 s of 600 s)
+run 8 load { 31.96 21.94 14.48 }
+run 8 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 9 load { 33.53 23.83 15.56 }
+run 9 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 10 load { 34.17 25.06 16.34 }
+run 10 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 11 load { 33.93 26.01 17.04 }
+run 11 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 12 load { 31.58 26.32 17.52 }
+run 12 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 13 load { 31.30 26.93 18.14 }
+run 13 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0 (log .godot/tmp/instr146b/run-13.log)
+run 14 load { 35.69 28.57 19.10 }
+run 14 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 15 load { 39.90 30.27 20.09 }
+run 15 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0 (log .godot/tmp/instr146b/run-15.log)
+run 16 load { 43.95 32.77 21.49 }
+run 16 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+workers_left=0

@@ -1,0 +1,22 @@
+# late-reply-test under load (controller, 2026-12-04, drill clone at 05ab94b4)
+## normal load (8 runs)
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+sim-late-reply: 9 passed, 0 failures
+## 16 busy CPU workers (4 runs; 1-min load 11.7, 20.3, 24.5, 25.6)
+load-run1: sim-late-reply: 7 passed, 2 failures
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=76260 result=0 elapsed_us=29210
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=29210 bytes=65536 cursor=65536 progress_us=2549548
+FAIL late_partial_reply: partial-stall result=-1 bytes=262 completions=1 partial=false error=step_timeout
+load-run2: sim-late-reply: 9 passed, 0 failures
+load-run3: sim-late-reply: 8 passed, 1 failures
+FAIL late_stream_no_newline: drain_tick watchdog call 7 age_us=364057 result=0 elapsed_us=15784
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=15784 bytes=557056 cursor=557056 progress_us=2229394
+load-run4: sim-late-reply: 8 passed, 1 failures
+FAIL late_stream_no_newline: drain_tick watchdog call 7 age_us=365657 result=0 elapsed_us=16057
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=16057 bytes=475136 cursor=471040 progress_us=1978696

@@ -1,0 +1,24 @@
+evidence_dir=.godot/tmp/7bk-load/run.2MqCco
+run 1 load { 14.58 14.47 13.73 }
+run 1 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 20 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=45271 super_entries=1 super_us=2744 window_us=50003 elapsed_us=7524
+late-reply stimulus: samples=134 q90_us=19368 max_us=33060 bound_min_us=13272 bound_max_us=50000 force_inconclusive=0
+run 2 load { 20.12 15.75 14.21 }
+run 2 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=42197 super_entries=1 super_us=2570 window_us=50002 elapsed_us=10419
+late-reply stimulus: samples=134 q90_us=19757 max_us=32996 bound_min_us=11418 bound_max_us=50000 force_inconclusive=0
+run 3 load { 23.10 17.03 14.74 }
+run 3 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=46406 super_entries=1 super_us=1393 window_us=50004 elapsed_us=5035
+late-reply stimulus: samples=135 q90_us=18150 max_us=26908 bound_min_us=19592 bound_max_us=50000 force_inconclusive=0
+run 4 load { 25.24 18.14 15.22 }
+run 4 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+late_partial_reply stall attempt 1 class=valid result=1 ready=1 forced=0 a_read=32768 budget_us=45301 super_entries=1 super_us=1203 window_us=50003 elapsed_us=5944
+late-reply stimulus: samples=136 q90_us=15973 max_us=29439 bound_min_us=18196 bound_max_us=50000 force_inconclusive=0
+counted=4/4
+workers_left=0
+rc=0

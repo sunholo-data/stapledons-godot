@@ -1,0 +1,19 @@
+run 1 load { 14.05 7.96 6.75 }
+run 1 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/instr146/run-1.log)
+run 2 load { 19.83 10.29 7.66 }
+run 2 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/instr146/run-2.log)
+run 3 load { 23.11 11.99 8.37 }
+run 3 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+run 4 load { 26.45 14.05 9.26 }
+run 4 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 5 load { 28.36 15.98 10.16 }
+run 5 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+run 6 load { 26.93 17.01 10.77 }
+run 6 rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+workers_left=0

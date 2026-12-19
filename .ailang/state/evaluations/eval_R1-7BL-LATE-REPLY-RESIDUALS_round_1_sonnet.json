@@ -1,0 +1,426 @@
+{
+  "sprint_id": "R1-7BL-LATE-REPLY-RESIDUALS",
+  "round": 1,
+  "evaluator": "sprint-evaluator (Claude Sonnet 5.5; generator was codex gpt-6.2-sol)",
+  "base_sha": "526ef8d1 (tested source equals 22986075)",
+  "head_sha": "dc80e02edd53dc0c1046eca4d9794afc5a48bcea",
+  "score": 87,
+  "verdict": "PASS",
+  "blocking_findings": [],
+  "rubric": {
+    "tests_pass": "20/20: make late-reply-test twice at ambient load 7.7: 12/0 each, logs show contract/application/tolerated lines; controller 12/0 at load 25-29; CI run 47393037849 success",
+    "lint_clean": "10/10: script-gate-lint, uid-guard (496), python-guard (25) ok; script-gate-prereqs ok",
+    "acceptance_criteria": "26/30: AC1,AC2,AC4,AC5 met; AC3 met except the DR12 'prior_exceedances=1' sentence, which is not reproducible (see non_blocking_findings)",
+    "code_quality": "12/15: diff confined to 2 test files plus sprint JSON; some watchdog sub-checks and GDScript non-gating guards survive mutation (below)",
+    "documentation": "10/15",
+    "design_fidelity": "9/10: all design elements implemented; DR12 witness text and release-fence are partly redundant with other checks",
+    "total": 87
+  },
+  "acceptance": {
+    "AC1": {
+      "status": "MET",
+      "evidence": "my two runs: rc 0, 'ok late_poll_contract', 'late_poll application: release_us=1001709..1002952 ready_us~1253000 due_us=1300000 entry_us~1305-1308k bound 19-24k deadline_us=1450000 returned_us<entry+200us samples=20', 'late_poll tolerated=0', 12/0 (.godot/tmp/7bl/j1.log, j2.log). All application records satisfy the load.sh check-head arithmetic."
+    },
+    "AC2": {
+      "status": "MET",
+      "evidence": "/tmp/ac2_iter146.out: 'set=1 counted=8/8 head_attempts=8/8 head_tolerated=2 base_red=2 base_counted=8/8 base_residual_red=1', workers_left=0, rc 0. Head: 8/8 rc 0, no red head run; tolerated runs 5 (max_elapsed 50,979 us) and 8 (55,758 us), both within the 80,000 us cap and recovered. Base 22986075: run 2 red (late_timeout elapsed 53,772 vs bound 50,000: a named residual-class overrun) and run 5 red (stream elapsed 65,667 vs bound 50,000, residual); the line says base_residual_red=1 so the counter classifies only one of them (stream; the late_timeout one is outside its two FAIL patterns). Discrimination condition satisfied (head_tolerated>0 and base residual red>0). Load 32-37 throughout, workers 16. One set, no tolerated overrun in the head denominator exceeded the rule. Caveat: n=8 per side, so this is qualification evidence, not a rate."
+    },
+    "AC3": {
+      "status": "MET_WITH_CAVEAT",
+      "evidence": "Controller matrix /tmp/ctl_drills_iter146.out and ctl146/DR*/rc: DR1-4,7-16,18,18b,19 rc 2 as expected; DR5 and DR18b-positive rc 0; DR6 rc 3; DR17 rc 2 with 'FAIL late_poll_contract' and stream bound_us=2000000 plus raw 12/0. Loaded DR10/DR11 (/tmp/ac3_blocking_iter146.out): both rc 2, workers_left=0, batch rc 0. My own quiet-ish (load 5-7) DR10: red, stimulus elapsed 1,949,040 and late_timeout 1,999,331 (>=1,000,000). DR11: red, stimulus 203,580, timeout also fail (>=100,000). Caveat: DR12 sentence 'ends in prior_exceedances=1' is not reproduced: my 2 quiet runs (load 5.4) gave elapsed 179,198 and 167,442 with prior_exceedances=0 (a first over-cap call), and the controller's run likewise 126,647 / prior=0; the executor's m1/m2 transcripts did show prior_exceedances=1 (elapsed 155,825). The drill is red every time, but which rule fires is run-dependent, so the 'second exceedance' path through real traffic is not deterministically witnessed."
+    },
+    "AC4": {
+      "status": "MET",
+      "evidence": "Controller ctl146 APP-*, CEIL60, FLOOR5, CAP100, POLL-*, CONTRACT-*, TIMEOUT-LATE-ENTRY all rc 2 with named FAILs; I re-ran POLL-COUNT-OFF, POLL-CAP-OFF, POLL-TAIL-OFF, CEIL60, FLOOR5, CAP100, APP-*-pairs myself (table). /tmp/wdctl_iter146.out: watchdog controls pass incl. relaxed range probe reaching expiry and duplicate-contract EOF. I replayed the controls (wdc.sh) on the base fixture rc 0."
+    },
+    "AC5": {
+      "status": "MET",
+      "evidence": "script-gate-lint ok, uid-guard ok, python-guard ok; git diff --name-only 526ef8d1 dc80e02e = sprint JSON, tests/fixtures/fake_sim.py, tests/test_sim_late_reply.gd only; clone clean after all my mutations (git diff --quiet dc80e02e)."
+    },
+    "O3_contracts_unweakened": {
+      "status": "MET",
+      "evidence": "bridge/sim_bridge.gd, Makefile, mk/ unchanged (git diff --stat empty). The 2000-2500 ms send-age witness, 300 ms call entry and strict 50 ms-ceiling per-call bound are retained in watchdog/late_timeout; the new 80,000 us cap is below DR11's 100,000 us wait and DR10/DR11 stay red at ambient load 5-7 and under 16-worker load (controller). No change to input stream bytes (test-only)."
+    }
+  },
+  "mutations": [
+    {
+      "id": "POLL-COUNT-OFF",
+      "milestone": "M1",
+      "change": "exceedances > 0 -> false",
+      "expected": "red",
+      "observed": "red: fixed-input poll policy: accepted a consecutive second 60,000 us exceedance",
+      "survived": false
+    },
+    {
+      "id": "POLL-CAP-OFF",
+      "milestone": "M1",
+      "change": "drop elapsed_us > POLL_HARD_CAP_US in PollTiming",
+      "expected": "red",
+      "observed": "red: accepted 80,001 us",
+      "survived": false
+    },
+    {
+      "id": "POLL-TAIL-OFF",
+      "milestone": "M1",
+      "change": "can_finish -> true",
+      "expected": "red",
+      "observed": "red: allowed terminal state before recovery",
+      "survived": false
+    },
+    {
+      "id": "SUCC-NEVER-SET",
+      "milestone": "M1",
+      "change": "needs_recovery = true -> false",
+      "expected": "red",
+      "observed": "red: 56,478 us did not recover (confirmed count)",
+      "survived": false
+    },
+    {
+      "id": "SUCC-CONFIRM-OFF",
+      "milestone": "M1",
+      "change": "successor no longer clears needs_recovery",
+      "expected": "red",
+      "observed": "red: 56,478 us did not recover within the next poll's bound",
+      "survived": false
+    },
+    {
+      "id": "EXC-COUNTS-GE",
+      "milestone": "M1",
+      "change": "elapsed_us > bound_us -> >=",
+      "expected": "red",
+      "observed": "red: 80,000 us did not recover",
+      "survived": false
+    },
+    {
+      "id": "CEIL60",
+      "milestone": "M1",
+      "change": "GD POLL_CEILING_US 60000",
+      "expected": "red",
+      "observed": "red: FAIL late_poll_contract ceiling_us=60000 want_ceiling_us=50000",
+      "survived": false
+    },
+    {
+      "id": "FLOOR5",
+      "milestone": "M1",
+      "change": "GD POLL_FLOOR_US 5000",
+      "expected": "red",
+      "observed": "red: FAIL late_poll_contract floor_us=5000 want_floor_us=10000",
+      "survived": false
+    },
+    {
+      "id": "CAP100",
+      "milestone": "M1",
+      "change": "GD POLL_HARD_CAP_US 100000",
+      "expected": "red",
+      "observed": "red: late_poll_contract hard_cap_us=100000 and poll policy accepted 80,001",
+      "survived": false
+    },
+    {
+      "id": "CONTRACT-MISSING/DUP/BAD",
+      "milestone": "M1",
+      "change": "declaration hidden / duplicated / malformed",
+      "expected": "red",
+      "observed": "controller ctl146: red with missing/duplicate/malformed declaration lines (not re-run by me)",
+      "survived": false
+    },
+    {
+      "id": "WD-TUPLE-CHECK-OFF (+CEIL60 pair)",
+      "milestone": "M1",
+      "change": "fixture tuple comparison -> if False; paired with GD CEIL60",
+      "expected": "green when check removed (injection undetected) i.e. check is sole defender",
+      "observed": "green (rc 0): the declaration comparison is load-bearing against CEIL60/FLOOR5-type drift; it survives the transcript controls alone (they do not test a mismatched declaration)",
+      "survived": "check non-vacuous via paired drill"
+    },
+    {
+      "id": "WD-MISSING-OFF (+CONTRACT-MISSING pair)",
+      "milestone": "M1",
+      "change": "drop 'declarations == 0' failure; paired with hidden declaration",
+      "expected": "green with check removed",
+      "observed": "green: check is the sole defender; controls alone do not cover it",
+      "survived": "check non-vacuous via paired drill"
+    },
+    {
+      "id": "WD-DUP-OFF",
+      "milestone": "M1",
+      "change": "drop duplicate-declaration failure",
+      "expected": "controls red",
+      "observed": "controls rc 1",
+      "survived": false
+    },
+    {
+      "id": "WD-STICKY-OFF",
+      "milestone": "M1",
+      "change": "policy failure no longer sticky",
+      "expected": "controls red",
+      "observed": "controls rc 1",
+      "survived": false
+    },
+    {
+      "id": "WD-CAP-OFF",
+      "milestone": "M1",
+      "change": "drop elapsed <= 80000 in watchdog",
+      "expected": "controls red; make green",
+      "observed": "controls rc 1 (killed by cap control); make late-reply-test green (survives ordinary traffic, by design)",
+      "survived": "survives make; killed by transcript controls (controls are not in make)"
+    },
+    {
+      "id": "WD-ONEEXC-OFF",
+      "milestone": "M1",
+      "change": "elif exceeded -> elif False",
+      "expected": "controls red; make green",
+      "observed": "controls rc 1; make green",
+      "survived": "survives make; killed by transcript controls"
+    },
+    {
+      "id": "WD-RECOVERY-NEVER",
+      "milestone": "M1",
+      "change": "needs_recovery = True -> False",
+      "expected": "controls red",
+      "observed": "controls rc 1",
+      "survived": false
+    },
+    {
+      "id": "WD-OWNBOUND-OFF",
+      "milestone": "M1",
+      "change": "successor compared to cap instead of its own bound",
+      "expected": "controls red",
+      "observed": "controls rc 1",
+      "survived": false
+    },
+    {
+      "id": "WD-EOF-TAIL-OFF",
+      "milestone": "M1",
+      "change": "drop end-of-output recovery check",
+      "expected": "controls red",
+      "observed": "controls rc 1",
+      "survived": false
+    },
+    {
+      "id": "WD-EXPIRY-TAIL-OFF",
+      "milestone": "M1",
+      "change": "drop expiry-pair recovery check",
+      "expected": "controls red",
+      "observed": "controls rc 0 (survived): the EOF tail check emits the same witness, so this branch is redundant for end-of-arm expiry",
+      "survived": true
+    },
+    {
+      "id": "WD-RANGE-LOW-OFF / WD-RANGE-HIGH-OFF",
+      "milestone": "M1",
+      "change": "drop floor or ceiling side of watchdog range",
+      "expected": "controls red",
+      "observed": "controls rc 1 for each",
+      "survived": false
+    },
+    {
+      "id": "WD-AGE-NEG-OFF",
+      "milestone": "M1",
+      "change": "drop 0 <= age from watchdog validity",
+      "expected": "controls red",
+      "observed": "controls rc 0 and make green: nonnegative-age check is not exercised by any control",
+      "survived": true
+    },
+    {
+      "id": "WD-PENDING-RESULT-OFF",
+      "milestone": "M1",
+      "change": "drop result == 0 from watchdog pending validity",
+      "expected": "controls red",
+      "observed": "controls rc 0: not exercised (GDScript arm checks result != LATE independently)",
+      "survived": true
+    },
+    {
+      "id": "STIM-USE-OFF",
+      "milestone": "M1",
+      "change": "stimulus arm no longer calls timing.record_pending",
+      "expected": "green ordinary",
+      "observed": "green; the real-traffic enforcement in the stimulus arm is only shown by DR11/DR12-class injection (DR11 red, DR12 red but via cap)",
+      "survived": true
+    },
+    {
+      "id": "STREAM-USE-OFF",
+      "milestone": "M1",
+      "change": "stream arm no longer calls record_pending",
+      "expected": "green ordinary",
+      "observed": "green; watchdog independently enforces the same rules under injection (WD controls)",
+      "survived": true
+    },
+    {
+      "id": "STREAM-TERM-OFF",
+      "milestone": "M1",
+      "change": "drop both 'unconfirmed pending poll recovery' terminal checks in GD stream arm",
+      "expected": "green ordinary",
+      "observed": "green; watchdog EOF tail is the independent defender",
+      "survived": true
+    },
+    {
+      "id": "TIMEOUT-LATE-ENTRY (+witness removed)",
+      "milestone": "M1",
+      "change": "late_timeout loop starts at sent+1.901 s; then remove its first-poll witness",
+      "expected": "red alone; green when witness removed",
+      "observed": "controller: red 'first poll lacks blocking witness age_us=1902069'; mine with witness removed: green (rc 0) so the witness is load-bearing",
+      "survived": "check non-vacuous"
+    },
+    {
+      "id": "INJ-FIRST (+witness off)",
+      "milestone": "M2",
+      "change": "delay stimulus loop start 1.1 s; then remove stimulus first-poll witness",
+      "expected": "red; red-or-green when removed",
+      "observed": "red 'first poll lacks blocking witness age_us=1258154'; with the witness removed still red ('fixture pending samples=15 expected=20'), so the stimulus first-poll witness is shadowed by the 20-sample check",
+      "survived": "witness redundant (shadowed), not vacuous in message only"
+    },
+    {
+      "id": "STIM-FIRSTWITNESS-ORDINARY-OFF",
+      "milestone": "M2",
+      "change": "remove stimulus first-poll witness only",
+      "expected": "green",
+      "observed": "green",
+      "survived": true
+    },
+    {
+      "id": "SAMPLES5",
+      "milestone": "M2",
+      "change": "STIMULUS_PENDING_SAMPLES 20 -> 5",
+      "expected": "green",
+      "observed": "green (the 20-sample count is enforced only by load.sh check-head, not by the gate)",
+      "survived": true
+    },
+    {
+      "id": "STIM-SAMPLES-CHECK-OFF",
+      "milestone": "M2",
+      "change": "drop pending_samples != 20 check",
+      "expected": "green",
+      "observed": "green",
+      "survived": true
+    },
+    {
+      "id": "APP-MARKER",
+      "milestone": "M2",
+      "change": "fixture never publishes the ready marker",
+      "expected": "red",
+      "observed": "controller: red 'fixture readiness missing'",
+      "survived": false
+    },
+    {
+      "id": "APP-READY-CHECK-OFF",
+      "milestone": "M2",
+      "change": "drop ready.is_empty() or ready_seen_us >= expiry check",
+      "expected": "green ordinary",
+      "observed": "green (backed by APP-MARKER and the due>=expiry check)",
+      "survived": true
+    },
+    {
+      "id": "APP-GRID / APP-EXPIRED",
+      "milestone": "M2",
+      "change": "boundary helper off by a slot; due = expiry",
+      "expected": "red",
+      "observed": "controller: red 'fixed-input application schedule' and 'application boundary at expiry'",
+      "survived": false
+    },
+    {
+      "id": "INJ-RELDELAY",
+      "milestone": "M2",
+      "change": "hold release until send age 1.5 s",
+      "expected": "red",
+      "observed": "red: fixture release age_us=1647350 limit_us=1300000",
+      "survived": false
+    },
+    {
+      "id": "INJ-RELDELAY + RELFENCE-LOOSE",
+      "milestone": "M2",
+      "change": "same delay, release fence loosened to 1,900,000",
+      "expected": "green if release fence were sole defender",
+      "observed": "still red via 'application missed boundary due_us=1650000 ... deadline_us=1450000'; the release fence is largely redundant with the application deadline (it alone governs only releases at 1.30 to about 1.40 s)",
+      "survived": "redundant"
+    },
+    {
+      "id": "RELFENCE-LOOSE",
+      "milestone": "M2",
+      "change": "STIMULUS_RELEASE_AGE_US 1,300,000 -> 1,900,000",
+      "expected": "green",
+      "observed": "green",
+      "survived": true
+    },
+    {
+      "id": "INJ-APPDELAY / +DEADLINE-LOOSE",
+      "milestone": "M2",
+      "change": "delay application entry to send age 1.6 s; then loosen deadline 1,450,000 -> 1,900,000",
+      "expected": "red; green when loosened",
+      "observed": "red 'application missed boundary due_us=1250000 entry_us=1748408 deadline_us=1450000'; green when loosened",
+      "survived": "fence non-vacuous"
+    },
+    {
+      "id": "APPDEADLINE-LOOSE (ordinary)",
+      "milestone": "M2",
+      "change": "1,450,000 -> 1,900,000 with no injection",
+      "expected": "green",
+      "observed": "green (value defended only by injection, as designed)",
+      "survived": true
+    },
+    {
+      "id": "APP-OVERRUN",
+      "milestone": "M2",
+      "change": "application_returned_us forced to deadline+1",
+      "expected": "red",
+      "observed": "controller: red 'application deadline returned_us=1450001 deadline_us=1450000'",
+      "survived": false
+    },
+    {
+      "id": "APP-LATE1 alone",
+      "milestone": "M2",
+      "change": "bridge returns LATE on first ready poll",
+      "expected": "red",
+      "observed": "red: application ready boundary result=0 ... tick=0 stepped=0 inflight=true",
+      "survived": false
+    },
+    {
+      "id": "APPLATE1 + RESULT-CHECK-OFF",
+      "milestone": "M2",
+      "change": "APP-LATE1 plus delete the OK/tick/stepped check",
+      "expected": "green if that check is the sole defender",
+      "observed": "green (rc 0): the witnessed-ready first-application check is load-bearing",
+      "survived": "check non-vacuous"
+    },
+    {
+      "id": "INJ-APPSLOW",
+      "milestone": "M2",
+      "change": "100 ms delay inside the application drain call",
+      "expected": "red",
+      "observed": "red via 'application deadline returned_us=1520689 deadline_us=1450000' (not via the own-bound elapsed check); APP-ELAPSED-CHECK-OFF is green and a 60 ms delay variant was not run, so the own-bound elapsed check is only partly shown non-vacuous",
+      "survived": "partly redundant with the deadline"
+    },
+    {
+      "id": "APP-ELAPSED-CHECK-OFF / APP-DEADLINE-RET-OFF",
+      "milestone": "M2",
+      "change": "drop application elapsed-vs-bound check / returned<=deadline check",
+      "expected": "green ordinary",
+      "observed": "green",
+      "survived": true
+    },
+    {
+      "id": "DR10 / DR11 (blocking drain)",
+      "milestone": "M1/M2",
+      "change": "drain polls to deadline / 100 ms retry",
+      "expected": "red at any admitted load",
+      "observed": "red both at ambient load 5-7 (mine) and at 16-worker load (controller)",
+      "survived": false
+    }
+  ],
+  "non_blocking_findings": [
+    "Plan defect: load.sh line 60 'source <(sed ...)' defines nothing under /bin/bash 3.2 (macOS), so AC2 cannot run as specified; the controller's load-ctl.sh differs ONLY by 'eval \"$(sed ...)\"' (diff verified) and is the correct form. I hit the same trap in my own helper. The wrapper/load scripts also call rg, which is a shell function here and must be a binary on PATH. Both should be fixed in the plan text.",
+    "DR12's 'prior_exceedances=1' witness is not stable: two quiet runs of mine (load 5.4) and the controller's run fail on a first over-cap poll (126k-179k us, prior_exceedances=0); the executor's transcripts saw 155,825 us with prior_exceedances=1. DR12 is red every time, but the second-exceedance branch is exercised deterministically only by the fixed-input policy and the watchdog controls, not by real traffic.",
+    "Watchdog sub-checks WD-AGE-NEG-OFF (nonnegative age) and WD-PENDING-RESULT-OFF (result==0) survive both the controls and make; WD-EXPIRY-TAIL-OFF is redundant with the end-of-output tail. The watchdog cap/one-exception/recovery/range rules are killed only by the transcript controls (watchdog-controls.sh), which are not part of make late-reply-test or CI.",
+    "Several GDScript guards survive the ordinary gate: the 20-sample count and check (only load.sh check-head enforces it), the stimulus first-poll witness (shadowed by the sample check), the release fence value (redundant with the application deadline except for releases between about 1.30 and 1.40 s), and the application own-bound elapsed check. These are belt-and-braces for the design's stated purpose, not regressions.",
+    "AC2 classification: base run 2 red was a late_timeout elapsed overrun (53,772 us vs 50,000), which base_residual_red does not count (only one of the two base reds is counted as residual). Discrimination is nevertheless satisfied by head_tolerated=2 and the stream residual. n=8 per side: qualification evidence only.",
+    "Sprint JSON .ailang/state/sprints/sprint_R1-7BL-LATE-REPLY-RESIDUALS.json still reads status in_progress with features M1/M2 passes:false; update before landing.",
+    "Heavy-load note: ambient load in my runs was 5-9 (below the <8 quiet bar at the time of each quiet drill); I generated no load myself. Drills DR8, DR13, DR14, DR18, DR18b, DR19 were taken from the controller's matrix (rc 2 as expected), not re-run by me."
+  ],
+  "commands_run": [
+    "make late-reply-test (x2, rc 0, 12/0) with LATE_REPLY_LOG=.godot/tmp/7bl/j{1,2}.log",
+    "make script-gate-lint uid-guard python-guard (ok)",
+    "git diff 526ef8d1 dc80e02e (full read); git diff --name-only; git diff --stat -- bridge Makefile mk (empty)",
+    "watchdog controls (wdc.sh copy of the plan's watchdog-controls.sh) against 16 mutants of tests/fixtures/fake_sim.py, base rc 0",
+    ".godot/tmp/7bl/mj.sh batch1/batch2 and mj3.sh via the shared drill.sh wrapper: 40 make-level mutation drills (POLL-*, SUCC-*, CEIL60, FLOOR5, CAP100, *-USE-OFF, SAMPLES5, *-LOOSE, INJ-*, APPLATE1 pairs, DR10, DR11, TLE-WITNESS-OFF, WD pairs)",
+    "DR12 expression twice at load 5.4",
+    "read /tmp/ac2_iter146.out, /tmp/ac3_blocking_iter146.out, /tmp/wdctl_iter146.out, ctl146/*/rc and summaries; diff load.sh load-ctl.sh"
+  ],
+  "restore": "After every drill drill.sh restores from a byte-checked backup; two-file pairs restored the pre-mutated file explicitly. Final check: git diff --quiet dc80e02e and git status --short both clean; shasum tests/test_sim_late_reply.gd b192e6276e795df06a049d6fa6608987351ee26b, tests/fixtures/fake_sim.py 2fba5cc2307a706ce7a3307c8e8059a087408985, bridge/sim_bridge.gd 1f221a63b3ea6f2d24db9b4c8280a7d2326a3bcb (equal to the dc80e02e blobs). The executor and main clones were only read."
+}

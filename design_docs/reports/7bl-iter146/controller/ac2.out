@@ -1,0 +1,78 @@
+evidence_dir=.godot/tmp/7bl/load.cCozTG
+0ba4140ccbd6e37dff31355eeb37802582be8fcded88010fefab5775501546d6  .godot/tmp/7bl/load.cCozTG/head-fake_sim.py
+90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5  .godot/tmp/7bl/load.cCozTG/head-test_sim_late_reply.gd
+773a99f1c76099dd57f53a3967161085efa77786d440aff6f984086f07a989b2  .godot/tmp/7bl/load.cCozTG/base-fake_sim.py
+c041dcb08afa762539e01d2ede25dc2e7d085903cc71d9d305be69edb44bdf0e  .godot/tmp/7bl/load.cCozTG/base-test_sim_late_reply.gd
+set=1 run=1 source=head workers=16 load { 32.04 17.34 11.59 }
+set=1 run=1 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_poll application: release_us=1014092 ready_us=1259833 due_us=1300000 entry_us=1315786 bound_us=31508 deadline_us=1450000 returned_us=1315901 samples=20
+late_poll tolerated=0 max_elapsed_us=22421
+set=1 run=1 source=base workers=16 load { 30.89 18.26 12.08 }
+set=1 run=1 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 24 s of 600 s)
+set=1 run=2 source=head workers=16 load { 31.79 19.91 12.94 }
+set=1 run=2 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_poll application: release_us=1051630 ready_us=1250651 due_us=1300000 entry_us=1307053 bound_us=23028 deadline_us=1450000 returned_us=1307151 samples=20
+late_poll tolerated=0 max_elapsed_us=10720
+set=1 run=2 source=base workers=16 load { 32.08 21.31 13.73 }
+set=1 run=2 source=base rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bl/load.cCozTG/1-2-base.log)
+late-reply-test: red log kept at .godot/tmp/7bl/load.cCozTG/red/late-reply-20261204T181905Z-29355.log
+FAIL late_timeout: pending poll result=0 elapsed_us=53772 bound_us=50000 late_us=35667
+set=1 run=3 source=head workers=16 load { 32.69 22.90 14.66 }
+set=1 run=3 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+late_poll application: release_us=1024291 ready_us=1255558 due_us=1300000 entry_us=1308643 bound_us=47548 deadline_us=1450000 returned_us=1308773 samples=20
+late_poll tolerated=0 max_elapsed_us=31420
+set=1 run=3 source=base workers=16 load { 33.71 24.23 15.48 }
+set=1 run=3 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+set=1 run=4 source=head workers=16 load { 34.11 25.33 16.23 }
+set=1 run=4 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 26 s of 600 s)
+late_poll application: release_us=1026103 ready_us=1276829 due_us=1300000 entry_us=1312019 bound_us=29958 deadline_us=1450000 returned_us=1312124 samples=20
+late_poll tolerated=0 max_elapsed_us=25510
+set=1 run=4 source=base workers=16 load { 34.40 26.36 16.97 }
+set=1 run=4 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+set=1 run=5 source=head workers=16 load { 34.44 27.24 17.66 }
+set=1 run=5 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 23 s of 600 s)
+late_poll application: release_us=1002582 ready_us=1305423 due_us=1350000 entry_us=1358371 bound_us=42974 deadline_us=1450000 returned_us=1358535 samples=20
+late_poll tolerated=1 max_elapsed_us=50979
+set=1 run=5 source=base workers=16 load { 32.69 27.74 18.29 }
+set=1 run=5 source=base rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bl/load.cCozTG/1-5-base.log)
+late-reply-test: red log kept at .godot/tmp/7bl/load.cCozTG/red/late-reply-20261204T182235Z-34620.log
+FAIL late_stream_no_newline: drain_tick watchdog call 31 age_us=1577861 result=0 elapsed_us=65667 bound_us=50000
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=65667 bytes=2453504 cursor=2453504 progress_us=4837118 bound_us=50000 late_us=27826
+set=1 run=6 source=head workers=16 load { 32.07 28.05 18.73 }
+set=1 run=6 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 24 s of 600 s)
+late_poll application: release_us=1023116 ready_us=1265507 due_us=1300000 entry_us=1307635 bound_us=45194 deadline_us=1450000 returned_us=1307769 samples=20
+late_poll tolerated=0 max_elapsed_us=7057
+set=1 run=6 source=base workers=16 load { 34.00 29.28 19.67 }
+set=1 run=6 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+set=1 run=7 source=head workers=16 load { 32.78 29.49 20.13 }
+set=1 run=7 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 22 s of 600 s)
+late_poll application: release_us=1006633 ready_us=1243536 due_us=1250000 entry_us=1254003 bound_us=50000 deadline_us=1450000 returned_us=1254134 samples=20
+late_poll tolerated=0 max_elapsed_us=30122
+set=1 run=7 source=base workers=16 load { 34.57 30.33 20.81 }
+set=1 run=7 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 24 s of 600 s)
+set=1 run=8 source=head workers=16 load { 37.57 31.40 21.58 }
+set=1 run=8 source=head rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+late_poll application: release_us=1014515 ready_us=1243839 due_us=1250000 entry_us=1256637 bound_us=30150 deadline_us=1450000 returned_us=1256743 samples=20
+late_poll tolerated=1 max_elapsed_us=55758
+set=1 run=8 source=base workers=16 load { 33.88 31.17 21.89 }
+set=1 run=8 source=base rc=0
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 21 s of 600 s)
+set=1 counted=8/8 head_attempts=8/8 head_tolerated=2 base_red=2 base_counted=8/8 base_residual_red=1
+workers_left=0
+ac2 rc=0
+?? .snap/
