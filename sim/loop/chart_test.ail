@@ -290,7 +290,9 @@ export pure func chartVm(_u: int) -> string =
     ("DR-14", checkDr14()),
     ("DR-9", checkDr9()),
     ("DR-2", checkDr2()),
-    ("DR-3", checkDr3())
+    ("DR-3", checkDr3()),
+    ("DR-1", checkDr1()),
+    ("DR-13", checkDr13())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2759,16 +2761,34 @@ pure func witnessMemoCc(tr: Truth) -> Truth =
   } }
 
 -- A pure universe with a long list (seed 34): the witness 2,000 ly out builds a beacon for Sol and is heard.
+-- Executor strengthening (D3 drill): a second witness inside the dish's ball (500 ly) makes the
+-- builders' order observable. The scan's QBeacon records equal, in order, beaconsAtRest over the
+-- parent's builders (ts0 ++ radioOnly) followed by the far layer.
 export pure func checkDr2() -> bool =
   match catalogueAs(fixture(), cellsId()) {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
       let prior = (literature()).predictive;
+      let sol = origin();
       let tr0 = newTruthIn(34, { defaultSetup() | universe: "pure" }, cat3);
       let longOk = beaconListRadiusLy(tr0.priorVec) > 2000.0;
-      let rs = scanAtRest(witnessMemoCc(tr0), 34, origin(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
-      longOk && any(\o. o.world == "w2000" && o.quantity == QBeacon && o.detected, rs.radio)
+      let rs = scanAtRest(witnessMemoCc(tr0), 34, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let heardFar = any(\o. o.world == "w2000" && o.quantity == QBeacon && o.detected, rs.radio);
+      let w500 = technologicalLineage("w500", { x: 500.0, y: 0.0, z: 0.0 }, 0.006);
+      let trB = withCellsMemoCc(tr0, Some({ at: sol, radiusLy: 3000.0, pool: [w500, technologicalLineage("w2000", { x: 2000.0, y: 0.0, z: 0.0 }, 0.006)] }),
+        match tr0.measured { Some(m) => m.catalogued, None => [] });
+      let radioR = radioRestReachLy(suite, suite.stopLookS);
+      let rsB = scanAtRest(trB, 34, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let (trL, ts0) = lookTargets(trB, 34, sol, imagingRadiusLy(), radioR);
+      let (trR, radioOnly) = radioOnlyTargetsWith(trL, 34, sol, 3.6, imagingRadiusLy(), radioR, ts0);
+      let site = beaconSiteAt(trB, sol, 3.6, ts0);
+      let far = farBeaconLayer(trR, 34, site, sol, 3.6, radioR, ts0 ++ radioOnly);
+      let ref = beaconsAtRest(suite, suite.stopLookS, 1, [], site, sol, ts0 ++ radioOnly ++ far, 3.6);
+      let got = beaconObs(rsB.radio);
+      let orderOk = any(\o. o.world == "w500", got) && any(\o. o.world == "w2000", got)
+        && eqObsList(got, beaconObs(ref.records));
+      longOk && heardFar && orderOk
     }
   }
 
@@ -2803,3 +2823,87 @@ export pure func checkDr3() -> bool =
 test "DR-9 farLayerFilter" { checkDr9() }
 test "DR-2 farBeaconHeardFromSol" { checkDr2() }
 test "DR-3 farBeaconListBound" { checkDr3() }
+
+-- ------------------------------------------------------------------ R3-LOOP-DISH-PHYSICS-REACH (D3)
+
+pure func memoOfCc(tr: Truth) -> Option[{ at: Vec3, radiusLy: float, pool: [Target] }] =
+  match tr.measured { Some(m) => m.cells, None => None }
+
+pure func beaconObs(rs: [Observation]) -> [Observation] = filter(\o. o.quantity == QBeacon, rs)
+
+-- Short-list universes run the parent's rest: the ship-centred memo with the parent's pool, and
+-- the QBeacon records of the parent's builders (ts0 ++ radioOnly; farPool is empty under cells).
+pure func dr1Rest(cat3: Catalogue, seed: int, setup: Setup) -> bool = {
+  let suite = shipSuite();
+  let prior = (literature()).predictive;
+  let sol = origin();
+  let tr = newTruthIn(seed, setup, cat3);
+  let radioR = radioRestReachLy(suite, suite.stopLookS);
+  let rs = scanAtRest(tr, seed, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+  let (tr1, ts0) = lookTargets(tr, seed, sol, imagingRadiusLy(), radioR);
+  let (_, radioOnly) = radioOnlyTargetsWith(tr1, seed, sol, 3.6, imagingRadiusLy(), radioR, ts0);
+  let ref = beaconsAtRest(suite, suite.stopLookS, 1, [], beaconSiteAt(tr, sol, 3.6, ts0), sol, ts0 ++ radioOnly, 3.6);
+  let memoOk = match memoOfCc(rs.scan.truth) {
+    Some(cp) => sameVecCc(cp.at, sol) && cp.radiusLy == radioR
+      && eqStringsTail(encodePoolCc(cp.pool), encodePoolCc(cellCandidatesNearAged(seed, tr.wParams, sol, radioR))),
+    None => false
+  };
+  not longList(tr, radioR) && memoOk && eqObsList(beaconObs(rs.radio), beaconObs(ref.records))
+}
+
+export pure func checkDr1() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let suite = shipSuite();
+      let prior = (literature()).predictive;
+      let rests = dr1Rest(cat3, 1, defaultSetup()) && dr1Rest(cat3, 7, defaultSetup()) && dr1Rest(cat3, 12, defaultSetup())
+        && dr1Rest(cat3, 7, { defaultSetup() | universe: "dial:stapledon" });
+      -- P16a: at Sol a Sol-centred memo and the parent's are the same record; off Sol they differ.
+      let p1 = posP1();
+      let radioR = radioRestReachLy(suite, suite.stopLookS);
+      let rsP1 = scanAtRest(newTruthIn(7, defaultSetup(), cat3), 7, p1, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let p1Ok = match memoOfCc(rsP1.scan.truth) {
+        Some(cp) => sameVecCc(cp.at, p1) && cp.radiusLy == radioR,
+        None => false
+      };
+      rests && p1Ok
+    }
+  }
+
+-- A long-list universe draws one Sol shell per rest and never shrinks the memo. Pure seed 18 has no
+-- rare candidates within the dish's ball (V10), so the list-equality part is vacuous (P16d): the memo
+-- record assertions carry this check, and DR-14 is the non-vacuous grow check.
+export pure func checkDr13() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let suite = shipSuite();
+      let prior = (literature()).predictive;
+      let sol = origin();
+      let tr = newTruthIn(18, { defaultSetup() | universe: "pure" }, cat3);
+      let l = beaconListRadiusLy(tr.priorVec);
+      let radioR = radioRestReachLy(suite, suite.stopLookS);
+      let fresh = encodePoolCc(cellCandidatesNearAged(18, tr.wParams, sol, radioR));
+      let rs1 = scanAtRest(tr, 18, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let rs2 = scanAtRest(rs1.scan.truth, 18, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 2, [], [], [], [], prior, true);
+      match (memoOfCc(rs1.scan.truth), memoOfCc(rs2.scan.truth)) {
+        (Some(cp1), Some(cp2)) => {
+          let firstOk = sameVecCc(cp1.at, sol) && near(cp1.radiusLy, l, 0.000000001)
+            && eqStringsTail(encodePoolCc(filter(\w. norm(w.pos) <= radioR, cp1.pool)), fresh);
+          let secondOk = sameVecCc(cp2.at, cp1.at) && cp2.radiusLy == cp1.radiusLy
+            && eqStringsTail(encodePoolCc(cp2.pool), encodePoolCc(cp1.pool))
+            && eqStringsTail(encodePoolCc(filter(\w. norm(w.pos) <= radioR, cp2.pool)), fresh);
+          -- Executor strengthening: a request whose need is below the memo's radius grows to the
+          -- request's own ball (|c| + r), never shrinks to the need.
+          let (cp3, _) = growCellPool(18, tr.wParams, Some(cp2), { x: 1000.0, y: 0.0, z: 0.0 }, 500.0, 100.0, true);
+          let noShrink = sameVecCc(cp3.at, sol) && cp3.radiusLy == 1500.0;
+          l > radioR && firstOk && secondOk && noShrink
+        },
+        _ => false
+      }
+    }
+  }
+
+test "DR-1 farLayerEmptySelected" { checkDr1() }
+test "DR-13 oneShellPerRest" { checkDr13() }
