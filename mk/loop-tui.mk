@@ -35,11 +35,12 @@ PROFILE ?= default
 # Sol, Earth has 100,000 years); SETUP=hole-gentle|hole-standard|hole-hard the first labels
 # (24,000 | 16,000 | 10,000). A replay uses its header's setup.
 DIFFICULTY ?= standard
-# loop-real-chart M2 (design_docs/planned/r3/loop-real-chart-radio.md): the ship's star catalogue.
-# reach-100pc-2 (the default): the measured tier with the M2 radio gate over all 302,808 stars and
-# the far field past 326 ly, fetched by sha256 (make starmap-assets) if missing; reach-100pc: M1's
-# rules for comparison; embedded: the 32 stars every run before it played. A replay uses its header's catalogue.
-STARS ?= reach-100pc-2
+# loop-real-chart M3 (design_docs/planned/r3/loop-real-chart-cells.md): the ship's star catalogue.
+# reach-100pc-3 (the default): the measured tier with the M2 radio gate over all 302,808 stars and
+# the seeded thin-disc cells (cells-1) past 326 ly, fetched by sha256 (make starmap-assets) if
+# missing; reach-100pc-2: M2's rules with the interim far field; reach-100pc: M1's rules for
+# comparison; embedded: the 32 stars every run before it played. A replay uses its header's catalogue.
+STARS ?= reach-100pc-3
 SETUP ?= canon-$(DIFFICULTY)
 UNIVERSE ?= select
 # A2 (design §6.3): VOICES=live lets the Archive and the crew answer through the ai service with
@@ -77,7 +78,7 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
 .PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden
-play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=sol UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
+play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=sol UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-3|reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	case "$(STARS)" in reach-100pc*) if ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi ;; esac; \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \

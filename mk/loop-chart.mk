@@ -60,10 +60,25 @@ loop-real-chart: ## loop-real-chart M1: pairs vs stars.json, a scripted reach-10
 	@out=$$($(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json '{"what":"radiocheck","seed":7}' sim/tools/loop_chart_probe.ail | tail -1); \
 	  test "$$out" = "radiocheck in330=3360 in168=521 in59=29 far=29 farIn326=0" || { echo "$$out"; echo "loop-real-chart: FAIL RG-12 radiocheck"; exit 1; }; \
 	  echo "loop-real-chart: $$out"
+	@mkdir -p $(LOOP_CHART_OUT)/m3; rm -f $(LOOP_CHART_OUT)/m3/chart-7.*
+	@printf 'b\nm\n1\nl\nq\n' | $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"chart\",\"pace\":0,\"cols\":60,\"rows\":30,\"out\":\"$(LOOP_CHART_OUT)/m3\",\"profile\":\"default\",\"setup\":\"canon-standard\",\"universe\":\"select\",\"build\":\"chart\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"reach-100pc-3\"}" sim/tools/loop_play.ail > $(LOOP_CHART_OUT)/m3/stdout.txt 2> $(LOOP_CHART_OUT)/m3/stderr.txt || { tail -5 $(LOOP_CHART_OUT)/m3/stderr.txt; echo "loop-real-chart: FAIL the reach-100pc-3 scripted game"; exit 1; }
+	@head -1 $(LOOP_CHART_OUT)/m3/chart-7.ndjson | grep -q '"stars":"reach-100pc-3"' || { echo "loop-real-chart: FAIL the reach-100pc-3 header does not name its catalogue"; exit 1; }
+	@grep -q "The ship's star catalogue" $(LOOP_CHART_OUT)/m3/chart-7.md || { echo "loop-real-chart: FAIL no catalogue event at the reach-100pc-3 opening"; exit 1; }
+	@! grep -q "far:" $(LOOP_CHART_OUT)/m3/chart-7.md || { echo "loop-real-chart: FAIL a far-field id on the reach-100pc-3 screen"; exit 1; }
+	@! grep -q "farbio:" $(LOOP_CHART_OUT)/m3/chart-7.md || { echo "loop-real-chart: FAIL a farbio id on the reach-100pc-3 screen"; exit 1; }
+	@! grep -q "syn1:" $(LOOP_CHART_OUT)/m3/chart-7.md || { echo "loop-real-chart: FAIL a raw syn1: id on the reach-100pc-3 screen"; exit 1; }
+	@$(LOOP_TUI_RUN) --entry replay --args-json "{\"run\":\"$(LOOP_CHART_OUT)/m3/chart-7.ndjson\",\"profile\":\"default\",\"setup\":\"\"}" sim/tools/loop_play.ail > $(LOOP_CHART_OUT)/m3/replay.log 2>&1 || { tail -5 $(LOOP_CHART_OUT)/m3/replay.log; echo "loop-real-chart: FAIL the reach-100pc-3 run did not replay"; exit 1; }
+	@grep -q "identical" $(LOOP_CHART_OUT)/m3/replay.log || { cat $(LOOP_CHART_OUT)/m3/replay.log; echo "loop-real-chart: FAIL the reach-100pc-3 replay differs"; exit 1; }
+	@echo "loop-real-chart: a reach-100pc-3 game (seed 7, canon-standard, 60 columns) records its catalogue and replays to the same screens ($(LOOP_CHART_OUT)/m3/chart-7.md)"
+	@out=$$($(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json '{"what":"cellcheck","seed":7}' sim/tools/loop_chart_probe.ail | tail -1); \
+	  pin="cellcheck far=0 farIds=0 pool=6 heardNow=0 ball400=377"; \
+	  case "$$pin" in *PIN*) echo "$$out"; echo "loop-real-chart: FAIL CC-16 cellcheck pin still has placeholder ($$pin)"; exit 1 ;; esac; \
+	  test "$$out" = "$$pin" || { echo "$$out"; echo "loop-real-chart: FAIL CC-16 cellcheck"; exit 1; }; \
+	  echo "loop-real-chart: $$out"
 
 loop-chart-probe: ## loop-real-chart: the measured opening's cost, piece by piece, on the VM (a measurement, never a gate)
 	@sh tools/starmap_assets.sh verify >/dev/null 2>&1 || sh tools/starmap_assets.sh fetch >/dev/null
-	@for w in load truth1 truth targets radio records scan game; do \
+	@for w in load truth1 truth2 truth targets radio cellpool records scan game; do \
 	  /usr/bin/time -p $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "{\"what\":\"$$w\",\"seed\":7}" sim/tools/loop_chart_probe.ail 2> $(SCRATCH)/loop-chart-probe.time | tail -1; \
 	  echo "  $$(grep -E '^(real|user)' $(SCRATCH)/loop-chart-probe.time | paste -sd' ' -)"; \
 	done

@@ -1,0 +1,449 @@
+{
+  "sprint_id": "R3-LOOP-REAL-CHART-CELLS",
+  "design_doc": "design_docs/planned/r3/loop-real-chart-cells.md",
+  "sprint_plan": "design_docs/planned/r3/loop-real-chart-cells-sprint.md",
+  "iteration": 191,
+  "status": "planned",
+  "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+  "branch": "mission/stapledon-iter191-ll8",
+  "base": "6ba50159",
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "syntax": {
+    "ailang_version": "v1.0.0",
+    "ailang_commit": "32083c8",
+    "prompt_version_loaded": "v0.16.21",
+    "showcase_module": false,
+    "contracts": "skip: no new verified runtime contract is specified",
+    "effects": "skip: fixture and kernel additions stay pure; existing probe and shell effects remain unchanged",
+    "inline_tests": "include: 17 named CC rows; CC-1 through CC-14 are called by chartVm; CC-16 and CC-17 are controller real-data/measurement rows"
+  },
+  "executor": {
+    "model": "Gemini 4 Neon",
+    "interface": "ailang exec agy",
+    "runs_allowed": 7,
+    "run_limit_min": 30,
+    "assigned_milestones": [
+      "M3a.1",
+      "M3a.2",
+      "M3b.1",
+      "M3b.2",
+      "M3b.3",
+      "M3c.1",
+      "M3c.2"
+    ],
+    "fixture_only": true,
+    "allowed_local_gates": [
+      "make loop-chart-test",
+      "make loop-chart-parity",
+      "make reach-cells-vm",
+      "make loop-firewall",
+      "make play-quick"
+    ],
+    "controller_only_local_gates": [
+      "make loop-real-chart",
+      "make loop-chart-probe"
+    ],
+    "forbidden_commands": [
+      "make loop-test",
+      "make loop-parity",
+      "make test",
+      "make golden",
+      "make loop-tui-golden",
+      "anything with LONG=1"
+    ],
+    "timeout_wrapper": "perl -e 'alarm shift; exec @ARGV' <secs> <cmd>",
+    "git_writes": false,
+    "snapshot_rule": "After every green slice, copy every source file created or modified so far cumulatively into .snap/<slice>/, with diff, status, commands, logs and notes."
+  },
+  "runs": [
+    {"run": "A", "milestones": ["M3a.1"], "estimate_min": 15},
+    {"run": "B", "milestones": ["M3a.2"], "estimate_min": 27},
+    {"run": "C", "milestones": ["M3b.1"], "estimate_min": 25},
+    {"run": "D", "milestones": ["M3b.2"], "estimate_min": 27},
+    {"run": "E", "milestones": ["M3b.3"], "estimate_min": 25},
+    {"run": "F", "milestones": ["M3c.1"], "estimate_min": 22},
+    {"run": "G", "milestones": ["M3c.2"], "estimate_min": 15}
+  ],
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 640,
+    "estimated_total_min": 156,
+    "design_original_min": 225,
+    "controller_time_additional": true
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M3a.1",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Retain the existing pinned universe/history contracts. pkg search worlds was UNINFORMATIVE UNDER SANDBOX (Forbidden); cached pkg docs loaded. No lock or package change."
+    },
+    {
+      "milestone": "M3a.2",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Age cells through the existing paramsAt/history contracts; additive hooks only, no new formula or publication."
+    },
+    {
+      "milestone": "M3b.1",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Reuse pinned histories and observation/lightcone behaviour for aged full leaves and lossless radio records."
+    },
+    {
+      "milestone": "M3b.2",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Known-band, beacon, sweep and memo checks retain the same pinned history and observation semantics."
+    },
+    {
+      "milestone": "M3b.3",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Arrival age, luminosity and learning use existing package-backed world parameters; no dependency changes."
+    },
+    {
+      "milestone": "M3c.1",
+      "package": "sunholo/worlds 0.6.0",
+      "action": "depend",
+      "reason": "Probe instrumentation measures the existing pinned implementation; shell and make wiring add no package capability."
+    },
+    {
+      "milestone": "M3c.2",
+      "package": "none",
+      "action": "none",
+      "reason": "Firewall R10 and CONTRACT documentation add no package-like capability; registry search was unavailable under sandbox."
+    }
+  ],
+  "test_protocol": {
+    "named_rows": 17,
+    "row_ids": [
+      "CC-1",
+      "CC-2",
+      "CC-3",
+      "CC-4",
+      "CC-5",
+      "CC-6",
+      "CC-7",
+      "CC-8",
+      "CC-9",
+      "CC-10",
+      "CC-11",
+      "CC-12",
+      "CC-13",
+      "CC-14",
+      "CC-15",
+      "CC-16",
+      "CC-17"
+    ],
+    "red_first_rule": "Write each slice's CC rows and capture the intended missing-symbol/assertion failure before implementation; add every completed fixture row to chartVm.",
+    "mutation_rule": "For every CC row, apply its mapped mutation in a disposable copy, require the named assertion or gate to fail behaviourally, revert and confirm green. A compile error alone is not a behavioural kill; never commit a mutant.",
+    "baseline": "At 6ba50159 with pinned AILANG v1.0.0 and host load about 20: make loop-chart-test 19/19 strict VM in 154 s wall.",
+    "runtime_budget": "Reserve up to 12 minutes for the final chart suite and three minutes per run for snapshots. Keep every design seed set, time, band and control; stop at the last green slice rather than silently reducing coverage.",
+    "cc7_required_control": "At least one known cell world in look 2's band but outside its pool, with non-empty records exactly equal to the full-leaf reference. Change fixture seed only as the design permits and record it.",
+    "probe_baseline": "load 61.5 s; truth1 12.4; truth 22.4 (far=29 gate=3361); targets 31.0 (n=4519); radio 34.0 (heard 0); records 29.0 (1004/476); scan 34.4 (402 beliefs); game 54.6 (13 candidates).",
+    "real_chart_baseline": "make loop-real-chart rc 0 with radiocheck in330=3360 in168=521 in59=29 far=29 farIn326=0."
+  },
+  "acceptance_commands": {
+    "AC-C1": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-chart-test"],
+      "runner": "executor after every slice"
+    },
+    "AC-C2": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-chart-parity"],
+      "runner": "executor from M3b.1 onward and whenever all current fixture rows are wired"
+    },
+    "AC-C3": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make reach-cells-vm"],
+      "runner": "executor at M3a.2 and after any later shared-cell edit"
+    },
+    "AC-C4": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-real-chart"],
+      "runner": "controller only after M3c.2; preserve M1/M2 controls and measure/pin CC-16 cellcheck"
+    },
+    "AC-C5": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-chart-probe"],
+      "runner": "controller only; measurement not a performance gate; record real/user seconds and /usr/bin/time -l RSS for game and cells1000"
+    },
+    "AC-C6": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-firewall"],
+      "runner": "executor at M3c.2"
+    },
+    "AC-C7": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make play-quick"],
+      "runner": "executor at M3a.2, M3b.3, M3c.1 and M3c.2"
+    },
+    "AC-C8": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["make loop-replay-test", "make loop-tui-test"],
+      "runner": "controller/GitHub background tier only, never executor-local"
+    },
+    "CC-14": {
+      "cwd": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191",
+      "env": "AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+      "commands": ["git diff --exit-code origin/play/loop-lab -- tests/fixtures/loop/"],
+      "runner": "read-only diff at M3b.3 and final controller verification; empty diff required"
+    }
+  },
+  "milestones": [
+    {
+      "id": "M3a.1",
+      "title": "Versioned cells rules and envelope premises",
+      "dependencies": [],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/catalogue.ail"
+      ],
+      "tests": [
+        "CC-1 ids and rules",
+        "CC-2 the envelope's premises"
+      ],
+      "mutations": {
+        "CC-1 ids and rules": "Let catalogueAs(embedded(), cellsId()) succeed, or make cellsRules accept reach-100pc-2.",
+        "CC-2 the envelope's premises": "Skip dial:<preset> modes and the per-difficulty Earth-clock bounds."
+      },
+      "acceptance_criteria": ["AC-C1"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test"
+      ],
+      "estimate_min": 15,
+      "estimated_loc": 55,
+      "snapshot": ".snap/M3a.1/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3a.2",
+      "title": "Additive cell ageing hooks and aged queries",
+      "dependencies": ["M3a.1"],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/cells.ail",
+        "sim/lab_source.ail"
+      ],
+      "tests": [
+        "CC-3 existing cells and identity hook",
+        "CC-4 ageing is exact"
+      ],
+      "mutations": {
+        "CC-3 existing cells and identity hook": "Make cellFullLeafWith perturb a star position even when passed the identity hook.",
+        "CC-4 ageing is exact": "Use the unaged history after the cheap rejection instead of calling aged(id, mSun)."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C3", "AC-C7"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make reach-cells-vm",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 600 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick"
+      ],
+      "estimate_min": 27,
+      "estimated_loc": 145,
+      "snapshot": ".snap/M3a.2/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3b.1",
+      "title": "Cell telescope ball and lossless on-demand dish pool",
+      "dependencies": ["M3a.2"],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/truth.ail"
+      ],
+      "tests": [
+        "CC-5 telescope ball beyond 326 ly",
+        "CC-6 dish hears cells losslessly"
+      ],
+      "mutations": {
+        "CC-5 telescope ball beyond 326 ly": "Retain farBio/farNear in the cellsRules telescope list.",
+        "CC-6 dish hears cells losslessly": "Observe heardCells with withImaging=true, or omit heard cell worlds outside the ball."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C2"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1500 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity"
+      ],
+      "estimate_min": 25,
+      "estimated_loc": 115,
+      "snapshot": ".snap/M3b.1/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3b.2",
+      "title": "Known cells, beacons, sweep, no-far and memo controls",
+      "dependencies": ["M3b.1"],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/truth.ail"
+      ],
+      "tests": [
+        "CC-7 known cell worlds and beacons",
+        "CC-8 sweep beyond 326 ly",
+        "CC-11 no far field in a new game",
+        "CC-13 determinism and the memo"
+      ],
+      "mutations": {
+        "CC-7 known cell worlds and beacons": "Filter knownBand through the rare pool, dropping the required known common-layer/out-of-pool world.",
+        "CC-8 sweep beyond 326 ly": "Leave sweepTargets' beyond-catalogue source as tr.farPool.",
+        "CC-11 no far field in a new game": "Call farFieldTechPool under cellsRules instead of setting farPool=[].",
+        "CC-13 determinism and the memo": "Return an empty/stale pool when Measured.cells is absent, at another position, or too small."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C2"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1500 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity"
+      ],
+      "estimate_min": 27,
+      "estimated_loc": 110,
+      "snapshot": ".snap/M3b.2/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3b.3",
+      "title": "Arrival, names, learning and old-rule replay controls",
+      "dependencies": ["M3b.2"],
+      "files": [
+        "sim/loop/chart_test.ail",
+        "sim/loop/catalogue.ail",
+        "sim/loop/truth.ail",
+        "sim/loop/look.ail",
+        "sim/loop/actions.ail",
+        "sim/loop/types.ail"
+      ],
+      "tests": [
+        "CC-9 names, provenance and arrival",
+        "CC-10 basking and learning",
+        "CC-12 M1 and M2 replay",
+        "CC-14 embedded control"
+      ],
+      "mutations": {
+        "CC-9 names, provenance and arrival": "Build the arrival look with the template luminosityIn rather than cellStarLookup's row.",
+        "CC-10 basking and learning": "Make hereStar ignore the arrival hindsight luminosity for a syn1: host.",
+        "CC-12 M1 and M2 replay": "Permit an M2 run to replay on cat3, or enable cell rules for radioId().",
+        "CC-14 embedded control": "Apply cell-pool/ball behaviour when measured=None, changing embedded output."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C2", "AC-C7", "CC-14 fixture diff"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1500 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 600 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang git diff --exit-code origin/play/loop-lab -- tests/fixtures/loop/"
+      ],
+      "estimate_min": 25,
+      "estimated_loc": 105,
+      "snapshot": ".snap/M3b.3/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3c.1",
+      "title": "Exact-id shell, cell probe and real-data recipe",
+      "dependencies": ["M3b.3"],
+      "files": [
+        "sim/tools/loop_play.ail",
+        "mk/loop-tui.mk",
+        "sim/tools/loop_chart_probe.ail",
+        "mk/loop-chart.mk",
+        "sim/loop/chart_test.ail"
+      ],
+      "tests": [
+        "CC-16 real-data M3 game and cellcheck",
+        "CC-17 before/after measurement and RSS"
+      ],
+      "mutations": {
+        "CC-16 real-data M3 game and cellcheck": "Omit farbio: from farIds, or hard-code the pinned cellcheck line without computing it.",
+        "CC-17 before/after measurement and RSS": "Omit cells1000 or its /usr/bin/time -l RSS measurement from the after-probe evidence."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C2", "AC-C7", "AC-C4 controller", "AC-C5 controller"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1500 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 600 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick"
+      ],
+      "controller_gates": ["AC-C4", "AC-C5"],
+      "estimate_min": 22,
+      "estimated_loc": 75,
+      "snapshot": ".snap/M3c.1/",
+      "status": "pending",
+      "passes": false
+    },
+    {
+      "id": "M3c.2",
+      "title": "Firewall R10, contract and complete strict parity",
+      "dependencies": ["M3c.1"],
+      "files": [
+        "tools/loop_firewall.sh",
+        "sim/loop/CONTRACT.md",
+        "sim/loop/chart_test.ail"
+      ],
+      "tests": [
+        "CC-15 strict VM equals interpreter and D-68 firewall"
+      ],
+      "mutations": {
+        "CC-15 strict VM equals interpreter and D-68 firewall": "Remove R10's client-path/name check (or its view.ail control) while retaining chart-ok."
+      },
+      "acceptance_criteria": ["AC-C1", "AC-C2", "AC-C6", "AC-C7", "AC-C4 controller", "AC-C5 controller", "AC-C8 controller/CI"],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1200 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 1500 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-chart-parity",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 180 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter191 && perl -e 'alarm shift; exec @ARGV' 600 env AILANG=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang make play-quick"
+      ],
+      "controller_gates": ["AC-C4", "AC-C5", "AC-C8", "independent generator-not-judge evaluation"],
+      "estimate_min": 15,
+      "estimated_loc": 35,
+      "snapshot": ".snap/M3c.2/",
+      "status": "pending",
+      "passes": false
+    }
+  ],
+  "partial_run_policy": {
+    "snapshot_contents": "Every source file created or modified so far, cumulatively, plus diff, status, commands, logs and notes; no Git writes by executor.",
+    "mid_slice_timeout": "Retain the latest prior green snapshot; capture WIP separately in the current slice snapshot, mark blocked/not_started with failing command, and make no completion claim.",
+    "after_M3a.1_green": "Controller may commit versioned rules only; no cells claim.",
+    "after_M3a.2_green": "Controller may commit M3a after chart/cells/play gates and mutation controls.",
+    "after_M3b.1_green": "Commit only green cumulative kernel state; no shell or real-data claim.",
+    "after_M3b.2_green": "Commit only green cumulative kernel state; CC-7 out-of-pool known-world control is mandatory.",
+    "after_M3b.3_green": "Controller may commit M3b; embedded fixture diff must be empty.",
+    "after_M3c.1_green": "Instrumentation may be committed; R10 and final acceptance remain pending.",
+    "after_M3c.2_green": "Controller reconstructs final commit, runs real-data/background acceptance, writes report and obtains generator-not-judge evaluation."
+  },
+  "risks": [
+    "Strict VM closure/list behaviour: run both engines, use tail/fold traversals and no whole-galaxy materialisation; use only the design's first-order fallback if needed.",
+    "Fixture runtime grows from the 154-second baseline; retain every design seed set and control and stop rather than silently reducing coverage.",
+    "CC-7 must retain a known out-of-pool cell world with non-empty reference-equal records; never source knownBand from the pool.",
+    "All new behaviour stays behind cellsRules or syn1: hosts absent from old games; never re-record embedded fixtures.",
+    "Attended truth/actions/catalogue/look/loop_play files receive only small Conflict-surface edits and no unrelated refactor.",
+    "A 646 ly pool costs about 3 seconds and 1000 ly candidates about 12 seconds; M6 owns performance budgets, so do not draw a 3000 ly pool or tune semantics for speed.",
+    "MOD015: alias imports or rename private helpers when newly imported cell/history names collide.",
+    "Registry search was UNINFORMATIVE UNDER SANDBOX; cached sunholo/worlds docs and the existing 0.6.0 pin are the reuse evidence."
+  ],
+  "questions_for_controller": [
+    "CC-16 assigns its first real-data measurement to the executor, but this mission reserves real-data commands for the controller. This plan assigns measurement and pinning of cellcheck to the controller after M3c.2; confirm that handoff."
+  ],
+  "out_of_scope": [
+    "M4 measured exoplanets, M5 catalogue lenses, M6 budget/persona/goldens and M7 telescope time",
+    "Beacons beyond dish reach, living worlds beyond 326 ly in the general sweep, and Gaia RE2c measured samples",
+    "GUI, Universe Lab and protocol changes; existing cells/lab_source exports remain byte-identical",
+    "Package bumps, new formulas, lock changes or publication",
+    "Embedded catalogue or golden changes",
+    "Executor real-data commands, long suites, Git writes, commits, sprint report or evaluation"
+  ]
+}

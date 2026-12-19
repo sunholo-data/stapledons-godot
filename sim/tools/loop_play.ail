@@ -42,7 +42,7 @@ import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse, legacyDestRank)
 import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, radioId, isMeasured, catalogueAs, measuredCatalogue)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, radioId, cellsId, isMeasured, catalogueAs, measuredCatalogue)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
@@ -557,7 +557,7 @@ pure func namesJsonPath() -> string = "data/starmap/names.json"
 
 func catalogueFor(id: string) -> Result[Catalogue, string] ! {FS} =
   if id == "" || id == embeddedId() then Ok(embedded())
-  else if id != measuredId() && id != radioId() then Err("STARS=${id} is not a star catalogue: ${radioId()} (make play's default), ${measuredId()} (M1 rules) or embedded (the 32 stars)")
+  else if id != measuredId() && id != radioId() && id != cellsId() then Err("STARS=${id} is not a star catalogue: ${cellsId()} (make play's default), ${radioId()} (M2 rules), ${measuredId()} (M1 rules) or ${embeddedId()} (the 32 stars)")
   else if not (fileExists(reachBinPath()) && fileExists(reachSidecarPath()) && fileExists(starsJsonPath()) && fileExists(namesJsonPath()))
   then Err("the measured star catalogue is missing: make starmap-assets fetches ${reachBinPath()} and its sidecar (sha256-pinned)")
   else match readFileRaw(reachBinPath()) {
@@ -873,7 +873,11 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     println("  The ship's first look builds the worlds of the 2,241 systems its telescope can image")
     println("  (within 59 light-years), points its instruments at them, and draws the chart. It also")
     println("  lists the catalogue's sun-like stars, the ones the black hole's lens can sweep for minds.")
-    println(if cat.id == radioId() then "  The dish then listens to all 302,808 for a voice (${cat.id})." else "  Catalogue rules: ${cat.id} (M1: the dish listens inside 59 light-years only).")
+    println(
+      if cat.id == cellsId() then "  The dish then listens to all 302,808 for a voice, and beyond 326 light-years the dish listens to the disc model's stars (${cat.id})."
+      else if cat.id == radioId() then "  The dish then listens to all 302,808 for a voice (${cat.id})."
+      else "  Catalogue rules: ${cat.id} (M1: the dish listens inside 59 light-years only)."
+    )
     println("")
     println("  This takes about a minute (ailang#2797: the game runs on the slow interpreter for now).")
     println("  STARS=embedded starts the old 32-star game in a few seconds.")

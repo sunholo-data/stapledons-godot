@@ -11,7 +11,7 @@ module stapledons/sim/lab_source
 --
 -- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response. All file I/O lives
 -- in tool shells.
-import ./cells (CellStar, re3RadiusLy, cellFullLeaf, cellStarById, cellRareCandidatesInShell)
+import ./cells (CellStar, re3RadiusLy, cellFullLeaf, cellFullLeafWith, cellStarById, cellRareCandidatesInShell, cellRareCandidatesNearWith)
 import ./reach (ReachRegistry, ReachStar, RareHit, RadioEntry, imagingRadiusLy, radioRadiusLy, reachRadiusLy, leafCoord,
   starById, starsInBall, imagingQuery, radioQuery, radioQueryRows, prepareRadioEntries, radioQueryPrepared)
 import ./worlds_catalogue (rowOf)
@@ -703,6 +703,29 @@ pure func cellTargetsInBall(seed: int, p: Params, maxRadiusLy: float, obs: Vec3,
       Some(t) => if norm(sub(t.pos, obs)) <= radiusLy then t :: acc else acc
     }, [], stars)
   }
+
+-- Per-star ageing hook for cells-1 stars (AgeUnknown -> thin-disc age distribution, D-193).
+export pure func cellAgedHook(seed: int, p: Params) -> (string, float) -> Params =
+  \id m. agedParamsFor(seed, p, [], id, m)
+
+-- Aged full-leaf primary targets within `radiusLy` of `obs` (additive; existing cellTargetsInBall unchanged).
+export pure func cellTargetsInBallAged(seed: int, p: Params, maxRadiusLy: float, obs: Vec3, radiusLy: float) -> [Target] =
+  if norm(obs) + radiusLy <= reachRadiusLy() || radiusLy <= 0.0 then []
+  else {
+    let aged = cellAgedHook(seed, p);
+    let xs = intsRange(leafCoord(obs.x - radiusLy), leafCoord(obs.x + radiusLy));
+    let ys = intsRange(leafCoord(obs.y - radiusLy), leafCoord(obs.y + radiusLy));
+    let zs = intsRange(leafCoord(obs.z - radiusLy), leafCoord(obs.z + radiusLy));
+    let stars = flatMap(\cx. flatMap(\cy. flatMap(\cz. cellFullLeafWith(seed, p, aged, cx, cy, cz, maxRadiusLy), zs), ys), xs);
+    foldl(\acc st. match st.primaryTarget {
+      None => acc,
+      Some(t) => if norm(sub(t.pos, obs)) <= radiusLy then t :: acc else acc
+    }, [], stars)
+  }
+
+-- Aged rare candidate-layer worlds within `radiusLy` of `center`, clipped to the RE3 (3,000 ly) boundary.
+export pure func cellCandidatesNearAged(seed: int, p: Params, center: Vec3, radiusLy: float) -> [Target] =
+  cellRareCandidatesNearWith(seed, p, cellAgedHook(seed, p), center, radiusLy, re3RadiusLy())
 
 -- Query all targets observable from `obs`:
 --   - direct-imaging ball within `imgRadiusLy` (default 59 ly, OB-24)

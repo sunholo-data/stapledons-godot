@@ -631,3 +631,252 @@ export pure func cellRareCandidatesInShell(
     sortBy(\a b. compare(a.world, b.world), hits)
   }
 }
+
+-- ---------- additive aged-hook queries (R3-LOOP-REAL-CHART-CELLS M3a.2) ----------
+
+pure func computePrimaryUniforms(seed: int, layerTag: int, starKey: int) -> [float] {
+  let u0 = unit53(keyed(seed, domainHist(), starKey, 0));
+  let u1 = unit53(keyed(seed, domainHist(), starKey, 1));
+  let u2 = unit53(keyed(seed, domainHist(), starKey, 2));
+  let u3 = unit53(keyed(seed, domainHist(), starKey, 3));
+  let u4 = onsetForLayer(layerTag, unit53(keyed(seed, domainHist(), starKey, 4)));
+  let u5 = unit53(keyed(seed, domainHist(), starKey, 5));
+  let u6 = unit53(keyed(seed, domainHist(), starKey, 6));
+  let u7 = unit53(keyed(seed, domainHist(), starKey, 7));
+  [u0, u1, u2, u3, u4, u5, u6, u7]
+}
+
+pure func buildCellStarWith(
+  seed: int,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  layerTag: int,
+  slotIdx: int,
+  maxRadiusLy: float
+) -> Option[CellStar] {
+  let starKey = starKeyOf(leafHash, layerTag, slotIdx);
+  let pos = starPosOf(seed, cx, cy, cz, starKey);
+  let r = norm(pos);
+  if r <= reachRadiusLy() || r > maxRadiusLy then None
+  else {
+    let tok = starTokenOf(seed, leafHash, layerTag, slotIdx);
+    let id = formatSyn1Id(cx, cy, cz, tok);
+    let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
+    let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
+    let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
+    let cls = starClassOf(uClass);
+    let teff = teffOf(cls, uTeff);
+    let mSun = massOf(cls, teff, uTeff);
+    let lSun = lumOf(cls, mSun, uTeff);
+    let rSun = radiusSunFromLuminosity(lSun, teff);
+    let dPc = r / parsecLy();
+    let v = absVOf(cls, teff, uTeff) + 5.0 * log10(dPc / 10.0);
+    let row: StarRow = {
+      id: id, pos: pos, v: v, teff: teff, starClass: cls,
+      lSun: lSun, rSun: rSun, mSun: mSun
+    };
+    let prim: Option[Target] =
+      if cls == Other || uHz >= etaEarth(cls) then None
+      else {
+        let h = computePrimaryHistory(seed, aged(id, mSun), layerTag, starKey);
+        Some(buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, h))
+      };
+    Some({
+      id: id, pos: pos, v: v, teff: teff, hostIsFgk: cls == FGK,
+      row: row, primaryTarget: prim
+    })
+  }
+}
+
+pure func generateLayerLoopWith(
+  seed: int,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  layerTag: int,
+  slotIdx: int,
+  count: int,
+  maxRadiusLy: float,
+  acc: [CellStar]
+) -> [CellStar] =
+  if slotIdx >= count then acc
+  else match buildCellStarWith(seed, aged, cx, cy, cz, leafHash, layerTag, slotIdx, maxRadiusLy) {
+    Some(st) => generateLayerLoopWith(seed, aged, cx, cy, cz, leafHash, layerTag, slotIdx + 1, count, maxRadiusLy, st :: acc),
+    None => generateLayerLoopWith(seed, aged, cx, cy, cz, leafHash, layerTag, slotIdx + 1, count, maxRadiusLy, acc)
+  }
+
+-- Full leaf materialisation with per-star aged parameters hook `aged(id, mSun)`.
+export pure func cellFullLeafWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  maxRadiusLy: float
+) -> [CellStar] {
+  if !leafCanHaveStars(cx, cy, cz, maxRadiusLy) then []
+  else {
+    let leafHash = idHash(leafKey(cx, cy, cz));
+    let mu = muLeaf(cz);
+    let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * mu);
+    let nComm = leafLayerCount(seed, leafHash, layerCommon(), (1.0 - qCandidate()) * mu);
+    let withCand = generateLayerLoopWith(seed, aged, cx, cy, cz, leafHash, layerCandidate(), 0, nCand, maxRadiusLy, []);
+    let allStars = generateLayerLoopWith(seed, aged, cx, cy, cz, leafHash, layerCommon(), 0, nComm, maxRadiusLy, withCand);
+    sortBy(\a b. compare(a.id, b.id), allStars)
+  }
+}
+
+pure func scanCandidateSlotsNearWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  slotIdx: int,
+  count: int,
+  center: Vec3,
+  outer2: float,
+  rIn2: float,
+  maxR2: float,
+  acc: [Target]
+) -> [Target] =
+  if slotIdx >= count then acc
+  else {
+    let starKey = starKeyOf(leafHash, layerCandidate(), slotIdx);
+    let pos = starPosOf(seed, cx, cy, cz, starKey);
+    let rOrig2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
+    let dCtr2 = dist2Vec(pos, center);
+    if rOrig2 <= rIn2 || rOrig2 > maxR2 || dCtr2 > outer2 then
+      scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, outer2, rIn2, maxR2, acc)
+    else {
+      let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
+      let cls = starClassOf(uClass);
+      let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
+      if cls == Other || uHz >= etaEarth(cls) then
+        scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, outer2, rIn2, maxR2, acc)
+      else {
+        let us = computePrimaryUniforms(seed, layerCandidate(), starKey);
+        let hUnaged = historyOf(p, true, us);
+        if !hasRareTraceInWindow(hUnaged, playWindowLoYr(), playWindowHiYr()) then
+          scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, outer2, rIn2, maxR2, acc)
+        else {
+          let tok = starTokenOf(seed, leafHash, layerCandidate(), slotIdx);
+          let id = formatSyn1Id(cx, cy, cz, tok);
+          let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
+          let teff = teffOf(cls, uTeff);
+          let mSun = massOf(cls, teff, uTeff);
+          let hAged = historyOf(aged(id, mSun), true, us);
+          if !hasRareTraceInWindow(hAged, playWindowLoYr(), playWindowHiYr()) then
+            scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, outer2, rIn2, maxR2, acc)
+          else {
+            let lSun = lumOf(cls, mSun, uTeff);
+            let rSun = radiusSunFromLuminosity(lSun, teff);
+            let tgt = buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, hAged);
+            scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, slotIdx + 1, count, center, outer2, rIn2, maxR2, tgt :: acc)
+          }
+        }
+      }
+    }
+  }
+
+pure func scanZRangeNearWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  z1: int,
+  center: Vec3,
+  outer2: float,
+  rIn2: float,
+  maxR2: float,
+  acc: [Target]
+) -> [Target] =
+  if cz > z1 then acc
+  else {
+    let sol = { x: 0.0, y: 0.0, z: 0.0 };
+    let nextAcc =
+      if leafMinDist2(cx, cy, cz, center) <= outer2 &&
+         leafMaxDist2(cx, cy, cz, sol) > rIn2 &&
+         leafMinDist2(cx, cy, cz, sol) <= maxR2 then {
+        let leafHash = idHash(leafKey(cx, cy, cz));
+        let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * muLeaf(cz));
+        scanCandidateSlotsNearWith(seed, p, aged, cx, cy, cz, leafHash, 0, nCand, center, outer2, rIn2, maxR2, acc)
+      } else acc;
+    scanZRangeNearWith(seed, p, aged, cx, cy, cz + 1, z1, center, outer2, rIn2, maxR2, nextAcc)
+  }
+
+pure func scanYRangeNearWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  cx: int,
+  cy: int,
+  y1: int,
+  z0: int,
+  z1: int,
+  center: Vec3,
+  outer2: float,
+  rIn2: float,
+  maxR2: float,
+  acc: [Target]
+) -> [Target] =
+  if cy > y1 then acc
+  else {
+    let nextAcc = scanZRangeNearWith(seed, p, aged, cx, cy, z0, z1, center, outer2, rIn2, maxR2, acc);
+    scanYRangeNearWith(seed, p, aged, cx, cy + 1, y1, z0, z1, center, outer2, rIn2, maxR2, nextAcc)
+  }
+
+pure func scanXRangeNearWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  cx: int,
+  x1: int,
+  y0: int,
+  y1: int,
+  z0: int,
+  z1: int,
+  center: Vec3,
+  outer2: float,
+  rIn2: float,
+  maxR2: float,
+  acc: [Target]
+) -> [Target] =
+  if cx > x1 then acc
+  else {
+    let nextAcc = scanYRangeNearWith(seed, p, aged, cx, y0, y1, z0, z1, center, outer2, rIn2, maxR2, acc);
+    scanXRangeNearWith(seed, p, aged, cx + 1, x1, y0, y1, z0, z1, center, outer2, rIn2, maxR2, nextAcc)
+  }
+
+-- Ship-centred candidate-layer scan with no centre exclusion and per-star |s| <= maxRadiusLy clip.
+export pure func cellRareCandidatesNearWith(
+  seed: int,
+  p: Params,
+  aged: (string, float) -> Params,
+  center: Vec3,
+  radiusLy: float,
+  maxRadiusLy: float
+) -> [Target] {
+  let rIn = reachRadiusLy();
+  if radiusLy <= 0.0 || maxRadiusLy <= rIn || norm(center) + radiusLy <= rIn || norm(center) - radiusLy > maxRadiusLy then []
+  else {
+    let x0 = leafCoord(center.x - radiusLy);
+    let x1 = leafCoord(center.x + radiusLy);
+    let y0 = leafCoord(center.y - radiusLy);
+    let y1 = leafCoord(center.y + radiusLy);
+    let z0 = leafCoord(center.z - radiusLy);
+    let z1 = leafCoord(center.z + radiusLy);
+    let hits = scanXRangeNearWith(seed, p, aged, x0, x1, y0, y1, z0, z1, center, radiusLy * radiusLy, rIn * rIn, maxRadiusLy * maxRadiusLy, []);
+    sortBy(\a b. compare(a.world, b.world), hits)
+  }
+}

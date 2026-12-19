@@ -19,7 +19,7 @@ import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
 import stapledons/sim/worlds_model (StarRow, slotEligible, prepareHistoryDrawPlan, historyUniformsFromPlan, historyUniformsFromKey)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, cellsRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/loop/study (kindOfState)
 import stapledons/sim/loop/look (lookAt, lookAtStar)
@@ -32,7 +32,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible)
+  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -42,6 +42,7 @@ import pkg/sunholo/observe/beacon (designBeaconTargets)
 import pkg/sunholo/observe/lightcone (seenAt)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (ReachStar, imagingRadiusLy, radioRadiusLy, reachRadiusLy)
+import stapledons/sim/cells (re3RadiusLy)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
 import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, stateLabel, outcomeKey)
@@ -69,7 +70,8 @@ import std/result (Result, Ok, Err)
 -- there and kept while it stays (the same draws whenever they are made: keyed by seed and star).
 export type GateStar = { row: StarRow, spans: [(float, float)] }
 export type RadioGate = { stars: [GateStar] }
-export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate] }
+type CellPool = { at: Vec3, radiusLy: float, pool: [Target] }
+export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate], cells: Option[CellPool] }
 
 export type Truth = {
   src: WorldSource,
@@ -183,11 +185,15 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let reachLy = farReachLy(setup.universe);
   let measured = isMeasured(cat);
   let withRadio = radioRules(cat);
+  let withCells = cellsRules(cat);
   let rows = if measured then navRows(cat) else loopStarRows();
   let ages = if measured then catalogueStarAges() else loopStarAges();
   let src = makeAgedCoreSource(rows, [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
-  let rawFar = farFieldTechPool(src, seed, wParams, reachLy);
-  let farPool = if withRadio then filter(\t. norm(t.pos) > reachRadiusLy(), rawFar) else rawFar;
+  let farPool = if withCells then []
+    else {
+      let rawFar = farFieldTechPool(src, seed, wParams, reachLy);
+      if withRadio then filter(\t. norm(t.pos) > reachRadiusLy(), rawFar) else rawFar
+    };
   {
     src: src,
     preset: preset,
@@ -203,7 +209,8 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
       cat: cat,
       ballAt: None,
       ball: [],
-      radio: if withRadio then Some(radioGateOf(seed, wParams, ages, rows, registryStars(cat))) else None
+      radio: if withRadio then Some(radioGateOf(seed, wParams, ages, rows, registryStars(cat))) else None,
+      cells: None
     })
   }
 }
@@ -221,8 +228,11 @@ pure func ballFor(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3,
     None => freshBall(m, seed, p, dial, pos, r)
   }
 
-pure func freshBall(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured =
-  { m | ballAt: Some(pos), ball: populated(seed, p, dial, map(rowOfStar, catalogueStarsWithin(m.cat, pos, r)), pos, r) }
+pure func freshBall(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured = {
+  let catBall = populated(seed, p, dial, map(rowOfStar, catalogueStarsWithin(m.cat, pos, r)), pos, r);
+  let cellBall = if cellsRules(m.cat) then cellTargetsInBallAged(seed, p, re3RadiusLy(), pos, r) else [];
+  { m | ballAt: Some(pos), ball: catBall ++ cellBall }
+}
 
 -- The worlds a look from pos may see, and the truth with the ball it drew (loop-real-chart M1).
 -- Embedded: lab_source.queryStopTargets over the 32 rows and the far field, as before. Measured:
@@ -237,9 +247,12 @@ export pure func lookTargets(tr: Truth, seed: int, pos: Vec3, imgR: float, radR:
     None => (tr, queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imgR, radR, radR, tr.farPool)),
     Some(m) => {
       let m1 = ballFor(m, seed, tr.wParams, tr.preset.dial, pos, imgR);
-      let farBio = farLocalBiospheres(seed, tr.wParams, catalogueRadiusLy(m1.cat), pos, imgR, true);
-      let farNear = filter(\t. norm(sub(t.pos, pos)) <= radR, tr.farPool);
-      ({ tr | measured: Some(m1) }, dedupTargets(m1.ball ++ farBio ++ farNear))
+      if cellsRules(m1.cat) then ({ tr | measured: Some(m1) }, dedupTargets(m1.ball))
+      else {
+        let farBio = farLocalBiospheres(seed, tr.wParams, catalogueRadiusLy(m1.cat), pos, imgR, true);
+        let farNear = filter(\t. norm(sub(t.pos, pos)) <= radR, tr.farPool);
+        ({ tr | measured: Some(m1) }, dedupTargets(m1.ball ++ farBio ++ farNear))
+      }
     }
   }
 
@@ -569,16 +582,36 @@ export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Ta
 pure func beaconBuilders(tr: Truth, site: BeaconSite, ts: [Target]) -> [Target] =
   ts ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, ts), tr.farPool)
 
--- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1):
--- heard-now gate stars beyond imgR within radR (populated with radR and tr.wParams, C188),
--- plus known worlds in (imgR, radR], deduplicated, minus world ids already in ts0 (Q188).
--- Empty when Measured.radio is None (M1 rules and embedded stay byte-identical).
-export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> [Target] =
+-- On-demand ship-centred rare-candidate pool for cellsRules (loop-real-chart-cells §3, [C191]).
+pure func withCellPool(m: Measured, seed: int, p: WorldParams, pos: Vec3, radR: float) -> (Measured, [Target]) =
+  if not cellsRules(m.cat) then (m, [])
+  else match m.cells {
+    Some(cp) =>
+      if sameVec(cp.at, pos) && cp.radiusLy >= radR then
+        (m, if cp.radiusLy == radR then cp.pool else filter(\w. norm(sub(w.pos, pos)) <= radR, cp.pool))
+      else {
+        let pool = cellCandidatesNearAged(seed, p, pos, radR);
+        ({ m | cells: Some({ at: pos, radiusLy: radR, pool: pool }) }, pool)
+      },
+    None => {
+      let pool = cellCandidatesNearAged(seed, p, pos, radR);
+      ({ m | cells: Some({ at: pos, radiusLy: radR, pool: pool }) }, pool)
+    }
+  }
+
+-- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1,
+-- loop-real-chart-cells §3 [C191]): refreshes Measured.cells on demand under cellsRules,
+-- then returns (updated truth, heard-now gate + heard-now cell worlds beyond imgR within
+-- radR plus known worlds in (imgR, radR], deduplicated, minus world ids already in ts0).
+-- On M1/M2 rules and embedded, returns tr unchanged and M1/M2's exact list.
+export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> (Truth, [Target]) =
   match tr.measured {
-    None => [],
+    None => (tr, []),
     Some(m) => match m.radio {
-      None => [],
+      None => (tr, []),
       Some(gate) => {
+        let (m1, cellPool) = withCellPool(m, seed, tr.wParams, pos, radR);
+        let tr1 = if cellsRules(m.cat) then { tr | measured: Some(m1) } else tr;
         let heardRows = map(\gs. gs.row, filter(\gs. {
           let d = norm(sub(gs.row.pos, pos));
           d > imgR && d <= radR && {
@@ -587,19 +620,28 @@ export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, img
           }
         }, gate.stars));
         let heard = if length(heardRows) == 0 then [] else populated(seed, tr.wParams, tr.preset.dial, heardRows, pos, radR);
+        let heardCells = filter(\w. {
+          let d = norm(sub(w.pos, pos));
+          d > imgR && d <= radR && stateAt(w.history, seenAt(t, pos, w.pos)) == Technological
+        }, cellPool);
         let knownBand = filter(\w. { let d = norm(sub(w.pos, pos)); d > imgR && d <= radR }, tr.known);
         let lookIds = fromList(map(\tg. (tg.world, true), ts0));
-        filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ knownBand))
+        (tr1, filter(\w. not member(lookIds, w.world), dedupTargets(heard ++ heardCells ++ knownBand)))
       }
     }
   }
+
+export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> [Target] = {
+  let (_, ts) = radioOnlyTargetsWith(tr, seed, pos, t, imgR, radR, ts0);
+  ts
+}
 
 export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
   cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], beacons: bool) -> RestScan {
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
-  let radioOnly = radioOnlyTargets(tr1, seed, pos, t, imagingRadiusLy(), radioR, ts0);
+  let (tr2, radioOnly) = radioOnlyTargetsWith(tr1, seed, pos, t, imagingRadiusLy(), radioR, ts0);
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
   let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
   let tsAll = ts0 ++ radioOnly;
@@ -620,7 +662,7 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   let detected = filter(\tg. member(seen, tg.world), ts);
   {
     scan: {
-      truth: { tr1 | known: knownWith(tr1.known, detected) },
+      truth: { tr2 | known: knownWith(tr2.known, detected) },
       beliefs: wbs,
       positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
       records: length(r.records)
@@ -762,7 +804,10 @@ pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: 
   let ages = catalogueStarAges();
   let live = filter(\r. if general then lifePossible(seed, tr.wParams, ages, r) else mindsPossible(seed, tr.wParams, ages, r), near);
   let real = populated(seed, tr.wParams, tr.preset.dial, live, hole, radiusLy);
-  let beyond = filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
+  let beyond = if cellsRules(m.cat) then
+    filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy))
+  else
+    filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
   real ++ beyond
 }
 
@@ -804,12 +849,19 @@ export pure func biosphereAt(tr: Truth, seed: int, tg: Target, t: float) -> Opti
 -- (lab_source.trueAgeYr from the star's estimate and the same mass); a source without ages, the Sun's.
 pure func hostAgeGyr(tr: Truth, seed: int, tg: Target) -> float = match sourceAges(tr.src) {
   None => assumedAgeGyr(),
-  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tr, tg)) / 1.0e9
+  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tr, seed, tg)) / 1.0e9
 }
 -- The mass the source ages a host with: a catalogue row's mSun (lab_source.paramsForRow: 1 sun
--- where the row has none); a far-field host's template (lab_source.templateMassSun: 1 or 0.35).
-pure func hostMassSun(tr: Truth, tg: Target) -> float = match tr.measured {
-  Some(m) => match ageMassIn(m.cat, tg.host) { Some(x) => x, None => templateMass(tg) },
+-- where the row has none); a cell star's row (lab_source.cellStarLookup); a far-field host's
+-- template (lab_source.templateMassSun: 1 or 0.35).
+pure func hostMassSun(tr: Truth, seed: int, tg: Target) -> float = match tr.measured {
+  Some(m) =>
+    if startsWith(tg.host, "syn1:") then
+      match cellStarLookup(seed, tr.wParams, tg.host, re3RadiusLy()) {
+        Some(cs) => if cs.row.mSun > 0.0 then cs.row.mSun else templateMass(tg),
+        None => templateMass(tg)
+      }
+    else match ageMassIn(m.cat, tg.host) { Some(x) => x, None => templateMass(tg) },
   None => match filter(\r. r.id == tg.host, loopStarRows()) {
     r :: _ => if r.mSun > 0.0 then r.mSun else 1.0,
     [] => templateMass(tg)
@@ -834,12 +886,18 @@ pure func loopSummary(outcome: string, state: string, summary: string) -> string
   else if kindOfState(state) != "" then "${summary} Its life can be studied from orbit, by its light alone."
   else summary
 
--- The arrival's record of the world (look.ail), the star's light and size from the ship's catalogue.
-pure func lookOf(tr: Truth, tg: Target, name: string, tArrive: float) -> WorldLookView = match tr.measured {
+-- The arrival's record of the world (look.ail), the star's light and size from the ship's catalogue
+-- (or from the cell star's own row for a syn1: host).
+pure func lookOf(tr: Truth, seed: int, tg: Target, name: string, tArrive: float) -> WorldLookView = match tr.measured {
   None => lookAt(tg, name, tArrive),
   Some(m) => {
     let fgk = tg.hostClass != HostM;
-    lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
+    if startsWith(tg.host, "syn1:") then
+      match cellStarLookup(seed, tr.wParams, tg.host, re3RadiusLy()) {
+        Some(cs) => lookAtStar(tg, name, tArrive, (cs.row.rSun, cs.row.mSun), cs.row.lSun),
+        None => lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
+      }
+    else lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
   }
 }
 
@@ -867,7 +925,7 @@ export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArri
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
         outcomeSummary: loopSummary(outcomeKey(r.outcome), stateKey(r.actualState), r.outcomeSummary),
-        look: Some(lookOf(tr, tg, r.name, tArrive)),
+        look: Some(lookOf(tr, seed, tg, r.name, tArrive)),
         biosphere: match biosphereAt(tr, seed, tg, tArrive) { Some(b) => Some(viewOf(b)), None => None }
       })
     }
