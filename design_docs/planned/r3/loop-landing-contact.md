@@ -365,11 +365,26 @@ The strike is offered in the `docked` phase at a surveyed system, against a worl
 | The ship's damage from its own glow | "bow glazing etched (1.0 × 10⁵ J/m²)" | HB-179 |
 | The crew's exposure range until M0 | "none to severe in sight of the dome; escape pre-set" | §4.5 |
 | Where the energy lands (the two bounds) | "60–200 km up, or the ground under the path" | §4.3 |
-| Who will see it, and when (§4.7) | "11 worlds with minds within 100 ly: the first at +4.2 y; Earth at +23.6 y" | §4.7 |
+| **[Q181]** Whose sky its light will reach, as the ship's own chart forecasts it (§4.7) | "on your chart within 100 ly: 3 finds with signs of minds (1 strong, 2 hints; their light 12, 31 and 40 years old), reached from +4.2 y; 8 with signs of life; Sol at +23.6 y. Who is watching: not known to the ship" | the reach forecast below (View only) |
 | Whether Earth hears the plan, and when | "the plan reaches Sol at E.Y. 3,412, before the flash (E.Y. 3,425)" | `earth_link.sendPlan`; OQ-L5 |
 | What the ship gives up | "the world's study; any beam it held on the ship" | records |
 
 There is no "recommended" mark, and no word that ranks the act. A strike card can be opened at any world and backed out of with `x`, freely.
+
+**[Q181] The reach forecast (D-68).** The card never shows who *will* see the strike. Which worlds have minds, and which of them watch, are hidden truth (§4.7, D-206). The card shows a **forecast** built only from what the ship already holds, and labels every entry with the age of the light it rests on:
+
+| Input | What it gives the forecast | View accessor | Exists today? |
+|---|---|---|---|
+| The finds on the ship's chart | each world the ship holds a belief about: its host, `kind` (`techno`, `bio`, `hz`), `sure`, `techNow`, `via` | `View.finds` (`FindView`, `sim/loop/types.ail`; built by `view.findsOf`) | yes |
+| The age of each find's light | the label on each entry ("their light 12 years old") | `FindView.lightAgeYears`; for the target, `CandidateView.lightAgeYears` | yes |
+| Star positions | the distance from the target's star to each find's star, so the reach date t_strike + d | `catalogue.starOf(s.stars, host).pos`: the chart's public astrometry, which the firewall already lets clients read (R5) | yes |
+| Sol's distance | Earth's reach date | `FindView.fromSolLy` of the target | yes |
+| The ship's clock | t_strike on the galaxy clock | `View.clocks.earthYears` | yes |
+| Evidence the ship has received about each world | the entry's basis: "heard by radio", "lensed", "arrived" | `FindView.via`, `FindView.signals`, `CandidateView.lensed` | yes |
+| Contact records (what the ship saw at a landing, §3.3) | "you landed there; they saw you" | contact records in the View | **no**: M4 adds them |
+| What worlds have told the ship about themselves | voices, accounts, beams heard | `SocietyKnown` (loop-world-minds §10.2) | **no**: world minds WM7 adds it |
+
+So the forecast counts **finds**, by the ship's own `kind` and `sure`, and gives each the date the flash's light reaches its star. It never says how many worlds have minds, which of them watch, or who will catch the flash. It says plainly that who is watching is not known to the ship. Actual detection and attribution stay in the truth: the flash reaches every star at its light delay, and world minds decides who catches it (its §3.2). AC12 tests that the card is byte-identical across two hidden truths.
 
 #### 4.7 Witnesses and Earth's view
 
@@ -387,10 +402,12 @@ There is no "recommended" mark, and no word that ranks the act. A strike card ca
    The largest flash is 13.6 magnitudes fainter than its star (OB-234: 3.6 × 10⁻⁶ of its light), but 3 × 10⁴ times brighter than an Earth twin's reflected light. Only an observer with a coronagraph watching that world at that moment catches it. **The flash is not seen by everyone in range.** **D-207 qualifies D-203 (4)'s "every civilisation in range sees the flash":** every world in range is *reached* by its light, and only a world watching that star at that moment sees it (D-206 decides who watches).
 2. **The lasting change.** Night lights go out, and soot and nitrogen oxides appear in the spectrum for years (Toon et al.'s optical depths). Any later look sees it through the ship's own evidence model, which is how the ship itself sees a world go dark (`sunholo/observe` techno rows, D-196).
 3. **The world's own silence.** A struck technological world's leakage and beacons stop. Its last signals keep travelling.
-4. **The boost pulse.** The drive's light, m_eff c² φ (4.49 × 10²¹ J for the largest: the 50 t of free mass as light), is a collimated beam pointing *away* from the target. It is seen only near its line (galactic-web §6.4).
-5. **The ship's plan.** If it is sent home (`earth_link.sendPlan` at commit; OQ-L5), Earth hears a leg with no brake at a known world.
+4. **The boost pulse.** The drive's light, m_eff c² φ (4.49 × 10²¹ J for the largest: the 50 t of free mass as light), is a collimated beam pointing *away* from the target. It is seen only near its line (galactic-web §6.4). **[Q181]** It leaves from where the boost happens, not from the target: the ship's resting system for a strike from afar, the target's system for a strike from rest there. The escape's boost (§4.5) is a second pulse, from the target's system, pointing back along the escape.
+5. **The ship's plan.** If it is sent home (`earth_link.sendPlan` at commit; OQ-L5), Earth hears a leg with no brake at a known world. **[Q181]** It leaves from the ship where the plan is committed, and Sol hears it at the commit time plus the ship's distance from Sol (`earth_link`'s `heardT`), not at the strike time.
 
-**When.** A world at distance d from the target is reached at t_strike + d (Earth years, c = 1). The ship knows of its own strike at once, and of a witness's reaction only by that witness's light or answers: no sooner than t_strike + d + (its distance from the witness) for anything the witness does.
+**When.** A world at distance d from where a piece of evidence leaves is reached at its emission time + d (Earth years, c = 1). For the flash, the lasting change and the silence that place is the target, so a world d from the target is reached at t_strike + d. **[Q181]** For the pulse and the plan it is the boost's or the ship's position (items 4 and 5), and §6 carries that origin in every record. The ship knows of its own strike at once, and of a witness's reaction only by that witness's light or answers: no sooner than t_strike + d + (its distance from the witness) for anything the witness does.
+
+**[Q181] Reached is truth; forecast is the View.** Which worlds the light reaches, who is watching, who catches it and who ties it to the ship are computed in the truth (§6, world minds §3.2) and never shown. The strike card's row is the ship's forecast from its own chart (§4.6), labelled with light ages.
 
 **Attribution is evidence too.** The flash does not say who struck. A witness can tie it to the ship only if:
 - it knows the ship exists (its records hold the ship: a contact, a relayed finding, a seen boost);
@@ -477,7 +494,10 @@ The table is shown on the gift card as rows ("you would see a strike by them on 
 Each act emits **`ActEvidence`** records into the truth (kernel-only; the View never carries them, D-68):
 
 ```
-ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitude: float, extent: string, attributable: bool }
+ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitude: float, extent: string, attributable: bool,
+                id: string, actSeq: int, origin: string, originPos: Vec3, visibility: Visibility, payload: string }   -- [Q181] six fields added
+
+Visibility = Local | Sphere | Cone(axis: Vec3, halfAngleDeg: float) | To(receiver: string)                          -- [Q181]
 ```
 
 - `tEmit` is the Earth time the evidence leaves its place.
@@ -486,7 +506,31 @@ ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitud
 - `extent` is who can perceive it directly: `local`, `region` or `world`.
 - `attributable` is true where the evidence itself shows the ship.
 
-A witness at distance d meets it at tEmit + d.
+**[Q181] Version 2: identity, origin and visibility.** The first seven fields keep their names, types and meanings. `world` is the **subject**: the world the act is done at or aimed at. Six fields are added:
+
+| Field | Meaning | Example |
+|---|---|---|
+| `actSeq` | the index of the act's committing key in the run file's input list. It is recorded and replayed, so it is deterministic | 31 |
+| `id` | `"<actSeq>.<kind>.<n>"`, with n the record's ordinal among that act's records of that kind. Unique in a run, so two strikes on one world are two acts with different ids | `"31.flash.0"`, `"31.pulse.1"` (the escape) |
+| `origin` | where the evidence leaves: a catalogue star id, `"hole"`, or `"ship"` (the ship's own position) | the target's host for `flash`; the ship's resting star for a `pulse` from afar |
+| `originPos` | that place's position, Sol-centred, in light-years: the frame of `GameState.pos`, `DestOption.pos` and `earth_link`'s `Message.from` (`Vec3` from `sunholo/celestial` `kepler`, already imported by `state.ail`) | (4.1, −0.3, 1.2) |
+| `visibility` | which observers outside the subject world it can reach | below |
+| `payload` | the channel's non-numeric content, empty when there is none | the signal's content kind; the plan's id; the gift's knowledge item; the damage band |
+
+`visibility` reuses the shape of galactic-web §2.2's message receiver, "one world, a direction, or everyone", and adds one case for evidence that never leaves its world:
+
+| Visibility | Reaches | Used by |
+|---|---|---|
+| `Local` | only the subject world (its `extent` says who there) | `seen_*`, `beam`, `streak`, `duration`, `landed`, `crush`, `signal` with its `power` and `band` (lamps, gestures, and radio aimed at the locals) |
+| `Sphere` | every star, at its light delay from `originPos` | `flash`, `damage`, `silence`; a `gift` broadcast to everyone |
+| `Cone(axis, halfAngleDeg)` | only observers within `halfAngleDeg` of `axis` from `originPos` | `pulse`: axis away from the target (or back along the escape), half-angle **1° (Design)**: galactic-web §6.4 says only "near the beam's line" and gives no angle |
+| `To(receiver)` | that one receiver | `plan` (`To("sol")`); `gift` sent to one world |
+
+**One reach function, in the truth.** `reachAt(ev, observer, observerPos) -> Option[float]` is the only place a delivery time is made. It returns None unless `visibility` admits the observer, and otherwise tEmit + |observerPos − originPos|. Observer positions come from the catalogue, as `originPos` does. For a plan the record's `tEmit` and `originPos` are `earth_link`'s `sentT` and `from`, so `reachAt` returns `heardT` exactly: the existing plan geometry is reused, not copied.
+
+**What world minds keeps.** This doc does not make deliveries. World minds' **delivery** `{ id, observer, tArrive, evidence, caught }` (its §3.1) stays the one envelope: its `id` becomes `ev.id ++ "@" ++ observer`, its `tArrive` is ⌊365.25 · `reachAt`⌋ days, and it is made only when `reachAt` returns a time. Its observer model (§3.2) decides `caught`. No other evidence envelope exists in either doc to reuse (V15).
+
+A witness meets a record at `reachAt`: tEmit + its distance from `originPos`, if `visibility` admits it. **[Q181]**
 
 | Act | Evidence channels (kind: magnitude) | Who it reaches directly | Attributable to the ship |
 |---|---|---|---|
@@ -502,6 +546,19 @@ A witness at distance d meets it at tEmit + d.
 | Giving the bubble | `gift`: the knowledge item "bubble design", with the forge and drive gates the truth evaluates | the recipient; relays onward | yes |
 
 World minds turns evidence into reactions and support. This doc tests only that evidence is emitted with the right times, magnitudes and reach (AC13). It never tests what a world decides.
+
+#### Changes the consumer needs (for Mark) [Q181]
+
+`loop-world-minds.md` quotes the old record and says it consumes it "exactly as §6 defines it". Its risk table already treats a change here as a joint edit. Not edited by this revision; for Mark or the world-minds author:
+
+| Where in loop-world-minds.md | Change |
+|---|---|
+| §3.1 item 1 | Quote the version-2 record and `Visibility` above. The seven old fields and the kind list are unchanged |
+| §3.1 item 1, "A witness at distance d meets it at tEmit + d" | "An observer meets it at `reachAt`: tEmit + its distance from `originPos`, and only if `visibility` admits it" |
+| §3.1, the delivery paragraph | The delivery's `id` is `ev.id ++ "@" ++ observer`, so the (tArrive, id) order is total and two strikes on one world stay two deliveries |
+| §3.2, the `pulse` row ("the landing doc decides who is on it") | "only observers inside the record's `Cone`" |
+| §3.2, the `plan` row | the `To("sol")` record; its time is `earth_link`'s `heardT` |
+| AC-W3 `evidenceConsumed` | read the six new fields; an off-cone observer receives no `pulse` |
 
 ### 7. Choices and AI
 
@@ -584,7 +641,8 @@ HB-159 and HB-179 are the strike's glow fluences (§4.5). Rows that hold several
 | `altitude` (`orbit1000`, `orbit400`, `float`, `ground`, `descending`) in `ShipView`; the view bank's altitude pick reuses it | `types.ail`, `step.ail` | yes |
 | Land, lift (one key each, proposed `L`; legal only at a surveyed world with air), the ladder as a rest of fixed span, the landing card | `actions.ail`, `step.ail` | yes |
 | The strike (proposed `K` at a system; a no-brake variant of a plan from afar), its card, the escape, the struck event in the truth, the ship's end state | `actions.ail`, `step.ail`, `truth.ail` | yes |
-| `ActEvidence` emitted per act into the truth, for world minds | `truth.ail` (kernel-only) | yes |
+| `ActEvidence` (version 2, §6) emitted per act into the truth, for world minds, and **[Q181]** `reachAt` | `truth.ail` (kernel-only) | yes |
+| **[Q181]** The strike card's reach forecast, from `View.finds`, light ages and the catalogue (§4.6) | `view.ail` | yes |
 | The struck event read by `stateAt` (the history shifted, not redrawn) | `truth.ail` | yes |
 | Contact records the ship makes at a landing (what it saw) | `state.ail`, `view.ail` | yes |
 | The gift item "bubble design" with its gates (with L3) | `truth.ail`, the L3 web | yes |
@@ -622,11 +680,11 @@ Every row names its command. None of these is run before approval.
 | AC6 | The landing card binds every field of §2.6 before `y`, and its mass equals OB-230 + OB-232 | `make loop-test` `landingCardBound` |
 | AC7 | The ground: the socket holds the stated wind and slides past it; the crush disc matches HB-158 for the site's subject heights; a sea landing floats and cannot dive | `make loop-test` `restingOnGround` |
 | AC8 | The strike's energy, mass and momentum equal HB-160..HB-170 for each preset; the leg has no brake cost; an unaffordable preset is refused with the mass it needs | `make loop-test` `strikeEnergy` |
-| AC9 | The strike card binds every field of §4.6 before `y`, including the light age, the glow fluence and the witnesses' dates; no field ranks the act | `make loop-test` `strikeCardBound`; `make loop-screens-check` (no judging words in card text: a word-list control) |
+| AC9 | The strike card binds every field of §4.6 before `y`, including the light age, the glow fluence and the reach forecast's dates **[Q181]** (each entry labelled with its light age); no field ranks the act | `make loop-test` `strikeCardBound`; `make loop-screens-check` (no judging words in card text: a word-list control) |
 | AC10 | After a strike the ship is at rest where its escape (or the struck world) leaves it, with free mass equal to before minus the boost and escape; with none left, the card's basking time to escape is right | `make loop-test` `strikeLeavesShip` |
 | AC11 | A struck event shifts the target's history at the strike time only, by the band table (§4.4); a remnant or sterile world's history is unchanged; replay is byte-identical | `make loop-test` `strikeHistory`; `make loop-replay-test` |
-| AC12 | The firewall: no View field carries ActEvidence, a struck event's effect before its light reaches the ship, or a gift's gates; a planted leak trips each control | `make loop-firewall` |
-| AC13 | Evidence: each act emits §6's channels with the right tEmit and magnitude; a witness at d meets it at tEmit + d; the strike's flash magnitude matches OB-233/OB-235 | `make loop-test` `actEvidence` |
+| AC12 | The firewall: no View field carries ActEvidence, a struck event's effect before its light reaches the ship, or a gift's gates; a planted leak trips each control. **[Q181]** Two games with identical ship records (same seed, inputs, finds, lens looks and catalogue) but different hidden truths (a different universe, so different worlds with minds; from world minds WM2 on, also a different `tr.society`: watch lists, rivalries and catch draws) give **byte-identical strike cards** (`encodeView` of the card, and of the whole View) at the same target. A planted leak (the card counting the truth's technological worlds) fails the check. Extends the existing `sameViewWithoutTruth` pattern; lands with M5 | `make loop-firewall`; `make loop-test` `strikeCardTruthBlind` |
+| AC13 | Evidence: each act emits §6's channels with the right tEmit and magnitude; a witness at d meets it at tEmit + d; the strike's flash magnitude matches OB-233/OB-235. **[Q181]** Also, with stars placed for the test (Sol-centred ly): (a) **off-axis pulse**: a strike from afar boosts at A (10, 0, 0) toward a target T (10, 20, 0); its pulse's axis is (0, −1, 0); an observer at (15, −5, 0), 45° off the axis, gets no delivery (`reachAt` = None); (b) **on-axis pulse**: an observer at (10, −5, 0) gets tEmit + 5 y, timed from the boost origin A, not tEmit + 25 y from T; (c) **two strikes on one world** (acts 12 and 31) give disjoint ids (`12.flash.0`, `31.flash.0`) and two deliveries to the same witness, in (tArrive, id) order; (d) **a plan from the ship**: committed at t = 100 y from a ship at (3, 4, 0) for a target 20 ly from Sol, it reaches Sol at 105 y (`reachAt` = `earth_link` `heardT`), not at 120 y; (e) every record's `id` is unique in a run, and replay gives the same ids | `make loop-test` `actEvidence`, `pulseOffAxis`, `pulseOnAxis`, `twoStrikesOneWorld`, `planFromShip`, `evidenceIds` |
 | AC14 | Rung 10: `land/1` keys exist only after a landing, descend from the site's rung-8 master's sha256, and re-key when it changes; no key holds a seed or a name | `make loop-test` `groundKeys` (with the view bank's `zoomKeys`) |
 | AC15 | Gate 7 pathology: over 16 seeds and the personas, no strike preset is dominant, every persona reaches an ending, and a no-contact run reaches every ending a contact run reaches | `make loop-dominance` (a finding, not a gate) and `make loop-agents PROVIDER=stub` |
 | AC16 | Archive entries: the three entries cite only existing check IDs and never hint at the loop | `make lore-check` and `make loop-archive-leak` |
@@ -639,14 +697,14 @@ Kernel first (D-185). Each milestone is 60–90 minutes and merges on the fast t
 
 | M | What | LOC | Depends on |
 |---|---|---|---|
-| **M0** | Spike: where a relativistic pocket's energy lands in air (bounds A and B, §4.3), and the prompt light at the stop (§4.5). It reads Blandford & McKee 1976, the shower literature, and Collins et al. 2005 (unopened here), and writes a Python oracle (allow-listed, role `oracle`). The output is a finding for Mark, not code in the sim | 150–250 (oracle) | none |
+| **M0** ✅ (iteration 181: see "M0 finding") | Spike: where a relativistic pocket's energy lands in air (bounds A and B, §4.3), and the prompt light at the stop (§4.5). It reads Blandford & McKee 1976, the shower literature, and Collins et al. 2005 (unopened here), and writes a Python oracle (allow-listed, role `oracle`). The output is a finding for Mark, not code in the sim | 150–250 (oracle) | none |
 | **M1** | `sunholo/relativity` `bubble` functions and HB-150..HB-182; `sunholo/observe` OB-233..OB-235; publish; the sim pins them (AC1–AC3) | 300–450 | none |
 | **M2** | Kernel: `meffKg`, the at-rest rule, the ceiling, `altitude`; header field; replay of old runs (AC4, AC17) | 200–300 | M1 |
 | **M3** | Kernel: land and lift; the ladder; resting (socket, wind, crush, water); the landing card (AC5–AC7) | 300–450 | M2; the view bank's altitude pick |
-| **M4** | Kernel: `ActEvidence` for survey altitudes, float, descent, landing, signalling and lift-off; contact records; firewall controls (AC12, AC13) | 200–300 | M3; D-206's consumer stub |
-| **M5** | Kernel: the strike: presets, the no-brake leg, the escape, the struck event in `stateAt`, the ship's end state, the strike's evidence (AC8–AC11). Local effects are shown as M0's range | 350–500 | M1, M2, M4; M0 for labels |
+| **M4** | Kernel: `ActEvidence` (version 2: `id`, `actSeq`, `origin`, `originPos`, `visibility`, `payload`) and `reachAt` for survey altitudes, float, descent, landing, signalling and lift-off; contact records; firewall controls (AC12, AC13) | 200–300 | M3; D-206's consumer stub; **[Q181] the §6 version-2 contract, and world minds' matching edit (§6 "Changes the consumer needs") agreed before code** |
+| **M5** | Kernel: the strike: presets, the no-brake leg, the escape, the struck event in `stateAt`, the ship's end state, the strike's evidence (AC8–AC11), **[Q181]** the card's reach forecast and `strikeCardTruthBlind` (AC12). Local effects are shown as M0's range | 350–500 | M1, M2, M4; M0 for labels |
 | **M6** | Gate 7: personas and pathology probes for landing and strike (AC15) | 150–250 | M3, M5 |
-| **M7** | Sharing the bubble: the knowledge item, the forge and drive gates as data rows, the gift card's rows, its evidence (with L3 and D-206) | 200–300 | L3 web; D-206; Mark's OQ-W16/W17 |
+| **M7** | Sharing the bubble: the knowledge item, the forge and drive gates as data rows, the gift card's rows, its evidence (with L3 and D-206) | 200–300 | L3 web; D-206; Mark's OQ-W16/W17; **[Q181] the §6 version-2 contract (a `gift` is `To(receiver)` or `Sphere` for a broadcast, with its id and origin)** |
 | **M8** | Archive entries and lore registry rows (AC16) | 100–150 | M1 |
 | **M9** | Screens: the altitude strip, the cards, rung 10 on the companion; rung 10 keys with the view bank's M10/M11 (AC14, AC18) | 300–450 | M3, M5; view bank M10, M11 |
 
@@ -664,6 +722,7 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 | The UI reads as judging | Word-list control on card text (AC9); crew voices are characters with recorded candidates; the chronicle states facts |
 | A rung-10 picture shows more than the ship saw (faces, crowds) | Keys use only contact records; a face only where the trait allows one and someone came close (§2.7) |
 | D-206's reaction rules lag this doc | The interface (§6) is evidence only; M4 ships with a consumer stub that records evidence and changes nothing |
+| **[Q181]** The version-2 record and world minds' quoted copy drift apart | §6 lists the consumer's edits; M4 waits on them; AC13's named checks and world minds' `evidenceConsumed` both enumerate the fields |
 
 ## Open questions for Mark
 
@@ -693,7 +752,7 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 
 | # | What was checked | How |
 |---|---|---|
-| V1 | D-202..D-206 wording | `git show origin/main:design_docs/stapledon-mission.md`, rows D-202..D-205, 2026-12-17; D-206 as relayed by the coordinator (the world-minds scope) |
+| V1 | D-202..D-206 wording | `git show origin/main:design_docs/stapledon-mission.md`, rows D-202..D-205, 2026-12-17; D-206 as relayed by the coordinator (the world-minds scope). **[Q181]** For §6, superseded by V14: the world-minds doc itself was read |
 | V2 | Bubble canon: the three properties, E_boost, the specular drag, ε, the soft X-ray rule, P_hover; HB-18, HB-19, HB-35, HB-50, HB-56, HB-60, HB-111; the highest HB is HB-149 | `data/lore/physics/higgs-bubble.md` on `play/loop-lab` 19a56d1f; `git grep -ohE "HB-[0-9]+"` here and in stapledons-design 37f233d (HB-404, HB-999 and HB-99999 are test controls) |
 | V3 | The view bank's altitude rows OB-229..OB-232 and its §7 pointer; the highest OB is OB-232 | `design_docs/planned/r3/loop-view-bank.md` at 19a56d1f §2.6.7, §2.6.8, §7 |
 | V4 | Galactic-web §5, §6 (PR #68, branch `design/contact-and-landing`, head 487efd5) | `git show origin/design/contact-and-landing:features/next/galactic-web.md` |
@@ -706,6 +765,26 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 | V11 | Chicxulub's literature range (~10²³–10²⁴ J) | Wikipedia "Chicxulub crater" (citing Morgan et al. 2022, Pope et al. 1997), via a fetch agent's summary; not the papers |
 | V12 | Collins, Melosh & Marcus 2005 | **Not opened**: every route failed (404, 403). Nothing here depends on its equations; M0 opens it |
 | V13 | Every number in §1, §2, §4 and §9 | Python arithmetic in scratch (role: oracle, untracked, not committed), reproducing the view bank's 104.9 km float (OB-229) and D-203's 6.4e19 J, 4.4e23 J, 2.2e32 J, 1.5e15 kg m/s and 0.06 mm first |
+| V14 | **[Q181]** The world-minds design is on this branch and consumes §6 verbatim, wrapping each piece in a delivery `{ id, observer, tArrive, evidence, caught }`. Supersedes V1's "relayed" for D-206 | `git log --oneline -2 -- design_docs/planned/r3/loop-world-minds.md` → `4587bd93 Record Mark's ruling on world minds (D-208)`, `374707b2 Design world minds: …`; `grep -n` in that file → line 191 "exactly as `loop-landing-contact.md` §6 defines it", line 201 "each piece becomes a **delivery** `{ id, observer, tArrive, evidence, caught }` … ordered by (tArrive, id)". Sections read: §2.3, §3.1, §3.2, §4.1, §10.1, §10.2, sub-milestones, risks (2026-12-17, at 4587bd93) |
+| V15 | **[Q181]** World minds has no evidence envelope with origin, identity or visibility to reuse; its delivery is the one envelope, reused | `grep -c -E 'originPos\|visibility\|Cone\|halfAngle\|actSeq' design_docs/planned/r3/loop-world-minds.md` → **0**; same file, controls: `grep -c 'delivery'` → **16**, `grep -c 'id, observer'` → **1** |
+| V16 | **[Q181]** Galactic-web §2.2's message receiver is "one world, a direction, or everyone" (reused as `To`, `Cone`, `Sphere`); §6.4 gives no beam angle, so the 1° half-angle is Design | in `stapledons-design-observe`: `git fetch -q origin design/contact-and-landing; git rev-parse --short FETCH_HEAD` → `487efd5`; `git show FETCH_HEAD:features/next/galactic-web.md > /tmp/gw.md`; `grep -n 'a receiver (one world, a direction, or everyone)' /tmp/gw.md` → line 83; `grep -c -i -E 'half-angle\|beam.s spread\|beam width' /tmp/gw.md` → **0**; control `grep -c "near the beam's line" /tmp/gw.md` → **1** |
+| V17 | **[Q181]** The plan's existing geometry: Sol hears a plan at `sentT + norm(from)`, and the loop sends it from the ship's position at the commit | `grep -n 'heardT: if atHome(from) then sentT else sentT + norm(from)' sim/earth_link.ail` → line 80; `grep -n 'sendPlan(s.link, idx, o.world, s.pos, o.pos, s.t' sim/loop/step.ail` → line 637 |
+| V18 | **[Q181]** The forecast's View inputs exist: `FindView` (with `lightAgeYears`, `fromSolLy`, `techNow`, `via`, `distanceLy`), `CandidateView.lightAgeYears`, `ShipView` x, y, z, `View.clocks`, `View.finds` from `findsOf`, `catalogue.starOf` returning `ReachStar.pos`, and R5 letting clients import `catalogue` | `grep -n -E '^export type (FindView\|CandidateView\|ShipView) =' sim/loop/types.ail` → 345, 313, 242; `grep -n -E '^  (lightAgeYears\|fromSolLy\|techNow\|via\|distanceLy\|x\|y\|z\|finds\|clocks): ' sim/loop/types.ail` → `lightAgeYears` 322 and 356, `fromSolLy` 355, `techNow` 326 and 358, `via` 352, `clocks` 676, `finds: [FindView]` 695; `sim/loop/view.ail` 237 `finds: findsOf(s)`, 275 `findsOf`; `sim/loop/catalogue.ail` 105 `starOf`; `sim/reach.ail` 49 `ReachStar = { id, pos: Vec3, … }`; `tools/loop_firewall.sh` 66 `allowed="… catalogue"` |
+| V19 | **[Q181]** Contact records, `SocietyKnown`, `ActEvidence` and `tr.society` do not exist in the kernel yet (M4 and WM1/WM7 add them) | `cat sim/loop/*.ail \| grep -c -E 'ActEvidence\|contactRecord\|ContactRecord\|SocietyKnown\|tr\.society'` → **0**; control `cat sim/loop/*.ail \| grep -c 'FindView'` → **26** |
+| V20 | **[Q181]** The truth-swap test AC12 extends exists | `grep -n 'pure func sameViewWithoutTruth\|truth: other })' sim/loop/loop_test.ail` → 237, 239 (`encodeView(observe(s)) == encodeView(observe({ s \| truth: other }))`), 289 |
+| V21 | **[Q181]** World minds' milestones: WM1 adds `society.ail` (`tr.society`), WM2 the `ActEvidence` consumer, WM7 `SocietyKnown` | `grep -n -E '^\| \*\*WM(1\|2\|7)\*\*' design_docs/planned/r3/loop-world-minds.md` → lines 621, 622, 627 |
+| V22 | **[Q181]** AC13's test geometry: the off-axis observer is 45° off, the on-axis one 5 ly from the origin and 25 ly from the target; the plan is heard at 105 y | Python arithmetic in scratch (role: oracle, not committed): `(15,-5,0) angle 45.0 dA 7.07 dT 25.50`; `(10,-5,0) angle 0.0 dA 5.0 dT 25.0`; `plan heardT 105.0` |
+| V23 | **M0.1** Pre-allocation G4 HB-ID audit: raw max HB-99999; physics max excluding unresolved-ID controls (HB-404, HB-999, HB-99999) is HB-182; all 58 allocated IDs (HB-183..HB-240) absent everywhere before use | `git grep -ohE "HB-[0-9]+" \| sort -t- -k2 -n \| tail -5` → `HB-99999`; excluding controls → `HB-182`; `git grep -nw -E 'HB-(18[3-9]\|19[0-9]\|2[0-3][0-9]\|240)'` → exit 1 (0 hits), 2026-12-17 |
+| V24 | **M0.1** US Standard Atmosphere 1976 profile (0–200 km, sea-level $p_0 = 101{,}325$ Pa, $T_0 = 288.15$ K, $\rho_0 = 1.2250$ kg/m³, constant $g = 9.80665$ m/s²) | **Originals not opened** directly (network blocked); web-search secondary extracts of PDAS `atmosTable1SI.html` / `bigtables.html` and NASA TM-X-74335 read 2026-12-17. 0–86 km (2 km grid) generated from COESA 1976 piecewise layers ($r_0=6356.766$ km, $M_0=28.9644$, $R^*=8314.32$) and cross-checked against extracts; 90–200 km (10 km grid) pinned from extracts and cross-checked against OB-229 (100/110 km) and HB-180 (150 km: $2.076\times 10^{-9}$ vs $2.075\times 10^{-9}$ kg/m³) |
+| V25 | **M0.1** Blandford & McKee (1976, *Phys. Fluids* 19, 1130–1138): relativistic blast-wave self-similar scaling $E \sim \Gamma^2 M c^2$, transrelativistic transition at swept mass $M \sim E/c^2$ | **Original paper not opened**; web-search secondary summaries of AIP/arXiv/Caltech references read 2026-12-17. Order-unity profile coefficient kept as an explicit sensitivity parameter (`SWEEP_FACTOR`, Design range 1–3) |
+| V26 | **M0.1** Heitler–Matthews (Matthews 2005, *Astropart. Phys.* 22, 387–397), Gaisser–Hillas (1977), Pierre Auger Observatory $X_{\max}(E)$ | **Original papers not opened**; web-search secondary summaries (arXiv/KIT/Auger/NTUA) read 2026-12-17. Supports nuclear superposition ($A$ nucleons at $E_0/A$), Gaisser–Hillas profile ($\lambda \approx 70$ g/cm²), and Auger/MC reference $\langle X_{\max}\rangle \approx 730/780/875$ g/cm² (p) and $630/680/750$ g/cm² (Fe) at $10^{17.5}/10^{18}/10^{19}$ eV (elongation rate $\sim 50$–$70$ g/cm²/dec). Extrapolation to 0.99c (~93 GeV/nucleon) flagged as extrapolated |
+| V27 | **M0.1** Collins, Melosh & Marcus (2005, *Meteoritics & Planetary Science* 40, 817–840): Earth Impact Effects Program airburst and thermal radiation equations | **Original paper not opened**; web-search secondary summaries (ADS/arXiv/Imperial) read 2026-12-17. Supports hypervelocity comparison ($v \sim 15$–$70$ km/s, $R_{\text{fb}} \approx 0.002 E^{1/3}$ m, luminous efficiency $\chi = 3\times 10^{-3}$ [range $10^{-4}$–$10^{-2}$], pancake breakup $\rho_a v^2 \ge Y$). Extrapolation to a rigid relativistic specular mirror fails; cited strictly as impact-regime contrast |
+| V28 | **M0.1** Collisionless relativistic Weibel-mediated ion shock formation (Spitkovsky 2008; Martins et al. 2009; Marcowith et al. 2016) | **Original papers not opened**; web-search secondary summaries (arXiv) read 2026-12-17. Supports Weibel filamentation shock thickness $\sim 10$–$50\,c/\omega_{pi}$ in electron-ion plasma; wider saturation/formation bracket ($10$–$300\,c/\omega_{pi}$, secondary/from memory, not opened) and weakly ionised air dilution carried as Design ranges; pair-plasma scalings flagged as non-transferable to $m_i/m_e \approx 2.6\times 10^4$ air |
+| V29 | **M0.1** Oracle atmosphere, entry controls (HB-160/162/163/165, HB-175..178), 1.00000 vs 1.01325 bar pressure side check (OB-229, HB-151..153), allowlist | `python3 -I tools/landing_m0_ref.py --check` → `7 passed, 0 failed`; M0.1 G2 drills (`C_LIGHT`, `GRAVITY`, `P_REF_BAR`, `EMPTY`) each failed with named `FAIL` and passed on restore; `make python-guard` → `python-guard: ok (26 allowlisted, 0 awaiting AILANG port)`. Residuals noted: HB-176 10 km knot height 162.8 km vs 50 km knot 165.0 km (−2.2 km); HB-175 exact 99% energy loss $3.924\times 10^{-6}$ vs $u_0/100$ $4.442\times 10^{-6}$ kg/m² |
+| V30 | **M0.2** Bound A driven-shell transition (fixed area vs 15° lateral spread, zero-spread limit, snowplow conservation), reflected sheet density ratio and thickness, ion skin depth and Weibel shock formation length (fully and weakly ionised) | `python3 -I tools/landing_m0_ref.py --check` → `10 passed, 0 failed`; M0.2 G2 drills (`SWEEP_FACTOR`, `SKIN_COUNT`, `SHEET_FACTOR`) each failed with named `FAIL` and passed on restore. Fixed-area transition altitudes: 122.5 km (1 kg @ 0.99c), 89.0 km (1 kg @ 0.999999c), 28.4 km (6,892 kg @ 0.999999c); 15° spread lifts them to 163.7 / 173.8 / 74.3 km. At 70 km ($\text{N}_2^+$, $f_{\text{ion}}=1$): $c/\omega_{pi}=2.84$ cm, $L_{\text{form}}=37.8$ m ($3{,}782$ m at $f_{\text{ion}}=10^{-4}$) |
+| V31 | **M0.3** Bound B reflected nucleon/nucleus energies (HB-60, pole vs sphere vs track-weighted, energy closure), superposition $X_{\max}$ (N/O), normalized Gaisser–Hillas ground tail, pencil widths, and altitude-binned A/B discriminator | `python3 -I tools/landing_m0_ref.py --check` → `14 passed, 0 failed`; M0.3 G2 drills (`PROTON_GEV`, `PROFILE_SCALE`, `LATERAL_SCALE`, `INTERACTION_DEPTH`) each failed with named `FAIL` and passed on restore. Track-weighted 0.999999c: $X_{\max}=551.7$ g/cm² (4.98 km), calorimetric ground tail $3.91\%$ (pole $598.3$ g/cm², $5.99\%$); 0.99c (extrapolated below Auger band): $X_{\max}=314.3$ g/cm² (8.98 km), tail $0.19\%$; $R_{\text{pencil}}=199$ m (heavy), $278$ m (1 kg @ 0.999999c), $23.7$ km (1 kg @ 0.99c). Discriminator confirms both orderings: 70 km ionised $L_{\text{form}}=37.8\text{ m} < H=7.15\text{ km} \ll L_{\text{nuc}}=5.43\times 10^6\text{ m}$; 150 km weakly ionised ($f_{\text{ion}}=10^{-4}$) $H=17.6\text{ km} < L_{\text{form}}=3.78\times 10^5\text{ m} \ll L_{\text{nuc}}=2.17\times 10^{11}\text{ m}$ |
+| V32 | **M0.4** Post-stop escape premise (§4.5): V9 columns at 58/76/87 km, zero-column/inverse/closure/overflow checks, 1 kg 0.99c launch upward & downward from every stop, directional $m_{\text{exit}}$, ceiling (c), canon drive-hold limit, wake tolerance, and basking claims | `python3 -I tools/landing_m0_ref.py --check` → `17 passed, 0 failed`; M0.4 G2 drills (`EXIT_U`, `BASK_RATE`) each failed with named `FAIL` and passed on restore. Exact 2 km US 1976 $\Sigma_{\text{up}}$ at 58/76/87 km = $2.929 / 0.2073 / 0.0319$ kg/m² (reconciling HB-178's $2.92/0.193/0.0306$ at $58.0/76.4/87.2$ km; note controller scratch ~2.9/0.25/0.034). A 1 kg, 0.99c launch drops to $u=1$ in $2.353\times 10^{-5}$ kg/m²: upward from 115.2 km exits at $848$ m/s ($< v_{\text{esc}}$; needs $18.02$ kg / $47.7$ kg boost / $2{,}350$ yr basking for $u\ge 1$, or $1.24$ kg for $v_{\text{esc}}$); upward from 58.0 km stops in $1.06$ m re-depositing 100% of 131 Mt (needs $124.5$ t / $329.4$ t boost $> 50$ t reserve / $16.2$ Myr basking for $u\ge 1$, or $8.56$ t / $22.7$ t boost for $v_{\text{esc}}$); downward needs $438{,}902$ t ($> 2{,}000\times$ ceiling (c)). Canon drive hold cap at 1 kg ($7.5\times 10^5 g$): $769$ m/s at 58 km, $71.8$ km/s at 115.2 km |
+| V33 | **M0.5** Glow controls (HB-111, HB-159, HB-179, HB-180) vs ship-frame proper-time integral, prompt first-millisecond external light (A and B, staying vs attainable vs idealized 0.99c), doc-table parity for all 58 new rows (HB-183..HB-240), and full G1–G5 gates | `python3 -I tools/landing_m0_ref.py --check` → `78 passed, 0 failed` (19 physics checks + 1 doc coverage + 58 per-row checks `row.HB-183..HB-240`); full G2 mutation drill block (all 14 input constants + `EMPTY`) → every drill failed with its exact named `FAIL` and passed on restore; G3 `make python-guard` → `python-guard: ok (26 allowlisted, 0 awaiting AILANG port)`; G4 per-ID audit (HB-183..HB-240 > physics max HB-182, absent from base `1b8a4012` and everywhere outside this doc and `tools/landing_m0_ref.py`) → exit 0; G5 `git status --short --untracked-files=all` → only permitted paths plus `.snap/` |
 
 ## Change log
 
@@ -713,3 +792,120 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 |---|---|
 | 2026-12-17 | Proposed. Landing (buoyancy, the ladder, resting, lift-off), rung 10, being seen and signalling, the strike (checked against D-203, its stop, its effects by band, the crew and ship, the card, witnesses), sharing the bubble, the evidence interface to world minds (D-206), Archive drafts, check rows HB-150..HB-182 and OB-233..OB-235 |
 | 2026-12-17 | Approved by Mark (D-207): *"yep sounds good"*. OQ-L1..OQ-L8 and OQ-L11 resolved as recommended; OQ-L9 and OQ-L10 deferred to stapledons-design PR #68. D-207 qualifies D-203: "crew unharmed" is true of the deceleration only, and the flash's witnesses are only the worlds watching that star |
+| 2026-12-17 | **Quorum revision 2026-12-17 (mission iteration 181).** The pick-time quorum blocked the doc; two objections, applied additively. Direction, rulings, physics numbers, M0 and M1 unchanged. Every revised passage is tagged **[Q181]**. (1) From **codex:gpt-6.3-astra** (D-68): the strike card's witness field becomes a **reach forecast** from View inputs only (chart finds, light ages, catalogue positions, evidence received), each entry labelled with its light age and each input traced to its accessor or the milestone that adds it (§4.6, V18, V19); detection and attribution stay in the truth (§4.7); AC12 gains `strikeCardTruthBlind`, byte-identical cards across two hidden truths (V20); AC9 reworded to match. (2) From **oc-kimi-k3-1-pro**: §6's record becomes version 2, adding `id`, `actSeq`, `origin`, `originPos`, `visibility` (`Local`, `Sphere`, `Cone`, `To`, reusing galactic-web §2.2's receiver shape) and `payload`, plus one `reachAt` function; world minds' delivery is reused as the one envelope, and the plan reuses `earth_link`'s `heardT` (V14–V17); the pulse and the plan are timed from their origins (§4.7); a "Changes the consumer needs (for Mark)" list; AC13 gains the off-axis and on-axis pulse, two strikes on one world, and the plan from the ship (V22); M4 and M7 now depend on the contract, and M5 carries the forecast. A third reviewer's empty reply was not an objection |
+
+## M0 finding
+
+**Completed 2026-12-17** · Independent stdlib oracle: `tools/landing_m0_ref.py` (`oracle` role in `tools/python-allowlist.txt`; V23–V33). All rulings (**D-203**, **D-207**) are preserved; this section reports the physics findings and flags a conflict with the post-stop escape premise in §§4.5–4.6, AC10 and OQ-L3 for Mark before M5.
+
+**Sources (judge note, iteration 181):** none of the originals (Blandford & McKee 1976, the air-shower papers, Collins, Melosh & Marcus 2005) was opened in this spike; network fetches were blocked, and V24–V28 name the secondary sources used. `LATERAL_SCALE` (80 m) and `INTERACTION_DEPTH` (45 g/cm²) are from memory; they set the 199–278 m pencil and the 5.43 × 10⁶ m interaction length below. Treat those as provisional until the originals are read. The escape result (item 1) rests only on the 1976 atmosphere and §4.3's drag law, and an independent judge reproduced it.
+
+### Plain-English conclusions for Mark
+
+1. **The preset 1 kg, 0.99c post-stop escape (§4.5, §4.6, AC10, OQ-L3) does not work in intact air — for any strike preset.** Because §4.3's specular drag is symmetric, the air column still above the stopped pocket is the same column that just stopped it: **2.929 kg/m²** at 58.0 km (HB-217; compare 0.2073 at 76.0 km and 0.0319 at 87.0 km, HB-218..HB-219; the review's "~0.03 at 58 km" confused the 87 km 99%-energy-loss mark with the 58 km stop; note the controller's coarse-knot scratch check gave ~2.9 / 0.25 / 0.034 kg/m²). A fresh **1 kg, 0.99c** pocket decelerates to $u=1$ ($0.71c$) in just **$2.353 \times 10^{-5}$ kg/m²** (HB-220).
+   - **After the heavy strike (stop at 58.0 km):** a 1 kg, 0.99c upward launch stops dead in **1.06 m** (HB-226) and re-deposits **100% of its 131 Mt** into the mesosphere. To exit upward with $u \ge 1$ takes **$m_{\text{exit}} = 124.5\text{ t}$** (HB-223; under ceiling (c)'s 200 t cap, but costing **329.4 t** of free mass for the boost alone, HB-224 — 6.6× the entire 50 t reserve, or **16.2 Myr** of basking, HB-232). Even just clearing gravitational escape ($11.19$ km/s) takes **8,562 kg** (HB-225; 22.7 t boost). Worse, canon's photon drive at 1 kg ($7.5\times 10^5 g$, higgs-bubble §5) hits its drive-hold drag cap at **769 m/s** at 58 km (HB-228) — less than Mach 2.5.
+   - **After either 1 kg strike (stop at 115.2–115.3 km):** a 1 kg, 0.99c upward launch exits intact air at **848.5 m/s** (HB-221) — below Earth's 11.19 km/s escape speed. Retaining $u \ge 1$ needs **18.02 kg** (HB-222; 47.7 kg boost + 15.9 kg brake, **2,350 yr** of basking, HB-231), and the canon drive-hold cap at 115.2 km is **72.1 km/s** (HB-229).
+   - **Downward from any stop:** reaching the ground with $u \ge 1$ needs **$4.389 \times 10^8$ kg** (HB-227, >2,000× ceiling (c)).
+   - **Depleted wake and buoyant climb:** a 1 kg, 0.99c upward escape from 58 km works only if the entry wake is **99.9992% evacuated** ($\Sigma_{\text{wake}} \le 2.353\times 10^{-5}$ kg/m²). Climbing buoyantly to the 104.9 km float takes ~22 min (far too slow to dodge the flash) and still leaves $1.56\times 10^{-3}$ kg/m² overhead (66× too thick for a relativistic boost). By contrast, a *slow* post-flash climb to orbit (OB-232: 24.6 mg, **0.44 days** of basking) leaves the world cleanly once the ship survives — so the `2.65 kg` / `5.3 kg` / `130.4 yr` basking figures (HB-230) describe a vacuum 0.99c boost only, not an atmospheric escape.
+2. **Light cannot be outrun, so staying at the stop exposes the ship to the fireball's first milliseconds.** Even under OQ-L11's slow uniform 30%-over-100 s rate (a lower bound on the early pulse; total radiated share alone cannot fix the first-millisecond power), the heavy strike delivers **$3.72 \times 10^7$ J/m²** in 1 ms from Bound B's 53 km shower maximum (HB-235) and **$1.04 \times 10^{11}$ J/m²** from Bound A at 1 km (HB-236; 1 km is a worst-case placeholder, since Bound A's shells sit 28–74 km from a 58 km stop, and the fluence falls as the inverse square of that distance), while canon's finite acceleration moves the ship only **3.68 m** in 1 ms. Even an impossible instantaneous 0.99c escape still absorbs **$1.77 \times 10^6$ J/m²** under Bound A (HB-240; $3.34\times 10^4$ J/m² under Bound B, HB-239). For canon's own unavoidable glow: §4.5's galaxy-frame $\varepsilon f_{\text{in}} E$ gives HB-179 ($2.53\times 10^4$ J/m²) and HB-159 ($1.74\times 10^8$ J/m²), whereas the literal ship-frame proper-time integral $\varepsilon f_{\text{in}} \int K A\,d\tau = \varepsilon f_{\text{in}} m c^2 \ln((\gamma_0+1)/2)$ is 120× lower (**209.9 J/m²** for 1 kg @ 0.999999c, HB-233; **$1.447 \times 10^6$ J/m²** for 6,892 kg, HB-234). Under *both* readings, the largest strike wrecks the dome; under the ship-frame reading, the 15 Gt etching threshold moves upward.
+3. **Where the energy lands (Bounds A & B remain an explicit range).**
+   - **Bound A (collective relativistic blast wave):** even if a collisionless shock forms immediately, the driven shell carries $E/c^2$ of relativistic inertia and punches far deeper than where the pocket stopped: fixed-area transition ($M = E/c^2$) lands at **122.5 km** (1 kg @ 0.99c, HB-194), **89.0 km** (1 kg @ 0.999999c, HB-196) and **28.4 km** (6,892 kg, HB-198); 15° lateral spreading lifts these to **163.7 / 173.8 / 74.3 km** (HB-195, HB-197, HB-199). At 70 km in pre-ionised $\text{N}_2^+$ air ($f_{\text{ion}}=1$), $c/\omega_{pi}=2.84$ cm (HB-202) and Weibel shock formation takes **37.8 m** (HB-203; 3,782 m at $f_{\text{ion}}=10^{-4}$, HB-204), far shorter than both the 7.15 km scale height and the **$5.43\times 10^6$ m** nuclear interaction length (HB-216). That favours **Bound A** once the beam reaches $\le 90$ km with pre-ionisation ($f_{\text{ion}} \gtrsim 10^{-4}$).
+   - **Bound B (particle-by-particle cosmic-ray air showers):** at 150 km in weakly ionised air ($f_{\text{ion}}=10^{-4}$), $L_{\text{form}} = 378\text{ km} \gg H = 17.6\text{ km}$, so shock formation fails locally and reflected nuclei stream downward until denser air or hadronic showering. For 0.999999c $^{14}\text{N}$ (track-weighted sphere mean **$1.566\times 10^5$ GeV/nucleon**, HB-206; pole $9.38\times 10^5$ GeV, HB-60), superposition showers peak in the troposphere at **4.98 km** ($X_{\max}=551.7$–$598.3$ g/cm², HB-208..HB-210), putting ~94–96% of calorimetric energy into the lower atmosphere and **3.91%–5.99%** directly on the ground (HB-211..HB-212; plus 5–25% Design penetrating muon/neutrino share) in a pencil of radius **199–278 m** (HB-213..HB-214). At 0.99c (track mean **17.31 GeV/nucleon**, HB-207 — extrapolated below Auger's $10^{17}$–$10^{19}$ eV band), the shower peaks near 9 km with <0.2% ground calorimetric fraction and a **23.7 km** wide cone (HB-215).
+   - **Comparison with Collins, Melosh & Marcus (2005, V27):** their hypervelocity rock-vapor plume ($R_{\text{fb}} \approx 0.002 E^{1/3}$ m, $\chi = 3\times 10^{-3}$, pancake breakup $\rho_a v^2 \ge Y$) does not extrapolate to a rigid specular mirror at $\beta \to 1$; it serves only as a contrast showing why Toon et al.'s crater-borne dust/ejecta channels must stay labelled as absent under Bound A and minimal under Bound B.
+4. **Pressure side check (1.00000 vs 1.01325 bar, 288 K) and HB-176 residual:** scaling US 1976 density via biosphere 0.1.1's `airDensityRel` (`0.9869` at 1.00000 bar, HB-183) changes the Earth-twin touchdown mass by −1.3% (`5,064 t`, HB-184, vs `5,131 t`, HB-150) and lowers floats by only **0.08–0.10 km** (`104.8 / 61.96 / 46.21 / 23.81 km`, HB-185..HB-188), leaving OB-229 and HB-151..HB-153 unchanged. HB-176's `165 km` reproduces on a 50 km knot step (150–200 km); on the 10 km US 1976 grid it is **162.8 km** (HB-190, residual −2.2 km). On HB-175, exact 99% energy loss is **$3.924\times 10^{-6}$ kg/m²** (HB-189) vs $u_0/100$'s $4.442\times 10^{-6}$ kg/m² (−11.7%).
+
+### Preset summary tables
+
+**Deposition (Bounds A and B) and discriminator:**
+
+| Preset | Pocket stop (1 km/s) | Bound A shell transition (fixed / 15° spread) | Bound B shower peak & ground calorimetric tail | Ground pencil radius | Regime status |
+|---|---|---|---|---|---|
+| 1 kg @ 0.99c (131 Mt) | 115.3 km (HB-192) | 122.5 / 163.7 km (HB-194..195) | 8.98 km (extrap.); 0.19% | 23.7 km (HB-215) | Unconstrained ($f_A \in [0,1]$) |
+| 1 kg @ 0.999999c (15 Gt) | 115.2 km (HB-177) | 89.0 / 173.8 km (HB-196..197) | 4.98 km; 3.91%–5.99% (HB-210..212) | 278 m (HB-214) | Unconstrained at 150 km; A favoured below 90 km if ionised |
+| 6,892 kg @ 0.999999c (105 Tt) | 58.0 km (HB-178) | 28.4 / 74.3 km (HB-198..199) | 4.98 km; 3.91%–5.99% (HB-210..212) | 199 m (HB-213) | Bound A favoured ($L_{\text{form}} \ll H \ll L_{\text{nuc}}$) if $f_{\text{ion}} \ge 10^{-4}$; keep full A–B label until kinetic PIC |
+
+**Post-stop escape (intact air) and prompt light:**
+
+| Preset (stop height) | $\Sigma_{\text{up}}$ (kg/m²) | 1 kg, 0.99c upward result | $m_{\text{exit}}$ upward ($u\ge 1$) / boost cost | Canon drive $v_{\text{hold}}$ (1 kg) | Glow mean: §4.5 gal / ship-proper (J/m²) | 1 ms external fluence B / A (30%/100 s, J/m²) |
+|---|---|---|---|---|---|---|
+| 1 kg @ 0.99c (115.3 km) | $4.19\times 10^{-4}$ (HB-191) | Exits <860 m/s (<$v_{\text{esc}}$) | ~18 kg / ~47 kg | 72 km/s | 218 / 50.0 | $11.6$ / $1.3\times 10^5$ |
+| 1 kg @ 0.999999c (115.2 km) | $4.23\times 10^{-4}$ (HB-177) | Exits 848.5 m/s (HB-221) | 18.02 kg (HB-222) / 47.7 kg (2,350 yr, HB-231) | 72.1 km/s (HB-229) | $2.53\times 10^4$ (HB-179) / 209.9 (HB-233) | $1.25\times 10^3$ (HB-237) / $1.52\times 10^7$ (HB-238) |
+| 6,892 kg @ 0.999999c (58.0 km) | 2.929 (HB-217) | Stops in 1.06 m (HB-226), 100% 131 Mt re-deposited | 124.5 t (HB-223) / 329.4 t > 50 t (16.2 Myr, HB-232) | 769 m/s (HB-228) | $1.74\times 10^8$ (HB-159) / $1.45\times 10^6$ (HB-234) | $3.72\times 10^7$ (HB-235) / $1.04\times 10^{11}$ (HB-236) |
+
+**Pressure side check (Earth twin, 288 K, V7 `airDensityRel`):**
+
+| Case | `airDensityRel` | Touchdown mass | 1 kg float | 1 t float | 6,892 kg float | 200 t float | Isothermal 1 kg |
+|---|---|---|---|---|---|---|---|
+| 1.01325 bar, 288 K (native ref, 288.15 K) | 1.0000 | 5,131 t (HB-150) | 104.9 km (OB-229) | 62.06 km (HB-151) | 46.31 km (HB-153) | 23.89 km (HB-152) | 130.3 km |
+| 1.00000 bar, 288 K (side check) | 0.9869 (HB-183) | 5,064 t (HB-184) | 104.8 km (HB-185) | 61.96 km (HB-186) | 46.21 km (HB-187) | 23.81 km (HB-188) | 130.1 km |
+
+### Recommendations for the kernel through M5 and open ruling for Mark
+
+- **Local effects in M5:** display the labelled **Bound A–Bound B range** ("high-altitude blast 28–174 km up, or tropospheric shower peaking near 5 km with 4–6% ground energy in a 200–280 m pencil"). Do not claim a single split or cratering without further kinetic plasma simulation.
+- **Global effects in M5:** continue using total strike energy on Toon et al. (1997)'s bands, keeping explicit caveats that crater-only channels (silicate dust, ballistic ejecta) do not apply under Bound A and are minimal under Bound B.
+- **Decision needed from Mark on §§4.5–4.6, AC10, basking and D-207/OQ-L3:** because the preset 1 kg, 0.99c escape cannot clear intact air from 58 km or 115 km (and light from the fireball reaches the ship in <0.2 ms), Mark must rule before M5 whether (a) a deep atmospheric strike is physically a ship-ending act above the thermal threshold (unless the ship stays outside the atmosphere, e.g. strikes an airless body or releases a detached/uncrewed mass — which would need a separate canon ruling), or (b) the strike card drops the invalid `2.65 kg / 5.3 kg / 130 yr` escape preset and shows the true post-stop exposure and slow buoyant/OB-232 departure path (`24.6 mg`, 0.44 days basking) for low-yield strikes that the ship survives.
+
+### M0 check values
+
+All 58 new scalars below are checked individually by `python3 -I tools/landing_m0_ref.py --check` (`row.HB-183..HB-240`). Existing canon rows (OB-229, HB-60, HB-111, HB-150..HB-153, HB-159..HB-165, HB-175..HB-180) are asserted in the same run without editing them.
+
+| ID | Quantity | Value | Unit |
+|---|---|---|---|
+| HB-183 | Biosphere 0.1.1 `airDensityRel` at 1.00000 bar, 288 K (V7) | 0.9869 | — |
+| HB-184 | Earth-twin touchdown mass at 1.00000 bar, 288 K | 5.064 × 10⁶ | kg |
+| HB-185 | Float altitude at 1 kg, 1.00000 bar, 288 K (scaled US 1976) | 104.8 | km |
+| HB-186 | Float altitude at 1 t, 1.00000 bar, 288 K (scaled US 1976) | 61.96 | km |
+| HB-187 | Float altitude at 6,892 kg, 1.00000 bar, 288 K (scaled US 1976) | 46.21 | km |
+| HB-188 | Float altitude at 200 t, 1.00000 bar, 288 K (scaled US 1976) | 23.81 | km |
+| HB-189 | 1 kg @ 0.999999c exact 99%-energy-loss column (distinct from HB-175 $u_0/100$) | 3.924 × 10⁻⁶ | kg/m² |
+| HB-190 | 1 kg @ 0.999999c $u=1$ altitude on 10 km US 1976 grid (−2.2 km vs HB-176 50 km grid) | 162.8 | km |
+| HB-191 | 1 kg @ 0.99c vertical stop column to 1 km/s | 4.190 × 10⁻⁴ | kg/m² |
+| HB-192 | 1 kg @ 0.99c vertical stop altitude at 1 km/s | 115.3 | km |
+| HB-193 | Exact 1D relativistic snowplow swept-mass ratio $M c^2/E$ at $u_{\text{cm}}=1$ ($\sqrt{2}-1$) | 0.4142 | — |
+| HB-194 | Bound A driven-shell transition altitude, 1 kg @ 0.99c, fixed area (`SWEEP_FACTOR = 1`) | 122.5 | km |
+| HB-195 | Bound A driven-shell transition altitude, 1 kg @ 0.99c, 15° lateral spread | 163.7 | km |
+| HB-196 | Bound A driven-shell transition altitude, 1 kg @ 0.999999c, fixed area | 88.97 | km |
+| HB-197 | Bound A driven-shell transition altitude, 1 kg @ 0.999999c, 15° lateral spread | 173.8 | km |
+| HB-198 | Bound A driven-shell transition altitude, 6,892 kg @ 0.999999c, fixed area | 28.41 | km |
+| HB-199 | Bound A driven-shell transition altitude, 6,892 kg @ 0.999999c, 15° lateral spread | 74.33 | km |
+| HB-200 | Ideal head-on reflected-to-ambient sheet density ratio at 0.999999c ($\cosh 2\phi$, lab frame) | 1.000 × 10⁶ | — |
+| HB-201 | Ideal head-on reflected-to-ambient sheet density ratio at 0.99c ($\cosh 2\phi$, lab frame) | 99.50 | — |
+| HB-202 | Ion skin depth $c/\omega_{pi}$ at 70 km ($\text{N}_2^+$, $Z=1$, $f_{\text{ion}}=1$) | 0.02844 | m |
+| HB-203 | Relativistic Weibel shock formation length at 70 km ($\text{N}_2^+$, $\gamma=707$, $50\,c/\omega_{pi}$, $f_{\text{ion}}=1$) | 37.82 | m |
+| HB-204 | Relativistic Weibel shock formation length at 70 km, weakly ionised ($f_{\text{ion}}=10^{-4}$) | 3,782 | m |
+| HB-205 | Relativistic Weibel shock formation length at 150 km ($\text{N}^+$, $\gamma=707$, $50\,c/\omega_{pi}$, $f_{\text{ion}}=1$) | 3,777 | m |
+| HB-206 | Track-energy-weighted sphere-mean reflected nucleon kinetic energy at 0.999999c | 1.566 × 10⁵ | GeV |
+| HB-207 | Track-energy-weighted sphere-mean reflected nucleon kinetic energy at 0.99c | 17.31 | GeV |
+| HB-208 | Superposition $X_{\max}$ for $^{14}\text{N}$ at 0.999999c track-mean nucleon energy | 551.7 | g/cm² |
+| HB-209 | Superposition $X_{\max}$ for $^{14}\text{N}$ at 0.999999c head-on pole nucleon energy | 598.3 | g/cm² |
+| HB-210 | Altitude of Bound B shower maximum, 0.999999c track-mean | 4.98 | km |
+| HB-211 | Normalized Gaisser–Hillas calorimetric ground energy fraction, 0.999999c track-mean ($\lambda=70$ g/cm²) | 0.03914 | — |
+| HB-212 | Normalized Gaisser–Hillas calorimetric ground energy fraction, 0.999999c pole ($\lambda=70$ g/cm²) | 0.05994 | — |
+| HB-213 | Bound B ground pencil containment radius, 6,892 kg @ 0.999999c (87.2 km injection) | 199.0 | m |
+| HB-214 | Bound B ground pencil containment radius, 1 kg @ 0.999999c (162.8 km injection) | 278.2 | m |
+| HB-215 | Bound B ground pencil containment radius, 1 kg @ 0.99c (167.7 km injection) | 23.66 | km |
+| HB-216 | $^{14}\text{N}$ nuclear interaction length in air at 70 km ($\lambda_{\text{int}}=45$ g/cm², secondary) | 5.433 × 10⁶ | m |
+| HB-217 | Vertical column above 58.0 km ($\Sigma_{\text{up}}=p/g$, US 1976 2 km grid) | 2.929 | kg/m² |
+| HB-218 | Vertical column above 76.0 km ($\Sigma_{\text{up}}=p/g$, US 1976 2 km grid) | 0.2073 | kg/m² |
+| HB-219 | Vertical column above 87.0 km ($\Sigma_{\text{up}}=p/g$, US 1976) | 0.03188 | kg/m² |
+| HB-220 | Column for a 1 kg, 0.99c pocket to decelerate to $u=1$ ($m\Delta/A$; maximum tolerable wake) | 2.353 × 10⁻⁵ | kg/m² |
+| HB-221 | Residual speed of 1 kg, 0.99c upward launch from 115.2 km stop through intact air | 848.5 | m/s |
+| HB-222 | Minimum $m_{\text{eff}}$ to retain $u\ge 1$ upward from 115.2 km (0.99c launch) | 18.02 | kg |
+| HB-223 | Minimum $m_{\text{eff}}$ to retain $u\ge 1$ upward from 58.0 km (0.99c launch) | 1.245 × 10⁵ | kg |
+| HB-224 | Free-mass boost cost for HB-223 upward from 58.0 km ($m_{\text{exit}}\phi$) | 3.294 × 10⁵ | kg |
+| HB-225 | Minimum $m_{\text{eff}}$ to reach gravitational escape ($11.19$ km/s) upward from 58.0 km | 8,562 | kg |
+| HB-226 | Renewed stopping distance of 1 kg, 0.99c upward launch from 58.0 km (100% 131 Mt re-deposited) | 1.057 | m |
+| HB-227 | Minimum $m_{\text{eff}}$ for downward surface arrival ($u\ge 1$) from 58.0 km | 4.389 × 10⁸ | kg |
+| HB-228 | Canon photon-drive hold speed limit at 58.0 km ($1$ kg, $a=7.5\times 10^5 g$, higgs-bubble §5) | 768.6 | m/s |
+| HB-229 | Canon photon-drive hold speed limit at 115.2 km ($1$ kg, $a=7.5\times 10^5 g$) | 7.205 × 10⁴ | m/s |
+| HB-230 | Basking time for 2.65 kg vacuum 0.99c boost at 0.0203 kg/yr | 130.4 | yr |
+| HB-231 | Basking time for 47.7 kg boost (HB-222 upward $u\ge 1$ from 115.2 km) | 2,350 | yr |
+| HB-232 | Basking time for 329.4 t boost (HB-224 upward $u\ge 1$ from 58.0 km) | 1.623 × 10⁷ | yr |
+| HB-233 | Ship-frame proper-time integrated inward glow mean fluence, 1 kg @ 0.999999c ($\varepsilon f_{\text{in}} m c^2 \ln((\gamma_0+1)/2)/(4\pi R^2)$) | 209.9 | J/m² |
+| HB-234 | Ship-frame proper-time integrated inward glow mean fluence, 6,892 kg @ 0.999999c | 1.447 × 10⁶ | J/m² |
+| HB-235 | First-millisecond external fluence at 58 km stop, heavy strike, Bound B ($53$ km, 30%/100 s) | 3.717 × 10⁷ | J/m² |
+| HB-236 | First-millisecond external fluence at 58 km stop, heavy strike, Bound A ($1$ km, 30%/100 s) | 1.044 × 10¹¹ | J/m² |
+| HB-237 | First-millisecond external fluence at 115 km stop, 1 kg @ 0.999999c, Bound B ($110$ km, 30%/100 s) | 1,252 | J/m² |
+| HB-238 | First-millisecond external fluence at 115 km stop, 1 kg @ 0.999999c, Bound A ($1$ km, 30%/100 s) | 1.515 × 10⁷ | J/m² |
+| HB-239 | Idealized instantaneous 0.99c escape ship-frame integrated external fluence, heavy strike, Bound B ($53$ km, 30%/100 s) | 3.336 × 10⁴ | J/m² |
+| HB-240 | Idealized instantaneous 0.99c escape ship-frame integrated external fluence, heavy strike, Bound A ($1$ km, 30%/100 s) | 1.768 × 10⁶ | J/m² |

@@ -1,0 +1,396 @@
+{
+ "sprint_id": "R3-LOOP-WORLD-MINDS-WM0",
+ "round": 1,
+ "evaluator": "claude-sonnet (Agent tool)",
+ "score": 88,
+ "pass": true,
+ "categories": {
+  "tests_pass": 19,
+  "lint_clean": 9,
+  "acceptance_criteria": 27,
+  "code_quality": 11,
+  "documentation": 13,
+  "design_fidelity": 9
+ },
+ "findings": [
+  {
+   "severity": "important",
+   "file": "packages/social-dynamics/influence_test.ail",
+   "line": 641,
+   "summary": "decay's fractional-index tie branch (rem >= gap) is not pinned by any test.",
+   "reproduction": "In influence.ail fracIndex256 change `if rem >= gap then` to `if rem > gap then`; `ailang test --strict-bytecode influence_test.ail` -> rc 0, 24/24 pass (decay(1e6,128,256) would change from 707107). SD-8 uses odd H=36525 and MONO checks only non-increase. Add decay(1000000,128,256)==707107."
+  },
+  {
+   "severity": "important",
+   "file": "packages/social-dynamics/influence.ail",
+   "line": null,
+   "summary": "Plan's ROWS-ERR mutation (remove negative-entry rejection) is not killed: [2,-1] still returns Err because the next branch `acc > maxInt64() - h` wraps for h=-1 and yields weight_sum_overflow. Negative rejection is tested only via an accidental int64 wrap; tests assert isErr, never the error string.",
+   "reproduction": "Change `if h < 0 then Err(\"negative_weight\")` to `if false then ...` in checkedNonNegSumAcc; `ailang test --strict-bytecode influence_test.ail` rc 0. Removing both that and the overflow check is killed by ROWS-ERR."
+  },
+  {
+   "severity": "nit",
+   "file": "packages/social-dynamics/influence.ail",
+   "line": null,
+   "summary": "settle with cap < 0 never terminates on a cycling net; `requires cap >= 0` is not executed by ailang test or ordinary run.",
+   "reproduction": "settle(coupled(SD-17 W), SD-17 u, SD-17 x0, -1) via `ailang run --package-dir . --entry main` still running after 15 s (killed). Suggest `k >= cap`."
+  },
+  {
+   "severity": "nit",
+   "file": "game/.ailang/state/sprints/sprint_R3-LOOP-WORLD-MINDS-WM0.json",
+   "line": null,
+   "summary": "Sprint JSON is plan only: no status/passes/completed/notes.",
+   "reproduction": "python3 -I -c \"import json;print(json.load(open('.ailang/state/sprints/sprint_R3-LOOP-WORLD-MINDS-WM0.json')).keys())\" -> sprint_id, design_doc, milestones, out_of_scope"
+  },
+  {
+   "severity": "nit",
+   "file": "packages/social-dynamics/influence_test.ail",
+   "line": 123,
+   "summary": "SD-4 asserts the implementation's floored (366662,366662) and 30*x<11e6, not 11/30 within a tolerance; lambda=S is outside the doc's lambda<=0.8 domain so no bound exists; a regression to 366600 would pass.",
+   "reproduction": "Read influence_test.ail test \"SD-4\"."
+  },
+  {
+   "severity": "nit",
+   "file": "packages/social-dynamics/AGENT.md",
+   "line": null,
+   "summary": "Skips are reported but not quantified, and SD-9/14/15/16 deferral is not named in package docs (it is in the design doc Scope, plan, and oracle skipped_kernel_only). Full discovery lists 14 influence auto-property tests as skipped and reports 40 never ran (plan: 35 at base).",
+   "reproduction": "ailang test 2>&1 | grep -E 'never ran|skipped' -> '40 properties never ran', '259 tests: 205 passed, 0 failed, 54 skipped'; rc 1, also with --strict-bytecode."
+  }
+ ],
+ "mutation_drills": [
+  {
+   "milestone": "WM0.2",
+   "mutation": "coupled lambda = w_ii instead of S-w_ii",
+   "named_row": "SD-1",
+   "failed_tests": [
+    "SD-1",
+    "SD-10",
+    "SD-11",
+    "SD-12",
+    "SD-13b",
+    "SD-17",
+    "SD-2",
+    "SD-3",
+    "SD-5",
+    "SD-5-stream",
+    "SD-6",
+    "SD-6-sources",
+    "SD-7",
+    "SOURCE-round",
+    "SOURCE-shape"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "weighted rounds (dot+S/2)/S",
+   "named_row": "SD-2",
+   "failed_tests": [
+    "SD-2",
+    "SD-3"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "settle seeded with u instead of x",
+   "named_row": "SD-3",
+   "failed_tests": [
+    "SD-1",
+    "SD-13",
+    "SD-17",
+    "SD-3",
+    "SD-5"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "anchor term u[i] -> 0",
+   "named_row": "SD-5",
+   "failed_tests": [
+    "SD-1",
+    "SD-10",
+    "SD-11",
+    "SD-12",
+    "SD-13b",
+    "SD-17",
+    "SD-2",
+    "SD-3",
+    "SD-5",
+    "SD-5-stream",
+    "SD-6",
+    "SD-6-sources",
+    "SD-7"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "step divides by S+1000",
+   "named_row": "SD-6",
+   "failed_tests": [
+    "SD-1",
+    "SD-10",
+    "SD-11",
+    "SD-12",
+    "SD-13",
+    "SD-13b",
+    "SD-17",
+    "SD-2",
+    "SD-3",
+    "SD-4",
+    "SD-6",
+    "SD-6-sources",
+    "SD-7"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "k==cap -> k+1>=cap",
+   "named_row": "SD-7",
+   "failed_tests": [
+    "SD-1",
+    "SD-13",
+    "SD-17",
+    "SD-7"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.2",
+   "mutation": "CapReached -> Converged in exhaustion record",
+   "named_row": "SD-17",
+   "failed_tests": [
+    "SD-1",
+    "SD-13",
+    "SD-17",
+    "SD-7"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "reverse equal-remainder index comparison",
+   "named_row": "SD-19",
+   "failed_tests": [
+    "ROWS-ERR",
+    "SD-19",
+    "SOURCE-round"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "remove negative_weight rejection only",
+   "named_row": "ROWS-ERR",
+   "failed_tests": [],
+   "killed": false
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "remove negative_weight AND overflow check",
+   "named_row": "ROWS-ERR",
+   "failed_tests": [
+    "ROWS-ERR"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "drop power[j] factor",
+   "named_row": "SIM",
+   "failed_tests": [
+    "SIM"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "> to >= in source-cap comparison",
+   "named_row": "SD-11",
+   "failed_tests": [
+    "SD-11",
+    "SD-6-sources",
+    "SOURCE-shape"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "stubborn lambda 0 -> S",
+   "named_row": "SD-6-sources",
+   "failed_tests": [
+    "SD-11",
+    "SD-6-sources",
+    "SOURCE-round"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "x ++ values -> u ++ values",
+   "named_row": "SOURCE-shape",
+   "failed_tests": [
+    "SOURCE-round",
+    "SOURCE-shape"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "in-world apportion to B instead of B-R",
+   "named_row": "SOURCE-round",
+   "failed_tests": [
+    "SD-11",
+    "SD-6-sources",
+    "SOURCE-round",
+    "SOURCE-shape"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.3",
+   "mutation": "remove negative_source_weight check",
+   "named_row": "SOURCE-shape",
+   "failed_tests": [
+    "SOURCE-shape"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "negative gain loss term -> 0",
+   "named_row": "SD-10",
+   "failed_tests": [
+    "SD-10",
+    "SD-18",
+    "SD-5-stream"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "hit = v*(S-h)/S",
+   "named_row": "SD-18",
+   "failed_tests": [
+    "SD-18",
+    "SD-5-stream"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "positive gain headroom (S-v) -> v",
+   "named_row": "SD-5-stream",
+   "failed_tests": [
+    "SD-18",
+    "SD-5-stream"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "L[0] decreased by 1",
+   "named_row": "TABLE",
+   "failed_tests": [
+    "SD-8",
+    "TABLE"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "swap table lookups 1 and 2",
+   "named_row": "MONO",
+   "failed_tests": [
+    "MONO"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "clamp whole>=20 -> >=19",
+   "named_row": "SD-8",
+   "failed_tests": [
+    "MONO",
+    "SD-8"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "WM0.4",
+   "mutation": "(own) fracIndex256 tie: rem >= gap -> rem > gap",
+   "named_row": "none",
+   "failed_tests": [],
+   "killed": false
+  },
+  {
+   "milestone": "oracle",
+   "mutation": "int_step floor divisor S -> S+1",
+   "named_row": "--check",
+   "failed_tests": [
+    "SD-1 parent:settle_0_x"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "oracle",
+   "mutation": "int_hit floor -> ceil",
+   "named_row": "--check",
+   "failed_tests": [
+    "SD-18 split:hit_int"
+   ],
+   "killed": true
+  },
+  {
+   "milestone": "oracle",
+   "mutation": "clamp 20 -> 19",
+   "named_row": "--check",
+   "failed_tests": [
+    "SD-8 parent:clamp_19"
+   ],
+   "killed": true
+  }
+ ],
+ "hand_checks": [
+  {
+   "value": "SD-1 settle from u / 0 (own script /tmp/judge183/h.py)",
+   "expected": "(737974,130379) 10 rounds / 12 rounds",
+   "observed": "identical; caps 10/11 give CapReached/Converged"
+  },
+  {
+   "value": "SD-3 from u / 0",
+   "expected": "(638607,457088,103924) 13 / (638606,457087,103923) 14",
+   "observed": "identical"
+  },
+  {
+   "value": "SD-17 settle(64)",
+   "expected": "(499999,500000,500003) 64 CapReached",
+   "observed": "identical"
+  },
+  {
+   "value": "SD-11 source at cap 0.12",
+   "expected": "(298088,565604,900000) 10",
+   "observed": "identical"
+  },
+  {
+   "value": "SD-8 decay",
+   "expected": "500000, 709024, 19H->1, 20H->0, 233760@H3652->0",
+   "observed": "identical with independently built table"
+  },
+  {
+   "value": "SD-18 / SD-19",
+   "expected": "449999, 648148, 1000000; [333334,333333,333333], [666667,333333]",
+   "observed": "identical"
+  }
+ ],
+ "parity": {
+  "influence_test": "24/24 interpreter and strict VM",
+  "package": "170/170 both",
+  "digest": "influenceDigest byte-identical (cmp), 65 ints sum 19501714 = oracle smoke_digest",
+  "oracle": "--check rc 0, 3 mutations killed",
+  "full_discovery": "rc 1 (properties never ran), as at base"
+ },
+ "notes": "Pinned ailang v1.0.0. check clean. pkg quality no gates, 21/60 verified 0 refuted, kind feature. SD-1..8,10..13b,17,18,19 tested; SD-9/14/15/16 deferred and stated in doc/plan. Not published (correct). Both clones clean after drills."
+}

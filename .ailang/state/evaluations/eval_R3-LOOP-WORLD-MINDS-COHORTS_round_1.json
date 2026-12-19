@@ -1,0 +1,767 @@
+{
+ "sprint_id": "R3-LOOP-WORLD-MINDS-COHORTS",
+ "round": 1,
+ "evaluator": "claude-sonnet-5-5",
+ "score": 90,
+ "result": "PASS",
+ "pass_threshold": 70,
+ "rubric": {
+  "tests_pass": {
+   "score": 20,
+   "max": 20
+  },
+  "lint_clean": {
+   "score": 10,
+   "max": 10,
+   "note": "check --package, strict per-file, lock --check clean; quality PUB015 only as AC-C5 states"
+  },
+  "acceptance_criteria": {
+   "score": 30,
+   "max": 30,
+   "note": "AC-C1..C7 met; AC-C8 (release) deliberately deferred (D-215)"
+  },
+  "code_quality": {
+   "score": 11,
+   "max": 15,
+   "note": "production code is clean and additive; test suite leaves several non-equivalent mutants alive (below)"
+  },
+  "documentation": {
+   "score": 13,
+   "max": 15,
+   "note": "CHANGELOG/AGENT/README present; doc says probe is 73,025 bytes, actual 26,250 (byte-identity itself holds)"
+  },
+  "design_fidelity": {
+   "score": 6,
+   "max": 10,
+   "note": "all values re-derived and match; but the plan's own mandatory mutations 'settle at anchors' (DW-6) and 'once per call' (DW-7) are NOT killed"
+  }
+ },
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  {
+   "id": "F1",
+   "summary": "DW-7 is vacuous about the network: driftWith(big,60,set1,[water],contactNet(big)) == the same call with noInfluence (verified with a scratch test). Only the 14-day edge fixture uses a non-identity net and its week 2 is not network-sensitive. Mutant 'network applied in week 1 only' (replace the recursive driftStepWith call by drift(...)) survives all 28 tests. No test runs a non-trivial net over 2+ weeks.",
+   "fix": "add a fixture where the contactNet target differs in each of two weeks (DW-5's split3) and compare direct 14 days with daily fold"
+  },
+  {
+   "id": "F2",
+   "summary": "The production x-seeding (trustOpinionPpm into settle) is unconstrained: x=u (plan's mandatory DW-6 mutation), x=0, x=1000000 all survive. DW-6 computes its settle in the test itself. Also 'targets computed after the week shift' survives (equivalent to within 10 ppm, S5.2, but the doc's ordering claim has no test).",
+   "fix": "a threshold-straddle fixture (like DW-7's edge) asserted via trustTargets/driftWith for DW-6"
+  },
+  {
+   "id": "F3",
+   "summary": "trustOpinionPpm rounding untested: floor -> round-half-up or ceil survives (DW-1 and all fixtures divide exactly). Scratch probe shows [2,1,0,0] -> 791666 would catch it.",
+   "fix": "add a non-divisible opinion row to DW-1"
+  },
+  {
+   "id": "F4",
+   "summary": "Validation-order gaps: (a) removing the population duplicate check survives (only the net-ids duplicate is exercised; a unique-id net vs duplicate population would give UnknownCohort not DuplicateCohort); (b) swapping SelfBelowFloor ahead of NotStochastic survives (no cross-row precedence test); (c) checking UnknownCohort before MissingCohort survives (no net with both faults). Sum-before-entry-bound swap is an equivalent mutant (same error).",
+   "fix": "three one-line fault cases in DW-8"
+  },
+  {
+   "id": "F5",
+   "summary": "contactNet children row with no adult headcount: unit row replaced by zeros survives (DW-4(d) has adults).",
+   "fix": "add children-only/all-adults-empty row case"
+  },
+  {
+   "id": "F6",
+   "summary": "Mood/rate/key changes inside the shared driftOneTo are invisible to DW-3 (compares against drift in the same tree) and to the in-suite DW-16 test; only the manual byte cmp against registry 0.7.0 (AC-C4) kills 'mood rate /3' (confirmed: probe differs at line 2). Not automated in make/CI.",
+   "fix": "keep AC-C4 in the controller gate list"
+  },
+  {
+   "id": "F7",
+   "summary": "Doc/plan state the probe reference as 25 lines, 73,025 bytes; the committed probe prints 25 lines, 26,250 bytes in both trees (cmp identical).",
+   "fix": "correct the figure in the doc"
+  },
+  {
+   "id": "F8",
+   "summary": "settle cap 63 vs 64 inside settleTargetsNet survives (cap never reached in any fixture; DW-1 checks only the settleCap() constant). Practically equivalent."
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "ailang lock --check",
+   "dir": "pkgs/packages/crew-core",
+   "rc": 0,
+   "result": "lock current"
+  },
+  {
+   "cmd": "ailang check --package .",
+   "rc": 0,
+   "result": "30 files checked, all passed (module-listing warnings for tests pre-exist)"
+  },
+  {
+   "cmd": "ailang check -strict-bytecode cohorts.ail / cohorts_net_test.ail / drift_probe_test.ail",
+   "rc": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "cmd": "ailang test cohorts_net_test.ail",
+   "rc": 0,
+   "result": "28 passed, 0 failed, 43 s (DW-3 22 s)"
+  },
+  {
+   "cmd": "ailang test --strict-bytecode cohorts_net_test.ail",
+   "rc": 0,
+   "result": "28 passed, 0 failed, 8.6 s"
+  },
+  {
+   "cmd": "ailang test --package .",
+   "rc": 0,
+   "result": "264 passed, 0 failed, 5m19s"
+  },
+  {
+   "cmd": "ailang test --package . --strict-bytecode",
+   "rc": 0,
+   "result": "264 passed, 0 failed, 1m09s"
+  },
+  {
+   "cmd": "git diff --stat 5a1ba81 ef51d62 -- 'packages/crew-core/*_test.ail'",
+   "rc": 0,
+   "result": "only A cohorts_net_test.ail (621) and A drift_probe_test.ail (122); no 0.7.0 test edited"
+  },
+  {
+   "cmd": "ailang run --strict-bytecode --entry driftProbe drift_probe_test.ail in tree and in /tmp copy of registry 0.7.0",
+   "rc": [
+    0,
+    0
+   ],
+   "result": "25 lines, 26250 bytes each, cmp identical"
+  },
+  {
+   "cmd": "ailang pkg quality .",
+   "rc": 2,
+   "result": "compile 30 files, tests 264/0, gates = {PUB015 social_dynamics 0.5.0 not in registry} only, '1 gate(s)'; matches AC-C5 development form"
+  },
+  {
+   "cmd": "python3 tools/world_minds_cohorts_ref.py --check (game)",
+   "rc": 0,
+   "result": "22/22 PASS"
+  },
+  {
+   "cmd": "make python-guard (game)",
+   "rc": 0,
+   "result": "ok 26 allowlisted"
+  }
+ ],
+ "independent_rederivation": {
+  "script": "/tmp/c186_eval/my/d.py",
+  "DW-2": "x=[813534,538649,627432], 12 rounds, converged; targets [0,1,1] vs identity [0,2,1]",
+  "DW-5": "[732142,196428,196428], 8 rounds; targets [1,3,3]",
+  "DW-5c": "[779761,422618,422618], 7 rounds, targets [0,2,2]",
+  "DW-6": "[624999 x3], 14 rounds",
+  "DW-4": "engineering/gardens/medical/children rows match (largest remainder reproduced)",
+  "k(0.6)": "4/19 = 0.2105; 0.2105*750000=157,895; threshold 125000*19/4 = 593,750 exactly",
+  "gate7_fuzz": "20,000 random stochastic nets, self>=0.6, anchors at band centres: max band move 1",
+  "oracle_independence": "imports only argparse, sys, typing; no subprocess/os/open; 22/22 pass"
+ },
+ "mutations": [
+  {
+   "name": "band750 strict >",
+   "killed_by": [
+    "DW-1 constants and bands"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "band500 strict >",
+   "killed_by": [
+    "DW-1 constants and bands"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "band250 strict >",
+   "killed_by": [
+    "DW-1 constants and bands"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "selfFloor <=",
+   "killed_by": [
+    "DW-8(7) self floor"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "shape check disabled",
+   "killed_by": [
+    "DW-8(1) shape",
+    "DW-8(8) precedence",
+    "DW-8(11) population duplicates"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "pop dup check disabled",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "net dup check disabled",
+   "killed_by": [
+    "DW-8(2) net duplicate"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "fast path before dup check",
+   "killed_by": [
+    "DW-8(11) population duplicates",
+    "DW-17 duplicate contacts",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "sum before entry bound",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "entry upper bound dropped",
+   "killed_by": [
+    "DW-8(6) stochastic",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "perm: positional (no permutation)",
+   "killed_by": [
+    "DW-9 order",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "perm: columns not permuted",
+   "killed_by": [
+    "DW-9 order",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "perm: rows not permuted",
+   "killed_by": [
+    "DW-9 order",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "row length: only first row checked",
+   "killed_by": [
+    "DW-8(5) row length"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "floor before stochastic",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "unknown check dropped",
+   "killed_by": [
+    "DW-8(4) unknown",
+    "DW-8(12) empty population"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "unknown before missing",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "opinion rounds half up",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "opinion ceil",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "opinion empty -> 0",
+   "killed_by": [
+    "DW-1 constants and bands"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "opinion band weights 875->900",
+   "killed_by": [
+    "DW-1 constants and bands",
+    "DW-6 one anchor band",
+    "DW-10 children"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "settle cap 1",
+   "killed_by": [
+    "DW-3 identity",
+    "DW-5 pulled down",
+    "DW-10 children",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "settle starts at anchors",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "settle cap 63",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "settle cap 10 (below max rounds 15)",
+   "killed_by": [
+    "DW-1 constants and bands",
+    "DW-2 SD-13b",
+    "DW-6 one anchor band",
+    "DW-10 children",
+    "DW-15 settle cost",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "trustTargets ignores network",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-5 pulled down",
+    "DW-9 order",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "driftWith ignores network",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-5 pulled down"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "driftWith: Err falls back to drift",
+   "killed_by": [
+    "DW-8(10) drift error",
+    "DW-8(11) population duplicates",
+    "DW-8(12) empty population",
+    "DW-12 split",
+    "DW-17 duplicate contacts"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "driftWith: empty pop not special-cased",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "targets from stale p (day not advanced)",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "targets AFTER the week's shift",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "targets once per call (first week only)",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "driftOneTo trust rate /3",
+   "killed_by": [
+    "DW-8(11) population duplicates",
+    "DW-2 SD-13b",
+    "DW-5 pulled down",
+    "DW-16 additive bytes"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "driftOneTo mood target untouched? mood rate /3",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "trustTarget children grievance applied",
+   "result": "not applied: old occurs 0x"
+  },
+  {
+   "name": "twin only gets 100000",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-10 children"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "adults hear children",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-10 children",
+    "DW-15 settle cost"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "adult weights flat not headcount",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-10 children"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "twin may be empty",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-11 empty cohorts"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "twin may be self (idx check dropped)",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "twinId suffix 8 not 9",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-10 children"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "twin-only gets 200000 not 400000",
+   "killed_by": [
+    "DW-4 contact weights"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "alone: not unit row (self only 600000)",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-14 one-band bound"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "children row: empty-contact not unit",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "empty cohort gets weight as contact (h>0 dropped in adult ws)",
+   "result": "not applied: old occurs 0x"
+  },
+  {
+   "name": "contactNet by id (dedupe-ish): self = first index with id",
+   "killed_by": [
+    "DW-17 duplicate contacts",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "noInfluence not identity (shifted)",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-4 contact weights",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-14 one-band bound"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "noInfluence ids reversed",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-14 one-band bound"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "contactSelf 500000",
+   "killed_by": [
+    "DW-1 constants and bands",
+    "DW-4 contact weights",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-10 children",
+    "DW-15 settle cost",
+    "DW-17 duplicate contacts",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "bandCentre clamp removed",
+   "killed_by": [
+    "DW-1 constants and bands"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "coupled replaced: settle uses same W but w transposed",
+   "killed_by": [],
+   "status": "COMPILE_ERROR_DISCARDED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "trustTarget: children get grievance",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "empty cohort weight in adult contacts",
+   "killed_by": [
+    "DW-4 contact weights",
+    "DW-10 children",
+    "DW-11 empty cohorts"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "W transposed into settle",
+   "killed_by": [
+    "DW-2 SD-13b"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "trustTargets W transposed",
+   "killed_by": [
+    "DW-8(7) self floor",
+    "DW-2 SD-13b",
+    "DW-9 order",
+    "DW-10 children",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "mood /3 (existing 0.7.0 tests + net tests)",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.3: driftWith -> plain drift after validation",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-5 pulled down"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.3: trustTargets -> identity targets",
+   "killed_by": [
+    "DW-2 SD-13b",
+    "DW-5 pulled down",
+    "DW-9 order",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.3: contactNet -> noInfluence",
+   "killed_by": [
+    "DW-3 identity",
+    "DW-4 contact weights",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-10 children",
+    "DW-15 settle cost",
+    "DW-17 duplicate contacts",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.2: resolveNet no validation",
+   "killed_by": [
+    "DW-8(1) shape",
+    "DW-8(2) net duplicate",
+    "DW-8(3) missing",
+    "DW-8(4) unknown",
+    "DW-8(5) row length",
+    "DW-8(6) stochastic",
+    "DW-8(7) self floor",
+    "DW-8(8) precedence",
+    "DW-8(9) empty net",
+    "DW-8(10) drift error",
+    "DW-8(11) population duplicates",
+    "DW-8(12) empty population",
+    "DW-9 order",
+    "DW-12 split",
+    "DW-17 duplicate contacts",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.2: settleCap 0",
+   "killed_by": [
+    "DW-1 constants and bands",
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-9 order",
+    "DW-10 children",
+    "DW-15 settle cost",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "NONVAC M1.2: trustBandOfPpm constant 0",
+   "killed_by": [
+    "DW-1 constants and bands",
+    "DW-8(7) self floor",
+    "DW-2 SD-13b",
+    "DW-3 identity",
+    "DW-5 pulled down",
+    "DW-5c low-neighbour control",
+    "DW-6 one anchor band",
+    "DW-9 order",
+    "DW-10 children",
+    "DW-13 backend parity"
+   ],
+   "status": "KILLED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "x not used: opinions replaced by 0 (no start)",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  },
+  {
+   "name": "x = 1000000 constant start",
+   "killed_by": [],
+   "status": "SURVIVED",
+   "tree_restored_clean": true
+  }
+ ],
+ "identity_control": "DW-3 non-vacuous: 'noInfluence shifted' and 'driftWith ignores network' mutants fail it; driftWith==Ok(drift) by == on whole Population; moved>=200 asserted; 22 s interpreter",
+ "milestone_nonvacuity": {
+  "M1.2 (DW-1, DW-8*)": "resolveNet no-validation fails all 12 DW-8 rows + others; constants fail DW-1",
+  "M1.3": "driftWith->drift fails DW-2/3/5; trustTargets->identity fails DW-2/5/9/13; contactNet->noInfluence fails 9 tests",
+  "M1.4 (DW-16, DW-13)": "trust rate /3 fails DW-16; settle cap 0 fails DW-13 and 9 others"
+ },
+ "mutation_summary": {
+  "applied": 61,
+  "survived": [
+   "pop dup check disabled",
+   "sum before entry bound",
+   "floor before stochastic",
+   "unknown before missing",
+   "opinion rounds half up",
+   "opinion ceil",
+   "settle starts at anchors",
+   "settle cap 63",
+   "driftWith: empty pop not special-cased",
+   "targets from stale p (day not advanced)",
+   "targets AFTER the week's shift",
+   "targets once per call (first week only)",
+   "driftOneTo mood target untouched? mood rate /3",
+   "twin may be self (idx check dropped)",
+   "children row: empty-contact not unit",
+   "trustTarget: children get grievance",
+   "mood /3 (existing 0.7.0 tests + net tests)",
+   "x not used: opinions replaced by 0 (no start)",
+   "x = 1000000 constant start"
+  ]
+ }
+}

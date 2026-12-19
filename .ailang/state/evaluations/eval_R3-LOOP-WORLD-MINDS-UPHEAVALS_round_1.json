@@ -1,0 +1,403 @@
+{
+ "sprint_id": "R3-LOOP-WORLD-MINDS-UPHEAVALS",
+ "round": 1,
+ "evaluator": "claude-sonnet (Agent tool, iteration 185)",
+ "score": 91,
+ "passed": true,
+ "rubric": {
+  "spec_conformance": 29,
+  "check_values_and_oracle": 18,
+  "test_strength": 15,
+  "gates": 15,
+  "additivity_and_release": 9,
+  "purity_and_project_rules": 5
+ },
+ "rubric_max": {
+  "spec_conformance": 30,
+  "check_values_and_oracle": 20,
+  "test_strength": 20,
+  "gates": 15,
+  "additivity_and_release": 10,
+  "purity_and_project_rules": 5
+ },
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  {
+   "id": "N1",
+   "where": "packages/worlds/history.ail ensures on upheavalStream and unrestCandidates (about :278 and :292)",
+   "evidence": "Drills ensuresLit (ensures { false }) and ensuresFalse (validUpheavalResult returns false for every Ok) both leave 34/34 upheaval tests passing on the strict VM; `ailang test` does not evaluate the ensures clauses, and `pkg quality` reports contracts 1/23 verified, 'runtime contracts not_measured'.",
+   "fix": "Say in the doc, CHANGELOG and AGENT.md that the contracts are documentation until a runtime-contract flag exists. Add a test that calls validUpheavalResult directly on a known-bad list (unsorted or out-of-range t). The package's other contracts have the same status."
+  },
+  {
+   "id": "N2",
+   "where": "packages/worlds/history.ail insertSorted (tie rule q == hq && k < hk); doc section 2 item 3",
+   "evidence": "Drill insertTie (k < hk changed to k > hk): rc 0, 34 passed, no test failed. No test puts two events on one grid point with different kind or keepPpm, and UH-11 puts identical Disasters at 64.0, so slot order cannot show.",
+   "fix": "Add a crafted-source row: count 2, both positions 0.5, kinds 0.25 (Revolution) then 0.75 (Disaster). Assert Revolution first. Do the same for candidates, distinguishing by keepPpm."
+  },
+  {
+   "id": "N3",
+   "where": "packages/worlds/upheaval_test.ail 'UH-13 injection' (about :590)",
+   "evidence": "Drill injectedOrigin (injected() sets hPpm 0 and origin BaseStream): rc 0, 34 passed. The test builds the expected records with injected() itself (c1, s1), so it only checks merge order, never the record's fields.",
+   "fix": "Assert injected(301.34, Coup, 500000) == {t:301.34, kind:Coup, hPpm:500000, origin:Injected} field by field. Also assert keptUpheaval(c).origin == UnrestStream directly (killed today only through UH-8)."
+  },
+  {
+   "id": "N4",
+   "where": "packages/worlds/upheaval_test.ail 'UH-12 clip' with packages/worlds/history.ail upheavalsIn (hi = min(b, endT))",
+   "evidence": "Drill endClip (hi = b): rc 0, 34 passed. The fixture's endT is 10000 and every UH-12 window ends at 3000 or earlier, so the endT side of the clip is never exercised. The techT side was killed (drill techClip: UH-12 clip failed).",
+   "fix": "Add a case that crosses endT, e.g. upheavalsIn(h, u, rate, 9500, 10500) must hold no event at or after 10000. A fixture with a short span, or a larger window, also works."
+  },
+  {
+   "id": "N5",
+   "where": "packages/worlds/upheaval_test.ail 'UH-7 candidates' and the oracle's UH-7 full (:1058)",
+   "evidence": "The U = 10^6 expectation (19 events) is built by calling the package's own mergeUpheavals and keptUpheaval on literal lists, not from literal values. A bug in both would cancel. The 13 candidates and 6 base events are literals and match my derivation.",
+   "fix": "Write the 19 merged times out as literals, or compare against a hand-sorted list. Low priority."
+  },
+  {
+   "id": "N6",
+   "where": "design doc section 2 'reserved block' and packages/worlds/history.ail upheavalCap",
+   "evidence": "A cell count of 63 (the last non-cap count) is not tested. The drill that moves the poissonStep cap threshold would be an equivalent mutant at every reachable uniform, since the gap is far below one ulp of 1.0. This is only a note: the cap's boundary rests on the oracle and on the UH-11 saturation case, which the doc itself marks as VM-vs-interpreter only.",
+   "fix": "None needed. Optionally state in the CHANGELOG that counts of 63 and 64 are unreachable with a [0,1) double source."
+  },
+  {
+   "id": "N7",
+   "where": "tools/world_upheavals_ref.py exp guard (:392-410, :1348-1373)",
+   "evidence": "The guard's reported min_all_guarded is 6.5e-10, taken from UH-11's crafted 0.999999999 case. The doc quotes a smallest gap of 1.2e-6 over all keyed rows. Both are above the 1e-12 threshold and the guard is wired to --check's exit status, so the check is sound, but the figures in the doc and in the oracle's output differ in meaning.",
+   "fix": "Add one sentence to the doc's oracle section on what each printed minimum covers."
+  }
+ ],
+ "rederived_rows": [
+  {
+   "row": "UH-3",
+   "method": "/tmp/eval185/derive.py (own splitmix64, Poisson inverse CDF, grid), key 185, rate 0.005, [0,1024)",
+   "result": "6 events, times and kinds identical to the doc and the test (181.5513916015625 R ... 999.13671875 R)",
+   "match": true
+  },
+  {
+   "row": "UH-4",
+   "method": "same, [-1000,3000)",
+   "result": "20 events; first four -901.2489013671875 R, -653.267333984375 R, -299.5086669921875 D, -7.6219482421875 D",
+   "match": true
+  },
+  {
+   "row": "UH-7",
+   "method": "key 186, 3x rate, with keepPpm",
+   "result": "13 candidates, all (t, kind, keepPpm) identical to the doc",
+   "match": true
+  },
+  {
+   "row": "UH-8",
+   "method": "U=250000 thinning plus base-first stable merge, and the step U (0 before 500, 10^6 after)",
+   "result": "10 events in the doc's order; step case 10 events, kept unrest at 570.05, 598.57, 600.52, 798.04",
+   "match": true
+  },
+  {
+   "row": "UH-10",
+   "method": "top cell, cap rate, and bottom clamp",
+   "result": "top 3 events (...532.771484375 D, ...562.153076171875 D, ...762.760986328125 R); cap-rate 4 events as doc; bottom clamped window gives the one event -1099511627573.3978271484375 D",
+   "match": true
+  },
+  {
+   "row": "UH-11",
+   "method": "count function, lam = rate*128",
+   "result": "0,1,2,3 at lam 0.64; 21 at 0.999999999 (lam 4); 64 at 1-2^-53",
+   "match": true
+  },
+  {
+   "row": "UH-12",
+   "method": "filter of UH-4 to t >= 0",
+   "result": "16 events, first 181.5513916015625",
+   "match": true
+  },
+  {
+   "row": "UH-2 span",
+   "method": "event counts over [0,2^19), [-0.5,2^19-0.5), [2^40-2^19,2^40)",
+   "result": "2667, 2667, 2615",
+   "match": true
+  },
+  {
+   "row": "UH-2 / UH-9 error rows",
+   "method": "read the validation order and index layout of doc sections 2 and 5 against history.ail; cell 1 holds key 185's event at 181.55 so index 256 is its count",
+   "result": "InvalidUniform(1,256,CountDraw) etc. follow; confirmed by 8 drills that each flip one error branch",
+   "match": true
+  },
+  {
+   "row": "UH-S1/S2/S3/S6",
+   "method": "sd = sqrt(npq) and observed mean for S1",
+   "result": "sd 0.01, 0.004822, 0.02, 0.005292 as doc; S1 observed 0.9993 as doc",
+   "match": true
+  }
+ ],
+ "mutation_drills": [
+  {
+   "name": "insertTie",
+   "mutation": "insertSorted tie k < hk -> k > hk",
+   "command": "/tmp/eval185/drill.sh (cp -R of packages/worlds, edit history.ail, ailang test --strict-bytecode upheaval_test.ail)",
+   "rc": 0,
+   "killed_by": []
+  },
+  {
+   "name": "injectedOrigin",
+   "mutation": "injected() returns hPpm 0, origin BaseStream",
+   "command": "same",
+   "rc": 0,
+   "killed_by": []
+  },
+  {
+   "name": "endClip",
+   "mutation": "upheavalsIn hi = b (ignore endT)",
+   "command": "same",
+   "rc": 0,
+   "killed_by": []
+  },
+  {
+   "name": "ensuresLit",
+   "mutation": "ensures { validUpheavalResult } -> ensures { false }",
+   "command": "same",
+   "rc": 0,
+   "killed_by": []
+  },
+  {
+   "name": "ensuresFalse",
+   "mutation": "validUpheavalResult Ok branch -> false",
+   "command": "same",
+   "rc": 0,
+   "killed_by": []
+  },
+  {
+   "name": "cdfTerm",
+   "mutation": "term*lam/nk -> term*(lam/nk) (float re-association)",
+   "command": "same",
+   "rc": 0,
+   "killed_by": [],
+   "note": "bit-level difference at most; equivalent on every tested row"
+  },
+  {
+   "name": "poissonLe",
+   "mutation": "u0 < cdf -> u0 <= cdf",
+   "command": "same",
+   "rc": 0,
+   "killed_by": [],
+   "note": "equivalent except when u0 equals a CDF value exactly"
+  },
+  {
+   "name": "posMin",
+   "mutation": "position clamp cap 2^20-1 -> 2^20-2",
+   "command": "same",
+   "rc": 0,
+   "killed_by": [],
+   "note": "equivalent mutant: floor(u*2^20) cannot reach 2^20 for u < 1"
+  },
+  {
+   "name": "mergeTie",
+   "mutation": "mergeAcc x.t <= y.t -> <",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-8 tie",
+    "UH-13 injection"
+   ]
+  },
+  {
+   "name": "floorCorr",
+   "mutation": "floorCell loses the 128*c > x correction",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-5 tiny negative"
+   ]
+  },
+  {
+   "name": "ceilExcl",
+   "mutation": "ceilCellExcl always c+1",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-2 span",
+    "UH-9(d) boundary",
+    "UH-11 counts",
+    "UH-3 base",
+    "UH-10 extremes",
+    "UH-14 backend sentinel"
+   ]
+  },
+  {
+   "name": "techClip",
+   "mutation": "upheavalsIn lo = a",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-12 clip"
+   ]
+  },
+  {
+   "name": "keepLt",
+   "mutation": "keeps keepPpm < U -> <=",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-9(f) keeps",
+    "UH-8 tie"
+   ]
+  },
+  {
+   "name": "rateGate",
+   "mutation": "rate > 1/32 -> >=",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-11 counts",
+    "UH-10 extremes",
+    "UH-14 backend sentinel"
+   ]
+  },
+  {
+   "name": "keepIdx",
+   "mutation": "keep index 128+k -> 129+k",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-9(b)",
+    "UH-9(c)",
+    "UH-7",
+    "UH-8 thinning",
+    "UH-8 tie",
+    "UH-9(e)",
+    "UH-14"
+   ]
+  },
+  {
+   "name": "kindSplit",
+   "mutation": "revolution threshold 0.5 -> 0.4",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-10 extremes",
+    "UH-S5 kinds"
+   ]
+  },
+  {
+   "name": "candHit",
+   "mutation": "candidate hPpm swapped",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-9(c)",
+    "UH-7",
+    "UH-8 thinning",
+    "UH-8 tie"
+   ]
+  },
+  {
+   "name": "candErrFirst",
+   "mutation": "upheavalsWithUnrest reads candidates before base",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-9(e) propagation"
+   ]
+  },
+  {
+   "name": "rateBeforeRev",
+   "mutation": "BadRate checked before ReversedWindow",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-2 endpoints"
+   ]
+  },
+  {
+   "name": "keptKind",
+   "mutation": "keptUpheaval origin -> BaseStream",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-8 thinning",
+    "UH-8 tie"
+   ]
+  },
+  {
+   "name": "spanStrict",
+   "mutation": "span > max -> >=",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-2 span",
+    "UH-2 clamp"
+   ]
+  },
+  {
+   "name": "posIdxSwap",
+   "mutation": "position error reports KindDraw",
+   "command": "same",
+   "rc": 1,
+   "killed_by": [
+    "UH-9(a) base draws"
+   ]
+  },
+  {
+   "name": "instrument_noops",
+   "mutation": "unrestFirst, barrenSkip, filterKeepsOrder, badUnrestFirst were identity replacements (my placeholders), not mutants",
+   "command": "same",
+   "rc": 0,
+   "killed_by": [],
+   "note": "instrument failure, not counted as survivors"
+  }
+ ],
+ "gates_run": [
+  {
+   "command": "ailang test --package . --strict-bytecode",
+   "rc": 0,
+   "counts": "192 passed, 0 failed (158 baseline + 34 new), 14 s"
+  },
+  {
+   "command": "ailang test --package .",
+   "rc": 0,
+   "counts": "192 passed, 0 failed (2m20s)"
+  },
+  {
+   "command": "ailang test upheaval_test.ail",
+   "rc": 0,
+   "counts": "34 passed, 0 failed"
+  },
+  {
+   "command": "ailang check --package .",
+   "rc": 0,
+   "counts": "29 files checked, all passed (warnings that test modules are not in [exports].modules: pre-existing for all test files)"
+  },
+  {
+   "command": "ailang check -strict-bytecode history.ail",
+   "rc": 0,
+   "counts": "No errors found"
+  },
+  {
+   "command": "ailang check -strict-bytecode upheaval_test.ail",
+   "rc": 0,
+   "counts": "No errors found"
+  },
+  {
+   "command": "ailang lock --check",
+   "rc": 0,
+   "counts": "ailang.lock is current"
+  },
+  {
+   "command": "ailang pkg quality .",
+   "rc": 0,
+   "counts": "no gates; PUB016 (12 contracts skipped), PUB011 (107 uncontracted); contracts 1/23 verified; interface v2 322 signatures; release kind feature, changelog_section true"
+  },
+  {
+   "command": "python3 -B tools/world_upheavals_ref.py --check (game clone)",
+   "rc": 0,
+   "counts": "33/33 checks passed; exp-guard min 6.5e-10 > 1e-12; UH-11 saturation count 64"
+  },
+  {
+   "command": "additivity: git diff f902da2 --numstat -- history.ail; --stat -- '*_test.ail'; probe and smoke cmp against the 0.6.0 registry tree",
+   "rc": 0,
+   "counts": "329 added, 2 deleted (import lines only); only upheaval_test.ail added; probe 311,423 bytes and smoke 1,638 bytes byte-identical to 0.6.0 (cmp silent)"
+  }
+ ],
+ "notes": {
+  "spec_conformance": "history.ail matches sections 2-7 line by line: Poisson loop with F summed in order and p_j = p_{j-1}*lam/j; lam=(f*rate)*128; q clamp and t=(c*2^20+q)/8192; (q,k) insertion sort; read order; integer cell bounds with the subnormal correction; check order; 2^19 span; stable merge, base first; export count 12 constants + 11 functions + 7 types as the doc states.",
+  "purity": "No RNG or I/O in history.ail; test source copied only into upheaval_test.ail; the oracle is allowlisted as oracle (tools/python-allowlist.txt:36) and recomputes streams from its own model, comparing against doc literals; errors are Result values everywhere, none become [].",
+  "deductions": "-3 test strength gaps (N2, N3, N4 survived; ensures vacuous); -2 contracts documented as runtime assertions but not enforced; -2 oracle guard figures; -2 circular UH-7 full expectation. Not run: make python-guard."
+ }
+}

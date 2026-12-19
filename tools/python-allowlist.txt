@@ -33,3 +33,7 @@ tools/observation_projection_oracle.py	oracle
 tools/reach_probe.py	harness
 tools/lab_probe.py	harness
 tools/lab_stats_ref.py	oracle
+tools/landing_m0_ref.py	oracle
+tools/world_minds_ref.py	oracle
+tools/world_upheavals_ref.py	oracle
+tools/world_minds_cohorts_ref.py	oracle
