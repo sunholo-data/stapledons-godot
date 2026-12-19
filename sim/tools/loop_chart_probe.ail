@@ -4,23 +4,34 @@ module stapledons/sim/tools/loop_chart_probe
 -- opening costs on the measured catalogue. A measurement tool, never a gate: each entry does one
 -- piece of the work and prints a count, so an outside timer (make loop-chart-probe) reads the CPU
 -- of each piece by difference.
---   load     read and decode the catalogue (registry sha256 checked, stars.json, names.json)
---   truth    load, then the truth (universe, far field, the 25 pc tier's worlds)
---   targets  truth, then the worlds a look from Sol may see (truth.lookTargets)
---   records  targets, then the instruments' look at rest over them (evidence.observeAtRest)
---   game     load, then the whole opening (step.newGameIn: the look, beliefs, learning, the chart)
+--   load      read and decode the catalogue (registry sha256 checked, stars.json, names.json)
+--   truth1    load, then M1 truth (reach-100pc)
+--   truth2    load, then M2 truth (reach-100pc-2, with gate and far lineages within dish reach)
+--   truth     load, then M3 truth (reach-100pc-3: universe, gate, no far field)
+--   targets   truth, then the worlds a look from Sol may see (truth.lookTargets)
+--   radio     targets, then the dish's radio-only list (truth.radioOnlyTargets, including cell part)
+--   cellpool  load, then the aged Sol cell rare-candidate pool within dish reach
+--   cellball  load, then the aged cell telescope ball (59 ly) from P1 = (400, 0, 0) ly
+--   cells1000 load, then the aged cell rare candidates within 1,000 ly of Sol (G2/G3 sweep)
+--   cellcheck M3 check: far=0, farIds=0, aged Sol pool, heardNow, ball400 at P1
+--   records   targets, then the instruments' look at rest over them (evidence.observeAtRest)
+--   game      load, then the whole opening (step.newGameIn: the look, beliefs, learning, the chart)
 -- And one check (make loop-real-chart): `pairs` matches every pair of stars.catalogueIds against
 -- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
 -- whose positions were copied from the catalogue within 0.01 ly of it.
 
-import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, radioId, catalogueAs, starCount, starsWithin, embedded, navStarsOf, navRows, registryStars, rowOfStar, fgkRowsWithin)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, measuredId, radioId, cellsId, catalogueAs, starCount, starsWithin, embedded, navStarsOf, navRows, registryStars, rowOfStar, fgkRowsWithin)
 import stapledons/sim/loop/stars (catalogueIds, loopStarRows, catalogueStarAges)
 import pkg/sunholo/celestial/kepler (norm, sub)
 import std/list (map, find, flatMap, all, foldl, reverse, length, filter)
 import std/option (Some, None)
 import std/math (absFloat)
-import stapledons/sim/loop/truth (newTruthIn, lookTargets, radioOnlyTargets, scanAtRest)
-import stapledons/sim/lab_source (mindsPossible)
+import stapledons/sim/loop/truth (newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest)
+import stapledons/sim/lab_source (mindsPossible, cellCandidatesNearAged, cellTargetsInBallAged)
+import stapledons/sim/cells (re3RadiusLy)
+import pkg/sunholo/worlds/history (stateAt, Technological)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/observe/belief (HostFGK)
 import stapledons/sim/loop/knowledge (literature, learn, believe)
 import stapledons/sim/loop/step (newGameIn, stepKey)
 import stapledons/sim/loop/state (GameState)
@@ -29,7 +40,7 @@ import stapledons/sim/loop/types (canonSetup)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/session (startIn, frameNow, feedLine)
 import stapledons/sim/loop/tui (frame)
-import std/string (length as slen)
+import std/string (length as slen, startsWith)
 import stapledons/sim/evidence (observeAtRest, radioRestReachLy)
 import stapledons/sim/data/detect (shipSuite)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy, reachRadiusLy)
@@ -40,6 +51,8 @@ import std/result (Ok, Err)
 type Args = { what: string, seed: int }
 
 pure func sol() -> { x: float, y: float, z: float } = { x: 0.0, y: 0.0, z: 0.0 }
+pure func p1() -> { x: float, y: float, z: float } = { x: 400.0, y: 0.0, z: 0.0 }
+pure func isFarId(s: string) -> bool = startsWith(s, "far:") || startsWith(s, "farbio:")
 
 pure func eqStrs(xs: [string], ys: [string]) -> bool = match (xs, ys) {
   ([], []) => true,
@@ -55,6 +68,49 @@ pure func measure(cat: Catalogue, a: Args) -> string =
       let tr1 = newTruthIn(a.seed, canonSetup("standard"), cat1);
       "truth1 far=${show(length(tr1.farPool))}"
     }
+  }
+  else if a.what == "truth2" then match catalogueAs(cat, radioId()) {
+    Err(e) => "truth2 err=${e}",
+    Ok(cat2) => {
+      let tr2 = newTruthIn(a.seed, canonSetup("standard"), cat2);
+      let gn = match tr2.measured { Some(m) => match m.radio { Some(g) => length(g.stars), None => 0 }, None => 0 };
+      let suite = shipSuite();
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let farNear = length(filter(\t. norm(sub(t.pos, sol())) <= radR, tr2.farPool));
+      "truth2 far=${show(length(tr2.farPool))} farNear=${show(farNear)} gate=${show(gn)}"
+    }
+  }
+  else if a.what == "radiocheck" then match catalogueAs(cat, radioId()) {
+    Err(e) => "radiocheck err=${e}",
+    Ok(cat2) => {
+      let tr2 = newTruthIn(a.seed, canonSetup("standard"), cat2);
+      let gs = match tr2.measured { Some(m) => match m.radio { Some(g) => g.stars, None => [] }, None => [] };
+      let in330 = length(filter(\x. norm(x.row.pos) <= 330.0, gs));
+      let in168 = length(filter(\x. norm(x.row.pos) <= radioRadiusLy(), gs));
+      let in59 = length(filter(\x. norm(x.row.pos) <= imagingRadiusLy(), gs));
+      let far = length(tr2.farPool);
+      let farIn326 = length(filter(\t. norm(t.pos) <= reachRadiusLy(), tr2.farPool));
+      "radiocheck in330=${show(in330)} in168=${show(in168)} in59=${show(in59)} far=${show(far)} farIn326=${show(farIn326)}"
+    }
+  }
+  else if a.what == "cellpool" then {
+    let suite = shipSuite();
+    let radR = radioRestReachLy(suite, suite.stopLookS);
+    let p = (newTruth(a.seed, canonSetup("standard"))).wParams;
+    let pool = cellCandidatesNearAged(a.seed, p, sol(), radR);
+    let heardNow = length(filter(\w. stateAt(w.history, seenAt(3.6, sol(), w.pos)) == Technological, pool));
+    "cellpool n=${show(length(pool))} heardNow=${show(heardNow)} radR=${show(radR)}"
+  }
+  else if a.what == "cellball" then {
+    let p = (newTruth(a.seed, canonSetup("standard"))).wParams;
+    let ts = cellTargetsInBallAged(a.seed, p, re3RadiusLy(), p1(), imagingRadiusLy());
+    "cellball worlds=${show(length(ts))}"
+  }
+  else if a.what == "cells1000" then {
+    let p = (newTruth(a.seed, canonSetup("standard"))).wParams;
+    let pool = cellCandidatesNearAged(a.seed, p, sol(), 1000.0);
+    let fgk = length(filter(\w. w.hostClass == HostFGK, pool));
+    "cells1000 n=${show(length(pool))} fgk=${show(fgk)}"
   }
   else if a.what == "session" then {
     let s = startIn(a.seed, canonSetup("standard"), cat, "default");
@@ -105,14 +161,22 @@ pure func measure(cat: Catalogue, a: Args) -> string =
       let gn = match tr.measured { Some(m) => match m.radio { Some(g) => length(g.stars), None => 0 }, None => 0 };
       "truth far=${show(length(tr.farPool))} gate=${show(gn)}"
     }
-    else if a.what == "radiocheck" then {
-      let gs = match tr.measured { Some(m) => match m.radio { Some(g) => g.stars, None => [] }, None => [] };
-      let in330 = length(filter(\x. norm(x.row.pos) <= 330.0, gs));
-      let in168 = length(filter(\x. norm(x.row.pos) <= radioRadiusLy(), gs));
-      let in59 = length(filter(\x. norm(x.row.pos) <= imagingRadiusLy(), gs));
-      let far = length(tr.farPool);
-      let farIn326 = length(filter(\t. norm(t.pos) <= reachRadiusLy(), tr.farPool));
-      "radiocheck in330=${show(in330)} in168=${show(in168)} in59=${show(in59)} far=${show(far)} farIn326=${show(farIn326)}"
+    else if a.what == "cellcheck" then {
+      let suite = shipSuite();
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let (tr1, ts0) = lookTargets(tr, a.seed, sol(), imagingRadiusLy(), radR);
+      let (tr2, ro) = radioOnlyTargetsWith(tr1, a.seed, sol(), 3.6, imagingRadiusLy(), radR, ts0);
+      let k = literature();
+      let rs = scanAtRest(tr2, a.seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], k.predictive, a.seed != 8);
+      let pool = match tr2.measured { Some(m) => match m.cells { Some(cp) => cp.pool, None => [] }, None => [] };
+      let heardNow = length(filter(\w. stateAt(w.history, seenAt(3.6, sol(), w.pos)) == Technological, pool));
+      let targetFar = length(filter(\t. isFarId(t.world) || isFarId(t.host), ts0 ++ ro));
+      let beliefFar = length(filter(\b. isFarId(b.world) || isFarId(b.host), rs.scan.beliefs));
+      let knownFar = length(filter(\t. isFarId(t.world) || isFarId(t.host), rs.scan.truth.known));
+      let farIds = targetFar + beliefFar + knownFar;
+      let (_, ts400) = lookTargets(tr, a.seed, p1(), imagingRadiusLy(), radR);
+      let ball400 = length(filter(\t. startsWith(t.host, "syn1:"), ts400));
+      "cellcheck far=${show(length(tr.farPool))} farIds=${show(farIds)} pool=${show(length(pool))} heardNow=${show(heardNow)} ball400=${show(ball400)}"
     }
     else if a.what == "gateExact" then {
       let ages = catalogueStarAges();
@@ -133,7 +197,8 @@ pure func measure(cat: Catalogue, a: Args) -> string =
       let (tr1, ts) = lookTargets(tr, a.seed, sol(), imagingRadiusLy(), radR);
       if a.what == "radio" then {
         let ro = radioOnlyTargets(tr1, a.seed, sol(), 3.6, imagingRadiusLy(), radR, ts);
-        "radio heard=${show(length(ro))} known=${show(length(tr1.known))}"
+        let cells = length(filter(\w. startsWith(w.host, "syn1:"), ro));
+        "radio heard=${show(length(ro))} cells=${show(cells)} known=${show(length(tr1.known))}"
       }
       else if a.what == "scan" || a.what == "learn" || a.what == "believe" then {
         let k = literature();
@@ -185,9 +250,9 @@ export func main(a: Args) -> () ! {IO, FS} =
     Err(e) => println("probe: ${e}"),
     Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
       Err(e) => println("probe: ${e}"),
-      Ok(cat) => match catalogueAs(cat, radioId()) {
+      Ok(cat) => match catalogueAs(cat, cellsId()) {
         Err(e) => println("probe: ${e}"),
-        Ok(cat2) => println(measure(cat2, a))
+        Ok(cat3) => println(measure(cat3, a))
       }
     }
   }
