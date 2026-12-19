@@ -22,16 +22,17 @@ module stapledons/sim/loop/viewbank
 --
 -- D-216: the 1,000 km survey orbit's drag is CHARGED (never waived as negligible).
 
-import ./types (View, CandidateView, FindView, HindsightView, LensedView)
+import ./types (View, CandidateView, FindView, HindsightView, LensedView, BeliefView)
 import ./picture (Cond, PictureRef, pictureOf, starBucket, daylightTint, lightBucket, sizeBucket, shortKey as picShortKey)
-import pkg/sunholo/observe/imaging (discResolutionElements, lensImagePixels, groundResolution)
-import pkg/sunholo/observe/survey (Load, Burn, orbitDrag, floatDensityKgM3, floatAltitudeM, deorbitToFloat, climbFromFloat, circularSpeedMs, photonDriveMassKg)
+import pkg/sunholo/observe/imaging (discResolutionElements, lensImagePixels, groundResolution, lightCurve, kernelFwhmRad, pixelScaleM)
+import pkg/sunholo/observe/survey (Load, Burn, orbitDrag, holdAgainstWind, floatDensityKgM3, floatAltitudeM, deorbitToFloat, climbFromFloat, circularSpeedMs, photonDriveMassKg)
+import pkg/sunholo/observe/photon (Budget, sunBlackbody, planetContrast, planetBudget, referenceInstrument, referenceZodi)
 import pkg/sunholo/observe/lens (solarGmM3S2, imageRadiusM, coronaLimitedSnrPerRootS, starCoronaSnrPerRootS, darkLensSnrPerRootS)
 import pkg/sunholo/observe/constants (auM, lightYearM, earthRadiusM, pi)
 import std/crypto (sha256Hex)
-import std/list (map, filter, foldl, length, any, find, sortBy, last)
-import std/string (join, formatFixed, compare, toLower, split)
-import std/math (round, floatToInt, sqrt)
+import std/list (map, filter, foldl, length, any, find, sortBy, last, nthOr)
+import std/string (join, formatFixed, compare, toLower, split, substring, contains, length as strLength)
+import std/math (round, floor, floatToInt, intToFloat, sqrt, pow)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ formatting & helpers
@@ -706,3 +707,577 @@ export pure func orbitStationCost(alt: OrbitAltitude, days: float, mEffKg: float
     walkerProcessedElements: walkerLengthM() / res.diffractionM
   }
 }
+
+-- ------------------------------------------------------------------ M9: rung 2b light-curve map (client side, D-68)
+-- Only the observed LightCurveRecord enters this module; the hidden coarse surface (geo domain)
+-- lives strictly in sim/loop/viewbank_geo.ail and is NEVER imported here.
+
+export type LightCurveSlice = {
+  albedo: float,
+  err: float
+} deriving (Eq)
+
+export type LightCurveRecord = {
+  world: string,
+  turnHours: float,
+  locked: bool,
+  slices: [LightCurveSlice],
+  snrPerHour: float,
+  turns: int,
+  requiredTurns: int,
+  lastLightYear: float
+} deriving (Eq)
+
+export type LightCurveRequirement = {
+  hourSnr: float,
+  turnsNeeded: float,
+  wholeTurns: int,
+  turnsCovered: float,
+  qualified: bool
+} deriving (Eq)
+
+export type MapView = {
+  key: string,
+  canonical: string,
+  recordKey: string,
+  turnBucket: string,
+  locked: bool,
+  turnHours: float,
+  turns: int,
+  snrPerHour: float,
+  slices: [LightCurveSlice],
+  meanErr: float,
+  label: string,
+  caption: string,
+  band: string,
+  emittedEarthYear: float
+} deriving (Eq)
+
+export pure func lightCurveTargetSnr() -> float = 50.0
+export pure func lightCurveSliceCount() -> int = 8
+export pure func lightCurveTurnFloor() -> int = 3
+export pure func lightCurveBandNm() -> float = 551.0e-9
+export pure func lightCurveBandResolution() -> float = 551.0 / 88.0
+
+-- Reference census photon budget for an Earth twin at quadrature (OB-224).
+export pure func lightCurveCensusBudget(distLy: float) -> Budget = {
+  let c = planetContrast(0.2, earthRadiusM(), auM(), pi() / 2.0);
+  planetBudget(
+    sunBlackbody(),
+    c,
+    distLy * lightYearM(),
+    lightCurveBandNm(),
+    lightCurveBandResolution(),
+    referenceInstrument(),
+    referenceZodi()
+  )
+}
+
+-- Equatorial Lambertian smoothing kernel FWHM in degrees (OB-225).
+export pure func lightCurveKernelFwhmDeg(phaseDeg: float) -> float = {
+  let clamped = if phaseDeg < 0.0 then 0.0 else if phaseDeg > 180.0 then 180.0 else phaseDeg;
+  kernelFwhmRad(clamped * pi() / 180.0) * 180.0 / pi()
+}
+
+-- Whether a look earns rung 2b (AC18). A cruise look (isRestLook == false) NEVER earns it.
+-- For a tidally locked world, `turnHours` is the orbital period in hours (one orbit = one turn).
+export pure func lightCurveRequirement(distLy: float, lookSeconds: float, turnHours: float, isRestLook: bool) -> LightCurveRequirement =
+  if distLy <= 0.0 || lookSeconds <= 0.0 || turnHours <= 0.0
+  then { hourSnr: 0.0, turnsNeeded: 0.0, wholeTurns: lightCurveTurnFloor(), turnsCovered: 0.0, qualified: false }
+  else {
+    let b = lightCurveCensusBudget(distLy);
+    let req = lightCurve(b, lightCurveTargetSnr());
+    let turnsCovered = lookSeconds / (turnHours * 3600.0);
+    let whole = roundInt(req.wholeTurns);
+    let qual = isRestLook && turnsCovered + 1.0e-9 >= req.wholeTurns;
+    {
+      hourSnr: req.hourSnr,
+      turnsNeeded: req.turns,
+      wholeTurns: whole,
+      turnsCovered: turnsCovered,
+      qualified: qual
+    }
+  }
+
+pure func lcReachBisect(turnsWanted: float, lo: float, hi: float, steps: int) -> float =
+  if steps <= 0 then (lo + hi) / 2.0
+  else {
+    let mid = (lo + hi) / 2.0;
+    let r = lightCurve(lightCurveCensusBudget(mid), lightCurveTargetSnr());
+    if r.turns < turnsWanted then lcReachBisect(turnsWanted, mid, hi, steps - 1)
+    else lcReachBisect(turnsWanted, lo, mid, steps - 1)
+  }
+
+-- Reach in light-years for an Earth twin with `turnHours` rotation period over `days` days (OB-224).
+export pure func lightCurveReachLy(days: float, turnHours: float) -> float =
+  if days <= 0.0 || turnHours <= 0.0 then 0.0
+  else lcReachBisect(days * 24.0 / turnHours, 1.0, 120.0, 40)
+
+-- Update RecordInputs with the observed turn period and lock flag from a LightCurveRecord (§3.1).
+export pure func recordInputsWithLightCurve(inp: RecordInputs, lc: Option[LightCurveRecord]) -> RecordInputs =
+  match lc {
+    None => inp,
+    Some(r) => { inp | turnHours: Some(r.turnHours), locked: r.locked }
+  }
+
+-- Render one slice of the 8-cell grey map band (§2.5, §5.4).
+pure func sliceGlyph(s: LightCurveSlice) -> string =
+  if s.albedo < 0.15 then "░"
+  else if s.albedo < 0.30 then "▒"
+  else if s.albedo < 0.50 then "▓"
+  else "█"
+
+export pure func mapBandString(slices: [LightCurveSlice]) -> string =
+  "▕${join("", map(sliceGlyph, slices))}▏"
+
+pure func meanSliceErr(slices: [LightCurveSlice]) -> float =
+  if length(slices) == 0 then 0.0
+  else foldl(\acc s. acc + s.err, 0.0, slices) / intToFloat(length(slices))
+
+-- Build the deterministic Processed map view from a record key and observed LightCurveRecord (§3.1, AC19).
+export pure func mapViewOf(recKey: string, lc: LightCurveRecord, lookEarthYear: float, lightAgeYears: float) -> MapView = {
+  let albedos = map(\s. s.albedo, lc.slices);
+  let mErr = meanSliceErr(lc.slices);
+  let canon = mapViewCanonical(recKey, albedos, mErr, lc.turns, lc.locked);
+  let k = sha256Hex(canon);
+  let cap = if lc.locked
+    then "Light-curve map (Processed) · locked, ${show(lc.turns)} orbits · S/N ${f1(lc.snrPerHour)}/h · day side, terminator to terminator · ${lightAgeClause(lookEarthYear, lightAgeYears)}"
+    else "${mapCaption(lc.turns, lc.snrPerHour, lookEarthYear, lightAgeYears)} · turns in ${f1(lc.turnHours)} h";
+  {
+    key: k,
+    canonical: canon,
+    recordKey: recKey,
+    turnBucket: turnBucket(Some(lc.turnHours), lc.locked),
+    locked: lc.locked,
+    turnHours: lc.turnHours,
+    turns: lc.turns,
+    snrPerHour: lc.snrPerHour,
+    slices: lc.slices,
+    meanErr: mErr,
+    label: "Processed",
+    caption: cap,
+    band: mapBandString(lc.slices),
+    emittedEarthYear: emittedYear(lookEarthYear, lightAgeYears)
+  }
+}
+
+-- Convenience: derives world-record/1 key with turn= from lc, then builds its MapView.
+export pure func mapViewFromRecord(baseInp: RecordInputs, lc: LightCurveRecord, lookEarthYear: float, lightAgeYears: float) -> MapView = {
+  let rk = recordKeyOf(recordInputsWithLightCurve(baseInp, Some(lc)));
+  mapViewOf(rk, lc, lookEarthYear, lightAgeYears)
+}
+
+-- AC19: No belief row ties an albedo map to a life state, so a LightCurveRecord never alters a posterior.
+export pure func posteriorWithLightCurve(belief: BeliefView, _lc: Option[LightCurveRecord]) -> BeliefView = belief
+
+-- ------------------------------------------------------------------ M10: rungs 6-9 pure (sites, zoom keys, orbit earning)
+
+export type SiteKind = SiteHeartland | SiteEdge | SiteWorks | SiteContrast deriving (Eq)
+
+export pure func siteKindId(k: SiteKind) -> string = match k {
+  SiteHeartland => "heartland",
+  SiteEdge => "edge",
+  SiteWorks => "works",
+  SiteContrast => "contrast"
+}
+
+export pure func hasMindsState(state: string) -> bool =
+  state == "pretech" || state == "technological" || state == "remnant" || state == "transcended" || state == "ecocide"
+
+export pure func siteKindFor(site: int, state: string) -> SiteKind =
+  if site == 1 then SiteEdge
+  else if site == 2 then (if hasMindsState(state) then SiteWorks else SiteContrast)
+  else SiteHeartland
+
+export pure func isZoomRung(r: Rung) -> bool = match r {
+  RungRegion => true,
+  RungLandscape => true,
+  RungGround => true,
+  RungIndividual => true,
+  _ => false
+}
+
+export pure func zoomFieldM(r: Rung) -> float = match r {
+  RungRegion => 1000000.0,
+  RungLandscape => 10000.0,
+  RungGround => 100.0,
+  RungIndividual => 11.0,
+  _ => 2.0 * earthRadiusM()
+}
+
+export pure func zoomPixelScaleM(r: Rung) -> float = pixelScaleM(zoomFieldM(r), 1024.0)
+
+-- D-204 / §3.7: label shown when the 12-paint zoom pool is exhausted.
+export pure func zoomFallbackLabel() -> string = "not yet painted closer: the wider picture, enlarged"
+
+-- True iff s is a 64-character hexadecimal sha256 string.
+pure func isHexChar(ch: string) -> bool = contains("0123456789abcdefABCDEF", ch)
+
+pure func allHex(s: string, i: int, n: int) -> bool =
+  if i >= n then true
+  else if isHexChar(substring(s, i, i + 1)) then allHex(s, i + 1, n)
+  else false
+
+export pure func isValidSha256(s: string) -> bool =
+  strLength(s) == 64 && allHex(s, 0, 64)
+
+-- Hex nibble (0..15) for deterministic site picking without extra imports (R5 clean).
+pure func hexNibble(ch: string) -> int = {
+  let c = toLower(ch);
+  if c == "0" then 0 else if c == "1" then 1 else if c == "2" then 2 else if c == "3" then 3
+  else if c == "4" then 4 else if c == "5" then 5 else if c == "6" then 6 else if c == "7" then 7
+  else if c == "8" then 8 else if c == "9" then 9 else if c == "a" then 10 else if c == "b" then 11
+  else if c == "c" then 12 else if c == "d" then 13 else if c == "e" then 14 else 15
+}
+
+-- Deterministic first survey site (0, 1, or 2) from run seed and world id (domain site/1).
+-- Seed picks ONLY which site is surveyed first; seed never enters zoom/1 keys (§3.8).
+export pure func firstSiteIndex(seed: int, world: string) -> int = {
+  let h = sha256Hex("site/1|${show(seed)}|${world}");
+  let n = hexNibble(substring(h, 0, 1)) * 16 + hexNibble(substring(h, 1, 2));
+  n % 3
+}
+
+-- Visit order of the three sites starting with the seed's first pick.
+export pure func siteOrder(seed: int, world: string) -> [int] = {
+  let f = firstSiteIndex(seed, world);
+  [f, (f + 1) % 3, (f + 2) % 3]
+}
+
+-- All close rungs earned at one site after `orbitDays` days there (§2.6.4, AC21).
+export pure func earnedZoomRungs(orbitDays: float, isSterile: bool) -> [Rung] =
+  (if orbitDays >= 1.0 then [RungRegion] else []) ++
+  (if orbitDays >= 4.0 then [RungLandscape] else []) ++
+  (if orbitDays >= 10.0 then [RungGround] else []) ++
+  (if not isSterile && orbitDays >= 30.0 then [RungIndividual] else [])
+
+-- Best rung in orbit at a chosen survey altitude (§2.6.7): at AltFloat, rungs 8 and 9 are earned
+-- one clear day after arriving over the site instead of waiting for orbital passes.
+export pure func bestRungInOrbitAt(alt: OrbitAltitude, orbitDays: float, isSterile: bool) -> Rung =
+  match alt {
+    AltFloat =>
+      if not isSterile && orbitDays >= 1.0 then RungIndividual
+      else if orbitDays >= 1.0 then RungGround
+      else RungOrbit,
+    _ => bestRungInOrbit(orbitDays, isSterile)
+  }
+
+-- Sites unlocked over a single visit of `orbitDays` cumulative days in orbit (§2.6.4, AC21):
+-- first site uses days [0..30], second opens past 30 d, third opens past 60 d.
+export pure func unlockedSites(seed: int, world: string, orbitDays: float, isSterile: bool) -> [(int, Rung)] = {
+  let ord = siteOrder(seed, world);
+  let s0 = nthOr(ord, 0, 0);
+  let s1 = nthOr(ord, 1, 1);
+  let s2 = nthOr(ord, 2, 2);
+  let d0 = if orbitDays > 30.0 then 30.0 else orbitDays;
+  let list0 = if orbitDays >= 0.0 then [(s0, bestRungInOrbit(d0, isSterile))] else [];
+  let list1 = if orbitDays > 30.0 then [(s1, bestRungInOrbit(if orbitDays - 30.0 > 30.0 then 30.0 else orbitDays - 30.0, isSterile))] else [];
+  let list2 = if orbitDays > 60.0 then [(s2, bestRungInOrbit(orbitDays - 60.0, isSterile))] else [];
+  list0 ++ list1 ++ list2
+}
+
+-- Safe decimal parser for biosphere trait values (e.g. "0.84", "1700").
+pure func digitVal(ch: string) -> Option[int] =
+  if ch == "0" then Some(0) else if ch == "1" then Some(1) else if ch == "2" then Some(2)
+  else if ch == "3" then Some(3) else if ch == "4" then Some(4) else if ch == "5" then Some(5)
+  else if ch == "6" then Some(6) else if ch == "7" then Some(7) else if ch == "8" then Some(8)
+  else if ch == "9" then Some(9) else None
+
+pure func parseDigitsAcc(s: string, i: int, n: int, acc: float, frac: bool, div: float) -> float =
+  if i >= n then acc
+  else {
+    let ch = substring(s, i, i + 1);
+    if ch == "." && not frac then parseDigitsAcc(s, i + 1, n, acc, true, 10.0)
+    else match digitVal(ch) {
+      None => acc,
+      Some(d) =>
+        if frac then parseDigitsAcc(s, i + 1, n, acc + intToFloat(d) / div, true, div * 10.0)
+        else parseDigitsAcc(s, i + 1, n, acc * 10.0 + intToFloat(d), false, div)
+    }
+  }
+
+pure func parseNonNegFloat(s: string, fallback: float) -> float =
+  if strLength(s) == 0 then fallback
+  else match digitVal(substring(s, 0, 1)) {
+    None => fallback,
+    Some(_) => parseDigitsAcc(s, 0, strLength(s), 0.0, false, 1.0)
+  }
+
+pure func bioBucketOf(h: HindsightView, key: string) -> string =
+  match h.biosphere {
+    None => "unknown",
+    Some(b) => match find(\kv. match kv { (k, _) => k == key }, b.buckets) {
+      Some((_, v)) => v,
+      None => "unknown"
+    }
+  }
+
+pure func bioTraitOf(h: HindsightView, key: string) -> string =
+  match h.biosphere {
+    None => "",
+    Some(b) => match find(\t. t.key == key, b.traits) {
+      Some(t) => t.value,
+      None => ""
+    }
+  }
+
+export pure func gravityBucket(g: float) -> string =
+  if g < 0.8 then "low" else if g <= 1.25 then "earth" else "high"
+
+export pure func largestSizeBucket(kg: float) -> string =
+  if kg < 10.0 then "small"
+  else if kg < 150.0 then "medium"
+  else if kg < 1000.0 then "large"
+  else "giant"
+
+export pure func worksBucketOfState(state: string) -> string = match state {
+  "pretech" => "settled",
+  "technological" => "industrial",
+  "remnant" => "ruins",
+  "ecocide" => "burned",
+  "transcended" => "traces",
+  _ => "none"
+}
+
+pure func arrivalStateOf(h: HindsightView) -> string = match h.look {
+  Some(l) => l.state,
+  None => h.actualState
+}
+
+-- Canonical subject descriptor built strictly from HindsightView (D-68, §3.8, AC20).
+export pure func subjectForZoom(rung: Rung, h: HindsightView) -> string = {
+  let state = arrivalStateOf(h);
+  let biome = bioBucketOf(h, "biome");
+  let colour = bioBucketOf(h, "colour");
+  let realm = bioBucketOf(h, "realm");
+  let works = worksBucketOfState(state);
+  let grav = gravityBucket(parseNonNegFloat(bioTraitOf(h, "gravity"), 1.0));
+  let sizeB = largestSizeBucket(parseNonNegFloat(bioTraitOf(h, "largest_kg"), 50.0));
+  let flight = bioBucketOf(h, "flight");
+  let body = bioBucketOf(h, "body");
+  let vision = { let v = bioTraitOf(h, "vision"); if v == "" then "unknown" else v };
+  let soc = bioTraitOf(h, "sociality");
+  match rung {
+    RungRegion => "biome:${biome},colour:${colour},realm:${realm}",
+    RungLandscape => "biome:${biome},colour:${colour},realm:${realm},works:${works}",
+    RungGround => "biome:${biome},colour:${colour},realm:${realm},works:${works},gravity:${grav},size:${sizeB},flight:${flight}",
+    RungIndividual =>
+      if state == "microbial"
+      then "stage:microbial,form:mats,colour:${colour},realm:${realm}"
+      else {
+        let base = "body:${body},size:${sizeB},gravity:${grav},flight:${flight},vision:${vision}";
+        if hasMindsState(state) && soc != "" then "${base},sociality:${soc}" else base
+      },
+    _ => ""
+  }
+}
+
+export pure func zoomPrompt(rung: Rung, kind: string, subject: string) -> string = {
+  let lead = "the same place, seen closer; keep every coastline, colour and shape the reference shows; add only what is smaller than its pixels";
+  match rung {
+    RungIndividual => "${lead}; single subject (${kind}): ${subject}; overhead orbital view, no portrait or face detail.",
+    _ => "${lead}; ${rungLabel(rung)}, ${kind} site: ${subject}."
+  }
+}
+
+export type ZoomKeyRef = {
+  key: string,
+  shortKey: string,
+  canonical: string,
+  parentSha256: string,
+  rung: Rung,
+  site: int,
+  kind: string,
+  subject: string,
+  prompt: string,
+  caption: string
+} deriving (Eq)
+
+-- Pure zoom key derivation from HindsightView alone (§3.8, AC20).
+-- Returns None before arrival, for non-zoom rungs, for a `nearest` stand-in parent,
+-- for an invalid parent sha256, for out-of-range site, before orbit time is earned,
+-- or for RungIndividual on a sterile world.
+export pure func zoomKeyFromHindsight(
+  h: HindsightView,
+  parentSha256: string,
+  parentIsNearest: bool,
+  rung: Rung,
+  site: int,
+  orbitDays: float
+) -> Option[ZoomKeyRef] = {
+  let hasArrivalLook = match h.look { Some(_) => true, None => false };
+  let state = arrivalStateOf(h);
+  let sterile = state == "sterile" || state == "";
+  let needed = orbitDaysForRung(rung);
+  if not hasArrivalLook
+    || not isZoomRung(rung)
+    || parentIsNearest
+    || not isValidSha256(parentSha256)
+    || site < 0 || site > 2
+    || orbitDays < needed
+    || (rung == RungIndividual && sterile)
+  then None
+  else {
+    let kind = siteKindId(siteKindFor(site, state));
+    let subject = subjectForZoom(rung, h);
+    let canon = zoomCanonical(parentSha256, rung, site, kind, subject);
+    let k = sha256Hex(canon);
+    let resCm = if rung == RungIndividual then 8.1 else zoomPixelScaleM(rung) * 100.0;
+    Some({
+      key: k,
+      shortKey: shortKey(k),
+      canonical: canon,
+      parentSha256: parentSha256,
+      rung: rung,
+      site: site,
+      kind: kind,
+      subject: subject,
+      prompt: zoomPrompt(rung, kind, subject),
+      caption: zoomCaption(rung, site, kind, resCm, h.tArrive, 0.0)
+    })
+  }
+}
+
+-- Chain keys from orbit master sha256 down through every earned zoom rung at `site`
+-- (pure helper proving a changed parent changes every child key, AC20).
+export pure func zoomChainFromHindsight(
+  h: HindsightView,
+  orbitMasterSha256: string,
+  parentIsNearest: bool,
+  site: int,
+  orbitDays: float
+) -> [ZoomKeyRef] = {
+  let state = arrivalStateOf(h);
+  let rungs = earnedZoomRungs(orbitDays, state == "sterile" || state == "");
+  let (refs, _) = foldl(\acc r. {
+    let (xs, parentSha) = acc;
+    match zoomKeyFromHindsight(h, parentSha, parentIsNearest, r, site, orbitDays) {
+      Some(ref) => (xs ++ [ref], ref.key),
+      None => (xs, parentSha)
+    }
+  }, ([], orbitMasterSha256), rungs);
+  refs
+}
+
+-- ------------------------------------------------------------------ M10: altitude card & D-204/D-216 prices (AC26)
+
+-- Wind-hold load at the buoyant float altitude (OB-231).
+export pure func holdAgainstWindLoad(mEffKg: float, bubbleR: float, windMs: float) -> Load =
+  holdAgainstWind(floatDensityKgM3(mEffKg, bubbleR), windMs, bubbleR)
+
+export pure func altitudeChoiceKey(alt: OrbitAltitude) -> string = match alt {
+  Alt1000Km => "1",
+  Alt400Km => "2",
+  AltFloat => "3"
+}
+
+export pure func altitudeFromChoiceKey(k: string) -> Option[OrbitAltitude] =
+  if k == "1" then Some(Alt1000Km)
+  else if k == "2" then Some(Alt400Km)
+  else if k == "3" then Some(AltFloat)
+  else None
+
+-- Unknown or missing altitude id defaults to 1,000 km (AC26 legacy replay rule).
+export pure func altitudeFromId(id: string) -> OrbitAltitude =
+  if id == "400km" then Alt400Km
+  else if id == "float" then AltFloat
+  else Alt1000Km
+
+export pure func altitudeLabel(alt: OrbitAltitude) -> string = match alt {
+  Alt1000Km => "1,000 km (default)",
+  Alt400Km => "400 km (low orbit)",
+  AltFloat => "float (~105 km)"
+}
+
+export pure func altitudeVisibilityNote(alt: OrbitAltitude) -> string = match alt {
+  Alt1000Km => "a moving point 0.011° across, passing over in minutes; 1.8 MW drag beam along the track",
+  Alt400Km => "a moving point 0.029° across, plainly seen; 1.55 GW drag beam along the track",
+  AltFloat => "a still or drifting object 0.11° across for days; meteor-like braking streak; 5.6 GW into 50 m/s wind to hold"
+}
+
+export type AltitudeOption = {
+  key: string,
+  altitude: OrbitAltitude,
+  altitudeId: string,
+  label: string,
+  selected: bool,
+  cost: OrbitCost,
+  climbMassKg: float,
+  windHold50KgPerDay: float,
+  windHold50BeamW: float,
+  visibilityNote: string,
+  summaryLine: string
+} deriving (Eq)
+
+export type AltitudeCard = {
+  surveyDays: float,
+  selected: OrbitAltitude,
+  selectedKey: string,
+  options: [AltitudeOption],
+  headerField: string,
+  promptLine: string
+} deriving (Eq)
+
+pure func buildAltitudeOption(alt: OrbitAltitude, selectedAlt: OrbitAltitude, days: float, mEffKg: float, bubbleR: float) -> AltitudeOption = {
+  let c = orbitStationCost(alt, days, mEffKg, bubbleR);
+  let climbKg = match alt { AltFloat => (climbFromFloatBurn(mEffKg, bubbleR)).massKg, _ => 0.0 };
+  let wind50 = match alt { AltFloat => holdAgainstWindLoad(mEffKg, bubbleR, 50.0), _ => { forceN: 0.0, kgPerS: 0.0, beamW: 0.0 } };
+  let windKgDay = wind50.kgPerS * 86400.0;
+  let k = altitudeChoiceKey(alt);
+  let sel = alt == selectedAlt;
+  let mark = if sel then "▸" else " ";
+  let summary = "${mark} [${k}] ${altitudeLabel(alt)} · True ${f1(c.trueResCm)} cm (${show(roundInt(c.walkerTrueElements))} tall) · Proc ${f1(c.processedResCm)} cm (${show(roundInt(c.walkerProcessedElements))} tall) · mass ${f6(c.totalMassKg)} kg";
+  {
+    key: k,
+    altitude: alt,
+    altitudeId: altitudeId(alt),
+    label: altitudeLabel(alt),
+    selected: sel,
+    cost: c,
+    climbMassKg: climbKg,
+    windHold50KgPerDay: windKgDay,
+    windHold50BeamW: wind50.beamW,
+    visibilityNote: altitudeVisibilityNote(alt),
+    summaryLine: summary
+  }
+}
+
+-- Build the D-204 / D-21 survey altitude card with every variable bound before confirmation (AC26).
+export pure func altitudeCard(surveyDays: float, selected: OrbitAltitude, mEffKg: float, bubbleR: float) -> AltitudeCard = {
+  let opts = map(\a. buildAltitudeOption(a, selected, surveyDays, mEffKg, bubbleR), [Alt1000Km, Alt400Km, AltFloat]);
+  {
+    surveyDays: surveyDays,
+    selected: selected,
+    selectedKey: altitudeChoiceKey(selected),
+    options: opts,
+    headerField: "survey_altitude",
+    promptLine: "[1] 1,000 km  [2] 400 km  [3] float  [y] take it (final)"
+  }
+}
+
+-- Switch the open altitude card via keys "1", "2", or "3" (D-201 pattern).
+export pure func altitudeCardSwitch(card: AltitudeCard, key: string, mEffKg: float, bubbleR: float) -> Option[AltitudeCard] =
+  match altitudeFromChoiceKey(key) {
+    None => None,
+    Some(alt) => Some(altitudeCard(card.surveyDays, alt, mEffKg, bubbleR))
+  }
+
+-- Confirm the open altitude card with key "y" (records the chosen altitude id).
+export pure func altitudeCardConfirm(card: AltitudeCard) -> (string, OrbitAltitude) =
+  (altitudeId(card.selected), card.selected)
+
+-- Replay helper (AC26): a run header without `survey_altitude` replays at 1,000 km.
+export pure func replayAltitudeFromHeader(headerValue: Option[string]) -> OrbitAltitude =
+  match headerValue {
+    None => Alt1000Km,
+    Some(id) => altitudeFromId(id)
+  }
+
+-- Canonical JSON fragment recorded in run headers.
+export pure func altitudeRecordToken(alt: OrbitAltitude) -> string =
+  "\"survey_altitude\":\"${altitudeId(alt)}\""
+
+export pure func parseAltitudeRecordToken(jsonSnippet: string) -> OrbitAltitude =
+  if contains(jsonSnippet, "\"survey_altitude\":\"400km\"") then Alt400Km
+  else if contains(jsonSnippet, "\"survey_altitude\":\"float\"") then AltFloat
+  else Alt1000Km
