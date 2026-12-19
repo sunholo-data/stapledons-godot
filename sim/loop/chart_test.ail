@@ -2181,7 +2181,8 @@ export pure func checkEx6() -> bool =
               let ro = filter(\w. w.host == hid, radioOnlyTargets(trGate, seed, pos, t, 59.0, 200.0, []));
               let isHeard = length(ro) > 0;
               let wantHeard = any(\w. w.host == hid && techAt(w, seenAt(t, pos, w.pos)), planetPop);
-              (isHeard == wantHeard, isHeard)
+              -- [eval I192] a heard planet host's worlds are its archive planets, never synth: ones
+              (isHeard == wantHeard && all(\w. not startsWith(w.world, "synth:"), ro), isHeard)
             };
             let (hOk, hp, hn) = match find(\t. t.host == trapId && (match t.history.mind { Some(_) => true, None => false }), planetPop) {
               None => (true, 0, 0),
