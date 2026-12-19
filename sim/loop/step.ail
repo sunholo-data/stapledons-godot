@@ -23,7 +23,7 @@ import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, ca
 import stapledons/sim/loop/landing (defaultMeffKg, defaultAltitude, validateAltitudeAt)
 import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy, uninhabitableWorlds)
 import stapledons/sim/reach (imagingRadiusLy)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases, watchPassages, locateLoneHole)
 import stapledons/sim/loop/hunt (Hunt, Watch, WatchPreset, FoundHole, watchPresetOf, startWatch, watchedPart, endWatch, confirmAt, reachedAt, locatedAt, foundById, openWatch, massBand)
@@ -88,7 +88,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   radioLedger: [],
   radioCands: [],
   looks: 0,
-  knowledge: literature(),
+  knowledge: { literature() | uninhabitable: fromList(map(\w. (w, true), uninhabitableWorlds(cat))) },
   life: newLifeWith(seed, setup.life, setup.sweepCards && setup.life, loopParams().startAge),
   hotRadiatorsAt: None,
   baskedKg: 0.0,
