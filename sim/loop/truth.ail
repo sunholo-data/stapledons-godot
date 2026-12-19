@@ -29,12 +29,12 @@ import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, radarHintReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy, QPlanet, QOxygen, QOxygenMethane, QRedEdge)
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
+  dedupTargets, farLocalBiospheres, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellCandidatesShellAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -51,7 +51,7 @@ import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, state
 import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
 import pkg/sunholo/worlds/baseline (Factor, medianOf)
 import pkg/sunholo/worlds/selection (Probability, Band, Between, AtLeast, AtMost, AnyCount, accepts)
-import std/string (startsWith, substring, formatFixed, length as strLength)
+import std/string (startsWith, substring, formatFixed, compare, length as strLength)
 import std/math (log10, log, exp, atan2, sqrt, cos, sin, floor, floatToInt, intToFloat)
 import stapledons/sim/rng (keyed, idHash, unit53)
 import pkg/sunholo/observe/encounter (earthKickFraction)
@@ -595,21 +595,78 @@ export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Ta
 pure func beaconBuilders(tr: Truth, site: BeaconSite, ts: [Target]) -> [Target] =
   ts ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, ts), tr.farPool)
 
--- On-demand ship-centred rare-candidate pool for cellsRules (loop-real-chart-cells §3, [C191]).
-pure func withCellPool(m: Measured, seed: int, p: WorldParams, pos: Vec3, radR: float) -> (Measured, [Target]) =
-  if not cellsRules(m.cat) then (m, [])
-  else match m.cells {
+-- The beacon list reaches past the dish's ball (loop-dish-physics-reach §4, D-219): a property of
+-- the universe, because the ship always rests within inSystemLy of its beacon site.
+export pure func longList(tr: Truth, radR: float) -> bool =
+  beaconListRadiusLy(tr.priorVec) + inSystemLy() > radR
+
+-- The far beacon layer is needed at this site: one predicate with longList (the site carries L).
+export pure func farBeaconNeeded(site: BeaconSite, radR: float) -> bool =
+  site.living && site.listRadiusLy + inSystemLy() > radR
+
+-- The one Sol radius that answers the dish's ball and the site's beacon list at this rest.
+export pure func farNeedLy(site: BeaconSite, ship: Vec3, radR: float) -> float = {
+  let dish = norm(ship) + radR;
+  let list = norm(site.star) + site.listRadiusLy;
+  let need = if dish > list then dish else list;
+  if re3RadiusLy() < need then re3RadiusLy() else need
+}
+
+-- The scan's own ball predicate (cells.dist2Vec's association).
+pure func inBall2(w: Target, c: Vec3, r: float) -> bool = {
+  let dx = c.x - w.pos.x;
+  let dy = c.y - w.pos.y;
+  let dz = c.z - w.pos.z;
+  dx * dx + dy * dy + dz * dz <= r * r
+}
+
+-- The one rare-candidate memo (loop-dish-physics-reach §4 [C193]). Short list (long false): the
+-- parent's ship-centred ball, reused at the same position with radius >= r, else drawn fresh.
+-- Long list: Sol-centred and grow-only; a covered request is filtered from the pool, an uncovered
+-- one draws only the new Sol shell (R, R'] and merges it in world-id order.
+export pure func growCellPool(seed: int, p: WorldParams, cpo: Option[CellPool], c: Vec3, r: float, needLy: float, long: bool) -> (CellPool, [Target]) =
+  if not long then match cpo {
     Some(cp) =>
-      if sameVec(cp.at, pos) && cp.radiusLy >= radR then
-        (m, if cp.radiusLy == radR then cp.pool else filter(\w. norm(sub(w.pos, pos)) <= radR, cp.pool))
+      if sameVec(cp.at, c) && cp.radiusLy >= r then
+        (cp, if cp.radiusLy == r then cp.pool else filter(\w. norm(sub(w.pos, c)) <= r, cp.pool))
       else {
-        let pool = cellCandidatesNearAged(seed, p, pos, radR);
-        ({ m | cells: Some({ at: pos, radiusLy: radR, pool: pool }) }, pool)
+        let pool = cellCandidatesNearAged(seed, p, c, r);
+        ({ at: c, radiusLy: r, pool: pool }, pool)
       },
     None => {
-      let pool = cellCandidatesNearAged(seed, p, pos, radR);
-      ({ m | cells: Some({ at: pos, radiusLy: radR, pool: pool }) }, pool)
+      let pool = cellCandidatesNearAged(seed, p, c, r);
+      ({ at: c, radiusLy: r, pool: pool }, pool)
     }
+  }
+  else {
+    let sol = { x: 0.0, y: 0.0, z: 0.0 };
+    let solMemo = match cpo { Some(cp) => if sameVec(cp.at, sol) then Some(cp) else None, None => None };
+    match solMemo {
+      Some(cp) =>
+        if norm(c) + r <= cp.radiusLy || cp.radiusLy >= re3RadiusLy() then (cp, filter(\w. inBall2(w, c, r), cp.pool))
+        else {
+          let want = if needLy > norm(c) + r then needLy else norm(c) + r;
+          let r1 = if re3RadiusLy() < want then re3RadiusLy() else want;
+          let pool = sortBy(\a b. compare(a.world, b.world), cp.pool ++ cellCandidatesShellAged(seed, p, sol, cp.radiusLy, r1));
+          ({ at: sol, radiusLy: r1, pool: pool }, filter(\w. inBall2(w, c, r), pool))
+        },
+      None => {
+        let want = if needLy > norm(c) + r then needLy else norm(c) + r;
+        let r1 = if re3RadiusLy() < want then re3RadiusLy() else want;
+        let pool = cellCandidatesNearAged(seed, p, sol, r1);
+        ({ at: sol, radiusLy: r1, pool: pool }, filter(\w. inBall2(w, c, r), pool))
+      }
+    }
+  }
+
+-- The rare-candidate memo for cellsRules (loop-real-chart-cells §3, [C191]; Sol-centred where the
+-- beacon list is long, loop-dish-physics-reach §4).
+pure func withCellPool(m: Measured, seed: int, p: WorldParams, pos: Vec3, radR: float, long: bool) -> (Measured, [Target]) =
+  if not cellsRules(m.cat) then (m, [])
+  else {
+    let need = if re3RadiusLy() < norm(pos) + radR then re3RadiusLy() else norm(pos) + radR;
+    let (cp1, list) = growCellPool(seed, p, m.cells, pos, radR, need, long);
+    ({ m | cells: Some(cp1) }, list)
   }
 
 -- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1,
@@ -623,7 +680,7 @@ export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float,
     Some(m) => match m.radio {
       None => (tr, []),
       Some(gate) => {
-        let (m1, cellPool) = withCellPool(m, seed, tr.wParams, pos, radR);
+        let (m1, cellPool) = withCellPool(m, seed, tr.wParams, pos, radR, longList(tr, radarHintReachLy(shipSuite())));
         let tr1 = if cellsRules(m.cat) then { tr | measured: Some(m1) } else tr;
         let heardRows = map(\gs. gs.row, filter(\gs. {
           let d = norm(sub(gs.row.pos, pos));

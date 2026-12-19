@@ -10,7 +10,8 @@ module stapledons/sim/loop/chart_test
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
+  longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
@@ -24,7 +25,7 @@ import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar, refreshOptions)
 import stapledons/sim/loop/state (GameState, origin)
 import stapledons/sim/loop/knowledge (literature, fairWorld, habitableIn, priorFor, predictAt, sterile, predictiveFor)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, DirectImaging, Hint, QPlanet, QLeakage, QBeacon, beliefOf, observeAtRest, beaconsAtRest, radioRestReachLy, tvHintReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, DirectImaging, Hint, QPlanet, QLeakage, QBeacon, beliefOf, observeAtRest, beaconsAtRest, radioRestReachLy, tvHintReachLy, radarHintReachLy, inSystemLy, BeaconSite, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
 import stapledons/sim/finder (ExactLaw)
 import stapledons/sim/loop/lens (darkLens, darkLensRate, lensSettleYears)
 import stapledons/sim/data/detect (Suite, shipSuite)
@@ -282,7 +283,11 @@ export pure func chartVm(_u: int) -> string =
     ("DR-6a", checkDr6a()),
     ("DR-5", checkDr5()),
     ("DR-4", checkDr4()),
-    ("DR-10", checkDr10())
+    ("DR-10", checkDr10()),
+    ("DR-6b", checkDr6b()),
+    ("DR-7", checkDr7()),
+    ("DR-8", checkDr8()),
+    ("DR-14", checkDr14())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2594,3 +2599,93 @@ export pure func checkDr10() -> bool = {
 test "DR-5 mindsFirstExact" { checkDr5() }
 test "DR-4 leakReachStays" { checkDr4() }
 test "DR-10 lightConeWindow" { checkDr10() }
+
+-- ------------------------------------------------------------------ R3-LOOP-DISH-PHYSICS-REACH (D2a)
+
+pure func encodePoolCc(ts: [Target]) -> [string] = map(encodeRareTargetCc, ts)
+
+pure func byWorldCc(ts: [Target]) -> [Target] = sortBy(\a b. compare(a.world, b.world), ts)
+
+-- The covered request is answered from the Sol memo by the scan's own predicate: it equals a fresh
+-- draw about (400, 0, 0), and the memo record is untouched.
+export pure func checkDr6b() -> bool = {
+  let p = (universeFor(7, "select")).params;
+  let sol = origin();
+  let c = posP1();
+  let fresh1000 = cellCandidatesNearAged(7, p, sol, 1000.0);
+  let (cp, list) = growCellPool(7, p, Some({ at: sol, radiusLy: 1000.0, pool: fresh1000 }), c, 600.0, 1000.0, true);
+  let fresh = byWorldCc(cellCandidatesNearAged(7, p, c, 600.0));
+  length(fresh) > 0
+    && eqStringsTail(encodePoolCc(byWorldCc(list)), encodePoolCc(fresh))
+    && sameVecCc(cp.at, sol) && cp.radiusLy == 1000.0
+    && eqStringsTail(encodePoolCc(cp.pool), encodePoolCc(fresh1000))
+}
+
+pure func siteCc(star: Vec3, living: bool, l: float) -> BeaconSite = { star: star, living: living, listRadiusLy: l }
+
+export pure func checkDr7() -> bool = {
+  let sol = origin();
+  let radR = 646.36;
+  let off = { x: 0.1, y: 0.0, z: 0.0 };
+  let cases = farBeaconNeeded(siteCc(sol, true, 3059.73), radR)
+    && not farBeaconNeeded(siteCc(sol, true, 465.47), radR)
+    && farBeaconNeeded(siteCc(off, true, 646.30), radR)
+    && not farBeaconNeeded(siteCc(sol, false, 3059.73), radR)
+    && not farBeaconNeeded(siteCc(sol, true, 500.0), 500.0 + inSystemLy());
+  let selectShort = match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => all(\s. not longList(newTruthIn(s, defaultSetup(), cat3), radarHintReachLy(shipSuite())), range(1, 13))
+  };
+  -- The inSystemLy margin and the strict inequality, on a truth's own list radius.
+  let margin = match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let tr = newTruthIn(7, defaultSetup(), cat3);
+      let l = beaconListRadiusLy(tr.priorVec);
+      longList(tr, l + 0.05) && not longList(tr, l + inSystemLy())
+    }
+  };
+  cases && selectShort && margin
+}
+
+export pure func checkDr8() -> bool = {
+  let sol = origin();
+  let radR = radarHintReachLy(shipSuite());
+  let at500 = { x: 500.0, y: 0.0, z: 0.0 };
+  near(farNeedLy(siteCc(sol, true, 1404.0), sol, radR), 1404.0, 0.000000001)
+    && near(farNeedLy(siteCc(at500, true, 1404.0), at500, radR), 1904.0, 0.000000001)
+    && near(farNeedLy(siteCc(sol, true, 465.0), sol, radR), radR, 0.000000001)
+    && near(farNeedLy(siteCc(sol, true, 1000000.0), sol, radR), 3000.0, 0.000000001)
+}
+
+-- Seed 7 select is dense (21 worlds to 1,000 ly), so the long-list branch is exercised non-vacuously
+-- by forcing long = true. The memo side is compared in stored order (it must be world-id order).
+export pure func checkDr14() -> bool = {
+  let p = (universeFor(7, "select")).params;
+  let sol = origin();
+  let c = posP1();
+  let radR = radarHintReachLy(shipSuite());
+  let fresh1000 = byWorldCc(cellCandidatesNearAged(7, p, sol, 1000.0));
+  let (cp1, l1) = growCellPool(7, p, None, sol, radR, 1000.0, true);
+  let aOk = length(cp1.pool) > 0
+    && sameVecCc(cp1.at, sol) && cp1.radiusLy == 1000.0
+    && eqStringsTail(encodePoolCc(cp1.pool), encodePoolCc(fresh1000))
+    && eqStringsTail(encodePoolCc(l1), encodePoolCc(byWorldCc(cellCandidatesNearAged(7, p, sol, radR))));
+  let fresh1500 = byWorldCc(cellCandidatesNearAged(7, p, sol, 1500.0));
+  let (cp2, l2) = growCellPool(7, p, Some(cp1), c, radR, 1500.0, true);
+  let freshP1 = byWorldCc(cellCandidatesNearAged(7, p, c, radR));
+  let bOk = length(cp2.pool) > length(cp1.pool) && length(freshP1) > 0
+    && sameVecCc(cp2.at, sol) && cp2.radiusLy == 1500.0
+    && eqStringsTail(encodePoolCc(cp2.pool), encodePoolCc(fresh1500))
+    && eqStringsTail(encodePoolCc(l2), encodePoolCc(freshP1));
+  let (cp3, l3) = growCellPool(7, p, Some(cp2), c, radR, 1500.0, true);
+  let cOk = sameVecCc(cp3.at, cp2.at) && cp3.radiusLy == cp2.radiusLy
+    && eqStringsTail(encodePoolCc(cp3.pool), encodePoolCc(cp2.pool))
+    && eqStringsTail(encodePoolCc(l3), encodePoolCc(freshP1));
+  aOk && bOk && cOk
+}
+
+test "DR-6b coveredFilterEqualsFresh" { checkDr6b() }
+test "DR-7 farNeededCases" { checkDr7() }
+test "DR-8 farNeedCases" { checkDr8() }
+test "DR-14 solMemoGrowsNonVacuous" { checkDr14() }
