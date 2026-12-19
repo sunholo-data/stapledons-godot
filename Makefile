@@ -1640,4 +1640,5 @@ include mk/loop-agent.mk
 include mk/loop-pictures.mk
 include mk/loop-views.mk
 include mk/loop-chart.mk
+include mk/loop-landing.mk
 include mk/companion.mk

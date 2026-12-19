@@ -107,6 +107,10 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  or passing over an advisor's pick lifts or sours their department at a third of a
 --                  card's rates (OQ-H10; sim/loop/heed.ail). A run recorded before it has no "counsel"
 --                  in its header (0) and replays with no counsel, as played
+--   contactRules   R3-LOOP-LANDING-CONTACT M2 (D-203, D-207; sim/loop/landing.ail): 1, the ship
+--                  tracks m_eff (1 kg default) and altitude (orbit1000 default), enforcing the
+--                  at-rest rule and ceiling (c). A run recorded before it has no "contact_rules" in
+--                  its header (0) and replays with m_eff fixed at 1 kg and no changes allowed
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -142,6 +146,7 @@ export type Setup = {
   voyageView: bool,
   holeHunt: bool,
   counselRules: int,
+  contactRules: int,
   opening: string,
   difficulty: string,
   stars: string
@@ -166,6 +171,7 @@ export pure func defaultSetup() -> Setup = {
   voyageView: true,
   holeHunt: true,
   counselRules: 1,
+  contactRules: 1,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -209,6 +215,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   voyageView: true,
   holeHunt: true,
   counselRules: 1,
+  contactRules: 1,
   opening: "hole",
   difficulty: d,
   stars: "embedded"
