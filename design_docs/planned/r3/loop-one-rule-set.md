@@ -1,0 +1,276 @@
+# R3-LOOP-ONE-RULE-SET: one current rule set, a versioned header, and no replay of old games (OR-1..OR-16)
+
+**Status:** Planned (design only; nothing built). Written by the mission loop in iteration 194 (2026-12-19) for charter row **LL-21**, "One current rule set: remove the compatibility flags".
+**Release:** R3, loop lab (D-185: the `sim/loop/` kernel and its TUI). Branch `mission/stapledon-iter194-ll21` from `origin/play/loop-lab` `2b92cbb2` (the Wave-2 merge #563). The PR targets `play/loop-lab`.
+**Priority:** P1. The charter says LL-21 comes next after LL-18. Every new rule today adds a `Setup` field, a header key and a test that pins the old behaviour. D-224 stops that.
+**Implements:** ledger **D-224** (Mark, attended 2026-12-19: "we dont have to worry about keeping compatbility with old games … during development"), the **LL-21** row, **D-185/D-186** (text first; `make play-quick` is the play gate), **D-218** (per-PR loop checks run on the strict VM only), and CLAUDE.md gate 6 (determinism: the same seed and inputs give a byte-identical game).
+**Depends on:** `2b92cbb2` (LL-18 and Wave-2 merged); AILANG v1.0.0 (`std/crypto.sha256Hex` agrees on the strict VM and the interpreter, V20). No package bump.
+**Estimated LOC:** M1 (this iteration) adds about 250 lines and removes about 330 (about 580 changed), not counting re-recorded fixtures. M2 removes about 600 and adds about 60. M3 removes about 700 and changes about 250. In total LL-21 removes about 1,600 lines.
+
+## Game vision alignment
+
+Scored with the `game-vision-designer` rubric against `../stapledons-design/vision/core-pillars.md`. This is **kernel hygiene**: it adds no mechanic and changes no rule the current game plays. The scores are zero by design. **NEUTRAL** (net 0): go. The reason to do it is development speed (D-224), not player experience.
+
+| Pillar | Relevance | Score | What the captain experiences |
+|---|---|---:|---|
+| Choices Are Final | 0 | 0 | No choice is added or removed. Universe mode, difficulty and the opening scenario stay. |
+| The Game Doesn't Judge | 0 | 0 | Nothing is ranked differently in a current game (AC-3). |
+| Time Has Emotional Weight | 0 | 0 | The clocks and their prices are unchanged. |
+| The Ship Is Home | 0 | 0 | No ship mechanism changes. The `u` project was already off in every game since D-197. |
+| Grounded Strangeness | 0 | 0 | No physics changes. |
+| We Are Not Built For This | 0 | 0 | The crew rules are unchanged. |
+| **Net** | | **0** | **Go: hygiene only.** |
+
+**Gate 7 (decision quality).** No player choice changes. The check is AC-3: the canon game and the Sol game on seed 7 play byte for byte as before, except for the transcript's line 3 and the run file's header. *Informed (D-21)* and *no hidden truth (D-68)*: unchanged. The firewall (`tools/loop_firewall.sh`) must still pass, and no View field gains truth. *Incommensurable, situational, no dominant option*: unchanged, because the option set of every current game is unchanged. Nothing is tuned and no number becomes a target.
+
+## Problem
+
+All figures below were measured on `2b92cbb2` (Verification log V1–V25).
+
+**1. The kernel version never moves.** `kernelVersion()` has returned `"loop-kernel-0.1.0"` since L0a (`1d07ec3d`, 2026-12-13), across 218 commits to `sim/loop/` (V3). Compatibility is instead carried by 13 version switches in `Setup` and the header. Each new rule adds a field, a header key, a "replays as played" branch and a test that pins the old behaviour. LL-18 changed the `reach-100pc-4` rule in place, so a `-4` run recorded before it can already replay differently, under the same version string (V4).
+
+**2. Inventory of `Setup` (22 fields, `types.ail:135-158`).** The "current" column is the value `canonSetup("standard")` (the play default, `mk/loop-tui.mk:46` `SETUP ?= canon-$(DIFFICULTY)`) and `defaultSetup()` both hold (V5). "Fold" means the current value is substituted at every place `Setup` is read, and the other branch is deleted.
+
+| Field | Current | Other values still reachable, and from where | Class | Decided by | Branches that die (file:line) |
+|---|---|---|---|---|---|
+| `setupId` | `canon-standard` | `standard`, `sol`, `hole-*`, `test-dilemma`, `canon-hard/-harshest` (`record.ail:66-72`) | **keep** (names the scenario) | D-224 "the start-up scenarios" | `standard` and `hole-*` ids (below) |
+| `universe` | `select` | `pure`, `dial:<preset>` (`make play UNIVERSE=`) | **keep: player choice** | D-224 "universe mode select/pure/dial" | the legacy default `dial:stapledon` for a header without a universe (`record.ail:80`, `:144`) |
+| `earthClockYears`, `endAge`, `maxCandidates` | 24,000 / 100 / 12 | tests vary them (`loop_test.ail:521-548`, `chart_test.ail:2369`) | **keep: scenario parameter and test hook** | derived from the setup id; not versions | none |
+| `testDilemmaAt` | `None` | `test-dilemma` (`record.ail:69`) | **keep: test hook** | LL-21 row | none |
+| `opening`, `difficulty` | `hole`, `standard` | `sol`, `""`; `hard`, `harshest` | **keep: player choice** | D-224 "difficulty, the start-up scenarios" | none (the legacy labels `gentle` and so on die with `hole-*`) |
+| `stars` | set by `newGameIn` from the catalogue | `embedded`, `reach-100pc`, `-2`, `-3`, `-4` | **keep the field**; fold the ids (below) | LL-21 row | M3 |
+| `life` | `true` | `false` on 47 test lines (`quietSetup`, `hunt_test.quiet`, `life: false`: loop 29, hunt 17, interject 1; V24) and in 5 measurement tools (`loop_holes.ail:229`, `loop_minds.ail:555`, `loop_sweep_real.ail:84`, `loop_sweep_learn.ail:57`, `loop_chart_probe.ail:211`) | **fold out of the header; keep as an unrecorded test hook** (OQ-1) | LL-21 row lists it; used today as "quiet crew", like `testDilemmaAt` | header key `life` (`record.ail:90`, `:147`); test `lifeOffReplays` |
+| `beacons` | `true` | `false` only in `loop_test.ail:2058` (`beaconsOffReplays`) | **fold** | comment `types.ail:47-49` "A run recorded before them … replays without them" | `step.ail:263` passes `true`; `record.ail:91` |
+| `hotRadiators` | `false` | `true` in `loop_test.ail:952` | **fold**: the `u` project goes | D-197 "if radiators are now essentially worthless, we remove"; `types.ail:50-55` | `actions.ail:540-546` (`buildActions`), `step.ail:885-900`, `screens.ail:721` |
+| `surveyRules` | `2` | `0`, `1` in tests (`loop_test.ail:1820`, `:1909-1910`) | **fold** | `types.ail:56-63` "replays with the D-196 prices, as played" | `actions.ail:858`, `:860`, `:881`, `:1115`; `step.ail:225`, `:230` |
+| `hopSpeeds` | `true` | `false` (`loop_test.ail:1857`) | **fold** | `types.ail:64-68` | `actions.ail:858`, `:860` |
+| `chartFinds` | `true` | `false` (`loop_test.ail:2573`) | **fold** | `types.ail:69-72` | `actions.ail:1168` |
+| `destRank` | `interest2` | `interest`, `kind` (39 `kindChart()`/`quietSetup()` sites in `loop_test.ail`, `hunt_test.ail:561`, `screens_test.ail:72`, `:991`) | **fold** (M3) | `types.ail:73-80` "the order every run recorded before it has" | `actions.ail:135-136`, `:210`; `view.ail:224`, `:275-276`, `:309`; `types.ail:297-314`, `:361-366`; `screens.ail:64`, `:1376`, `:2355`, `:2387`; `session.ail:90` |
+| `sweepCards` | `true` | `false` (`loop_test.ail:1781`, `:1798`, `:1907`, `:1938`, `:2012`) | **fold** | `types.ail:81-87` | `step.ail:99`, `:204`, `:1080` and `sweepStepD196` `:1084-1114`; `actions.ail:1110`, `:1112`, `:1128` |
+| `voyageView` | `true` | `false` (`loop_test.ail:1103`) | **fold** | `types.ail:88-96` | `view.ail:257`, `:308` |
+| `holeHunt` | `true` | `false` (`hunt_test.ail:127`, `:137`) | **fold** | `types.ail:97-102` | `actions.ail:262`, `:1215`; `view.ail:379`, `:440` |
+| `counselRules` | `1` | `0` (`counsel_test.ail:189`, `:214-217`) | **fold** | `types.ail:103-109` | `heed.ail:31`; `view.ail:168` |
+| `societyRules` | `0` | never read by the kernel (V8) | **fold (delete)** | its own comment `types.ail:110-113` and `loop-world-minds.md:349` call it a version "the way `surveyRules` is"; D-224 "designs in flight drop their versioning steps" | `record.ail:101`, `:152`, `:180`; `loop_play.ail:609`, `:611`; `society.ail:41-47`, `:392-395` |
+| `contactRules` | `1` | `0` (`landing_test.ail:179`) | **fold** | `types.ail:114-117`; `landing.ail:38-41` "Runs recorded before M2 … replay unchanged" | `landing.ail:136-137`, `:163-164`, `:383-384`; `step.ail:1534`, `:1593`, `:1625` |
+
+Wave-2 added `societyRules` and `contactRules`, which the LL-21 row does not list. **Both are compatibility switches, not ruled gates.** Each one's comment describes old runs replaying (`types.ail:112-113`, `:116-117`), and neither appears among D-224's kept switches. `societyRules` is a dead switch: no kernel code reads `s.setup.societyRules` (V8). It is also inconsistent: `societyRulesNow()` is `1` (`society.ail:46`) while both setups hold `0` (`types.ail:179`, `:224`).
+
+D-224 also keeps D-222's strike flag and the pace-of-life sweep variant. Neither exists in `Setup` yet (V9): they belong to the unbuilt `loop-alien-temperament.md` AM10 and §1.3. LL-21 has nothing to keep or fold for them.
+
+**3. Header keys** (`record.ail:87-103` writes them; `:135-157` reads them, filling in a missing key with its legacy value):
+
+| Key | Written when | Missing reads as | After LL-21 |
+|---|---|---|---|
+| `kind`, `seed`, `kernel`, `setup` | always | required | kept (`kernel` checked, see Design) |
+| `universe` | ≠ `dial:stapledon` | `dial:stapledon` (`legacyUniverse`, `:80`) | always written; required |
+| `life`, `beacons`, `hop_speeds`, `chart_finds`, `sweep_cards`, `voyage_view` | true | false | gone |
+| `no_hot_radiators` | true | `hotRadiators` true | gone |
+| `survey_rules`, `counsel`, `society_rules`, `contact_rules` | ≠ 0 | 0 | gone |
+| `hole_hunt` | true (written `1`) | false | gone |
+| `dest_rank` | ≠ `kind` | `kind` (`legacyDestRank`, `:83`) | gone |
+| `stars` | ≠ `embedded` | `embedded` | always written; required |
+| `rules` | (new) | none | new: the rules fingerprint |
+
+Today's canon header (seed 7, embedded) is 311 bytes (V10): `{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"canon-standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true,"survey_rules":2,"hop_speeds":true,"chart_finds":true,"dest_rank":"interest2","sweep_cards":true,"voyage_view":true,"hole_hunt":1,"counsel":1,"contact_rules":1}`.
+
+**4. Setup ids** (`record.setupFor`, `record.ail:66-72`): `standard` (the Sol start, `defaultSetup()`), `sol` (the same start), `test-dilemma`, `canon-{standard,hard,harshest}`, and `hole-{gentle,standard,hard}` (`legacyHoleSetup`, the labels in use before D-195). `loop_play.setupOf` maps `""` to `standard` (`loop_play.ail:589`, `:860`). `make loop-tui-test` (`mk/loop-tui.mk:139`), `loop-views-test` (`mk/loop-views.mk:44`) and the agent harness (`mk/loop-agent.mk:48`) play `"setup":"standard"`.
+
+**5. Catalogue ids** (`catalogue.ail:36-52`): `embedded`, `reach-100pc` (M1 rules), `-2` (M2), `-3` (M3) and `-4` (M4, the play default, `mk/loop-tui.mk:45`). `radioRules`, `cellsRules` and `planetsRules` branch on the id (`truth.ail:188-191`). 30 functions in `chart_test.ail` re-tag fixtures with `catalogueAs` or name an older id (V11). `make loop-real-chart` plays and replays four catalogue games, one per id (`mk/loop-chart.mk:48-90`). **`embedded` stays as the test catalogue.** It is not an older rule set for the measured sky. It is a different, 32-row sky that needs no files. Every pure test, both TUI goldens and the rules probe (below) run on it. Rules that need measured data (the radio gate, cells, planets) are off on it because the data is absent, not because of a version. `make play STARS=embedded` stays a fast developer start (OQ-3).
+
+**6. Recorded runs that a gate replays** (V12–V14):
+
+| File | Header | Replayed by | After LL-21 |
+|---|---|---|---|
+| `tests/fixtures/loop/tui_golden.ndjson` (+ `.md`) | `standard`, every flag | `loop-tui-test`, `loop-step-test`, `play-replay`; LOOP_VOICE_RUNS | re-recorded (`sol`) |
+| `tests/fixtures/loop/legacy_dial_stapledon.ndjson` + `_events.txt` | `standard`, no universe | `loop-replay-test` (`mk/loop.mk:56-59`, `sim/tools/loop_run_events.ail`) | **deleted** with its block and tool: it tests compatibility only |
+| `tests/fixtures/loop/voices_run.ndjson` | `standard`, universe and life only | `loop-archive-leak`, `loop-corpus` (`mk/loop.mk:166`) | re-recorded |
+| `tests/fixtures/loop/views/20261216-105052-7.ndjson` | `canon-standard`, no `dest_rank` (it was played on the `kind` order) | `loop-views-test` (`views-adopt` replays it) | re-recorded **with its keys re-chosen** (Risk R2) |
+| `design_docs/playtests/loop-lab/mark/20261214-115841-7.*` | `standard` | **no gate** (only cited at `loop-lab.md:909`) | stays as a transcript; README line |
+| `design_docs/playtests/loop-lab/runs/*.ndjson`, `decisions-*.ndjson` | `standard` | `loop-agent-replay` (manual target) only | archives; refused with the message |
+
+**7. GameState has 45 fields, not 42** (`state.ail:107-162`, V7). Wave-2's landing work added `meffKg`, `altitude` and `contact`. LL-21 adds no GameState field. `hotRadiatorsAt` becomes dead (always `None`) once M2 removes `u`. It is kept, per the row; removing it is OQ-2.
+
+## Goals and non-goals
+
+**Goals.** One rule set: every compatibility switch is folded into the current rule. The header names the kernel version and a rules fingerprint. A run from another kernel is refused with a plain message and is never replayed wrongly. Current games are byte-identical except for the version text. The legacy setup ids are gone, and so are the tests that pinned old behaviour. A cheap guard fails when the rules change without a version bump.
+
+**Non-goals.** No rule changes for current games. The Godot game's replay goldens are not touched (D-224). The real choices stay: universe mode, difficulty, the Sol and canon scenarios. No GameState field is added or removed (OQ-2). Released-version compatibility is a policy for later (D-224, "once versions ship").
+
+## Design
+
+### 1. The Setup after LL-21
+
+M2 and M3 end with 10 fields: `setupId`, `universe`, `earthClockYears`, `endAge`, `maxCandidates`, `testDilemmaAt`, `life`, `opening`, `difficulty`, `stars`. The comment block at `types.ail:24-134` shrinks to one line per field (about 95 lines become 20). `defaultSetup()` keeps its name to avoid editing 251 uses in 17 files under `sim/` (V6). Its `setupId` becomes `"sol"`, and its comment says: "the Sol start scenario; the tests' usual fixture". `holeSetupOf` loses its prefix argument (only `canon` is left).
+
+### 2. The header
+
+```
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"<16 hex>","setup":"canon-standard","universe":"select","stars":"embedded"}
+```
+
+The keys come in this fixed order, and every one is always written. `record.Run` becomes `{ seed, kernel, rules, setupId, universe, stars, inputs }`. `headerOf` has those six arguments. `encodeRun` writes them back unchanged, so `encodeRun(decodeRun(x)) == x` for every current file.
+
+### 3. The rules fingerprint
+
+- **What it is:** `types.rulesFingerprint() -> string`, a 16-hex literal committed beside `kernelVersion()` in `sim/loop/types.ail`. That module imports only std, so the firewall is unchanged. The kernel never computes it at play time, so it adds no cost at start-up.
+- **What it pins:** the first 16 hex digits of `sha256Hex(probeDigest())`. `probeDigest()` lives in `loop_test.ail`. It is the newline join of two kernel replays on the embedded catalogue: (a) `defaultSetup()` (Sol), seed 7, with the kernel inputs of `tui_golden.ndjson`; (b) `canonSetup("standard")`, seed 7, with `["1c","1p","1s","y","2","hs","y"]` (the canon golden's inputs). For each replay it takes `encodeView(observe(final state))`, every event as `eventJson`, and every refusal. **It leaves out `show(state)`.** Removing a dead `Setup` or GameState field is a refactor, not a rule change, so it must not move the fingerprint. A View shape change does move it. The View carries `kernel` and `setup_id` (`view.ail:612`), so a version bump always moves it too. Inside M1, S1 pins it and S3 re-pins it (the Sol setup id changes), with the version staying `0.2.0`.
+- **How it is computed:** purely, from `record.replay`, `view.encodeView` and `std/crypto.sha256Hex`. V20 shows that `sha256Hex` gives the same digits on the strict VM, on the interpreter and in `shasum`.
+- **The check:** OR-1 `rulesPinned` in `loopVm` (so in `make play-quick`, and in `loop-parity` nightly). It compares the recomputed value with the literal. On failure it prints `rules changed: the probe now hashes to <new>; raise kernelVersion() and set rulesFingerprint() to it (D-224)`. `make loop-rules-print` prints `<new>` (the entry `rulesProbe` in `loop_test.ail`).
+- **What it does not catch:** rules that neither probe game reaches, such as the hunt, landing, counsel picks and the measured sky. Their own named checks pin them. For such a change, the author still bumps the version by hand (§5). The fingerprint is a tripwire, not a proof.
+
+### 4. The refusal
+
+`record.decodeRun` is the one choke point. Every replay path goes through it: `replayRunIn`, `session.kernelAgrees`, `loop_play.rebuildFromRecord`, `loop_voices_check.tallyRun`, and `loop_run_events` until it is deleted. After it parses `kind`, `seed`, `kernel` and `setup`, a run whose `kernel` ≠ `kernelVersion()`, or whose `rules` ≠ `rulesFingerprint()` (missing counts as `none`), returns `Err(refusalOf(kernel, rules))`:
+
+```
+recorded on loop-kernel-0.1.0 (rules none); this build is loop-kernel-0.2.0 (rules 1a2b3c4d5e6f7a8b): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played.
+```
+
+`loop_play.ail` loses its silent fallbacks. Today `recordStars` reads a decode error as `embedded` (`:586`), `recordUniverse` reads it as `dial:stapledon` (`:597`), and `withRecord` reads it as every legacy flag (`:611`). One `recordOf(runFile) -> Result[Run, string]` replaces all three. The entries `replay` (`:936`), `step` (`:1237`) and `adopt` (`:1054`) match on it **before** they read `.keys` or load a catalogue. On `Err`, `replay` prints `play-replay: <file>: <message>` to stderr and exits **3**. A replay mismatch still exits 1, so a script can tell "refused" from "differs". `step` prints `errorLine(message)` and exits 1. `adopt` prints the message and exits 1. `make play-replay` passes the code through. `loop_voices_check` corpus (`:175`) prints the refusal instead of silently using `[]`.
+
+`setupFor` then accepts exactly `sol`, `test-dilemma` and `canon-{standard,hard,harshest}`. Anything else is `None`, and `loop_play` names the valid ids. `setupOf("")` means `canon-standard` (the play default), not `standard`. `legacyHoleSetup`, `legacyDifficultyKnown`, `legacyUniverse` and `legacyDestRank` are deleted.
+
+### 5. The bump rule from now on
+
+- `kernelVersion()` is `loop-kernel-0.<n>.0`. LL-21 M1 sets `0.2.0`.
+- Whoever changes a rule's outcome raises `n` by one in the same commit. In that commit they also set `rulesFingerprint()` to the value `make loop-rules-print` gives, and re-record the goldens that changed (`tui_golden.*`, `canon_golden.*`, `screens_golden.txt`, the voices and views fixtures). It does not add a `Setup` field or a header key (D-224).
+- **Guard:** `tools/loop_rules_bump.sh` (`make loop-rules-bump`, about 1 s, shell plus `git show`) reads both literals at `HEAD` and at `git merge-base HEAD origin/play/loop-lab`. It fails when the fingerprint changed but the version did not. A base with no `rulesFingerprint()` (any commit before M1) counts as a change of both, and passes. If the ref is missing (a shallow CI clone), it prints `skipped (no origin/play/loop-lab)` and passes. Its `--self-test` runs three planted pairs: fingerprint changed with no bump (must fail), both changed (pass), neither changed (pass). It runs in `play-quick` and `ci-loop`. It cannot catch a rule change that the probe misses and nobody bumps. That limit is stated in CONTRACT.md.
+- M2 must **not** move the fingerprint: folding changes no current outcome, and OR-1 proves it. M3 removes `View.destRank`, so the View changes and M3 bumps to `0.3.0`.
+
+### 6. Determinism, the VM and the firewall
+
+Nothing new reads a clock or a file. `rulesPinned` runs in `loopVm`, which is in LOOP_PARITY (strict VM = interpreter, nightly on GitHub, D-218). The firewall needs no new rule: `types.ail` gains two string literals, and `record.ail` compares strings. `make loop-firewall` must pass unchanged (AC-8).
+
+### 7. Tests: which go, which move
+
+**The rule:** a check (or the half of a check) that pins an **old** rule's behaviour is **deleted, not ported**. Examples: "with `hopSpeeds` false only Design is offered", "a header without X replays without X". A check that uses an old value **as a convenient fixture** moves to the current setup. Its expected values are re-derived from the current rules, never edited to match whatever the code now prints. `kindChart()` is the big case (M3): its 39 sites choose destinations by position, and under the interest order the positions change. They move to choosing by star name, the way `loop_test.ail:908-910` already does.
+
+Named checks removed or trimmed, measured from the functions that set a legacy value (V15, V16):
+
+| File | Deleted whole | Trimmed (current half kept) | Milestone |
+|---|---|---|---|
+| `loop_test.ail` (99 named checks in `loopVm`) | `lifeOffReplays`, `beaconsOffReplays`, `hotRadiators`, `noHotRadiators` (4) | `headerUniverse`, `holeSetups`, `holeOpening` (M1); `shortLegsPhysics`, `hopSpeeds`, `sweepNulls`, `sweepGeneral`, `captainCards`, `holeSurvey`, `voyageView`, `chartFinds` (M2); `destRank` and the 39 `kindChart`/`quietSetup` users (M3) | M1–M3 |
+| `counsel_test.ail` (15) | `counselVersioned` (1) | `counselHeed` | M2 |
+| `hunt_test.ail` (15) | `holeHuntReplays` (1) | `barCaptures` demo (`kind`) | M2, M3 |
+| `landing_test.ail` (8) | `contactVersioned` (1) | none | M2 |
+| `society_test.ail` (22) | the rule-version check at `:303-316` (1) | none | M2 |
+| `screens_test.ail` (30 tests) | none | `baseView` (`destRank`), `checkPlansMinds` | M3 |
+| `chart_test.ail` (62 tests) | checks of the M1–M3 catalogue rules: about 12 of the 30 functions in V11 | the other 18 move to the `-4` fixture; four `Run` literals (`:107`, `:483`, `:1393`, `:1617`) lose their flags in M1 | M1, M3 |
+
+## Check rows (named checks; each with the mutation it kills)
+
+| Id | Check (where) | Kills |
+|---|---|---|
+| OR-1 | `rulesPinned` (`loop_test` loopVm): the probe's sha256 prefix equals `rulesFingerprint()` | a rule change with no new fingerprint; a probe that skips a game; the digest built from `show(state)` (OR-2 catches that) |
+| OR-2 | `fingerprintIgnoresRefactor`: the probe digest of `{defaultSetup() \| testDilemmaAt: None}` equals the plain one, and the digest text contains no `setup:` record dump | building the fingerprint from `show(state)` |
+| OR-3 | `refusesOtherKernel`: `decodeRun` of a `loop-kernel-0.1.0` header returns `Err` whose text equals `refusalOf("loop-kernel-0.1.0","none")` and contains `replays only runs from its own kernel` | a version check removed; a message changed silently |
+| OR-4 | `refusesOtherRules`: the right kernel with a wrong `rules` is refused, and a missing `rules` reads as `none` | checking the kernel only |
+| OR-5 | `headerRoundTrip`: `encodeRun(decodeRun(h)) == h` for the canon, Sol and test-dilemma headers, which hold exactly the seven keys in order | a flag key left behind; key order drift |
+| OR-6 | `setupIds`: `setupFor` accepts the five ids and returns `None` for `standard`, `hole-standard`, `hole-gentle`, `canon-gentle` | a legacy id kept |
+| OR-7 | `solIsDefault`: `defaultSetup().setupId == "sol"` and it equals `setupFor("sol")` | the Sol start renamed back |
+| OR-8 | `play-replay refuses` (`make loop-rules-refusal`): replaying `tests/fixtures/loop/old_kernel.ndjson` exits 3 and prints the message | the shell's silent fallback (`loop_play.ail:611`) kept |
+| OR-9 | `loop-rules-bump --self-test`: three planted pairs | a guard that never fails |
+| OR-10 | `canon golden` (`make loop-canon-golden`): the scripted canon game equals `canon_golden.{md,ndjson}` byte for byte | any change in a current game's outcome |
+| OR-11 | `noLegacyBranches` (M2): `git grep` of the folded fields' readers is empty, paired with a positive control on `setup.opening` | a branch left on a folded field |
+| OR-12 | `fingerprintStable` (M2): `rulesFingerprint()` at the M2 tip equals the M1 value | a fold that changed a current outcome |
+| OR-13 | `sweepOnlyGeneral` (M2): the sweep step has no D-196 path; a card pauses the sweep (the old `sweepGeneral`, current half) | the D-196 sweep kept |
+| OR-14 | `noBuildProject` (M2): `u` is not a legal key in any phase, and `buildActions` is gone | the radiator project kept |
+| OR-15 | `oneOrder` (M3): the chart and the finds list use the banded interest order for every setup, and `View` has no `destRank` | `kind` or `interest` kept |
+| OR-16 | `oneMeasuredId` (M3): `catalogueKnown` accepts `embedded` and `reach-100pc-4` only, and `STARS=reach-100pc-3` is refused with the list | an old catalogue id kept |
+
+## Acceptance criteria
+
+Every row is a command. `F` is the parent `2b92cbb2`. `S0` is the M1 slice-0 commit that adds the canon golden recorded on the parent's kernel.
+
+| # | Criterion | Command |
+|---|---|---|
+| AC-1 | The header has the version and fingerprint, and nothing else beyond the seven keys | `make play-quick` (OR-1, OR-5) |
+| AC-2 | Another kernel or fingerprint is refused, with the exact message, in the kernel and in the shell | `make play-quick` (OR-3, OR-4); `make loop-rules-refusal` (OR-8) |
+| AC-3 | **Current games are unchanged:** the Sol golden equals the parent's except line 3 of the transcript and line 1 of the run; the same holds for the canon golden against `S0` | `diff <(git show F:tests/fixtures/loop/tui_golden.md \| sed 3d) <(sed 3d tests/fixtures/loop/tui_golden.md)` and `diff <(git show F:tests/fixtures/loop/tui_golden.ndjson \| sed 1d) <(sed 1d tests/fixtures/loop/tui_golden.ndjson)` both exit 0; the same two with `S0` and `canon_golden.*`; `make loop-tui-golden`; `make loop-canon-golden` |
+| AC-4 | Legacy setup ids are gone (OR-6, OR-7), with a positive control | `make play-quick`; `git grep -nE 'legacyHoleSetup\|legacyDifficultyKnown\|legacyUniverse\|legacyDestRank\|setupFor\("standard"\)\|setup\\?":\\?"standard' -- sim mk tools \| wc -l` = 0 (27 on the parent, V25), while `git grep -c 'canonSetup' -- sim/loop/types.ail` ≥ 1; and `git grep -cE '"(life\|beacons\|no_hot_radiators\|survey_rules\|hop_speeds\|chart_finds\|dest_rank\|sweep_cards\|voyage_view\|hole_hunt\|counsel\|society_rules\|contact_rules)"' -- sim/loop/record.ail` = 0 (37 on the parent) |
+| AC-5 | No replay gate uses a legacy run | `test ! -e tests/fixtures/loop/legacy_dial_stapledon.ndjson && ! git grep -q legacy_dial -- mk sim && git grep -q tui_golden.ndjson -- mk` |
+| AC-6 | The bump guard works | `make loop-rules-bump` and `sh tools/loop_rules_bump.sh --self-test` |
+| AC-7 | No reference to a removed field remains (M2, M3), with a positive control | with `F='surveyRules\|hopSpeeds\|chartFinds\|sweepCards\|voyageView\|holeHunt\|counselRules\|societyRules\|contactRules\|hotRadiators\|beacons'`: M2 `git grep -nP "\.($F)\b\|\b($F): " -- sim/loop sim/tools mk tools \| wc -l` = 0 (233 on the parent); M3 `git grep -nP '\.destRank\b\|\bdestRank: ' -- sim/loop sim/tools \| wc -l` = 0 (53 on the parent); positive control: `git grep -nP '\.testDilemmaAt\b\|\btestDilemmaAt: ' -- sim/loop \| wc -l` ≥ 1 (7 on the parent). Field reads and record fields only, because `hopSpeeds()` is also a function name (V25) |
+| AC-8 | D-68 holds | `make loop-firewall` |
+| AC-9 | Fixtures that replay a run still pass | `make loop-tui-test` parts run by the controller: `make loop-tui-golden`; `make loop-views-test`; `make loop-archive-leak` |
+| AC-10 | Named-check gates stay green | `make loop-chart-test`, `make loop-hunt-test`, `make loop-counsel-test` |
+| AC-11 | The real sky: the `-4` game replays, and its screens equal the parent's after line 3 (M3: the only catalogue game left) | `make loop-real-chart`; `make loop-chart-parity` |
+| AC-12 | M2 changes no outcome | OR-12: `git show <M1 tip>:sim/loop/types.ail \| grep rulesFingerprint` equals the same line at the M2 tip, and `make play-quick` |
+| AC-13 | GameState gains no field | `awk '/^export type GameState = \{/{f=1;next} f&&/^\}/{exit} f' sim/loop/state.ail \| grep -cE '^\s+[a-zA-Z]+:'` = 45 |
+| AC-14 | Lines removed and play-quick time are reported | the PR body quotes `git diff --shortstat F..HEAD -- sim mk tools` and `/usr/bin/time make play-quick` (before: V2) |
+
+## Sub-milestones
+
+Each slice leaves `play/loop-lab` green. Slice gates are short because the executor runs behind a 10-minute silence watchdog. **Controller's list** (run after each milestone, not after each slice): `make loop-chart-test`, `make loop-hunt-test`, `make loop-counsel-test`, `make loop-tui-golden`, `make loop-views-test`, `make loop-archive-leak`, `make loop-real-chart`, `make loop-chart-parity`.
+
+**M1 (this iteration): the versioned header and the setup ids.** About 580 changed lines.
+
+| Slice | Change | LOC | Gate |
+|---|---|---:|---|
+| S0 | On the parent's kernel, record `tests/fixtures/loop/canon_script.txt` and `canon_golden.{md,ndjson}`: plain mode, seed 7, `canon-standard`, embedded, keys `1c 1p 1s y 2 hs y q`. Add `make loop-canon-golden`, which plays it and `cmp`s both files. No kernel change. | +20 (+750 fixture) | `make loop-canon-golden` (about 90 s) |
+| S1 | `types.ail`: `kernelVersion` `0.2.0`, `rulesFingerprint`. `record.ail`: the new `Run` and header, `refusalOf`, the refusal in `decodeRun`, `replayRunIn` with universe and stars only; `legacyUniverse` and `legacyDestRank` deleted; the comment at `:3-33` cut to its current facts. Delete the header halves of the `loop_test`/`counsel_test`/`hunt_test`/`landing_test`/`society_test`/`chart_test` checks (the legacy header strings at `loop_test.ail:994`, `:1339-1340` and `society_test.ail:301` among them). OR-1–OR-5. Re-record the header line of `tui_golden.ndjson`, line 3 of `tui_golden.md` and of `canon_golden.md`, and line 1 of `canon_golden.ndjson`. | ~250 | `make play-quick`; `make loop-tui-golden`; `make loop-canon-golden` |
+| S2 | `loop_play.ail`: `recordOf`, refusal-first `replay`/`step`/`adopt`, exit 3, `setupOf("")` = canon. `old_kernel.ndjson` (+ `.keys`, `.md`) and `make loop-rules-refusal` (OR-8). | ~90 | `make loop-rules-refusal`; `make play-quick` |
+| S3 | Setup ids: delete `standard`, `hole-*`, `legacyHoleSetup`, `legacyDifficultyKnown`; `defaultSetup().setupId` = `sol`; `"setup":"standard"` → `sol` in `mk/loop-tui.mk:139`, `mk/loop-views.mk:44`, `mk/loop-agent.mk:48`, `:60`, `mk/loop-pictures.mk:81`, `tools/loop_views_smoke.sh:27`; `play` help and error texts. OR-6, OR-7. Re-pin `rulesFingerprint()`. Re-record line 3 of `tui_golden.md`. | ~80 | `make play-quick`; `make loop-tui-golden` |
+| S4 | Fixtures: delete `legacy_dial_stapledon*`, `loop_run_events.ail` and `mk/loop.mk:56-59`; re-record `voices_run.ndjson`; re-key and re-record the views run (R2); a README line in `design_docs/playtests/loop-lab/mark/` and `runs/` ("transcripts; refused by loop-kernel-0.2.0 and later, D-224"). | ~70 | `make loop-views-test`; `make loop-archive-leak` |
+| S5 | `tools/loop_rules_bump.sh` (+ `--self-test`), `make loop-rules-bump` in `play-quick` and `ci-loop`; `loop-rules-print`. CONTRACT.md: the header section (`:806-830`), the setup-id row (`:67`), the bump rule; changelog. | ~70 | `make loop-rules-bump`; `sh tools/loop_rules_bump.sh --self-test`; `make loop-firewall` |
+
+**M2 (next iteration): fold the kernel switches** (11 fields; `destRank` waits for M3). One slice per group, about 100–150 lines each, each gated by `make play-quick` plus the file's own test target. S1: `hotRadiators` (delete `u`, OR-14), `beacons`, `chartFinds`, `voyageView`. S2: `surveyRules` and `hopSpeeds` (delete the D-196 short-leg profile branch; `relearn` passes `true`; `learnAllWith` keeps its parameter for its test-only caller `learn`, V19). S3: `sweepCards` (delete `sweepStepD196`, OR-13; ageing cards always on; `loop-hunt-test`). S4: `holeHunt`, `counselRules`, `contactRules`, `societyRules` (`loop-counsel-test`; landing's three guards and their `contactRules` parameter; society's rule-version helpers). S5: the `Setup` type and its comment shrink, `life` becomes a documented test hook, CONTRACT.md. Every slice: OR-12 (the fingerprint does not move) and AC-3.
+
+**M3 (after M2): one destination order and one measured catalogue.** M3a, `destRank` (OR-15): delete `interestBefore`/`kind`; `View.destRank` goes from the View and CONTRACT.md; port the 39 `kindChart` sites to choosing by name; re-record `screens_golden.txt`; bump to `0.3.0`. M3b, the catalogue ids (OR-16): `radioRules`/`cellsRules`/`planetsRules` become `isMeasured`; `catalogueAs` and `measuredId`/`radioId`/`cellsId` go; delete the M1–M3 sections of `loop-real-chart` and the `truth1`/`truth2`/`radiocheck`/`cellcheck` probes; move the chart checks to the `-4` fixture. M3 alone is about 900 lines and may need two iterations (M3a, M3b). Each half lands on its own.
+
+## Risks and mitigations
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | A fold changes a current game (a branch read a field the current setups do not hold at its "current" value) | AC-3 and OR-12 on every slice: the goldens past line 3 and the fingerprint must not move in M2 |
+| R2 | The views fixture was played on the `kind` order (no `dest_rank` in its header): under the current order `3p` may reach another star, and `views-adopt` would not find request 1000002's conditions | S4 finds Lalande 21185's current key (`observe(newGame(7, canonSetup("standard")))`), rewrites the inputs and `.keys`, and keeps the `.voices` folder; `make loop-views-test` is the slice gate |
+| R3 | The `kindChart` port (M3) is larger than measured | M3 splits into M3a and M3b; each test chooses by star name, and the expected values come from the current rules |
+| R4 | The probe misses a rule change and nobody bumps | stated limit (§3, §5); the hunt, counsel, landing and chart named checks pin those rules; a reviewer checks the bump |
+| R5 | The bump guard skips on CI's shallow clone | it runs in `play-quick` on full clones; CI carries OR-1 |
+| R6 | `play-quick` grows | the probe is two short embedded replays (the tui golden's 30-odd inputs and seven keys); measured in AC-14 |
+
+## Open questions (informational where D-224 already rules)
+
+| # | Question | Recommendation |
+|---|---|---|
+| OQ-1 | `life`: the row says fold it, but 47 test lines and 5 measurement tools use `life: false` as "quiet crew" | Fold it out of the header and the record (done in M1); keep it as an unrecorded test hook, like `testDilemmaAt`. Mark may overrule. Deleting it would re-pin those tests and change five findings |
+| OQ-2 | GameState is 45 fields, not 42; `hotRadiatorsAt` is dead after M2 | Keep it in LL-21 (the row); delete it when the next field is needed |
+| OQ-3 | Should `make play STARS=embedded` stay offered? | Keep, labelled "test sky (32 stars)": it starts in seconds |
+| OQ-4 | Rename `reach-100pc-4` to `reach-100pc` once it is the only measured id? | No: the transcript's line 3 and the play default would change for no gain |
+| OQ-5 | Rename `defaultSetup` to `solSetup`? | Not in LL-21 (251 uses); a separate mechanical commit if wanted |
+
+## Deliverables
+
+`sim/loop/{types,record,catalogue,truth,actions,step,view,screens,session,heed,landing,society}.ail`, the test files above, `sim/tools/loop_play.ail`, `loop_voices_check.ail`, `loop_minds.ail`, `loop_chart_probe.ail`; `tools/loop_rules_bump.sh`; `mk/loop.mk`, `loop-tui.mk`, `loop-views.mk`, `loop-agent.mk`, `loop-chart.mk`; re-recorded `tests/fixtures/loop/{tui_golden.md,tui_golden.ndjson,voices_run.ndjson,views/*,screens_golden.txt (M3)}`; new `canon_script.txt`, `canon_golden.{md,ndjson}`, `old_kernel.*`; deleted `legacy_dial_stapledon*` and `sim/tools/loop_run_events.ail`; `sim/loop/CONTRACT.md` (header, Setup table, bump rule); the changelog entry; README lines in `design_docs/playtests/loop-lab/{mark,runs}/`; the PR body with the lines removed and the play-quick times (AC-14).
+
+## Verification log
+
+Host: 16 cores, load 5–7 during the measurements. `A` is the pinned runtime `…/stapledons-godot/runtime/bin/ailang` (this clone has no `runtime/bin`).
+
+| # | Claim | Command | Observed |
+|---|---|---|---|
+| V1 | Base and runtime | `git log --oneline -1`; `ailang --version` | `2b92cbb2 Merge pull request #563`; `AILANG v1.0.0`, commit `32083c8` |
+| V2 | play-quick before | `time make play-quick` (bounded, loaded host) | `play-quick: ok (113 named checks on the strict VM)`, 437 s wall (type check about 60 s, loopVm plus counselVm the rest; load 5–7) |
+| V3 | The version never moved | `git log -S'loop-kernel-0.1.0' -- sim/loop/types.ail`; `git log --oneline 2b92cbb2 -- sim/loop/ \| wc -l` | only `1d07ec3d 2026-12-13 loop(L0a)`; 218 |
+| V4 | LL-18 replaced the `-4` rule with no version change | `sed -n 296,303p sim/loop/CONTRACT.md`; `sed -n 21p sim/loop/types.ail` | ":301 … a replacement under D-224, not a version"; `"loop-kernel-0.1.0"` |
+| V5 | Setup fields and the current values | `sed -n 135,184p;206,229p sim/loop/types.ail` | 22 fields; both constructors: `life true, beacons true, hotRadiators false, surveyRules 2, hopSpeeds true, chartFinds true, destRank "interest2", sweepCards true, voyageView true, holeHunt true, counselRules 1, societyRules 0, contactRules 1` |
+| V6 | `defaultSetup` usage | `git grep -ow defaultSetup -- sim \| wc -l`; `git grep -lw defaultSetup -- sim \| wc -l` | 251 uses in 17 files (the brief said 240 in 17) |
+| V7 | GameState field count | the AC-13 `awk` command | 45 (`seed … contact`, `state.ail:107`) |
+| V8 | `societyRules` is never read by the kernel | `git grep -nP 'setup\)?\.societyRules\b' -- 'sim/**/*.ail' \| grep -v _test`; control: the same for `contactRules` | `record.ail:105` only; control: `actions.ail:1269,1281`, `step.ail:1475,1491,1534,1593,1625` |
+| V9 | No strike flag or pace-of-life field in Setup | `sed -n 135,158p sim/loop/types.ail \| grep -ci 'strike\|pace'`; control `grep -c contactRules` on the same range | 0; 1 |
+| V10 | Today's canon header | `printf '1c\n1p\n1s\ny\n2\nhs\ny\nq\n' \| $A run … --entry play --args-json '{"seed":7,…,"setup":"canon-standard",…,"stars":"embedded"}' sim/tools/loop_play.ail`; `head -1 canon-7.ndjson`; `head -1 … \| tr -d "\\n" \| wc -c` | the line quoted in Problem §3, 311 bytes; transcript 743 lines, line 3 `loop-kernel-0.1.0 · setup canon-standard · …`; `grep -c loop-kernel` = 1; 90 s |
+| V11 | Chart checks that name an old catalogue id | an awk over `chart_test.ail` function bodies matching `catalogueAs\|measuredId()\|radioId()\|cellsId()` | 30 functions (`checkRg5` … `checkDr13`) |
+| V12 | The only gate replaying a legacy run | `grep -n legacy mk/loop.mk` | `:56-59` `legacy_dial_stapledon`, via `loop_run_events.ail` |
+| V13 | Mark's run is replayed by no gate | `git grep -n '20261214-115841\|playtests/loop-lab/mark' -- ':!design_docs/playtests'`; control: `git grep -n 20261216-105052 -- mk` | `loop-lab.md:909` only; control `mk/loop-views.mk:15,26` |
+| V14 | Fixture headers | `head -1` of `tui_golden.ndjson`, `voices_run.ndjson`, `views/20261216-105052-7.ndjson`, `legacy_dial_stapledon.ndjson` | `standard` with every flag; `standard`, universe and life; `canon-standard` with universe, life, beacons and no_hot_radiators only; `standard` with no universe |
+| V15 | Checks that set a legacy value | `grep -nP '<legacy values>' sim/loop/*_test.ail`, each line mapped to its enclosing function | loop 37 lines, chart 6, hunt 6, counsel 4, screens 2, interject 1, landing 1; functions listed in §7 |
+| V16 | Named-check counts | `grep -cE '^\s+\("[A-Za-z0-9]+", '` and `grep -c '^test "'` per file | loop 99/96, counsel 15/15, hunt 15/0, chart 9/62, landing 8/8, screens 2/30, society 22/22 |
+| V17 | `kindChart`/`quietSetup` sites | `grep -c 'kindChart()\|quietSetup()' sim/loop/loop_test.ail` | 39 |
+| V18 | The shell's silent fallbacks | `sed -n 584,613p sim/tools/loop_play.ail` | `:586` `Err(_) => embeddedId()`; `:597` `Err(_) => legacyUniverse()`; `:611` `Err(_) => { s \| universe: legacyUniverse(), life: false, …, contactRules: 0 }` |
+| V19 | `learnAllWith`'s parameter has a non-Setup caller | `sed -n 515,519p sim/loop/knowledge.ail`; `git grep -nP '\blearn\(' -- 'sim/loop/*.ail' \| grep -v '_test\|func learn'` | `learnAll = learnAllWith(…, false)`; `learn` has no non-test caller (empty; control: `:379` defines it) |
+| V20 | `sha256Hex` agrees across engines | `/tmp/i194probe/p.ail`: `substring(sha256Hex("loop-kernel-0.2.0"),0,16)` with `--strict-bytecode`, on the interpreter, and `shasum -a 256` | `248eb241cdf252f0` three times |
+| V21 | `scanAtRest`'s beacons parameter has other callers | `git grep -n 'scanAtRest(' -- 'sim/**/*.ail' \| grep -oE ', (true\|false\|s\.setup\.beacons)\)' \| sort \| uniq -c` | 23 `true`, 6 `false`, 5 `s.setup.beacons` (fold at the 5 Setup reads only) |
+| V22 | The firewall does not name Setup flags | `grep -ci 'setup\|hotRad\|surveyRules' tools/loop_firewall.sh` (control: `wc -l` = 332) | 0 |
+| V23 | Play default | `grep -n '^STARS ?=\|^SETUP ?=' mk/loop-tui.mk` (`:45`, `:46`) | `STARS ?= reach-100pc-4`; `SETUP ?= canon-$(DIFFICULTY)` |
+| V24 | `life: false` as quiet crew | `git grep -c "quiet()\|life: false\|quietSetup()" -- 'sim/loop/*_test.ail'` | hunt 17, interject 1, loop 29 |
+| V25 | Positive controls for AC-4 and AC-7 on the parent | the AC-4 and AC-7 commands run on `2b92cbb2` | AC-4 ids: 27 lines (`mk/loop-agent.mk:48,60`, `mk/loop-pictures.mk:81`, `mk/loop-tui.mk:139`, `mk/loop-views.mk:44`, `CONTRACT.md:809`, `loop_test.ail:994,1339,1340`, `society_test.ail:301`, `tools/loop_views_smoke.sh:27`, …); record.ail header keys 37; M2 fields 233; `destRank` 53; `testDilemmaAt` 7 |
