@@ -782,7 +782,7 @@ export type HindsightView = {
 --                  None without an orbit
 --   state          the planet state found at arrival (the eight state keys)
 --   oxygen, methane, redEdge  what its air and surface show at arrival (evidence.emissionAt)
---   source         "catalogued" | "synthesised" | "template" (the far field's host template)
+--   source         "catalogued" | "synthesised" | "cells" | "template" (the far field's host template)
 export type WorldLookView = {
   world: string,
   name: string,

@@ -48,10 +48,13 @@ export pure func tidalLockGyr(aAu: float, radiusEarth: float, mSun: float) -> Op
     Some(6.0 * pow(a, 6.0) * r * rigidityNm2() / (mp * ms * ms) * 10.0)
   }
 
--- Where the world's data came from: a catalogued planet, one synthesised around a real star, or
--- a far-field world around the host template (lab_source.templatePlanet, ids "far:...").
+-- Where the world's data came from: a catalogued planet, one synthesised around a real star,
+-- a seeded-cell star (ids "syn1:..."), or a far-field world around the host template (ids "far:...").
 pure func sourceOf(t: Target) -> string =
-  if t.catalogued then "catalogued" else if startsWith(t.world, "far:") then "template" else "synthesised"
+  if t.catalogued then "catalogued"
+  else if startsWith(t.host, "syn1:") then "cells"
+  else if startsWith(t.world, "far:") then "template"
+  else "synthesised"
 
 -- What the ship records of the world t, named name, on arriving at galaxy time tArrive.
 -- The star's age as the ship knows it (the published estimate, never the hidden true age): the

@@ -9,32 +9,35 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, measuredId, radioId, cellsId, catalogueKnown, radioRules, cellsRules, catalogueAs, navRows, rowOfStar, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, arrivalReport, biosphereAt)
 import stapledons/sim/data/presets (allPresets)
-import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged)
+import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
 import pkg/sunholo/worlds/history (History)
 import std/json (encode, jo, kv, js, jnum, jb, jn)
-import stapledons/sim/loop/actions (sweepStars, worldNameIn)
+import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
 import stapledons/sim/loop/state (GameState, origin)
-import stapledons/sim/loop/knowledge (literature)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName)
+import stapledons/sim/loop/knowledge (literature, fairWorld)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, QPlanet, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName)
 import stapledons/sim/data/detect (Suite, shipSuite)
-import pkg/sunholo/observe/belief (HostFGK)
+import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (range, nthOr, map, filter, flatMap, foldl, length, any, all, find, sortBy)
+import std/list (range, nthOr, map, filter, flatMap, foldl, length, any, all, find, sortBy, take)
 import std/map (fromList, member, insert)
 import std/math (intToFloat, log10)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/celestial/habitability (hzFluxes)
+import stapledons/sim/hindsight (captureAtCommit)
+import stapledons/sim/loop/biosphere (biosphereOf, viewOf)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
 import stapledons/sim/reach (ReachStar, flagDestination, imagingRadiusLy, reachRadiusLy, leafCoord)
 import stapledons/sim/worlds_model (StarRow, prepareHistoryDrawPlan, historyUniformsFromPlan)
-import pkg/sunholo/worlds/age (AgeNormal)
+import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, contains, compare)
@@ -242,8 +245,12 @@ export pure func chartVm(_u: int) -> string =
     ("CC-6", checkCc6()),
     ("CC-7", checkCc7()),
     ("CC-8", checkCc8()),
+    ("CC-9", checkCc9()),
+    ("CC-10", checkCc10()),
     ("CC-11", checkCc11()),
+    ("CC-12", checkCc12()),
     ("CC-13", checkCc13()),
+    ("CC-14", checkCc14()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7))
@@ -1402,6 +1409,224 @@ pure func checkCc13() -> bool =
     }
   }
 
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3b.3)
+
+pure func checkCc9() -> bool =
+  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
+    (Ok(cat3), Ok(cat2)) => {
+      let suite = shipSuite();
+      let p1 = posP1();
+      let prior = (literature()).predictive;
+      let sentence = "Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears.";
+      let namesOk = starNameIn(cat3, "syn1:10,0,0:0123456789") == "far star 0123456789"
+        && worldNameIn(cat3, "synth:syn1:10,0,0:0123456789:hz") == "far star 0123456789 · HZ world"
+        && hostNameIn(cat3, "syn1:10,0,0:0123456789") == "far star 0123456789"
+        && checkNamesAndAges();
+      let eventOk = contains(catalogueText(cat3, origin(), imagingRadiusLy()), sentence)
+        && not contains(catalogueText(fixture(), origin(), imagingRadiusLy()), "Beyond it no survey lists the stars")
+        && not contains(catalogueText(cat2, origin(), imagingRadiusLy()), "Beyond it no survey lists the stars");
+      let g7 = newGameIn(7, defaultSetup(), cat3);
+      let openOk = any(\e. e.kind == "catalogue" && contains(e.text, sentence), eventsOf(g7))
+        && all(\c. not contains(c.name, "syn1:"), (observe(g7)).candidates);
+      let tr0 = cdenseCellsTruth(1, cat3);
+      let rs = scanAtRest(tr0, 1, p1, 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let cellKnown = take(10, filter(\tg. startsWith(tg.host, "syn1:") && any(\wb. wb.world == tg.world, rs.scan.beliefs), rs.scan.truth.known));
+      let (arrOk, diffLumCnt) = foldl(\acc tg. {
+        let (allOk, dCnt) = acc;
+        match (find(\wb. wb.world == tg.world, rs.scan.beliefs), cellStarLookup(1, tr0.wParams, tg.host, re3RadiusLy())) {
+          (Some(wb), Some(cs)) => {
+            let snap = captureAtCommit(worldNameIn(cat3, tg.world), "", wb, tr0.preset, 0.0, 50.0);
+            match arrivalReport(rs.scan.truth, 1, snap, 50.0) {
+              None => (false, dCnt),
+              Some(hv) => match hv.look {
+                None => (false, dCnt),
+                Some(lk) => {
+                  let hz = hzFluxes(cs.row.teff);
+                  let insOk = match lk.insolationEarth {
+                    Some(ins) => ins >= hz.maximum && ins <= hz.runaway,
+                    None => false
+                  };
+                  let bioOk = match biosphereAt(rs.scan.truth, 1, tg, 50.0) {
+                    None => true,
+                    Some(bio) => {
+                      let wantBio = biosphereOf(1, tg, bio.stage, trueAgeYr(1, tg.host, AgeUnknown, cs.row.mSun) / 1.0e9);
+                      (viewOf(bio)).key == (viewOf(wantBio)).key
+                    }
+                  };
+                  let rowOk = lk.source == "cells"
+                    && lk.starTeffK == cs.row.teff
+                    && lk.starRadiusSun == cs.row.rSun
+                    && lk.starMassSun == cs.row.mSun
+                    && lk.starLuminositySun == cs.row.lSun
+                    && insOk
+                    && bioOk;
+                  let tplLum = luminosityIn(cat3, tg.host, tg.hostClass != HostM);
+                  (allOk && rowOk, dCnt + (if tplLum != cs.row.lSun then 1 else 0))
+                }
+              }
+            }
+          },
+          _ => (false, dCnt)
+        }
+      }, (true, 0), cellKnown);
+      namesOk && eventOk && openOk && length(cellKnown) > 0 && arrOk && diffLumCnt > 0
+    },
+    _ => false
+  }
+
+pure func checkCc10() -> bool =
+  match catalogueAs(fixture(), cellsId()) {
+    Err(_) => false,
+    Ok(cat3) => {
+      let suite = shipSuite();
+      let p1 = posP1();
+      let stareS = 500000000000.0;
+      let prior = (literature()).predictive;
+      let tr0 = cdenseCellsTruth(1, cat3);
+      let rs = scanAtRest(tr0, 1, p1, 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let pickOpt = find(\tg.
+        startsWith(tg.host, "syn1:")
+          && any(\wb. wb.world == tg.world, rs.scan.beliefs)
+          && match cellStarLookup(1, tr0.wParams, tg.host, re3RadiusLy()) {
+            Some(cs) => luminosityIn(cat3, tg.host, tg.hostClass != HostM) != cs.row.lSun,
+            None => false
+          }, rs.scan.truth.known);
+      let baskOk = match pickOpt {
+        None => false,
+        Some(tg) => match find(\wb. wb.world == tg.world, rs.scan.beliefs) {
+          None => false,
+          Some(wb) => {
+            let snap = captureAtCommit(worldNameIn(cat3, tg.world), "", wb, tr0.preset, 0.0, 50.0);
+            match arrivalReport(rs.scan.truth, 1, snap, 50.0) {
+              None => false,
+              Some(hv) => match hv.look {
+                None => false,
+                Some(lk) => {
+                  let tplLum = luminosityIn(cat3, tg.host, tg.hostClass != HostM);
+                  let g0 = newGameIn(1, defaultSetup(), cat3);
+                  let gArr = { g0 | pos: tg.pos, at: tg.world, atName: worldNameIn(cat3, tg.world),
+                    beliefs: rs.scan.beliefs, positions: rs.scan.positions, hindsights: [hv], lastHindsight: Some(hv) };
+                  let cellHereOk = match hereStar(gArr) {
+                    Some(h) => h.host == tg.host && h.name == hostNameIn(cat3, tg.host) && h.lSun == lk.starLuminositySun && h.lSun != tplLum,
+                    None => false
+                  };
+                  let fallbackOk = match hereStar({ gArr | hindsights: [], lastHindsight: None }) {
+                    Some(h) => h.lSun == tplLum,
+                    None => false
+                  };
+                  let catHereOk = match find(\p. isCatalogueId(p.host), g0.positions) {
+                    None => false,
+                    Some(wp) => {
+                      let fgk = match find(\b. b.world == wp.world, g0.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
+                      let fakeLk = { lk | world: wp.world, host: wp.host, starLuminositySun: 999.0 };
+                      let fakeHv = { hv | world: wp.world, look: Some(fakeLk) };
+                      let gCat = { g0 | pos: wp.pos, at: wp.world, atName: worldNameIn(cat3, wp.world), hindsights: [fakeHv], lastHindsight: Some(fakeHv) };
+                      match hereStar(gCat) {
+                        Some(h) => h.host == wp.host && h.lSun == luminosityIn(cat3, wp.host, fgk),
+                        None => false
+                      }
+                    }
+                  };
+                  let gEmb = newGame(7, defaultSetup());
+                  let embSolOk = match hereStar(gEmb) { Some(h) => h.host == "Sol" && h.lSun == 1.0, None => false };
+                  let embHereOk = match gEmb.positions {
+                    [] => false,
+                    wp :: _ => {
+                      let fgk = match find(\b. b.world == wp.world, gEmb.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
+                      let fakeLk = { lk | world: wp.world, host: wp.host, starLuminositySun: 999.0 };
+                      let fakeHv = { hv | world: wp.world, look: Some(fakeLk) };
+                      let gE2 = { gEmb | pos: wp.pos, at: wp.world, hindsights: [fakeHv], lastHindsight: Some(fakeHv) };
+                      match hereStar(gE2) {
+                        Some(h) => h.host == wp.host && h.lSun == luminosityIn(embedded(), wp.host, fgk),
+                        None => false
+                      }
+                    }
+                  };
+                  cellHereOk && fallbackOk && catHereOk && embSolOk && embHereOk
+                }
+              }
+            }
+          }
+        }
+      };
+      let imagedCellHz = filter(\wb. startsWith(wb.host, "syn1:") && any(\o. o.quantity == QPlanet && o.detected, wb.records), rs.scan.beliefs);
+      let (_, ts0) = lookTargets(tr0, 1, p1, imagingRadiusLy(), radioRestReachLy(suite, stareS));
+      let lookIds = fromList(map(\tg. (tg.world, true), ts0));
+      let rsRadio = scanAtRest(tr0, 1, p1, 0.0, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, false);
+      let radioOnlyCells = filter(\wb. startsWith(wb.host, "syn1:") && not member(lookIds, wb.world), rsRadio.scan.beliefs);
+      let fairOk = length(imagedCellHz) > 0 && all(fairWorld, imagedCellHz)
+        && length(radioOnlyCells) > 0 && all(\wb. not fairWorld(wb), radioOnlyCells);
+      baskOk && fairOk
+    }
+  }
+
+pure func checkCc12() -> bool =
+  match (catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId())) {
+    (Ok(cat2), Ok(cat3)) => {
+      let cat1 = fixture();
+      let suite = shipSuite();
+      let prior = (literature()).predictive;
+      let tr1 = newTruthIn(7, defaultSetup(), cat1);
+      let tr2 = newTruthIn(7, defaultSetup(), cat2);
+      let m1CellsNone = match tr1.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
+      let m2CellsNone = match tr2.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
+      let rs2P1 = scanAtRest(tr2, 7, posP1(), 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let m2ScanCellsNone = match rs2P1.scan.truth.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
+      let rulesOk = not cellsRules(cat1) && not cellsRules(cat2) && radioRules(cat2) && cellsRules(cat3);
+      let ins = map(input, keysFor());
+      let baseRun = { seed: 7, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "interest2", sweepCards: true, voyageView: true, holeHunt: true, counselRules: 1, stars: radioId(), inputs: [] };
+      let run1 = { baseRun | stars: measuredId() };
+      let run2 = baseRun;
+      let run2Steps = { baseRun | inputs: ins };
+      let run3 = { baseRun | stars: cellsId() };
+      let direct2 = replayDigest({ state: newGameIn(7, defaultSetup(), cat2), events: [], refusals: [] });
+      let direct2Steps = replayDigest(replayIn(7, defaultSetup(), cat2, ins));
+      let replay2Ok = match replayRunIn(run2, cat2) { Ok(rp) => replayDigest(rp) == direct2, Err(_) => false }
+        && match replayRunIn(run2Steps, cat2) { Ok(rp) => replayDigest(rp) == direct2Steps, Err(_) => false };
+      let refuse23 = match replayRunIn(run2, cat3) {
+        Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc-3",
+        Ok(_) => false
+      };
+      let refuse32 = match replayRunIn(run3, cat2) {
+        Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc-2",
+        Ok(_) => false
+      };
+      let refuse13 = match replayRunIn(run1, cat3) {
+        Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-3",
+        Ok(_) => false
+      };
+      let refuse31 = match replayRunIn(run3, cat1) {
+        Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc",
+        Ok(_) => false
+      };
+      m1CellsNone && m2CellsNone && m2ScanCellsNone && rulesOk && replay2Ok && refuse23 && refuse32 && refuse13 && refuse31
+    },
+    _ => false
+  }
+
+pure func checkCc14() -> bool = {
+  let suite = shipSuite();
+  let p1 = posP1();
+  let stareS = 500000000000.0;
+  let prior = (literature()).predictive;
+  let tr7 = newTruth(7, defaultSetup());
+  let measNone = match tr7.measured { None => true, Some(_) => false };
+  let tr0 = newTruth(1, defaultSetup());
+  let trEmb = { tr0 | wParams: cdense(tr0.wParams) };
+  let (trLook, tsEmb) = lookTargets(trEmb, 1, p1, 59.0, 100.0);
+  let roEmb = radioOnlyTargets(trLook, 1, p1, 0.0, 59.0, 100.0, tsEmb);
+  let rsEmb = scanAtRest(trEmb, 1, p1, 0.0, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, false);
+  let stillNone = (match trLook.measured { None => true, Some(_) => false })
+    && (match rsEmb.scan.truth.measured { None => true, Some(_) => false });
+  let noSyn = all(\t. not startsWith(t.host, "syn1:"), tsEmb)
+    && all(\t. not startsWith(t.host, "syn1:"), roEmb)
+    && all(\o. not startsWith(o.host, "syn1:"), rsEmb.radio)
+    && all(\wb. not startsWith(wb.host, "syn1:"), rsEmb.scan.beliefs)
+    && all(\p. not startsWith(p.host, "syn1:"), rsEmb.scan.positions)
+    && all(\t. not startsWith(t.host, "syn1:"), rsEmb.scan.truth.known);
+  checkEmbeddedUnchanged(7) && measNone && stillNone && noSyn
+}
+
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
 test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
@@ -1426,8 +1651,12 @@ test "CC-5 telescope ball beyond 326 ly" { checkCc5() }
 test "CC-6 dish hears cells losslessly" { checkCc6() }
 test "CC-7 known cell worlds and beacons" { checkCc7() }
 test "CC-8 sweep beyond 326 ly" { checkCc8() }
+test "CC-9 names, provenance and arrival" { checkCc9() }
+test "CC-10 basking and learning" { checkCc10() }
 test "CC-11 no far field in a new game" { checkCc11() }
+test "CC-12 M1 and M2 replay" { checkCc12() }
 test "CC-13 determinism and the memo" { checkCc13() }
+test "CC-14 embedded control" { checkCc14() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
 test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
 test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }

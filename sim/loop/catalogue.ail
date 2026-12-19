@@ -27,7 +27,7 @@ import std/math (floatToInt, round)
 import std/map (fromList, lookup, empty as emptyMap)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (startsWith)
+import std/string (startsWith, split)
 
 export pure func embeddedId() -> string = "embedded"
 export pure func measuredId() -> string = "reach-100pc"
@@ -131,10 +131,18 @@ export pure func rowIn(c: Catalogue, id: string) -> Option[StarRow] =
 
 -- ------------------------------------------------------------------ names (D-17: none invented)
 
+pure func syn1Name(id: string) -> string =
+  match split(id, ":") {
+    ["syn1", _, tok] => "far star ${tok}",
+    _ => id
+  }
+
 -- A star's readable name: names.json's, else the embedded row's (stars.starNames, through
--- stars.catalogueIds), else its catalogue id. The embedded catalogue keeps stars.starName.
+-- stars.catalogueIds), else its catalogue id (a syn1: cell star is "far star <10-hex>").
+-- The embedded catalogue keeps stars.starName.
 export pure func starNameIn(c: Catalogue, id: string) -> string =
   if not isMeasured(c) then starName(id)
+  else if startsWith(id, "syn1:") then syn1Name(id)
   else match lookup(c.names, id) {
     Some(n) => n,
     None => { let l = loopIdOrSelf(id); if l != id then starName(l) else id }
@@ -194,7 +202,8 @@ export pure func countWords(n: int) -> string = grouped(n)
 export pure func catalogueText(c: Catalogue, pos: Vec3, imagingLy: float) -> string = {
   let n = starCount(c);
   let near = length(starsWithin(c, pos, imagingLy));
-  "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years."
+  let tail = if cellsRules(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
+  "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years.${tail}"
 }
 
 pure func round0(x: float) -> int = floatToInt(round(x))

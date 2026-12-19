@@ -430,7 +430,14 @@ export pure func hereStar(s: GameState) -> Option[Here] =
     None => None,
     Some(wp) => {
       let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
-      Some({ host: wp.host, name: hostNameIn(s.stars, wp.host), lSun: luminosityIn(s.stars, wp.host, fgk) })
+      let fallback = luminosityIn(s.stars, wp.host, fgk);
+      let lSun = if startsWith(wp.host, "syn1:") then
+        match find(\h. match h.look { Some(lk) => lk.host == wp.host && lk.starLuminositySun > 0.0, None => false }, s.hindsights) {
+          Some(h) => match h.look { Some(lk) => lk.starLuminositySun, None => fallback },
+          None => fallback
+        }
+      else fallback;
+      Some({ host: wp.host, name: hostNameIn(s.stars, wp.host), lSun: lSun })
     }
   }
 

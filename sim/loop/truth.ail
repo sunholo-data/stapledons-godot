@@ -32,7 +32,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible, cellTargetsInBallAged, cellCandidatesNearAged)
+  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -849,12 +849,19 @@ export pure func biosphereAt(tr: Truth, seed: int, tg: Target, t: float) -> Opti
 -- (lab_source.trueAgeYr from the star's estimate and the same mass); a source without ages, the Sun's.
 pure func hostAgeGyr(tr: Truth, seed: int, tg: Target) -> float = match sourceAges(tr.src) {
   None => assumedAgeGyr(),
-  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tr, tg)) / 1.0e9
+  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tr, seed, tg)) / 1.0e9
 }
 -- The mass the source ages a host with: a catalogue row's mSun (lab_source.paramsForRow: 1 sun
--- where the row has none); a far-field host's template (lab_source.templateMassSun: 1 or 0.35).
-pure func hostMassSun(tr: Truth, tg: Target) -> float = match tr.measured {
-  Some(m) => match ageMassIn(m.cat, tg.host) { Some(x) => x, None => templateMass(tg) },
+-- where the row has none); a cell star's row (lab_source.cellStarLookup); a far-field host's
+-- template (lab_source.templateMassSun: 1 or 0.35).
+pure func hostMassSun(tr: Truth, seed: int, tg: Target) -> float = match tr.measured {
+  Some(m) =>
+    if startsWith(tg.host, "syn1:") then
+      match cellStarLookup(seed, tr.wParams, tg.host, re3RadiusLy()) {
+        Some(cs) => if cs.row.mSun > 0.0 then cs.row.mSun else templateMass(tg),
+        None => templateMass(tg)
+      }
+    else match ageMassIn(m.cat, tg.host) { Some(x) => x, None => templateMass(tg) },
   None => match filter(\r. r.id == tg.host, loopStarRows()) {
     r :: _ => if r.mSun > 0.0 then r.mSun else 1.0,
     [] => templateMass(tg)
@@ -879,12 +886,18 @@ pure func loopSummary(outcome: string, state: string, summary: string) -> string
   else if kindOfState(state) != "" then "${summary} Its life can be studied from orbit, by its light alone."
   else summary
 
--- The arrival's record of the world (look.ail), the star's light and size from the ship's catalogue.
-pure func lookOf(tr: Truth, tg: Target, name: string, tArrive: float) -> WorldLookView = match tr.measured {
+-- The arrival's record of the world (look.ail), the star's light and size from the ship's catalogue
+-- (or from the cell star's own row for a syn1: host).
+pure func lookOf(tr: Truth, seed: int, tg: Target, name: string, tArrive: float) -> WorldLookView = match tr.measured {
   None => lookAt(tg, name, tArrive),
   Some(m) => {
     let fgk = tg.hostClass != HostM;
-    lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
+    if startsWith(tg.host, "syn1:") then
+      match cellStarLookup(seed, tr.wParams, tg.host, re3RadiusLy()) {
+        Some(cs) => lookAtStar(tg, name, tArrive, (cs.row.rSun, cs.row.mSun), cs.row.lSun),
+        None => lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
+      }
+    else lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
   }
 }
 
@@ -912,7 +925,7 @@ export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArri
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
         outcomeSummary: loopSummary(outcomeKey(r.outcome), stateKey(r.actualState), r.outcomeSummary),
-        look: Some(lookOf(tr, tg, r.name, tArrive)),
+        look: Some(lookOf(tr, seed, tg, r.name, tArrive)),
         biosphere: match biosphereAt(tr, seed, tg, tArrive) { Some(b) => Some(viewOf(b)), None => None }
       })
     }
