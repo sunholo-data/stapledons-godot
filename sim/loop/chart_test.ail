@@ -14,7 +14,9 @@ import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farR
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/lab_source (mindsPossible, agedParamsFor, farFieldTechPool, coreRadiusLy, makeAgedCoreSource, queryStopTargets, dedupTargets, cellAgedHook, cellTargetsInBallAged, cellCandidatesNearAged, cellStarLookup, trueAgeYr)
 import stapledons/sim/cells (CellStar, re3RadiusLy, playWindowLoYr, playWindowHiYr, hasRareTraceInWindow, cellFullLeaf, cellFullLeafWith, cellRareCandidatesInShell, cellRareCandidatesNearWith)
-import stapledons/sim/census (observedIdentity)
+import stapledons/sim/census (observedIdentity, observedFor)
+import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
+import stapledons/sim/worlds_catalogue (rowOf)
 import std/crypto (sha256Hex)
 import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
 import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
@@ -260,7 +262,9 @@ export pure func chartVm(_u: int) -> string =
     ("EX-3-rows", checkEx3Rows()),
     ("EX-8-set", checkEx8Set()),
     ("EX-9-names", checkEx9Names()),
-    ("EX-15-names", checkEx15Names())
+    ("EX-15-names", checkEx15Names()),
+    ("EX-4", checkEx4()),
+    ("EX-5", checkEx5())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -1911,3 +1915,117 @@ test "EX-3 old rules unchanged (rows part)" { checkEx3Rows() }
 test "EX-8 what the ship knows (uninhabitableWorlds part)" { checkEx8Set() }
 test "EX-9 names (worldNameIn part)" { checkEx9Names() }
 test "EX-15 colon ids through every parser (names part)" { checkEx15Names() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4c.1)
+
+pure func eqOptFloatEx(a: Option[float], b: Option[float]) -> bool = match (a, b) {
+  (None, None) => true,
+  (Some(x), Some(y)) => x == y,
+  _ => false
+}
+
+pure func eqTargetEx(a: Target, b: Target) -> bool =
+  a.world == b.world
+    && a.host == b.host
+    && a.catalogued == b.catalogued
+    && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.pos.z == b.pos.z
+    && hostClassName(a.hostClass) == hostClassName(b.hostClass)
+    && a.teffK == b.teffK
+    && a.rSun == b.rSun
+    && eqOptFloatEx(a.aAu, b.aAu)
+    && eqOptFloatEx(a.radiusEarth, b.radiusEarth)
+    && eqOptFloatEx(a.periodD, b.periodD)
+    && a.rocky == b.rocky
+    && a.normal.x == b.normal.x && a.normal.y == b.normal.y && a.normal.z == b.normal.z
+    && encodeTargetHistoryCc(a) == encodeTargetHistoryCc(b)
+    && eqFloats(a.u, b.u)
+
+pure func eqTargetListEx(xs: [Target], ys: [Target]) -> bool = match (xs, ys) {
+  ([], []) => true,
+  (a :: ar, b :: br) => eqTargetEx(a, b) && eqTargetListEx(ar, br),
+  _ => false
+}
+
+pure func sortTargetsEx(ts: [Target]) -> [Target] =
+  sortBy(\a b. compare(a.world, b.world), ts)
+
+pure func planetFieldVal(p: ObservedPlanet, key: string) -> Option[float] =
+  match find(\kf. match kf { (k, _) => k == key }, p.fields) {
+    Some((_, f)) => Some(f.value),
+    None => None
+  }
+
+export pure func checkEx4() -> bool =
+  match (c4Res(), catalogueAs(fixture(), cellsId())) {
+    (Ok(c4), Ok(c3)) => {
+      let suite = shipSuite();
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let tr4 = newTruthIn(7, defaultSetup(), c4);
+      let tr3 = newTruthIn(7, defaultSetup(), c3);
+      let (_, ts4) = lookTargets(tr4, 7, origin(), imagingRadiusLy(), radR);
+      let (_, ts3) = lookTargets(tr3, 7, origin(), imagingRadiusLy(), radR);
+      let proxId = "Gaia DR3 5853498713190525696";
+      let trapId = "Gaia DR3 2635476908753563008";
+      let teegId = "Gaia DR3 35227046884571776";
+      let tauId = "Gaia DR3 2452378776434477184";
+      let proxIds = sortBy(compare, map(\t. t.world, filter(\t. t.host == proxId, ts4)));
+      let trapIds = sortBy(compare, map(\t. t.world, filter(\t. t.host == trapId, ts4)));
+      let teegTs = filter(\t. t.host == teegId, ts4);
+      let tauIds = sortBy(compare, map(\t. t.world, filter(\t. t.host == tauId, ts4)));
+      let atHosts = filter(\t. member(c4.planets, t.host), ts4);
+      let proxOk = eqStrings(proxIds, ["proxima-b", "proxima-c", "proxima-d"]);
+      let trapOk = eqStrings(trapIds, ["trappist-1b", "trappist-1c", "trappist-1d", "trappist-1e", "trappist-1f", "trappist-1g", "trappist-1h"]);
+      let teegOk = eqStrings(map(\t. t.world, teegTs), ["nasa-ps:Teegarden's Star b"])
+        && all(\t. t.teffK == 3034.0 && t.rSun == 0.12, teegTs);
+      let tauOk = eqStrings(tauIds, ["fixture:tauceti-hz"]);
+      let noSynthAtHosts = length(atHosts) == 12
+        && all(\t. t.catalogued && not startsWith(t.world, "synth:"), atHosts);
+      let aAuOk = all(\p. match find(\t. t.world == p.id, atHosts) {
+        Some(t) => eqOptFloatEx(t.aAu, planetFieldVal(p, "a_au")),
+        None => false
+      }, c4.planetList);
+      let other4 = sortTargetsEx(filter(\t. isCatalogueId(t.host) && not member(c4.planets, t.host), ts4));
+      let other3 = sortTargetsEx(filter(\t. isCatalogueId(t.host) && not member(c4.planets, t.host), ts3));
+      let othersEq = length(other4) > 0 && eqTargetListEx(other4, other3);
+      proxOk && trapOk && teegOk && tauOk && noSynthAtHosts && aAuOk && othersEq
+    },
+    _ => false
+  }
+
+export pure func checkEx5() -> bool =
+  match (c4Res(), catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId())) {
+    (Ok(c4), Ok(c2), Ok(c3)) => {
+      let c1 = fixture();
+      let oldEmpty = all(\cat. match (newTruthIn(7, defaultSetup(), cat)).measured {
+        Some(m) => length(m.catalogued) == 0,
+        None => false
+      }, [c1, c2, c3]);
+      let refRows = map(\s. rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(c4.planets, s.id)), fixtureStars());
+      let suite = shipSuite();
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let setups = [(7, defaultSetup()), (1, { defaultSetup() | universe: "dial:teeming" }), (7, { defaultSetup() | universe: "dial:teeming" })];
+      let casesOk = all(\sc. match sc {
+        (seed, setup) => {
+          let tr4 = newTruthIn(seed, setup, c4);
+          let (trLook, ball) = lookTargets(tr4, seed, origin(), imagingRadiusLy(), radR);
+          let refAll = queryStopTargets(makeAgedCoreSource(refRows, c4.planetList, None, catalogueStarAges()), seed, tr4.wParams, Some(tr4.preset.dial), origin(), reachRadiusLy() + 1.0, reachRadiusLy() + 1.0, 0.0, []);
+          let refPlanets = sortTargetsEx(filter(\t. member(c4.planets, t.host), refAll));
+          match trLook.measured {
+            None => false,
+            Some(m) => {
+              let catSorted = sortTargetsEx(m.catalogued);
+              let ballPlanets = sortTargetsEx(filter(\t. member(c4.planets, t.host), ball));
+              length(catSorted) == 12
+                && eqTargetListEx(ballPlanets, catSorted)
+                && eqTargetListEx(catSorted, refPlanets)
+            }
+          }
+        }
+      }, setups);
+      oldEmpty && casesOk
+    },
+    _ => false
+  }
+
+test "EX-4 measured hosts" { checkEx4() }
+test "EX-5 one world per star" { checkEx5() }
