@@ -254,11 +254,15 @@ export pure func floatAltitudeAtM(atmo: AtmoParams, meffKg: float) -> float =
   if not hasAtmosphere(atmo) || not inMassDomain(meffKg) || not inRadiusDomain(atmo.bubbleRadiusM) then 0.0
   else if atmo.isEarthTwin then {
     let rho = floatDensity(meffKg, atmo.bubbleRadiusM);
+    let rho86 = standardDensity1976(86000.0);
+    let rho100 = earthRhoAt100Km();
+    let rho110 = earthRhoAt110Km();
     if rho >= atmo.rhoGroundKgM3 then 0.0
-    else if rho >= standardDensity1976(86000.0) then standardFloatAltitude1976(meffKg, atmo.bubbleRadiusM)
+    else if rho >= rho86 then standardFloatAltitude1976(meffKg, atmo.bubbleRadiusM)
+    else if rho >= rho100 then 86000.0 + 14000.0 * log(rho86 / rho) / log(rho86 / rho100)
     else {
-      let clamped = maxF(earthRhoAt110Km(), minF(earthRhoAt100Km(), rho));
-      floatAltitudeM(clamped, earthRhoAt100Km(), earthRhoAt110Km())
+      let clamped = maxF(rho110, rho);
+      floatAltitudeM(clamped, rho100, rho110)
     }
   } else isothermalFloatAltitude(atmo.rhoGroundKgM3, atmo.tempK, atmo.gravityMs2, atmo.muKgMol, meffKg, atmo.bubbleRadiusM)
 

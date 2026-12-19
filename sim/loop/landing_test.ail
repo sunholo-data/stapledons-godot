@@ -15,7 +15,7 @@ import stapledons/sim/loop/landing (
   AtmoParams, earthTwinAtmo, airlessAtmo, alienAtmo, hasAtmosphere, isTooHotToStay,
   floatAltitudeAtM, canTouchDown, ladderSteps, ladderStepMassKg, ladderTotalTimeS,
   ladderBobPeriodS, touchdownSpeedMs, touchdownEnergyJ, liftOffSpeedMs, liftOffTimeS,
-  driveMassBelowFloatKg, deorbitToFloatBurn, climbFromFloatBurn, windHoldLoad,
+  driveMassBelowFloatKg, deorbitToFloatBurn, climbFromFloatBurn, orbitTransferMassKg, windHoldLoad,
   validateAltitudeTransition, netWeightN, socketAreaM2, socketDepthM, socketSlopeTan,
   maxHeldWindForceN, maxHeldWindSpeedMs, windSlides, slopeCanHold, crushDiscRadiusM,
   crushDiscAreaM2, crushDiscAreaHa, seawaterDensityKgM3, waterDraftM, waterDiveMassKg,
@@ -223,6 +223,8 @@ export pure func checkLandingLadder(seed: int) -> bool = {
   let eTouch = touchdownEnergyJ(earth.rhoGroundKgM3, r, earth.gravityMs2);
   let bobS = ladderBobPeriodS(earth);
   let h1kg = floatAltitudeAtM(earth, 1.0);
+  let h10kg = floatAltitudeAtM(earth, 10.0);
+  let h30kg = floatAltitudeAtM(earth, 30.0);
   let h1t = floatAltitudeAtM(earth, 1000.0);
   let h6892 = floatAltitudeAtM(earth, 6892.0);
   let h200t = floatAltitudeAtM(earth, 200000.0);
@@ -248,7 +250,18 @@ export pure func checkLandingLadder(seed: int) -> bool = {
         && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - (deorbitToFloatBurn(earth, 1000000.0, 1.0)).burn.massKg, 1.0e-10)
         && length(evs) == 1
         && length(s1.contact.records) == 1
-        && length(s1.contact.actEvidence) > 0,
+        && length(s1.contact.actEvidence) > 0
+        -- Double-landing from ground and landing mid-descent must be refused
+        && isErr(landAt(s1, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false))
+        && isErr(landAt({ s0 | altitude: "descending" }, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false)),
+    Err(_) => false
+  };
+  let from400Ok = match landAt({ s0 | altitude: "orbit400" }, earth, 0, "edge", 1.5, 1.0, "canopy", 20.0, false) {
+    Ok((s1, _)) => {
+      let db400 = (deorbitToFloatBurn(earth, 400000.0, 1.0)).burn.massKg;
+      let db1000 = (deorbitToFloatBurn(earth, 1000000.0, 1.0)).burn.massKg;
+      db400 < db1000 && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - db400, 1.0e-10)
+    },
     Err(_) => false
   };
   not canTouchDown(td, earth.rhoGroundKgM3, r)
@@ -261,6 +274,9 @@ export pure func checkLandingLadder(seed: int) -> bool = {
     && near(eTouch, 1.02e8, 5.0e6)
     && near(bobS, 251.0, 2.0)
     && near(h1kg / 1000.0, 104.9, 0.2)
+    -- 86-100 km log-linear interpolation is continuous and strictly monotone (no 14 km jump at 29.1 kg)
+    && h10kg > 86000.0 && h10kg < 100000.0
+    && h1kg > h10kg && h10kg > h30kg && h30kg > h1t && h1t > h6892 && h6892 > h200t
     && near(h1t / 1000.0, 62.06, 0.2)
     && near(h6892 / 1000.0, 46.3, 0.3)
     && near(h200t / 1000.0, 23.89, 0.2)
@@ -269,6 +285,7 @@ export pure func checkLandingLadder(seed: int) -> bool = {
     && isTooHotToStay(venus)
     && transOk
     && stepSeqOk
+    && from400Ok
 }
 
 -- AC5: lift-off climbs at 36.2 m/s (HB-155) for ~48 min; NO drive mass used below the float.
@@ -301,6 +318,29 @@ export pure func checkLiftNoBeam(seed: int) -> bool = {
             })
       }
   };
+  let waterLiftOk = match landAt(s0, earth, 0, "contrast", 1.5, 1.0, "open sea", 0.0, true) {
+    Err(_) => false,
+    Ok((onSea, _)) =>
+      onSea.altitude == "ground"
+        && onSea.contact.onWater
+        && isErr(stepAltitude(onSea, "orbit400", earth))
+        && (match liftOffFrom(onSea, earth, "orbit1000") {
+          Ok((in1000, _)) => {
+            let expectedKg = climbBurn.massKg + orbitTransferMassKg(earth, hf, 1000000.0, 1.0);
+            let transMatch = match validateAltitudeTransition(1, "docked", "float", "orbit1000", earth, 1.0) {
+              Ok(tr) => near(tr.driveMassKg, expectedKg, 1.0e-12),
+              Err(_) => false
+            };
+            in1000.altitude == "orbit1000"
+              && not in1000.contact.onWater
+              && near(in1000.meffKg, 1.0, 1.0e-9)
+              && in1000.tau > onSea.tau
+              && near(in1000.ledger.freeMassKg, onSea.ledger.freeMassKg - expectedKg, 1.0e-10)
+              && transMatch
+          },
+          Err(_) => false
+        })
+  };
   driveMassBelowFloatKg() == 0.0
     && near(vClimb, 36.2, 0.2)
     && near(tClimb / 60.0, 48.3, 0.5)
@@ -308,6 +348,7 @@ export pure func checkLiftNoBeam(seed: int) -> bool = {
     && near(climbBurn.massKg, 2.46e-5, 5.0e-7)
     && transOk
     && liftFlowOk
+    && waterLiftOk
 }
 
 -- AC6: landing card binds every field of §2.6 before commit; mass == OB-230 + OB-232.
