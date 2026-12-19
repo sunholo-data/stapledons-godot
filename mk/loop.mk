@@ -22,7 +22,10 @@ LOOP_TEST_FLAGS ?= --bytecode --strict-bytecode
 LOOP_TEST_ENGINE = $(if $(strip $(LOOP_TEST_FLAGS)),strict VM,interpreter)
 LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
 
-.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-rules-refusal loop-firewall loop-interp-test ci-loop
+.PHONY: loop-test loop-parity loop-replay-test loop-canon-golden loop-rules-print loop-rules-refusal loop-rules-bump loop-firewall loop-interp-test ci-loop
+
+loop-rules-bump: ## R3-LOOP-ONE-RULE-SET OR-9 (D-224): changed committed fingerprint requires a kernel version bump
+	@sh tools/loop_rules_bump.sh
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)
 	@$(LOOP_LONG_GUARD)
@@ -176,7 +179,7 @@ loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, 
 # loop-test out of ci-loop: the second loop shard). The engine comparisons
 # (loop-parity, loop-tui-parity, loop-chart-parity) and the named tests on the interpreter
 # (loop-interp-test) run nightly on play/loop-lab and in make test; nothing is dropped.
-ci-loop: $(if $(CI_SKIP_LOOP_TEST),,loop-test) loop-firewall loop-replay-test
+ci-loop: loop-rules-bump $(if $(CI_SKIP_LOOP_TEST),,loop-test) loop-firewall loop-replay-test
 ci-fast: $(if $(CI_NO_LOOP),,ci-loop)
 test: loop-test loop-parity loop-firewall loop-replay-test loop-interp-test
 
@@ -199,7 +202,7 @@ loop-hunt-test: ## R3-LOOP-SEARCH (D-217): the hunt for lone holes' named checks
 	@echo "loop-hunt-test: ok ($$(grep -c ' ok$$' .godot/tmp/loop-hunt-vm.log) named checks on the strict VM)"
 
 .PHONY: play-quick
-play-quick: ## D-186: the under-a-minute check before a change reaches Mark's next game
+play-quick: loop-rules-bump ## D-186: the under-a-minute check before a change reaches Mark's next game
 	@mkdir -p .godot/tmp; ls sim/loop/*.ail sim/tools/loop_play.ail | xargs -P 6 -n 1 $(AILANG) check > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry loopVm --args-json 0 sim/loop/loop_test.ail > .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "loop-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (named checks on the strict VM)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry counselVm --args-json 0 sim/loop/counsel_test.ail >> .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "counsel-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (the counsel's named checks on the strict VM)"; exit 1; }

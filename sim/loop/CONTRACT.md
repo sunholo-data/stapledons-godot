@@ -57,8 +57,8 @@ dish's band (`radioOnlyTargetsWith`) includes every catalogued planet in `(imgR,
 and planet hosts take the radio gate's exact path. The ship knows the published planets exist
 (`catalogued`) and which are uninhabitable from their published orbits and sizes
 (`Knowledge.uninhabitable`, `habitableIn`), while histories stay in `truth.ail` and measured
-planets do not enter `fairWorld` learning. Older catalogue ids (`embedded`, `reach-100pc`,
-`reach-100pc-2`, `reach-100pc-3`) stay byte-identical and replay under their header's `"stars"`.
+planets do not enter `fairWorld` learning. The other catalogue ids (`embedded`, `reach-100pc`,
+`reach-100pc-2`, `reach-100pc-3`) remain available to current-kernel games through `stars`.
 
 ## Setup
 
@@ -72,12 +72,12 @@ planets do not enter `fairWorld` learning. Older catalogue ids (`embedded`, `rea
 | `endAge` | float | The captain's age at which the run ends: 100 |
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
-| `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
-| `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
-| `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
-| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` (every setup since D-214): the banded interest order; `interest` (games begun before D-214): the first interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
-| `voyageView` | bool | Mark, 2026-12-17: a world the ship arrived at shows what arriving found (`FindView.found`) in place of the light's odds, the interest order ranks it by that (see "What arriving found"), and the View carries the voyage (`View.voyage`, see "The voyage"). On in every setup; the run header records it as `"voyage_view":true`, and a header without it (every run before) replays with none of it |
-| `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every setup; the run header records it as `"sweep_cards":true`, and a header without it (every run before D-209) replays with the D-196 sweep and no ageing cards |
+| `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in every canonical setup; false is a quiet-crew test hook for unrecorded games |
+| `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in every canonical setup |
+| `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every canonical setup |
+| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` is the banded interest order (D-214), used by every canonical setup. Unrecorded fixtures may use `interest` (the first interest order) or `kind` (minds, then life, then the habitable zone, each nearest first) |
+| `voyageView` | bool | Mark, 2026-12-17: a world the ship arrived at shows what arriving found (`FindView.found`) in place of the light's odds, the interest order ranks it by that (see "What arriving found"), and the View carries the voyage (`View.voyage`, see "The voyage"). On in every canonical setup |
+| `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every canonical setup |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -104,7 +104,7 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators only in a run recorded before D-197 (see "Basking"); `e` end the voyage (at Sol only); `@<world>` put a find on the chart (see "The finds and the chart") |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `e` end the voyage (at Sol only); `@<world>` put a find on the chart (see "The finds and the chart") |
 | `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `z` `Z` `d` `a` (each drops the plan, as a wait always has); `@<world>` (the plan stays) |
 | `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, study or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
@@ -176,21 +176,17 @@ Sun, Alpha Centauri A and Lalande 21185 alike), less at dimmer red dwarfs (Proxi
 are now essentially worthless, we remove").** At the physics price (demonstrated carbon-carbon
 radiators, 2.9 kg/m², NASA TM-4555) 1 % of the wall is 3.6 t and repays in about 173,000 years of
 rest; the canon's 1.5 kg a year would need 70 % of the wall, 256 t (`design_docs/planned/r3/loop-tech.md`).
-New games (`Setup.hotRadiators` false; the run header says `"no_hot_radiators":true`) offer no `u`
-and refuse it, and every rest keeps the 300 K trickle above. A header without that field was
-recorded before D-197 and replays with the project as it was played, as follows.
+Every canonical setup has `Setup.hotRadiators` false, so `u` is refused and every rest keeps the
+300 K trickle above.
 
 **Short legs at physics (D-200, Mark 2026-12-16).** A lens look's trip out and back, a survey tour's
 legs and its way back are flown at the speed that takes 30 days (Design), no slower than 0.01 c, and
 cost m_eff · 2 atanh β each (m_eff 1 kg; `actions.shortLeg`, observe survey.hopMassKg); a leg that
 would need more than the conserve-mass profile's 0.9 c keeps the profile. To the Sun's focal line
-(604 AU): 0.116 c, 0.23 kg and 30 days each way. New games (`Setup.surveyRules` 1 or more; the run header
-says `"survey_rules":1` or `2`) price so and learn from a sweep's absences; a header without the field was
-recorded before D-200 and replays at the 0.9 c floor without that learning. From D-201 (Mark
-2026-12-16) new games write `"survey_rules":2`: the galaxy estimate also reads an ended world's
-long-lived gas (CF4) as fading with the time since its end (`sunholo/observe` 0.8.0 `GasFade`,
-per universe; loop-lab §1.6 departure 19); a header with `"survey_rules":1` replays with the
-constant row.
+(604 AU): 0.116 c, 0.23 kg and 30 days each way. Every canonical setup (`Setup.surveyRules` 2)
+prices so and learns from a sweep's absences. From D-201 (Mark 2026-12-16) the galaxy estimate also
+reads an ended world's long-lived gas (CF4) as fading with the time since its end
+(`sunholo/observe` 0.8.0 `GasFade`, per universe; loop-lab §1.6 departure 19).
 
 **Hop speeds (D-201, Mark 2026-12-16).** The captain picks a short hop's speed. Every lens look and
 a star's deep survey are legal at three speeds (`actions.hopSpeeds`), each a rule for every leg of
@@ -200,12 +196,10 @@ fast (`<n>gf`, `Gf`; 10 days, 0.03 c) and slow (`<n>gs`, `Gs`; a year, 0.001 c).
 its reasons say the speed (`speed Design: 0.116 c each way (30 days a leg, no slower than 0.010 c)`).
 Through the Sun from Sol: fast 18.8 ship days, 20.0 Earth days, 1.46 kg; Design 59.6, 60.0, 0.47 kg;
 slow 2.00 years on both clocks, 0.038 kg. Design is listed first, then fast, then slow; the cheaper
-ones are offered only when affordable (a tour's Design always, as before). New games
-(`Setup.hopSpeeds` true; the run header says `"hop_speeds":true`) offer all three; a header without
-the field was recorded before D-201 and offers Design alone, its `choice` empty and its label and
-reasons as they were, so it replays byte for byte. Its own field, not a `survey_rules` version.
+ones are offered only when affordable (a tour's Design always, as before). Every canonical setup
+has `Setup.hopSpeeds` true.
 
-**The hot radiators, in runs recorded before D-197** (kind `build`, key `u`, while docked, once, when 20 kg is
+**The hot radiators, retained in unrecorded test games with `Setup.hotRadiators` true** (kind `build`, key `u`, while docked, once, when 20 kg is
 free): 20 kg of free mass becomes radiators and an energy store that run at **1,000 K** (RES-5,
 7.13 GW) from one ship year later, whatever the ship does meanwhile. No clock moves at the key.
 Then a rest keeps the canon's 1.50 kg a year at 0.1 AU from the Sun, 2.31 at Alpha Centauri A,
@@ -358,7 +352,7 @@ and `[x] back out`. D-201: when the look has speeds the card lists them, one row
 slow speed then the fast if Design is not affordable (`screens_test hopSpeedCard`; `loop-test
 hopSpeeds`). `G` at a star the same. `y` or Enter steps the key shown (`<n>g`, `<n>gf`, `<n>gs`); `x` or Esc backs out; any other key
 closes the card and does what it does. These are UI states only: the kernel's actions and the run
-record are unchanged, and a recorded `<n>g` replays as before. After the look the world stays picked
+record use the chosen speed's key. After the look the world stays picked
 and the screen says where the results are (the Bridge's "while away" line; the world's card on the
 Chart; the Log). A lensed world is marked `◉ lensed · the Sun, Earth year 4` under its row on the
 Chart and the Plans lists and `◉ lensed through the Sun's lens, Earth year 4: S/N 7.2e9` on its card
@@ -641,8 +635,8 @@ Mark, 2026-12-17 (D-200): *"the chart can list every find with the chart UI"*. A
 at the hole finds hundreds of worlds; the chart's twelve destinations cannot show them.
 
 **`View.finds`** (`view.findsOf`) lists every belief the ship holds whose position it knows, from its
-own records only (D-68). They are in the chart's own order (`Setup.destRank`): the interest order, or
-in a run recorded before it, minds, then life, then the habitable zone, each nearest first, then by id.
+own records only (D-68). They are in the chart's own order (`Setup.destRank`), the banded interest
+order in every canonical setup.
 Each is a `FindView`:
 
 | Field | Meaning |
@@ -656,7 +650,7 @@ Each is a `FindView`:
 | `lightAgeYears` | How old the newest light from it is now (Earth years) |
 | `livingNow`, `techNow` | The ship's chances of life and of minds now |
 | `chart` | Its key on the chart (`CandidateView.index`), or 0 when it is not a destination |
-| `found` | Option[`FoundView`]: what the ship's arrival found there (`Setup.voyageView`; see "What arriving found"); None where it has not arrived, and in a run recorded before it |
+| `found` | Option[`FoundView`]: what the ship's arrival found there (`Setup.voyageView`; see "What arriving found"); None where it has not arrived |
 
 JSON: `world host name kind sure host_class via signals distance_ly from_sol_ly light_age_years
 living_now tech_now chart`, and `found` (`life minds label title earth_years`) when there is one.
@@ -714,8 +708,8 @@ Only the ship's beliefs (D-68), the same numbers the rows show (life %, minds as
 exactly: no weight, no sum, nothing that depends on evaluation order, so the strict VM and the
 interpreter give the same list.
 
-**D-214, the banded order** (`destRank` `interest2`, every game begun since; `types.interestBeforeIn`).
-A game whose header says `interest` keeps the order above and replays as played.
+**D-214, the banded order** (`destRank` `interest2` in every canonical setup; `types.interestBeforeIn`).
+The unbanded `interest` order above remains available to unrecorded fixtures.
 
 1. a heard technosignature or leakage first;
 2. the chance of minds **by band**, highest first: factor-of-two bands of the figure the row shows
@@ -803,7 +797,7 @@ pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
 
 ## Run record (L0c)
 
-NDJSON. Line 1 is the header, then one line per input:
+NDJSON. Line 1 is the header with all seven keys in the order shown, then one line per input:
 
 ```
 {"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"a529491958e80445","setup":"sol","universe":"select","stars":"embedded"}
@@ -811,20 +805,24 @@ NDJSON. Line 1 is the header, then one line per input:
 {"kind":"input","key":"y","note":"pushing feels wrong here"}
 ```
 
-A header with `"life":true` was played with ship life; a header without it replays without, so a
-run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
-(loop-lab §1.6; `loop-test beaconsOffReplays`), `"chart_finds":true` (loop-real-chart M5: without
-it no `@` key is offered; `loop-test chartFinds`), `"dest_rank":"interest"` (without it the chart
-ranks its destinations by kind, then nearest, and the finds list opens on *kind*; `loop-test destRank`),
-`"sweep_cards":true` (D-209: without it the hole's sweep is D-196's and the captain's years raise
-no cards; `loop-test sweepGeneral`, `captainCards`), and `"voyage_view":true` (without it no `found`,
-no voyage lens, `V` does nothing and the interest order is as before; `make play-replay` on a run from
-before it).
+Only canonical setups are recordable (D-224). `runFor` resolves `setupFor(setup.setupId)`, applies
+the chosen universe and catalogue, and requires equality with the supplied Setup. An unknown
+id or any other difference yields
+`Err("not a recordable setup: <setupId> differs from setupFor(<setupId>) in <field list>")`.
+The header always includes `universe` and `stars`; the rest of the setup is derived from its id.
+Notes never reach `step`; a run replays identically with or without them.
 
-Notes are never passed to `step`; a run replays identically with or without them. The header's
-`universe` is the setup's mode; a header without one was recorded before the universe modes and
-replays as `dial:stapledon` (the writer also omits it for that mode, so such files stay byte for
-byte the same; `make loop-replay-test` replays one to its original events).
+`decodeRun` checks both kernel and rules fingerprint before reading universe, stars or inputs.
+Missing rules count as `none`. A different kernel or rules fingerprint yields the message from
+`record.refusalOf(kernel, rules)`:
+
+> recorded on loop-kernel-0.1.0 (rules none); this build is loop-kernel-0.2.0 (rules a529491958e80445): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played.
+
+`loop_play` checks the record first in replay, step and adopt, before reading keys or choosing a
+catalogue. A direct replay refused at that check prints `play-replay: <file>: <message>` to stderr
+and exits 3. A genuine replay mismatch exits 1. GNU Make exits 2 for either failing recipe.
+Step prints a JSON error and exits 1; adopt prints its diagnostic to stderr and exits 1.
+The voice corpus prints a rejected run's diagnostic and skips it.
 
 The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
 what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
@@ -834,9 +832,12 @@ reproduce is never written over, and a refusal writes nothing (eval F1; `make lo
 
 | Function | |
 |---|---|
-| `record.headerLine(seed, setup) -> string`, `record.inputLine(i: Input) -> string` | Encode |
+| `record.runFor(seed, setup, inputs: [Input]) -> Result[Run, string]` | Construct a checked canonical record |
+| `record.headerLine(seed, setup) -> Result[string, string]`, `record.inputLine(i: Input) -> string` | Encode, checking the setup for the header |
 | `record.encodeRun(r: Run) -> string`, `record.decodeRun(text) -> Result[Run, string]` | Whole file |
-| `record.replay(seed, setup, inputs: [Input]) -> Replayed` | `{ state, events, refusals }`: every input stepped in order; a refused input leaves the state unchanged and is listed |
+| `session.runLines(s: Session) -> Result[[string], string]`, `session.runText(s: Session) -> Result[string, string]` | Checked header, accepted inputs, pictures, cues and trailing notes. Both propagate the same setup error; text ends with a newline |
+| `session.kernelAgrees(s: Session, text: string) -> bool` | Checks that a decoded run replays on the session's catalogue to its View with zero refusals |
+| `record.replay(seed, setup, inputs: [Input]) -> Replayed`, `record.replayIn(seed, setup, cat, inputs) -> Replayed` | Unrecorded replay, also for quiet crew and overridden Setup fields: `{ state, events, refusals }`. Every input is stepped in order; a refused input leaves the state unchanged and is listed |
 
 `Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }`
 (A2: the question asked with `v`, and the words a voice said with the input, as recorded; replay hands
@@ -849,13 +850,26 @@ them to `stepVoice`, so a run with live voices replays offline byte for byte):
 With live voices the TUI's key log carries every voice as its own line after its key: `<voice {"text":…,"via":"live"}>`, or `<voice offline>`,
 so `make play-replay` replays it the same way.
 
- `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
+`Run = { seed: int, kernel: string, rules: string, setupId: string, universe: string, stars: string, inputs: [Input] }`.
 `record.universeKnown(u)` says whether a universe mode is valid.
 `record.setupFor(id)` maps a header's setup id back to a `Setup` (`sol`, `canon-standard`, `canon-hard`, `canon-harshest`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
-replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
+replays a decoded file in its header's universe on embedded stars; `record.replayRunIn(r, cat)`
+does the same on the supplied catalogue. An unknown setup id or a catalogue mismatch is an error.
+`record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
 is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+**Kernel version and rules pin (LL-21, D-224).** Every outcome change increments `n` in
+`loop-kernel-0.n.0` in the same commit, then requires a new `rulesFingerprint()` literal
+from `make loop-rules-print` and a refresh of the affected goldens and recording fixtures.
+`rulesPinned` checks the first 16 hex digits of SHA-256 over two embedded replay probes' final
+Views, events and refusals. `make loop-rules-bump`, part of `play-quick` and `ci-loop`, compares
+both committed literals at HEAD and its merge base with `origin/play/loop-lab`. Under CI it
+fetches missing history and fails if the base remains unavailable. A local run with no target ref
+may skip. Repeat the guard at committed HEAD. Neither the probe nor the guard proves unvisited
+hunt, landing, counsel or real-sky outcomes. Those changes also require the version increment,
+new pin and their named checks.
 
 ## Pictures of worlds (D-193, loop-lab §4.2)
 

@@ -1,6 +1,6 @@
 # R3-LOOP-ONE-RULE-SET: one current rule set, a versioned header, and no replay of old games (OR-1..OR-17)
 
-**Status:** Planned (design only; nothing built). Written by the mission loop in iteration 194 (2026-12-19) for charter row **LL-21**, "One current rule set: remove the compatibility flags".
+**Status:** M1 built (iteration 194, PR to `play/loop-lab`); M2 and M3 planned. Written by the mission loop in iteration 194 (2026-12-19) for charter row **LL-21**, "One current rule set: remove the compatibility flags".
 **Release:** R3, loop lab (D-185: the `sim/loop/` kernel and its TUI). Branch `mission/stapledon-iter194-ll21` from `origin/play/loop-lab` `2b92cbb2` (the Wave-2 merge #563). The PR targets `play/loop-lab`.
 **Priority:** P1. The charter says LL-21 comes next after LL-18. Every new rule today adds a `Setup` field, a header key and a test that pins the old behaviour. D-224 stops that.
 **Implements:** ledger **D-224** (Mark, attended 2026-12-19: "we dont have to worry about keeping compatbility with old games … during development"), the **LL-21** row, **D-185/D-186** (text first; `make play-quick` is the play gate), **D-218** (per-PR loop checks run on the strict VM only), and CLAUDE.md gate 6 (determinism: the same seed and inputs give a byte-identical game).
