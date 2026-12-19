@@ -804,7 +804,10 @@ pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: 
   let ages = catalogueStarAges();
   let live = filter(\r. if general then lifePossible(seed, tr.wParams, ages, r) else mindsPossible(seed, tr.wParams, ages, r), near);
   let real = populated(seed, tr.wParams, tr.preset.dial, live, hole, radiusLy);
-  let beyond = filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
+  let beyond = if cellsRules(m.cat) then
+    filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy))
+  else
+    filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
   real ++ beyond
 }
 
