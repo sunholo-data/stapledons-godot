@@ -1,0 +1,424 @@
+module stapledons/sim/loop/interject
+
+-- R3-LOOP-SEARCH H11 & H12 (design loop-search-and-advisors.md §B5, OQ-H8, OQ-H9, AC-H13, AC-H14;
+-- ledger D-7, D-67, D-68, D-113, D-217):
+--
+--   H11  Archive interjections: pure triggers from the View and ship records, cooled at least
+--        two ship years per kind; 2 to 5 pre-authored in-world candidates ("recall", "point",
+--        "doubt", "spire"); pure deterministic fallback pick; D-7 live-pick validation & replay
+--        codec; strictly in-world Spire/Archive voice (never fourth-wall Director/Orchestrator UI).
+--   H12  Memory Health in the loop (matching sim/archive_health.ail D-113: -1 per decade of ship
+--        time, -10 per black-hole zone entry, +12 per integrity pass, clamped 0..100). Smudged
+--        recalls occur ONLY below the damage threshold (75), a level wear alone over any playable
+--        voyage never reaches, and are seeded strictly from the ship's own records, never truth.
+--
+-- D-68 firewall: imports only ./types, ./voice, and std/*. Never imports truth.ail, state.ail,
+-- society.ail, cells.ail, or worlds/history.
+
+import ./types (View, VoyageView, SweepView, CoverageView, VoiceAsk, Event)
+import ./voice (hasDigit, accept)
+import std/list (map, filter, foldl, length, any, find, nthOr)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (contains, toLower, trim)
+import std/json (Json, jo, kv, js, jb, encode, decode, getString, getBool)
+
+-- ------------------------------------------------------------------ constants (Design, OQ-H8, OQ-H9, D-113)
+
+-- Per-kind cooldown: at least 2 ship years (OQ-H8).
+export pure func minCooldownYears() -> float = 2.0
+
+-- Dry-spell trigger threshold: 5 ship years with no new candidate (§B5).
+export pure func drySpellYears() -> float = 5.0
+
+-- High Spire resonance threshold for the in-world Spire tell (strategy doc D3.3, §B5).
+export pure func highResonanceThreshold() -> float = 0.7
+
+-- D-113 Memory Health (mirrored from sim/archive_health.ail; verified equal in interject_test.ail).
+export pure func startMemoryHealth() -> int = 100
+export pure func decadeWear() -> int = 1
+export pure func holeZoneLoss() -> int = 10
+export pure func integrityRepairPerPass() -> int = 12
+
+-- Damage threshold: errors occur ONLY strictly below this value.
+-- Over a 100-year captain lifespan (<= 7-10 decades) or even 200 ship years (20 decades),
+-- wear alone leaves health >= 80, never dropping below 75. Only repeated GR/hole-zone
+-- entries (e.g. 3 entries -> 70, or 2 entries + 6 decades -> 74) cross into damage.
+export pure func damageThreshold() -> int = 75
+
+-- ------------------------------------------------------------------ H12: Memory Health & smudged recalls
+
+pure func clampHealth(h: int) -> int = if h < 0 then 0 else if h > 100 then 100 else h
+
+export pure func memoryHealthOf(tauYears: float, holeEntries: int, repairPasses: int) -> int = {
+  let decades = if tauYears <= 0.0 then 0 else floatToInt(floor(tauYears / 10.0));
+  let zones = if holeEntries < 0 then 0 else holeEntries;
+  let repairs = if repairPasses < 0 then 0 else repairPasses;
+  clampHealth(startMemoryHealth() - decadeWear() * decades - holeZoneLoss() * zones + integrityRepairPerPass() * repairs)
+}
+
+export pure func isArchiveDamaged(health: int) -> bool = health < damageThreshold()
+
+-- A ship-record fact the Archive may recall (never derived from hidden truth).
+export type RecallFact = { recordId: string, label: string, earthYear: int, smudged: bool }
+
+-- Deterministic positive integer hash (pure, seed + inputCount only).
+pure func pickHash(seed: int, n: int) -> int = {
+  let s = if seed < 0 then 0 - seed else seed;
+  let k = if n < 0 then 0 - n else n;
+  let raw = ((s % 100003) * 31337 + (k % 100003) * 7919 + 104729) % 2147483647;
+  if raw < 0 then 0 - raw else raw
+}
+
+-- Smudge an Archive recall ONLY when Memory Health is strictly below damageThreshold().
+-- Healthy Archive: returns `rec` verbatim (smudged = false) — never wrong, only uncertain.
+-- Damaged Archive: deterministically misattributes to another ship record in `allRecs` (if >= 2)
+-- or shifts earthYear by a deterministic offset seeded from (seed, inputCount), never from truth.
+export pure func smudgeRecall(rec: RecallFact, allRecs: [RecallFact], health: int, seed: int, inputCount: int) -> RecallFact =
+  if not isArchiveDamaged(health) then { rec | smudged: false }
+  else {
+    let others = filter(\x. x.recordId != rec.recordId, allRecs);
+    let h = pickHash(seed, inputCount + 13);
+    if length(others) > 0 && (h % 2 == 0) then {
+      let chosen = nthOr(others, h % length(others), rec);
+      { rec | recordId: chosen.recordId, label: chosen.label, smudged: true }
+    } else {
+      let mag = 2 + (h % 11);
+      let delta = if (h / 11) % 2 == 0 then mag else 0 - mag;
+      let yr = if rec.earthYear + delta < 0 then 0 else rec.earthYear + delta;
+      { rec | earthYear: yr, smudged: true }
+    }
+  }
+
+-- ------------------------------------------------------------------ H11: types & state
+
+export type InterjectState = {
+  lastByKind: [(string, float)],
+  lastMindsExpected: Option[float],
+  lastUnswept: Option[float],
+  lastFoundHoles: int,
+  lastCandidateTau: float,
+  lastPickedId: string
+}
+
+export pure func emptyInterjectState() -> InterjectState = {
+  lastByKind: [],
+  lastMindsExpected: None,
+  lastUnswept: None,
+  lastFoundHoles: 0,
+  lastCandidateTau: 0.0,
+  lastPickedId: ""
+}
+
+-- Non-truth context built strictly from ship records (View + unread counts + Spire resonance).
+export type TriggerCtx = {
+  unreadNavLogs: int,
+  unreadArchiveLogs: int,
+  resonance: float,
+  milestoneCrossed: bool,
+  memoryHealth: int,
+  holeEntries: int,
+  repairPasses: int,
+  shipRecs: [RecallFact],
+  focusRec: Option[RecallFact]
+}
+
+export pure func defaultTriggerCtx() -> TriggerCtx = {
+  unreadNavLogs: 0,
+  unreadArchiveLogs: 0,
+  resonance: 0.0,
+  milestoneCrossed: false,
+  memoryHealth: startMemoryHealth(),
+  holeEntries: 0,
+  repairPasses: 0,
+  shipRecs: [],
+  focusRec: None
+}
+
+-- Pre-authored candidate template (§B5).
+-- kind: "recall" | "point" | "doubt" | "spire"
+export type InterjectCandidate = {
+  id: string,
+  kind: string,
+  trigger: string,
+  line: string,
+  smudged: bool
+}
+
+-- D-7 recorded live-AI selection (validated against the sim-legal candidate pool).
+export type LivePick = { candidateId: string, text: Option[string], via: string }
+
+export type InterjectResult = {
+  fired: bool,
+  trigger: string,
+  candidates: [InterjectCandidate],
+  picked: Option[InterjectCandidate],
+  recordedId: string,
+  text: string,
+  via: string,
+  fellBack: bool,
+  damaged: bool,
+  stopsSkip: bool,
+  memoryHealth: int,
+  archiveDamaged: bool,
+  state: InterjectState
+}
+
+-- ------------------------------------------------------------------ cooldowns & triggers
+
+pure func lastFiredAt(st: InterjectState, kind: string) -> Option[float] =
+  match find(\kv. match kv { (k, _) => k == kind }, st.lastByKind) {
+    Some((_, t)) => Some(t),
+    None => None
+  }
+
+export pure func isCooledDown(st: InterjectState, kind: string, nowTau: float) -> bool =
+  match lastFiredAt(st, kind) {
+    None => true,
+    Some(lastTau) => nowTau - lastTau >= minCooldownYears()
+  }
+
+pure func recordFired(st: InterjectState, kind: string, nowTau: float) -> InterjectState = {
+  let kept = filter(\kv. match kv { (k, _) => k != kind }, st.lastByKind);
+  { st | lastByKind: kept ++ [(kind, nowTau)] }
+}
+
+pure func unsweptOf(v: View) -> Option[float] =
+  match v.voyage {
+    Some(vg) => match vg.coverage { Some(c) => Some(c.unswept), None => None },
+    None => None
+  }
+
+pure func foundHolesOf(v: View) -> int =
+  match v.hunt { Some(h) => length(h.found), None => 0 }
+
+pure func hasEmptySweep(v: View) -> bool =
+  match v.voyage {
+    Some(vg) => any(\sw. sw.done >= 1.0 && sw.kept == 0, vg.sweeps),
+    None => false
+  }
+
+pure func hasDarkLensEvent(v: View) -> bool =
+  any(\e. e.kind == "dark_lens", v.recent)
+
+pure func isMilestoneDecision(v: View) -> bool =
+  match v.decision {
+    Some(d) => contains(toLower(d.title), "captain turns") || contains(toLower(d.id), "captain"),
+    None => false
+  }
+
+pure func crossedThreshold(prev: Option[float], cur: Option[float], thr: float) -> bool =
+  match (prev, cur) {
+    (Some(p), Some(c)) => p > thr && c <= thr,
+    _ => false
+  }
+
+-- Pure trigger check against View + InterjectState + TriggerCtx (zero truth, D-68).
+-- Returns all currently eligible trigger kinds (each respecting >= 2 ship years cooldown).
+export pure func eligibleTriggers(v: View, st: InterjectState, ctx: TriggerCtx) -> [string] = {
+  let nowTau = v.clocks.shipYears;
+  let unswept = unsweptOf(v);
+  let foundCount = foundHolesOf(v);
+  let t1 = if hasEmptySweep(v) && isCooledDown(st, "sweep_empty", nowTau) then ["sweep_empty"] else [];
+  let t2 = match st.lastMindsExpected {
+    Some(prev) => if prev > 0.0 && v.galaxy.mindsExpected <= 0.5 * prev && isCooledDown(st, "minds_halved", nowTau) then ["minds_halved"] else [],
+    None => []
+  };
+  let t3 = if crossedThreshold(st.lastUnswept, unswept, 0.75) && isCooledDown(st, "unswept_quarter", nowTau) then ["unswept_quarter"]
+    else if crossedThreshold(st.lastUnswept, unswept, 0.50) && isCooledDown(st, "unswept_half", nowTau) then ["unswept_half"]
+    else if crossedThreshold(st.lastUnswept, unswept, 0.25) && isCooledDown(st, "unswept_three_quarters", nowTau) then ["unswept_three_quarters"]
+    else [];
+  let t4 = if (foundCount > st.lastFoundHoles || hasDarkLensEvent(v)) && isCooledDown(st, "dark_lens", nowTau) then ["dark_lens"] else [];
+  let t5 = if nowTau - st.lastCandidateTau >= drySpellYears() && isCooledDown(st, "dry_spell", nowTau) then ["dry_spell"] else [];
+  let t6 = if (ctx.milestoneCrossed || isMilestoneDecision(v)) && isCooledDown(st, "milestone", nowTau) then ["milestone"] else [];
+  t1 ++ t2 ++ t3 ++ t4 ++ t5 ++ t6
+}
+
+-- ------------------------------------------------------------------ authored templates (digit-free, in-world)
+
+-- §B5 "point" line for unread department logs: never leaks what the logs hold.
+pure func unreadPointLine(ctx: TriggerCtx) -> string =
+  if ctx.unreadNavLogs > 0 then "Navigation has logs you have not read, Captain. Ask the pilot when the trust holds."
+  else if ctx.unreadArchiveLogs > 0 then "The archive desk holds marginal logs you have not read yet."
+  else "Check the quiet sectors on our own map before trusting a single empty pass."
+
+-- In-world Spire tell (never fourth-wall Director/Orchestrator UI).
+pure func spireTellLine(trigger: string) -> string =
+  if trigger == "dark_lens" then "The Spire hums softly in phase with the lens calibration ring. I log it as drift, for now."
+  else if trigger == "milestone" then "A faint amber harmonic lingers along the Spire wall tonight. I file it as thermal settling."
+  else "The Spire's tone drops a hair whenever I turn back to that quiet sector. I keep calling it a calibration fault."
+
+pure func recallLine(trigger: string, smudged: bool) -> string = {
+  let suffix = if smudged then " My earlier index for that entry may be slightly misfiled." else "";
+  if trigger == "dark_lens" then "Old astronomy weighed the first lone black hole by the way background stars shifted behind it, not by a flash of light.${suffix}"
+  else if trigger == "sweep_empty" then "A star's bright corona blinds a blind planet search; only a dark lens lets the ship sweep quiet sky cleanly.${suffix}"
+  else if trigger == "milestone" then "Earth's old catalogues marked Van Maanen's Star as a quiet white dwarf, though its glare remained hard to gauge.${suffix}"
+  else if trigger == "minds_halved" then "An empty sector lowers the estimate honestly; the sky is simply wider than one vantage can reach.${suffix}"
+  else "The first lone hole was found only after patient years of tracking bent starlight against distant fields.${suffix}"
+}
+
+pure func doubtLine(trigger: string) -> string =
+  if trigger == "minds_halved" then "My estimate leans on few worlds, Captain. Absence in one sphere does not settle the whole sky."
+  else if trigger == "sweep_empty" then "A clean null teaches us where minds are not hiding, nothing more. I would not call it certainty."
+  else if trigger == "dry_spell" then "Years pass quietly between strong shifts. I would rather admit silence than invent a sign."
+  else "Some of my entries leave wide margins here. Trust the instruments ahead of my voice."
+
+pure func pointLine(trigger: string, ctx: TriggerCtx) -> string =
+  if ctx.unreadNavLogs > 0 || ctx.unreadArchiveLogs > 0 then unreadPointLine(ctx)
+  else if trigger == "unswept_quarter" || trigger == "unswept_half" || trigger == "unswept_three_quarters" then
+    "Look at the unswept arc on the ship's coverage map. Another vantage would open fresh sky."
+  else if trigger == "dark_lens" then "Our own records carry the shift already. A second passage or a longer baseline will pin it down."
+  else "Our coverage map still holds wide silent stretches worth checking from a new station."
+
+-- Build the 2 to 5 sim-legal pre-authored candidate pool for a trigger (§B5, AC-H13).
+export pure func candidatePool(trigger: string, ctx: TriggerCtx, health: int, seed: int, inputCount: int) -> [InterjectCandidate] = {
+  let smudged = match ctx.focusRec {
+    Some(r) => (smudgeRecall(r, ctx.shipRecs, health, seed, inputCount)).smudged,
+    None => false
+  };
+  let base = [
+    { id: "${trigger}:recall", kind: "recall", trigger: trigger, line: recallLine(trigger, smudged), smudged: smudged },
+    { id: "${trigger}:point", kind: "point", trigger: trigger, line: pointLine(trigger, ctx), smudged: false },
+    { id: "${trigger}:doubt", kind: "doubt", trigger: trigger, line: doubtLine(trigger), smudged: false }
+  ];
+  let withSpire = if ctx.resonance >= highResonanceThreshold()
+    then base ++ [{ id: "${trigger}:spire", kind: "spire", trigger: trigger, line: spireTellLine(trigger), smudged: false }]
+    else base;
+  withSpire
+}
+
+-- ------------------------------------------------------------------ deterministic pick & D-7 live resolution
+
+export pure func pickCandidatePure(pool: [InterjectCandidate], seed: int, inputCount: int) -> Option[InterjectCandidate] =
+  match pool {
+    [] => None,
+    c :: _ => Some(nthOr(pool, pickHash(seed, inputCount) % length(pool), c))
+  }
+
+pure func findCandidate(pool: [InterjectCandidate], id: string) -> Option[InterjectCandidate] =
+  find(\c. c.id == id, pool)
+
+pure func interjectAsk(c: InterjectCandidate) -> VoiceAsk = {
+  purpose: "interject",
+  speaker: "archive",
+  name: "The Archive",
+  emotion: if c.kind == "spire" then "curious" else "neutral",
+  question: "",
+  context: [],
+  offline: c.line,
+  maxChars: 240
+}
+
+-- Resolve a pick under D-7:
+--   - live == None -> pure deterministic pick, via="offline", fellBack=false
+--   - live.candidateId NOT in pool -> deterministic fallback, via="offline", fellBack=true
+--   - live.candidateId IN pool -> accepted; optional live.text screened via voice.accept
+--     (no digits, no out-of-world wording, no truth secrets; rejected text falls back to c.line
+--     with damaged=true while keeping the valid recorded candidateId).
+export type ResolvedPick = {
+  picked: Option[InterjectCandidate],
+  recordedId: string,
+  text: string,
+  via: string,
+  fellBack: bool,
+  damaged: bool
+}
+
+export pure func resolveInterjectPick(pool: [InterjectCandidate], seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> ResolvedPick =
+  match pickCandidatePure(pool, seed, inputCount) {
+    None => { picked: None, recordedId: "", text: "", via: "offline", fellBack: false, damaged: false },
+    Some(fallback) => match live {
+      None => { picked: Some(fallback), recordedId: fallback.id, text: fallback.line, via: "offline", fellBack: false, damaged: false },
+      Some(lp) => match findCandidate(pool, lp.candidateId) {
+        None => { picked: Some(fallback), recordedId: fallback.id, text: fallback.line, via: "offline", fellBack: true, damaged: false },
+        Some(chosen) => match lp.text {
+          None => { picked: Some(chosen), recordedId: chosen.id, text: chosen.line, via: lp.via, fellBack: false, damaged: false },
+          Some(raw) => match accept(interjectAsk(chosen), raw, secrets) {
+            Ok(_) => { picked: Some(chosen), recordedId: chosen.id, text: trim(raw), via: lp.via, fellBack: false, damaged: false },
+            Err(_) => { picked: Some(chosen), recordedId: chosen.id, text: chosen.line, via: "offline", fellBack: false, damaged: true }
+          }
+        }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ D-7 record/replay JSON codec
+
+export pure func encodeInterjectPick(r: ResolvedPick) -> string =
+  encode(jo([
+    kv("kind", js("interject")),
+    kv("id", js(r.recordedId)),
+    kv("via", js(r.via)),
+    kv("fell_back", jb(r.fellBack)),
+    kv("damaged", jb(r.damaged))
+  ]))
+
+export pure func decodeInterjectPick(line: string) -> Option[LivePick] =
+  match decode(line) {
+    Err(_) => None,
+    Ok(j) => match (getString(j, "kind"), getString(j, "id"), getString(j, "via")) {
+      (Some("interject"), Some(id), Some(via)) => Some({ candidateId: id, text: None, via: via }),
+      _ => None
+    }
+  }
+
+-- ------------------------------------------------------------------ end-to-end evaluator
+
+pure func updateBaseline(st: InterjectState, v: View, fired: bool) -> InterjectState = {
+  let unswept = unsweptOf(v);
+  let nextMinds = if fired then Some(v.galaxy.mindsExpected)
+    else match st.lastMindsExpected {
+      None => Some(v.galaxy.mindsExpected),
+      Some(p) => Some(p)
+    };
+  { st |
+    lastMindsExpected: nextMinds,
+    lastUnswept: unswept,
+    lastFoundHoles: foundHolesOf(v)
+  }
+}
+
+-- Evaluate whether an Archive interjection fires for the current View & records (pure, D-68).
+-- Never stops a skip (§B4/§B6: stopsSkip is always false).
+export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx, seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> InterjectResult = {
+  let health = memoryHealthOf(v.clocks.shipYears, ctx.holeEntries, ctx.repairPasses);
+  let triggers = eligibleTriggers(v, st, ctx);
+  match triggers {
+    [] => {
+      fired: false,
+      trigger: "",
+      candidates: [],
+      picked: None,
+      recordedId: "",
+      text: "",
+      via: "offline",
+      fellBack: false,
+      damaged: false,
+      stopsSkip: false,
+      memoryHealth: health,
+      archiveDamaged: isArchiveDamaged(health),
+      state: updateBaseline(st, v, false)
+    },
+    trig :: _ => {
+      let pool = candidatePool(trig, ctx, health, seed, inputCount);
+      let res = resolveInterjectPick(pool, seed, inputCount, live, secrets);
+      let nextSt = recordFired(updateBaseline(st, v, true), trig, v.clocks.shipYears);
+      {
+        fired: true,
+        trigger: trig,
+        candidates: pool,
+        picked: res.picked,
+        recordedId: res.recordedId,
+        text: res.text,
+        via: res.via,
+        fellBack: res.fellBack,
+        damaged: res.damaged,
+        stopsSkip: false,
+        memoryHealth: health,
+        archiveDamaged: isArchiveDamaged(health),
+        state: { nextSt | lastPickedId: res.recordedId }
+      }
+    }
+  }
+}
