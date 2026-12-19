@@ -57,7 +57,7 @@ import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, 
 import std/math (log, exp)
 import std/string (split, startsWith, endsWith, formatFixed)
 import std/option (Option, Some, None)
-import std/map (fromList, member)
+import std/map (fromList, member, empty as emptyMap)
 import std/result (Result, Ok, Err)
 
 -- What one world or one arrival taught, per universe: the log probability of what was seen.
@@ -101,12 +101,13 @@ export type Knowledge = {
   classes: [AgeClass],
   placed: [string],
   trail: [float],
-  hunt: Hunt
+  hunt: Hunt,
+  uninhabitable: Map[string, bool]
 }
 
 pure func sumF(xs: [float]) -> float = foldl(\a x. a + x, 0.0, xs)
 pure func dot(a: [float], b: [float]) -> float = sumF(zipWith(\x y. x * y, a, b))
-pure func sterile() -> [float] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+export pure func sterile() -> [float] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 pure func flat() -> [float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
 pure func toBelief(v: [float]) -> Belief = {
@@ -279,7 +280,7 @@ export pure func ageClassError(k: Knowledge, host: string) -> float = match clas
 }
 pure func sharesFor(k: Knowledge, host: string) -> [[float]] = match classFor(k, host) { Some(c) => c.shares, None => k.shares }
 pure func paramsFor(k: Knowledge, host: string) -> [WorldParams] = match classFor(k, host) { Some(c) => c.params, None => map(\n. n.params, k.nodes) }
-pure func predictiveFor(k: Knowledge, host: string) -> [float] = match classFor(k, host) { Some(c) => c.predictive, None => k.predictive }
+export pure func predictiveFor(k: Knowledge, host: string) -> [float] = match classFor(k, host) { Some(c) => c.predictive, None => k.predictive }
 pure func groupsAt(k: Knowledge, host: string, ws: [float]) -> [MixtureGroup] = match classFor(k, host) { Some(c) => groupsIn(k, c, ws), None => groupsWith(k, ws) }
 pure func hostGroups(k: Knowledge, host: string) -> [MixtureGroup] = match classFor(k, host) { Some(c) => c.groups, None => k.groups }
 
@@ -320,7 +321,7 @@ export pure func literature() -> Knowledge {
   let disc = classOf(raw, parts, lives, [], discNodes());
   let ns = zipWith(\n p. { n | params: p }, raw, disc.params);
   withWeights({ nodes: ns, shares: disc.shares, runs: zipWith(\t xs. (t, length(xs)), times, byRun), rates: disc.rates,
-    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [], trail: [], hunt: emptyHunt() }, map(\n. n.weight, ns))
+    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [], trail: [], hunt: emptyHunt(), uninhabitable: emptyMap() }, map(\n. n.weight, ns))
 }
 
 -- ------------------------------------------------------------------ which worlds
@@ -333,6 +334,11 @@ pure func lastSegment(world: string) -> string =
 -- (worlds_model.extras builds every one NotHabitable). Any other id (a measured planet) is taken
 -- as possibly habitable.
 export pure func habitableWorld(world: string) -> bool = not startsWith(lastSegment(world), "sag13-")
+
+-- Published-uninhabitable measured planets are sterile in the ship's prior (M4, D-68);
+-- otherwise the slot rule holds. Empty on old catalogue ids.
+export pure func habitableIn(k: Knowledge, world: string) -> bool =
+  not member(k.uninhabitable, world) && habitableWorld(world)
 
 pure func censusSeen(wb: WorldBelief) -> bool = any(\o. o.quantity == QPlanet && o.detected, wb.records)
 
@@ -532,7 +538,7 @@ pure func groupsFor(k: Knowledge, world: string, host: string) -> [MixtureGroup]
 -- The prior a world's records update: sterile outside the habitable zone, else the predictive law
 -- of everything else the ship has seen, at the age the ship knows its star to be.
 export pure func priorFor(k: Knowledge, world: string, host: string) -> [float] =
-  if not habitableWorld(world) then sterile()
+  if not habitableIn(k, world) then sterile()
   else if any(\a. a.world == world, k.learned) then massOf(groupsFor(k, world, host))
   else predictiveFor(k, host)
 
@@ -557,7 +563,7 @@ export pure func predictAt(k: Knowledge, wb: Option[WorldBelief], lightAgeYears:
   else if not isYears(legEarthYears) then NoPrediction(BadTravelTime)
   else match wb {
     Some(b) =>
-      if not habitableWorld(b.world) then ExactLaw(toBelief(sterile()))
+      if not habitableIn(k, b.world) then ExactLaw(toBelief(sterile()))
       else predicted(propagateGroups(groupsFor(k, b.world, b.host), evidenceOf(b.hostClass, b.records), lightAgeYears + legEarthYears)),
     None => predicted(propagateGroups(hostGroups(k, "Sol"), flat(), lightAgeYears + legEarthYears))
   }

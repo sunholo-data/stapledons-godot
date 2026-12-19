@@ -21,13 +21,14 @@ import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import stapledons/sim/worlds_catalogue (rowOf)
 import std/crypto (sha256Hex)
 import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb, jn)
-import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar)
+import stapledons/sim/loop/actions (sweepStars, worldNameIn, hereStar, refreshOptions)
 import stapledons/sim/loop/state (GameState, origin)
-import stapledons/sim/loop/knowledge (literature, fairWorld)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, QPlanet, QLeakage, QBeacon, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
+import stapledons/sim/loop/knowledge (literature, fairWorld, habitableIn, priorFor, predictAt, sterile, predictiveFor)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, DirectImaging, Hint, QPlanet, QLeakage, QBeacon, beliefOf, observeAtRest, beaconsAtRest, radioRestReachLy, worldCandidates, targetHostClasses, hostClassName, lensLook, isTechnoQ)
+import stapledons/sim/finder (ExactLaw)
 import stapledons/sim/loop/lens (darkLens, darkLensRate, lensSettleYears)
 import stapledons/sim/data/detect (Suite, shipSuite)
-import pkg/sunholo/observe/belief (HostFGK, HostM)
+import pkg/sunholo/observe/belief (HostClass, HostFGK, HostM)
 import pkg/sunholo/worlds/dial (Params as WorldParams, zeroDial)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (range, nthOr, map, filter, flatMap, foldl, length, any, all, find, sortBy, take)
@@ -270,7 +271,9 @@ export pure func chartVm(_u: int) -> string =
     ("EX-5", checkEx5()),
     ("EX-10", checkEx10()),
     ("EX-6", checkEx6()),
-    ("EX-7", checkEx7())
+    ("EX-7", checkEx7()),
+    ("EX-8-prior", checkEx8Prior()),
+    ("EX-15-parsers", checkEx15Parsers())
   ], "chart-ok", "chart-BAD")
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-RADIO (M2a)
@@ -2277,3 +2280,122 @@ export pure func checkEx7() -> bool =
 
 test "EX-6 the gate" { checkEx6() }
 test "EX-7 the dish, lossless" { checkEx7() }
+
+-- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4e.1)
+
+pure func censusBeliefEx(world: string, host: string, hc: HostClass) -> WorldBelief = {
+  let rec: Observation = {
+    world: world, host: host, instrument: "telescope", method: DirectImaging,
+    quantity: QPlanet, detected: true, value: 1e-10, snr: 12.0, level: Hint,
+    lastLightYear: -10.0, falsePositiveNotes: []
+  };
+  beliefOf((literature()).predictive, world, host, hc, [rec])
+}
+
+pure func mkScopeTargetEx(world: string, host: string, name: string, sigs: [string]) -> ScopeTarget = {
+  world: world, host: host, name: name, sure: "hint", snr: Some(10.0),
+  distanceLy: 12.5, lightAgeYears: 12.5, signals: sigs,
+  livingNow: 0.1, techNow: 0.01, lensed: [], via: "imaged", hostClass: "M"
+}
+
+export pure func checkEx8Prior() -> bool =
+  match (c4Res(), catalogueAs(fixture(), cellsId())) {
+    (Ok(c4), Ok(c3)) => {
+      let k0 = literature();
+      let litEmpty = mapSize(k0.uninhabitable) == 0;
+      let s4 = newGameIn(7, defaultSetup(), c4);
+      let s3 = newGameIn(7, defaultSetup(), c3);
+      let k4 = s4.knowledge;
+      let k3 = s3.knowledge;
+      let trapHost = "Gaia DR3 2635476908753563008";
+      let proxHost = "Gaia DR3 5853498713190525696";
+      let mapSizesOk = mapSize(k3.uninhabitable) == 0
+        && mapSize(k4.uninhabitable) == length(uninhabitableWorlds(c4))
+        && mapSize(k4.uninhabitable) > 0;
+      let predTrap = predictiveFor(k4, trapHost);
+      let predProx = predictiveFor(k4, proxHost);
+      let nonSterilePred = not eqFloats(predTrap, sterile()) && not eqFloats(predProx, sterile());
+      let uninSterile = eqFloats(priorFor(k4, "trappist-1b", trapHost), sterile())
+        && eqFloats(priorFor(k4, "trappist-1c", trapHost), sterile())
+        && eqFloats(priorFor(k4, "trappist-1d", trapHost), sterile())
+        && eqFloats(priorFor(k4, "trappist-1h", trapHost), sterile())
+        && eqFloats(priorFor(k4, "proxima-c", proxHost), sterile())
+        && eqFloats(priorFor(k4, "proxima-d", proxHost), sterile());
+      let habPred = eqFloats(priorFor(k4, "trappist-1e", trapHost), predTrap)
+        && eqFloats(priorFor(k4, "trappist-1f", trapHost), predTrap)
+        && eqFloats(priorFor(k4, "trappist-1g", trapHost), predTrap)
+        && eqFloats(priorFor(k4, "proxima-b", proxHost), predProx);
+      let predAtUnin = match predictAt(k4, Some(censusBeliefEx("trappist-1b", trapHost, HostM)), 40.0, 50.0) {
+        ExactLaw(b) => b.sterile == 1.0 && b.microbial == 0.0 && b.complex == 0.0 && b.technological == 0.0,
+        _ => false
+      };
+      let fairFalseAll = length(c4.planetList) == 12
+        && all(\p. not fairWorld(censusBeliefEx(p.id, observedIdentity(p), HostM)), c4.planetList);
+      let fairPosCtrl = fairWorld(censusBeliefEx("synth:CNS5:3627:hz", "CNS5:3627", HostFGK));
+      let noneLearned = all(\l. not member(c4.planetNames, l.world), k4.learned);
+      let oldPriorOk = eqFloats(priorFor(k0, "synth:CNS5:3627:hz", "CNS5:3627"), predictiveFor(k0, "CNS5:3627"))
+        && eqFloats(priorFor(k3, "synth:unseen:hz", "CNS5:3627"), predictiveFor(k3, "CNS5:3627"))
+        && eqFloats(priorFor(k3, "synth:CNS5:3627:sag13-0", "CNS5:3627"), sterile());
+      litEmpty && mapSizesOk && nonSterilePred && uninSterile && habPred && predAtUnin
+        && fairFalseAll && fairPosCtrl && noneLearned && oldPriorOk
+    },
+    _ => false
+  }
+
+export pure func checkEx15Parsers() -> bool =
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
+      let s4 = newGameIn(7, { defaultSetup() | maxCandidates: 50 }, c4);
+      let k4 = s4.knowledge;
+      let perPlanetOk = length(c4.planetList) == 12 && all(\p. {
+        let hid = observedIdentity(p);
+        let habOk = match starOf(c4, hid) {
+          Some(host) => habitableIn(k4, p.id) == (habOf(rowOfStarIn(c4, host), p) != NotHabitable),
+          None => false
+        };
+        let fairOk = not fairWorld(censusBeliefEx(p.id, hid, HostM));
+        let sepNoneOk = (separationOf(c4, mkScopeTargetEx(p.id, hid, p.name, []))).basis != "hz";
+        let sepSpecOk = (separationOf(c4, mkScopeTargetEx(p.id, hid, p.name, ["o2"]))).basis != "hz";
+        habOk && fairOk && sepNoneOk && sepSpecOk
+      }, c4.planetList);
+      let bothClasses = any(\p. habitableIn(k4, p.id), c4.planetList)
+        && any(\p. not habitableIn(k4, p.id), c4.planetList);
+      let kWithColonUnin = { k4 | uninhabitable: insert(k4.uninhabitable, "nasa-ps:Hot Jup b", true) };
+      let colonUninOk = not habitableIn(kWithColonUnin, "nasa-ps:Hot Jup b");
+      let v4 = observe(s4);
+      let measFinds = filter(\f. member(c4.planetNames, f.world), v4.finds);
+      let measCands = filter(\c. member(c4.planetNames, c.world), v4.candidates);
+      let naturalViewOk = length(measFinds) > 0 && length(measCands) > 0
+        && all(\f. f.name == worldNameIn(c4, f.world) && not contains(f.name, "nasa-ps:") && not contains(f.name, "fixture:"), measFinds)
+        && all(\c. c.name == worldNameIn(c4, c.world) && not contains(c.name, "nasa-ps:") && not contains(c.name, "fixture:"), measCands);
+      -- Also verify a detected nasa-ps: colon id specifically through both FindView and CandidateView
+      let teegId = "nasa-ps:Teegarden's Star b";
+      let teegHost = "Gaia DR3 35227046884571776";
+      let teegViewOk = match starOf(c4, teegHost) {
+        None => false,
+        Some(ts) => {
+          let wb = censusBeliefEx(teegId, teegHost, HostM);
+          let wp = { world: teegId, host: teegHost, pos: ts.pos };
+          let sWithTeeg = refreshOptions({ s4 |
+            beliefs: wb :: filter(\b. b.world != teegId, s4.beliefs),
+            positions: wp :: filter(\p. p.world != teegId, s4.positions)
+          });
+          let vTeeg = observe(sWithTeeg);
+          let findOk = match find(\f. f.world == teegId, vTeeg.finds) {
+            Some(f) => f.world == teegId && f.name == "Teegarden's Star b" && not contains(f.name, "nasa-ps:"),
+            None => false
+          };
+          let candOk = match find(\c. c.world == teegId, vTeeg.candidates) {
+            Some(c) => c.world == teegId && c.name == "Teegarden's Star b" && not contains(c.name, "nasa-ps:"),
+            None => false
+          };
+          findOk && candOk
+        }
+      };
+      perPlanetOk && bothClasses && colonUninOk && naturalViewOk && teegViewOk
+    }
+  }
+
+test "EX-8 what the ship knows (prior part)" { checkEx8Prior() }
+test "EX-15 colon ids through every parser (knowledge, scope, View parts)" { checkEx15Parsers() }
