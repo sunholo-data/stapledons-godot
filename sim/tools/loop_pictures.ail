@@ -1,30 +1,112 @@
 module stapledons/sim/tools/loop_pictures
 
--- D-193 step 0 (loop-lab §4.1 "Pictures of worlds"): `make loop-pictures`, a measurement, not a
--- gate. Is there enough variety in what the kernel knows of a world to make unique pictures? Per
--- seed, every world the kernel's universe holds near Sol and in the far field (the census
--- loop_minds counts), the ones with life at Earth year 0, their arrival look (sim/loop/look.ail,
--- the same record an arrival gives) and its picture conditions and key (sim/loop/picture.ail).
--- Reports how many living worlds there are, from which source (catalogued, synthesised around a
--- real star, the far field's host template), how the buckets are spread, and how many distinct
--- picture keys they make. Reads the hidden truth, so it is an offline evaluator, never a client.
+-- D-193 step 0 (loop-lab §4.1 "Pictures of worlds") and R3-LOOP-VIEW-BANK M0 (loop-view-bank.md
+-- §3.7, §M0): `make loop-pictures`, a measurement, not a gate. Per seed, every world the kernel's
+-- universe holds near Sol and in the far field (the census loop_minds counts), the ones with life
+-- at Earth year 0, their arrival look (sim/loop/look.ail), their seeded biosphere (truth.biosphereAt),
+-- and their keys:
+--   - orbit (no traits): world-picture/3 with traits=none (the pre-D-194 baseline)
+--   - orbit (with traits): world-picture/3 with the D-194 orbit-visible biosphere buckets
+--   - record: world-record/1 (loop-view-bank.md §3.1) from recorded signals only
+--   - zoom: zoom/1 (loop-view-bank.md §3.8) chained region -> landscape -> ground -> individual
+--     for site 0 (one Orbital Survey) and all 3 sites (survey + study year)
+-- Prints bucket spreads, distinct counts, and the game-by-game hit-rate curve as the corpus grows
+-- in seed order. Uses std/map for O(n log n) counting so 200 seeds run cleanly. Reads the hidden
+-- truth, so it is an offline evaluator, never a client.
 import stapledons/sim/loop/types (Setup, canonSetup, WorldLookView)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/state (origin)
-import stapledons/sim/loop/truth (Truth)
+import stapledons/sim/loop/truth (Truth, biosphereAt)
+import stapledons/sim/loop/biosphere (viewOf as bioViewOf)
 import stapledons/sim/loop/look (lookAt)
-import stapledons/sim/loop/picture (Cond, conditions, keyOf, livingState, promptOf, canonical)
+import stapledons/sim/loop/picture (Cond, BioKey, conditions, conditionsWith, livingState, promptOf, canonical, starBucket, daylightTint, sizeBucket, lightBucket)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/lab_source (queryStopTargets)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
 import pkg/sunholo/celestial/kepler (norm)
 import std/list (map, filter, flatMap, foldl, length, range, any, take, sortBy)
-import std/string (join, padLeft, formatFixed)
+import std/map as M
+import std/option (Option, Some, None)
+import std/string (join, padLeft, formatFixed, compare)
 import std/io (println)
 
 export type Args = { seeds: int, universe: string, near: float }
 
-type Row = { seed: int, look: WorldLookView, conds: [Cond], key: string, distLy: float }
+type Row = {
+  seed: int,
+  look: WorldLookView,
+  condsNoTraits: [Cond],
+  condsTraits: [Cond],
+  keyNoTraits: string,
+  keyTraits: string,
+  recordKey: string,
+  recordCanon: string,
+  zoomSite0: [string],
+  zoomAllSites: [string],
+  distLy: float
+}
+
+pure func bucketOf(bs: [(string, string)], name: string) -> string =
+  match filter(\b. { let (n, _) = b; n == name }, bs) { (_, v) :: _ => v, [] => "-" }
+
+pure func recordSignals(l: WorldLookView) -> [string] = {
+  let air = if l.oxygen && l.methane then ["o2-ch4"] else if l.oxygen then ["o2"] else [];
+  let re = if l.redEdge then ["red-edge"] else [];
+  sortBy(\a b. compare(a, b), air ++ re)
+}
+
+pure func recordCanonicalOf(l: WorldLookView) -> string = {
+  let st = starBucket(l.starTeffK);
+  let seen = match recordSignals(l) { [] => "none", xs => join("+", xs) };
+  join("|", [
+    "world-record/1",
+    "star=${st}",
+    "tint=${daylightTint(st)}",
+    "size=${sizeBucket(l.radiusEarth)}",
+    "light=${lightBucket(l.insolationEarth)}",
+    "turn=unknown",
+    "seen=${seen}",
+    "lights=none",
+    "gas=none"
+  ])
+}
+
+pure func worksBucket(state: string) -> string = match state {
+  "technological" => "industrial",
+  "pretech" => "settled",
+  "remnant" => "ruins",
+  "ecocide" => "burned",
+  _ => "none"
+}
+
+pure func siteKind(site: int, state: string) -> string =
+  if site == 0 then "heartland"
+  else if site == 1 then "edge"
+  else if state == "technological" || state == "remnant" || state == "ecocide" || state == "pretech" then "works"
+  else "contrast"
+
+pure func zoomKey(parent: string, rung: string, site: int, kind: string, subject: string) -> string =
+  "zoom/1|parent=${parent}|rung=${rung}|site=${show(site)}|kind=${kind}|subject=${subject}"
+
+pure func zoomKeysForSite(orbitKey: string, state: string, bs: [(string, string)], site: int) -> [string] = {
+  let kind = siteKind(site, state);
+  let biome = bucketOf(bs, "biome");
+  let colour = bucketOf(bs, "colour");
+  let realm = bucketOf(bs, "realm");
+  let works = worksBucket(state);
+  let body = bucketOf(bs, "body");
+  let flight = bucketOf(bs, "flight");
+  let mode = bucketOf(bs, "mode");
+  let sRegion = "biome:${biome},colour:${colour},realm:${realm}";
+  let sLand = "${sRegion},works:${works}";
+  let sGround = "${sLand},gravity:earth,flight:${flight}";
+  let sInd = "body:${body},gravity:earth,flight:${flight},mode:${mode}";
+  let kRegion = zoomKey(orbitKey, "region", site, kind, sRegion);
+  let kLand = zoomKey(kRegion, "landscape", site, kind, sLand);
+  let kGround = zoomKey(kLand, "ground", site, kind, sGround);
+  let kInd = zoomKey(kGround, "individual", site, kind, sInd);
+  [kRegion, kLand, kGround, kInd]
+}
 
 pure func censusOf(tr: Truth, seed: int) -> [Target] =
   queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), origin(), imagingRadiusLy(), radioRadiusLy(), 1.0e9, tr.farPool)
@@ -34,44 +116,169 @@ pure func rowsOf(setup: Setup, seed: int) -> [Row] = {
   let ts = censusOf(s.truth, seed);
   flatMap(\t. {
     let l = lookAt(t, t.world, 0.0);
-    if livingState(l.state) then { let cs = conditions(l); [{ seed: seed, look: l, conds: cs, key: keyOf(cs), distLy: norm(t.pos) }] } else []
+    if livingState(l.state) then {
+      let bioOpt = biosphereAt(s.truth, seed, t, 0.0);
+      let (bioKeyOpt, bs) = match bioOpt {
+        Some(b) => { let bv = bioViewOf(b); (Some({ schema: bv.schema, buckets: bv.buckets }), bv.buckets) },
+        None => (None, [])
+      };
+      let csNo = conditions(l);
+      let csTr = conditionsWith(l, bioKeyOpt);
+      let kNo = canonical(csNo);
+      let kTr = canonical(csTr);
+      let rCanon = recordCanonicalOf(l);
+      let rKey = rCanon;
+      let z0 = zoomKeysForSite(kTr, l.state, bs, 0);
+      let zAll = z0 ++ zoomKeysForSite(kTr, l.state, bs, 1) ++ zoomKeysForSite(kTr, l.state, bs, 2);
+      [{
+        seed: seed,
+        look: l,
+        condsNoTraits: csNo,
+        condsTraits: csTr,
+        keyNoTraits: kNo,
+        keyTraits: kTr,
+        recordKey: rKey,
+        recordCanon: rCanon,
+        zoomSite0: z0,
+        zoomAllSites: zAll,
+        distLy: norm(t.pos)
+      }]
+    } else []
   }, ts)
 }
 
-pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
-pure func countOf(x: string, xs: [string]) -> int = length(filter(\y. y == x, xs))
+pure func bump(m: M.Map[string, int], k: string) -> M.Map[string, int] =
+  match M.lookup(m, k) {
+    Some(n) => M.insert(m, k, n + 1),
+    None => M.insert(m, k, 1)
+  }
+
+pure func countsOf(xs: [string]) -> M.Map[string, int] =
+  foldl(\acc x. bump(acc, x), M.empty(), xs)
+
+pure func addAll(m: M.Map[string, bool], xs: [string]) -> M.Map[string, bool] =
+  foldl(\acc x. M.insert(acc, x, true), m, xs)
+
 pure func valueOf(cs: [Cond], n: string) -> string = match filter(\c. c.name == n, cs) { c :: _ => c.value, [] => "?" }
 
 -- "value n" pairs of one condition over the rows, most common first.
 pure func spread(rows: [Row], n: string) -> string = {
-  let vs = map(\r. valueOf(r.conds, n), rows);
-  let us = sortBy(\a b. countOf(b, vs) - countOf(a, vs), uniq(vs));
-  "${padLeft(n, 7, " ")}: ${join(", ", map(\u. "${u} ${show(countOf(u, vs))}", us))}"
+  let cm = countsOf(map(\r. valueOf(r.condsTraits, n), rows));
+  let pairs = sortBy(\a b. { let (_, ca) = a; let (_, cb) = b; cb - ca }, M.toList(cm));
+  "${padLeft(n, 7, " ")}: ${join(", ", map(\p. { let (u, c) = p; "${u} ${show(c)}" }, take(8, pairs)))}"
+}
+
+pure func hitPct(total: int, distinct: int) -> string =
+  if total == 0 then "  -  " else "${formatFixed(100.0 * intToFloat(total - distinct) / intToFloat(total), 1)}%"
+
+pure func uniquePct(total: int, distinct: int) -> string =
+  if total == 0 then "" else " (${formatFixed(100.0 * intToFloat(distinct) / intToFloat(total), 1)}% unique, ${hitPct(total, distinct)} cache hit)"
+
+pure func topKeys(label: string, items: [(string, string)]) -> [string] = {
+  let cm = countsOf(map(\p. { let (k, _) = p; k }, items));
+  let canonMap = foldl(\acc p. { let (k, c) = p; if M.member(acc, k) then acc else M.insert(acc, k, c) }, M.empty(), items);
+  let top = take(5, sortBy(\a b. { let (_, ca) = a; let (_, cb) = b; cb - ca }, M.toList(cm)));
+  ["  commonest ${label}:"] ++ map(\p. {
+    let (k, c) = p;
+    let canon = match M.lookup(canonMap, k) { Some(x) => x, None => k };
+    "    ${show(c)} x ${canon}"
+  }, top)
 }
 
 pure func block(title: string, rows: [Row]) -> [string] = {
-  let keys = map(\r. r.key, rows);
-  let distinct = uniq(keys);
-  let top = take(5, sortBy(\a b. countOf(b, keys) - countOf(a, keys), distinct));
-  let share = if length(rows) == 0 then "" else " (${formatFixed(100.0 * intToFloat(length(distinct)) / intToFloat(length(rows)), 1)}% unique)";
-  ["", "== ${title}: ${show(length(rows))} living worlds, ${show(length(distinct))} distinct picture keys${share}",
+  let n = length(rows);
+  let noTr = M.size(countsOf(map(\r. r.keyNoTraits, rows)));
+  let wiTr = M.size(countsOf(map(\r. r.keyTraits, rows)));
+  let rec = M.size(countsOf(map(\r. r.recordKey, rows)));
+  let z0Total = n * 4;
+  let z0Dist = M.size(countsOf(flatMap(\r. r.zoomSite0, rows)));
+  let zAllTotal = n * 12;
+  let zAllDist = M.size(countsOf(flatMap(\r. r.zoomAllSites, rows)));
+  let srcMap = countsOf(map(\r. r.look.source, rows));
+  let srcPairs = sortBy(\a b. { let (_, ca) = a; let (_, cb) = b; cb - ca }, M.toList(srcMap));
+  ["", "== ${title}: ${show(n)} living worlds",
+   "  orbit (no traits):  ${show(noTr)} distinct${uniquePct(n, noTr)}",
+   "  orbit (traits):     ${show(wiTr)} distinct${uniquePct(n, wiTr)}",
+   "  record (lens/1):    ${show(rec)} distinct${uniquePct(n, rec)}",
+   "  zoom (site 0, 4r):  ${show(z0Dist)} distinct / ${show(z0Total)} earned${uniquePct(z0Total, z0Dist)}",
+   "  zoom (3 sites, 12r): ${show(zAllDist)} distinct / ${show(zAllTotal)} earned${uniquePct(zAllTotal, zAllDist)}",
    spread(rows, "star"), spread(rows, "light"), spread(rows, "size"), spread(rows, "spin"), spread(rows, "life"), spread(rows, "air"), spread(rows, "cover"),
-   "  source: ${join(", ", map(\u. "${u} ${show(countOf(u, map(\r. r.look.source, rows)))}", uniq(map(\r. r.look.source, rows))))}",
-   "  commonest keys:"] ++
-  map(\k. "    ${show(countOf(k, keys))} x ${match filter(\r. r.key == k, rows) { r :: _ => canonical(r.conds), [] => k }}", top)
+   "  source: ${join(", ", map(\p. { let (u, c) = p; "${u} ${show(c)}" }, srcPairs))}"] ++
+  topKeys("orbit (traits) keys", map(\r. (r.keyTraits, canonical(r.condsTraits)), rows)) ++
+  topKeys("record keys", map(\r. (r.recordKey, r.recordCanon), rows))
 }
+
+pure func checkpoints(maxSeed: int) -> [int] = {
+  let base = [1, 2, 4, 8, 16, 25, 50, 100, 150, 200];
+  let keep = filter(\c. c < maxSeed, base);
+  keep ++ [maxSeed]
+}
+
+type CurveAcc = {
+  total: int,
+  seenNo: M.Map[string, bool],
+  seenTr: M.Map[string, bool],
+  seenRec: M.Map[string, bool],
+  seenZ0: M.Map[string, bool],
+  seenZAll: M.Map[string, bool],
+  lines: [string]
+}
+
+pure func curveTable(title: string, bySeed: [(int, [Row])], maxSeed: int, nearOnly: bool, nearLy: float) -> [string] = {
+  let cps = checkpoints(maxSeed);
+  let init: CurveAcc = { total: 0, seenNo: M.empty(), seenTr: M.empty(), seenRec: M.empty(), seenZ0: M.empty(), seenZAll: M.empty(), lines: [] };
+  let fin = foldl(\acc pair. {
+    let (sd, raw) = pair;
+    let rs = if nearOnly then filter(\r. r.distLy <= nearLy && r.look.source != "template", raw) else raw;
+    let total = acc.total + length(rs);
+    let seenNo = addAll(acc.seenNo, map(\r. r.keyNoTraits, rs));
+    let seenTr = addAll(acc.seenTr, map(\r. r.keyTraits, rs));
+    let seenRec = addAll(acc.seenRec, map(\r. r.recordKey, rs));
+    let seenZ0 = addAll(acc.seenZ0, flatMap(\r. r.zoomSite0, rs));
+    let seenZAll = addAll(acc.seenZAll, flatMap(\r. r.zoomAllSites, rs));
+    let line = if any(\c. c == sd, cps) then [
+      "${padLeft(show(sd), 5, " ")} | ${padLeft(show(total), 6, " ")} | ${padLeft(show(M.size(seenNo)), 6, " ")} (${hitPct(total, M.size(seenNo))}) | ${padLeft(show(M.size(seenTr)), 6, " ")} (${hitPct(total, M.size(seenTr))}) | ${padLeft(show(M.size(seenRec)), 5, " ")} (${hitPct(total, M.size(seenRec))}) | ${padLeft(show(M.size(seenZ0)), 6, " ")} (${hitPct(total * 4, M.size(seenZ0))}) | ${padLeft(show(M.size(seenZAll)), 6, " ")} (${hitPct(total * 12, M.size(seenZAll))})"
+    ] else [];
+    { total: total, seenNo: seenNo, seenTr: seenTr, seenRec: seenRec, seenZ0: seenZ0, seenZAll: seenZAll, lines: acc.lines ++ line }
+  }, init, bySeed);
+  ["", "== hit-rate curve: ${title}",
+   "seeds | worlds | orbit-notrait (hit) | orbit-traits  (hit) | record (hit)  | zoom-s0 (hit)   | zoom-3s (hit)",
+   "------+--------+---------------------+---------------------+---------------+-----------------+----------------"] ++ fin.lines
+}
+
+export type DumpArgs = { start: int, endSeed: int, universe: string, near: float }
+
+func dumpRange(setup: Setup, nearLy: float, sd: int, endSeed: int) -> () ! {IO} =
+  if sd > endSeed then () else {
+    let rs = rowsOf(setup, sd);
+    let lines = map(\r. {
+      let isNear = if r.distLy <= nearLy && r.look.source != "template" then "1" else "0";
+      let zAll = join("\t", r.zoomAllSites);
+      "${show(r.seed)}\t${isNear}\t${r.look.source}\t${r.keyNoTraits}\t${r.keyTraits}\t${r.recordKey}\t${zAll}"
+    }, rs);
+    if length(lines) > 0 then println(join("\n", lines)) else ();
+    dumpRange(setup, nearLy, sd + 1, endSeed)
+  }
+
+-- Compact streaming dump of one line per living world for fast sharded 200-seed runs:
+-- seed|near(0/1)|source|orbit_no_traits|orbit_traits|record|z0_region..z2_ind
+export func dump(a: DumpArgs) -> () ! {IO} =
+  dumpRange({ canonSetup("standard") | universe: a.universe }, a.near, a.start, a.endSeed)
 
 export func main(a: Args) -> () ! {IO} = {
   let setup = { canonSetup("standard") | universe: a.universe };
-  let rows = flatMap(\sd. rowsOf(setup, sd), range(1, a.seeds + 1));
-  let near = filter(\r. r.distLy <= a.near, rows);
-  println("loop-pictures: seeds 1..${show(a.seeds)}, universe ${a.universe}; the census near Sol and the far field; a world with life at Earth year 0")
-  println("per seed (living, distinct keys): ${join("  ", map(\sd. { let rs = filter(\r. r.seed == sd, rows); "${show(sd)}:${show(length(rs))}/${show(length(uniq(map(\r. r.key, rs))))}" }, range(1, a.seeds + 1)))}")
-  println(join("\n", block("all", rows) ++ block("within ${formatFixed(a.near, 0)} ly", near) ++
-    block("catalogued or synthesised (real stars)", filter(\r. r.look.source != "template", rows)) ++
-    block("far-field template", filter(\r. r.look.source == "template", rows))))
+  let bySeed = map(\sd. (sd, rowsOf(setup, sd)), range(1, a.seeds + 1));
+  let rows = flatMap(\pair. { let (_, rs) = pair; rs }, bySeed);
+  let near = filter(\r. r.distLy <= a.near && r.look.source != "template", rows);
+  println("loop-pictures (M0): seeds 1..${show(a.seeds)}, universe ${a.universe}; near-Sol <= ${formatFixed(a.near, 0)} ly (real stars, excl. template); living worlds at Earth year 0")
+  println(join("\n",
+    block("all", rows) ++
+    block("within ${formatFixed(a.near, 0)} ly (real stars)", near) ++
+    block("far-field template", filter(\r. r.look.source == "template", rows)) ++
+    curveTable("within ${formatFixed(a.near, 0)} ly (real stars)", bySeed, a.seeds, true, a.near) ++
+    curveTable("all worlds (incl. far-field template)", bySeed, a.seeds, false, a.near)))
   match rows {
-    r :: _ => println("\nsample prompt (${canonical(r.conds)}):\n${promptOf(r.conds)}"),
+    r :: _ => println("\nsample prompt (${canonical(r.condsTraits)}):\n${promptOf(r.condsTraits)}"),
     [] => ()
   }
 }
