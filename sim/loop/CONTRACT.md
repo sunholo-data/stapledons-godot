@@ -33,7 +33,9 @@ GameState held by a rendering client only handed back to `stepKey`, `stepVoice`,
 game imports allow-listed, and (R10, `reach-100pc-3`) no client — including `knowledge.ail`,
 `catalogue.ail`, `hunt.ail` and `counsel.ail` — imports `cells` by any path or names the truth-only
 cell and pool helpers listed in `tools/loop_firewall.sh` (including `cellStarLookup`, `cellFullLeaf`
-and `radioOnlyTargetsWith`); each rule has a control that must trip it.
+and `radioOnlyTargetsWith`); each rule has a control that must trip it. Since `loop-dish-physics-reach`
+(D-219) R10 also bars the far beacon layer: no client names `farBeaconLayer`, `farNeedLy` or
+`cellCandidatesShell*`.
 
 **R11 (`reach-100pc-4`, D-68).** Because `catalogue.ail` imports published habitability (`habOf`)
 from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, every renderer,
