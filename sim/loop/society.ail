@@ -267,6 +267,7 @@ export pure func oneFactionSociety(initialSigma: int, tDay: int, halfLifeDays: i
   }
 
 -- Validate and construct a coupled multi-faction Society, settling initial opinions from anchor.
+-- Sets xPre = res.x (an initially settled world) so societyViewAt is continuous across dt = 0..29..30.
 export pure func makeSociety(w: [[int]], power: [int], anchor: [int], tDay: int, halfLifeDays: int) -> Result[Society, string] =
   let n = length(w) in
   if n == 0 then Err("empty_matrix")
@@ -283,7 +284,7 @@ export pure func makeSociety(w: [[int]], power: [int], anchor: [int], tDay: int,
       net: net,
       power: power,
       anchor: anchor,
-      xPre: anchor,
+      xPre: res.x,
       xSettled: res.x,
       tDay: tDay,
       halfLifeDays: halfLifeDays,
@@ -293,18 +294,17 @@ export pure func makeSociety(w: [[int]], power: [int], anchor: [int], tDay: int,
 
 -- Lazy view of faction opinions at `day` (never stored, design §4.1).
 -- Scales anchor and xPre by the uniform half-life factor and runs min(dt / 30, 64) FJ rounds.
+-- Uses xPre uniformly for dt = 0, 1..29, 30.. so views never jump discontinuously across dt = 0/1.
 export pure func societyViewAt(s: Society, day: int) -> [int] =
   if not s.alive then repeatInt(0, s.net.n)
   else
     let dt = if day > s.tDay then day - s.tDay else 0 in
-    if dt == 0 then s.xSettled
-    else
-      let uDec = decayAll(s.anchor, dt, s.halfLifeDays) in
-      let xDec = decayAll(s.xPre, dt, s.halfLifeDays) in
-      let roundsRaw = dt / roundDays() in
-      let rounds = if roundsRaw > settleCap() then settleCap() else roundsRaw in
-      if rounds <= 0 then xDec
-      else (settle(s.net, uDec, xDec, rounds)).x
+    let uDec = decayAll(s.anchor, dt, s.halfLifeDays) in
+    let xDec = decayAll(s.xPre, dt, s.halfLifeDays) in
+    let roundsRaw = dt / roundDays() in
+    let rounds = if roundsRaw > settleCap() then settleCap() else roundsRaw in
+    if rounds <= 0 then xDec
+    else (settle(s.net, uDec, xDec, rounds)).x
 
 -- D-198 output support sigma_X(t) = sum_i p_i * tau_i(t) / S (design §5.1).
 export pure func societySupportAt(s: Society, day: int) -> int =
@@ -335,12 +335,17 @@ export pure func societyApplyWith(s: Society, ev: SupportEvent, appraisals: [int
         if g <= 0 then
           { s | anchor: uDec, xPre: xPreDec, xSettled: xSetDec, tDay: nextDay }
         else
+          let viewBefore = societyViewAt(s, ev.day) in
           let uNew = applyAppraisals(uDec, g, appraisals) in
-          let res = settle(s.net, uNew, xSetDec, settleCap()) in
+          let res = settle(s.net, uNew, viewBefore, settleCap()) in
           let sigma = weighted(s.power, res.x) in
+          -- For 1-faction (lambda = 0), x == u instantly so xPre = res.x preserves bit-for-bit
+          -- equality with ScalarSupport at all dt >= 0; multi-faction keeps xPre = viewBefore
+          -- so societyViewAt steps through monthly FJ argument rounds (design §4.1).
+          let nextXPre = if s.net.n == 1 then res.x else viewBefore in
           { s |
             anchor: uNew,
-            xPre: res.x,
+            xPre: nextXPre,
             xSettled: res.x,
             tDay: nextDay,
             startedProgramme: s.startedProgramme || sigma >= programmeThresholdPpm()

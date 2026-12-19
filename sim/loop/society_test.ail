@@ -328,6 +328,56 @@ pure func checkEmissionAndLatch() -> bool =
     && societySupportAt(decayed, 50000) < beamThresholdPpm()
     && badMat && badPow
 
+-- ------------------------------------------------------------------ §4.1 lazy view continuity & monthly rounds
+
+pure func checkLazyContinuityAndRounds() -> bool =
+  -- 1. Initially settled SD-1 society stays continuous across dt = 0, 1, 29, 30, 60, 2000 (no jump to anchor).
+  let w1 = [[600000, 400000], [200000, 800000]] in
+  let sd1Ok = match makeSociety(w1, [700000, 300000], [900000, 100000], 0, defaultHalfLifeDays()) {
+    Err(_) => false,
+    Ok(soc) =>
+      let v0 = societyViewAt(soc, 0) in
+      let v1 = societyViewAt(soc, 1) in
+      let v29 = societyViewAt(soc, 29) in
+      let v30 = societyViewAt(soc, 30) in
+      let v60 = societyViewAt(soc, 60) in
+      let v2000 = societyViewAt(soc, 2000) in
+      let d2000_0 = decayPpm(737974, 2000, defaultHalfLifeDays()) in
+      let d2000_1 = decayPpm(130379, 2000, defaultHalfLifeDays()) in
+      v0 == [737974, 130379]
+        && v1 == [737974, 130379]
+        && v29 == [737974, 130379]
+        && near(nth(v30, 0), 737974, 5) && near(nth(v30, 1), 130379, 5)
+        && near(nth(v60, 0), 737974, 5) && near(nth(v60, 1), 130379, 5)
+        && near(nth(v2000, 0), d2000_0, 5) && near(nth(v2000, 1), d2000_1, 5)
+  } in
+  -- 2. After a multi-faction Contact (H = 0), societyViewAt starts at the pre-contact view and
+  --    steps smoothly through monthly FJ argument rounds toward xSettled.
+  let w2 = [[600000, 400000], [300000, 700000]] in
+  let roundsOk = match makeSociety(w2, [500000, 500000], [500000, 500000], 0, 0) {
+    Err(_) => false,
+    Ok(soc0) =>
+      let after = societyApplyWith(soc0, { day: 10, kind: Contact("arrival") }, [800000, 0 - 600000]) in
+      let v0 = societyViewAt(after, 10) in
+      let v1 = societyViewAt(after, 11) in
+      let v29 = societyViewAt(after, 39) in
+      let v30 = societyViewAt(after, 40) in
+      let v60 = societyViewAt(after, 70) in
+      let v2000 = societyViewAt(after, 2010) in
+      -- An upheaval mid-argument scales xPre uniformly without snapping to xSettled.
+      let hitMid = societyApply(after, { day: 25, kind: Upheaval("disaster") }) in
+      let vHit0 = societyViewAt(hitMid, 25) in
+      v0 == [500000, 500000]
+        && v1 == [500000, 500000]
+        && v29 == [500000, 500000]
+        && nth(v30, 0) > 500000 && nth(v30, 0) < nth(v60, 0) && nth(v60, 0) < nth(after.xSettled, 0)
+        && nth(v30, 1) < 500000 && nth(v30, 1) > nth(v60, 1) && nth(v60, 1) > nth(after.xSettled, 1)
+        && v2000 == after.xSettled
+        && vHit0 == [350000, 350000]
+        && hitMid.xSettled != vHit0
+  } in
+  sd1Ok && roundsOk
+
 -- ------------------------------------------------------------------ named test blocks & VM entry
 
 test "SD-1 and SD-2 two-faction FJ and support" { assert(checkSd1AndSd2()) }
@@ -342,6 +392,7 @@ test "SD-11 stubborn virtual source" { assert(checkSd11VirtualSource()) }
 test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
 test "Setup.societyRules versioning and header replay" { assert(checkVersioning()) }
 test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
+test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
 
 pure func line(name: string, ok: bool) -> string =
   if ok then "${name} ok" else "${name} FAIL"
@@ -359,7 +410,8 @@ export pure func societyVm(arg: int) -> string =
     ("sd11VirtualSource", checkSd11VirtualSource()),
     ("sd12AndSd13b", checkSd12AndSd13b()),
     ("societyRulesVersioning", checkVersioning()),
-    ("emissionAndLatch", checkEmissionAndLatch())
+    ("emissionAndLatch", checkEmissionAndLatch()),
+    ("lazyContinuityAndRounds", checkLazyContinuityAndRounds())
   ] in
   let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
   let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "society-ok" else "society-FAIL" in
