@@ -34,3 +34,4 @@ tools/reach_probe.py	harness
 tools/lab_probe.py	harness
 tools/lab_stats_ref.py	oracle
 tools/landing_m0_ref.py	oracle
+tools/world_minds_ref.py	oracle
