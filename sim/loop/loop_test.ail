@@ -2062,6 +2062,8 @@ pure func checkSweepNulls(seed: int) -> bool {
         let evidence: SweepEvidence = { id: "${q1.at}:${show(floatToInt(pr.radiusLy))}", nulls: 0.0,
           signNulls: if noSigns > 0.0 then noSigns else 0.0, finds: makers, general: true, signs: w.signs, kept: w.found };
         let expected = learnAllWith(q1.knowledge, n1.beliefs, [evidence], true);
+        -- Found worlds alone lack the evidence from the sweep's counted signs and absences.
+        let withoutSweep = learnAllWith(q1.knowledge, n1.beliefs, [], true);
         let rowId = "sweep:${evidence.id}";
         let actualRow = find(\a. a.world == rowId, n1.knowledge.learned);
         let expectedRow = find(\a. a.world == rowId, expected.learned);
@@ -2071,9 +2073,14 @@ pure func checkSweepNulls(seed: int) -> bool {
           && near(checked, 46036.0, 1.0)
           && all(\pp. any(\id. id == pp.world, w.found), filter(\pp. not any(\old. old.world == pp.world, q1.positions), n1.positions))
           && all(\id. any(\pp. pp.world == id, n1.positions), w.found)
-          && (match (actualRow, expectedRow) { (Some(a), Some(e)) => a.logLik == e.logLik, _ => false })
+          && (match (actualRow, expectedRow) {
+            -- The log probabilities are nonpositive, with a strictly negative sign-null term.
+            (Some(a), Some(e)) => a.logLik == e.logLik && length(a.logLik) > 0 && all(\ll. ll < 0.0, a.logLik),
+            _ => false
+          })
           && (galaxyOf(n1.knowledge)).mindsExpected == (galaxyOf(expected)).mindsExpected
           && (galaxyOf(n1.knowledge)).mindsExpected < (galaxyOf(q1.knowledge)).mindsExpected
+          && (galaxyOf(n1.knowledge)).mindsExpected < (galaxyOf(withoutSweep)).mindsExpected
           && map(\a. a.world, actualCensus) == map(\a. a.world, retainedCensus)
           && (galaxyOf(n1.knowledge)).worldsLearned == length(retainedCensus)
           && all(\a. not any(\id. id == a.world, w.found), n1.knowledge.learned)
