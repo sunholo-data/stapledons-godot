@@ -38,12 +38,11 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnAllWith, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus, isTechnoQ)
-import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensOnLineYears, lensHoldKg, lensRadioGain, lensName,
+import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, studyHere, studyGain, studySpans, LensPlan, lensOnLineYears, lensHoldKg, lensRadioGain, lensName,
   SurveyPlan, SurveyStop, surveyPlanAt, lensedHere, legAt, surveyLensName, sweepPresets, sweepPlanOf, lensPlanAt, lensKeyed, isSweepKey, surveySpeedOf, SweepPreset)
 import stapledons/sim/loop/lens (lensIntegrationYears, darkLensRate, lensSettleYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
-import stapledons/sim/loop/bask (hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
 import stapledons/sim/earth_feed (feedAt, frameOf)
@@ -881,25 +880,6 @@ pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
   }
 }
 
--- The hot radiators (loop-lab §1.4): the free mass becomes radiators and a store; they come online
--- a build's ship years later, whatever the ship does meanwhile. No clock moves now.
-pure func buildRadiators(s: GameState) -> Result[(GameState, [Event]), Refusal] =
-  if s.ledger.freeMassKg < hotRadiatorsKg() then Err({ key: buildKey(), reason: "unaffordable: the radiators need ${show(hotRadiatorsKg())} kg of free mass" })
-  else {
-    let s1 = { s | ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - hotRadiatorsKg() }, hotRadiatorsAt: Some(s.tau + hotRadiatorsBuildYears()) };
-    Ok((s1, [eventNow(s1, "build", "The engineers start hot radiators", "${formatFixed(hotRadiatorsKg(), 0)} kg of free mass goes into radiators and an energy store; they run at ${kelvinText(hotRadiatorK())} from ship year ${formatFixed(s.tau + hotRadiatorsBuildYears(), 1)}.")]))
-  }
-
--- When a step carries the ship past the hot radiators' start, the ship hears of it (before the
--- run's end, if any).
-pure func radiatorsOnline(before: GameState, after: GameState, evs: [Event]) -> [Event] =
-  match after.hotRadiatorsAt {
-    Some(r) => if before.tau < r && after.tau >= r && before.hotRadiatorsAt == after.hotRadiatorsAt
-      then filter(\e. e.kind != "ending", evs) ++ [eventNow(after, "build", "Hot radiators online", "The radiators run at ${kelvinText(hotRadiatorK())}: every rest near a star now keeps far more of its light.")] ++ filter(\e. e.kind == "ending", evs)
-      else evs,
-    None => evs
-  }
-
 -- A lens look (loop-lab §1.6; actions.lensPlanOf): the ship flies to the focal point opposite the
 -- world and integrates there, then flies back. Both clocks run as a rest over the trip's ship
 -- time and the integration (the crew's years, Earth's news and answer, the limits); Earth's clock
@@ -1259,7 +1239,6 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   }
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "stare" then Ok(stareHere(s, a))
-  else if a.kind == "build" then buildRadiators(s)
   else if a.kind == "study" then Ok(studyStep(s, a))
   else if a.kind == "lens" then Ok(lensStep(s, a))
   else if a.kind == "deepsurvey" then Ok(if isSweepKey(a.key) then sweepStep(s, a) else surveyStep(s, a))
@@ -1441,8 +1420,7 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
         let (s2, hevs) = heeded(s, key, s2c);
         let ask = voiceFor(s, key, question);
         let sp = match ask { Some(q) => Some(heard(q, reply, secretsOf(s))), None => None };
-        let evs1 = radiatorsOnline(s, s2, evs0);
-        let evs = hevs ++ (match (ask, sp) { (Some(q), Some(h)) => withVoice(evs1, voiceEvents(s, q, h)), _ => evs1 });
+        let evs = hevs ++ (match (ask, sp) { (Some(q), Some(h)) => withVoice(evs0, voiceEvents(s, q, h)), _ => evs0 });
         let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
         Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st, spoken: sp }, evs), evs))
       }

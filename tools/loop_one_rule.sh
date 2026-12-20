@@ -1,0 +1,70 @@
+#!/bin/sh
+# LL-21 M2 (R3-LOOP-ONE-RULE-SET-M2): source and pin guards.
+# Run A implements fingerprintStable (OR-12) and noBuildProject (OR-14).
+
+set -u
+
+BASE_COMMIT="3de0522d"
+
+fail() {
+  echo "loop-one-rule: FAIL $*" >&2
+  exit 1
+}
+
+check_fingerprint_stable() {
+  target="${1:-sim/loop/types.ail}"
+  [ -r "$target" ] || fail "fingerprintStable cannot read $target"
+
+  base_src=$(git show "${BASE_COMMIT}:sim/loop/types.ail") || fail "fingerprintStable cannot read ${BASE_COMMIT}:sim/loop/types.ail"
+  base_lines=$(printf '%s\n' "$base_src" | grep -nE '(kernelVersion|rulesFingerprint)\(\)') || fail "fingerprintStable missing base literals"
+  work_lines=$(grep -nE '(kernelVersion|rulesFingerprint)\(\)' "$target") || fail "fingerprintStable missing literals in $target"
+
+  expected=$(printf '%s\n%s' \
+    '21:export pure func kernelVersion() -> string = "loop-kernel-0.2.0"' \
+    '24:export pure func rulesFingerprint() -> string = "a529491958e80445"')
+
+  if [ "$base_lines" != "$expected" ]; then
+    echo "loop-one-rule: FAIL fingerprintStable base mismatch:" >&2
+    printf 'expected:\n%s\nbase:\n%s\n' "$expected" "$base_lines" >&2
+    exit 1
+  fi
+
+  if [ "$work_lines" != "$base_lines" ]; then
+    echo "loop-one-rule: FAIL fingerprintStable literal drift in $target:" >&2
+    printf 'expected:\n%s\ngot:\n%s\n' "$base_lines" "$work_lines" >&2
+    exit 1
+  fi
+
+  printf '%s\n' "$work_lines"
+  echo "loop-one-rule: fingerprintStable ok ($target)"
+}
+
+check_no_build_project() {
+  ctrl1_rc=0
+  git grep -nP '\blegal\b' -- sim/loop/actions.ail >/dev/null || ctrl1_rc=$?
+  [ "$ctrl1_rc" -eq 0 ] || fail "noBuildProject positive control failed: legal not found in sim/loop/actions.ail (rc $ctrl1_rc)"
+
+  ctrl2_rc=0
+  git grep -nP '\bstepVoice\b' -- sim/loop/step.ail >/dev/null || ctrl2_rc=$?
+  [ "$ctrl2_rc" -eq 0 ] || fail "noBuildProject positive control failed: stepVoice not found in sim/loop/step.ail (rc $ctrl2_rc)"
+
+  rc=0
+  hits=$(git grep -nP '\b(buildActions|buildAction|buildKey|buildRadiators|radiatorsOnline)\b' -- sim/loop/actions.ail sim/loop/step.ail) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    echo "loop-one-rule: FAIL noBuildProject found radiator-project identifiers:" >&2
+    printf '%s\n' "$hits" >&2
+    exit 1
+  elif [ "$rc" -eq 1 ]; then
+    echo "loop-one-rule: noBuildProject ok (controls: legal, stepVoice)"
+    exit 0
+  else
+    echo "loop-one-rule: FAIL noBuildProject git grep error (rc $rc)" >&2
+    exit "$rc"
+  fi
+}
+
+case "${1:-}" in
+  fingerprintStable) check_fingerprint_stable "${2:-}" ;;
+  noBuildProject) check_no_build_project ;;
+  *) echo "usage: sh tools/loop_one_rule.sh {fingerprintStable [path]|noBuildProject}" >&2; exit 1 ;;
+esac

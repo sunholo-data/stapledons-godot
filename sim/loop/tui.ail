@@ -310,7 +310,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if k == "C" then toggleCounsel(u, v)
   else if k == "v" && legalKey(v, k) then startAsk(u)
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else if isQueryKey(k) then onQueryKey(u, v, k)

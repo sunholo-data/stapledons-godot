@@ -17,14 +17,12 @@ module stapledons/sim/loop/bask
 -- that ceiling: the distance at which the insolation is 4 sigma T^4 / (a S0)
 -- (habitability.hzDistanceAu(L, S) = sqrt(L / S)). R cancels from that distance.
 --
--- Radiators (Mark, 2026-12-14, ruling on OQ10): the ship starts at canon's 300 K (RES-3, 57.7 MW
--- over the whole wall), where a rest keeps about 0.020 kg a year at any star bright enough to fill
--- that ceiling at 0.1 AU (above 0.0135 suns; a dimmer red dwarf gives less, Proxima 0.0022).
--- Hot radiators and the dense store basking needs (the tech-tree rows "Hot radiators | sigma T^4"
--- and "Antimatter storage") are a discovery: a ship project (step "u") that makes free mass into
--- radiators running at 1,000 K (RES-5, 7.13 GW), the only canon ceiling under which the canon's
--- own 1.5 kg a year at 0.1 AU holds. Its mass and build time are design values (loop-lab §1.4,
--- OQ10); every absorbed watt is kept (a = 1, a black absorber, as the canon figure assumes, and
+-- Radiators (Mark, 2026-12-14, ruling on OQ10; D-197): the ship runs at canon's 300 K (RES-3,
+-- 57.7 MW over the whole wall), where a rest keeps about 0.020 kg a year at any star bright enough
+-- to fill that ceiling at 0.1 AU (above 0.0135 suns; a dimmer red dwarf gives less, Proxima 0.0022).
+-- Canon's hottest ceiling, 1,000 K (RES-5, 7.13 GW, where 1.5 kg a year at 0.1 AU holds), stays
+-- here for thermal calculations and physics checks (the radiator build project was removed under
+-- D-197). Every absorbed watt is kept (a = 1, a black absorber, as the canon figure assumes, and
 -- the store is lossless). Pure; strict-bytecode clean. Check values in loop_test (baskPhysics).
 
 import stapledons/sim/core (solarConstantWM2)
@@ -41,16 +39,10 @@ export pure func baskDistanceAu() -> float = 0.1
 -- The radiators' temperature at the start, K: canon's RES-3 baseline (Mark, 2026-12-14).
 export pure func baseRadiatorK() -> float = 300.0
 
--- The hot radiators' temperature, K: canon's hottest ceiling, RES-5 (the discovery, OQ10).
+-- The hot radiators' temperature, K: canon's hottest ceiling, RES-5 (retained for thermal checks).
 export pure func hotRadiatorK() -> float = 1000.0
 
--- The ship project that builds them (OQ10, DESIGN values): free mass made into radiators and the
--- store (two of the crew-scale 10 kg mass blocks, bubble-resources §6), and the ship years the
--- fabrication bays take, at rest or in flight.
-export pure func hotRadiatorsKg() -> float = 20.0
-export pure func hotRadiatorsBuildYears() -> float = 1.0
-
--- The radiators' temperature at ship year tau, given when the hot ones come online (if begun).
+-- The radiators' temperature at ship year tau, given when hot radiators come online (if ever).
 export pure func radiatorKAt(hotAt: Option[float], tau: float) -> float =
   match hotAt { Some(r) => if tau >= r then hotRadiatorK() else baseRadiatorK(), None => baseRadiatorK() }
 

@@ -33,7 +33,7 @@ import stapledons/sim/loop/catalogue (Catalogue, isMeasured, starNameIn, hostNam
 import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG, teffOf, readsIn, hoverKg, holeRadiusM, lensSettleYears)
 import pkg/sunholo/observe/survey (hoverDvPerDayMs)
-import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
+import stapledons/sim/loop/bask (Bask, baskAt, radiatorKAt, restGainKg)
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
 import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS, groupedYears)
 import pkg/sunholo/observe/belief (HostFGK)
@@ -472,7 +472,6 @@ export pure func driveText(x: float) -> string =
 
 pure func auText(x: float) -> string = if x >= 1.0 then formatFixed(x, 1) else formatFixed(x, 2)
 pure func sunsText(l: float) -> string = if l >= 0.1 then formatFixed(l, 2) else formatFixed(l, 4)
-pure func powerText(w: float) -> string = if w >= 1000000000.0 then "${formatFixed(w / 1000000000.0, 2)} GW" else "${formatFixed(w / 1000000.0, 1)} MW"
 export pure func kelvinText(k: float) -> string = if k >= 1000.0 then "${show(floatToInt(k) / 1000)},${pad3(floatToInt(k) % 1000)} K" else "${show(floatToInt(k))} K"
 
 -- The basking lines on a rest's card (D-21): the kilograms kept first, then where and why there.
@@ -498,52 +497,6 @@ pure func stareAction(s: GameState, key: string, years: float, words: string) ->
     reasons: listenReasons(s, years) ++ baskReasons(s, years) }
 
 pure func stareActions(s: GameState) -> [Action] = map(\kyw. match kyw { (k, y, w) => stareAction(s, k, y, w) }, stareSpans())
-
--- ------------------------------------------------------------------ the hot radiators (loop-lab §1.4)
-
--- The discovery (Mark, 2026-12-14): hot radiators and the dense store basking needs, built by the
--- crew from free mass (bubble-resources §4b: "Building it costs mass and fabrication"). One key,
--- u, while docked and until begun. The card shows the mass and the build time, then what it
--- changes: the heat ceiling, and a year's basking here, at a Sun-like star and at a red dwarf
--- (Lalande 21185), before and after, and how long a Sun-like star takes to repay the mass.
-export pure func buildKey() -> string = "u"
-
-pure func gainYear(lSun: float, rM: float, tK: float) -> float = (baskAt(lSun, rM, tK)).kgPerYear
-
-pure func beforeAfter(what: string, lSun: float, rM: float) -> string =
-  "${what}: +${driveText(gainYear(lSun, rM, baseRadiatorK()))} → +${driveText(gainYear(lSun, rM, hotRadiatorK()))} a year"
-
-pure func repayText(lSun: float, rM: float) -> string = {
-  let extra = gainYear(lSun, rM, hotRadiatorK()) - gainYear(lSun, rM, baseRadiatorK());
-  let y = if extra > 0.0 then hotRadiatorsKg() / extra else 1000000.0;
-  if y > 100.0 then "never within a life" else "in ${show(floatToInt(ceilF(y)))} years at rest"
-}
-
-pure func ceilF(x: float) -> float = { let n = intToFloat(floatToInt(x)); if n < x then n + 1.0 else n }
-
-pure func buildAction(s: GameState) -> Action = {
-  let r = s.params.bubbleRadiusM;
-  let lal = starLuminositySun("Lalande21185", false);
-  let here = match hereStar(s) { Some(h) => if h.host == "Sol" || loopIdOrSelf(h.host) == "Lalande21185" then [] else [beforeAfter("here, ${h.name}", h.lSun, r)], None => [] };
-  {
-    key: buildKey(), kind: "build", label: "Build hot radiators", target: "radiators", choice: "hot_radiators",
-    cost: { shipYears: 0.0, earthYears: 0.0, massKg: hotRadiatorsKg(), lightAgeOnArrivalYears: None },
-    reasons: ["${formatFixed(hotRadiatorsKg(), 0)} kg of free mass made into radiators and an energy store",
-      "online ${formatFixed(hotRadiatorsBuildYears(), 0)} ship year after the start, at rest or in flight",
-      "radiators ${kelvinText(baseRadiatorK())} → ${kelvinText(hotRadiatorK())}: heat ceiling ${powerText(heatCeilingW(baseRadiatorK(), r))} → ${powerText(heatCeilingW(hotRadiatorK(), r))}"]
-      ++ here ++
-      [beforeAfter("a Sun-like star", 1.0, r), beforeAfter("a red dwarf, Lalande 21185", lal, r),
-       "repays its mass by a Sun-like star ${repayText(1.0, r)}; by a red dwarf ${repayText(lal, r)}"]
-  }
-}
-
--- D-197 (Mark, 2026-12-15): new games have no hot radiators (at the physics price 1 % of the wall is
--- 3.6 t and never repays); only a run recorded before it (Setup.hotRadiators) is offered `u`.
-pure func buildActions(s: GameState) -> [Action] =
-  if not s.setup.hotRadiators then [] else match s.hotRadiatorsAt {
-    Some(_) => [],
-    None => if s.ledger.freeMassKg >= hotRadiatorsKg() then [buildAction(s)] else []
-  }
 
 -- ------------------------------------------------------------------ studying a living world (D-190)
 
@@ -1182,7 +1135,7 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ buildActions(s) ++ [askAction()] ++ chartActions(s),
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ chartActions(s),
     Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ chartActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],

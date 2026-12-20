@@ -81,8 +81,8 @@ export type Phase =
 
 -- stars: the ship's star catalogue (loop-real-chart M1; catalogue.ail): measured, public data, the
 -- names and light of the stars the chart lists; never what lives there.
--- hotRadiatorsAt: the ship year the hot radiators come online (None until the project starts;
--- loop-lab §1.4, bask.ail). baskedKg: the drive energy every rest has kept so far (mass-energy,
+-- hotRadiatorsAt: reserved None field (kept for GameState field count after D-197 removed the
+-- radiator project; loop-lab §1.4, bask.ail). baskedKg: the drive energy every rest has kept so far (mass-energy,
 -- never atoms; it is already in ledger.freeMassKg).
 -- A lens look the ship took (loop-lab §1.6; Mark, 2026-12-15: three looks at one star before he
 -- knew what g did). The ship's own log of its looks, never the truth: the world, the lens (lensAt:

@@ -13,11 +13,11 @@ import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma,
   newLifeWith, captainCardAt, captainCatalogue, answerCard, successorLine, badgesFor)
-import stapledons/sim/loop/state (GameState, loopParams, Phase, Council)
+import stapledons/sim/loop/state (GameState, loopParams, Phase, Docked, Planned, InFlight, Survey, Council, Over)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma, stopSweepId, isStopSweep, pausedSweepOf)
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorldPhrases)
 import stapledons/sim/markers (parseLine, displayText)
-import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
+import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
@@ -1126,57 +1126,36 @@ pure func checkBask(seed: int) -> bool {
 
 test "bask: every rest basks; the wait and listening cards show the drive energy first, a wait credits it, and above the ceiling every star gives the same" { checkBask(7) }
 
--- The discovery (Mark, 2026-12-14): the hot radiators, a ship project (u) while docked. The card
--- shows the mass (20 kg) and the before and after of a year's rest at a Sun-like star (0.02 to
--- 1.5 kg) and at a red dwarf (Lalande 21185, 0.02 to 0.03 kg); u takes the mass from the free
--- mass, starts the build (no clock moves) and is not offered again; a ten-year wait across the
--- start keeps a year at 300 K and nine at 1,000 K and hears the radiators come online; after it a
--- year's wait at Sol keeps 1.50 kg. A ship short of the mass is not offered the project.
--- Since D-197 this is replay-only: a run recorded before it (Setup.hotRadiators) still plays so.
-pure func checkHotRadiators(seed: int) -> bool {
-  let s0 = newGame(seed, { quietSetup() | hotRadiators: true });
-  let v0 = observe(s0);
-  let cold = (baskAt(1.0, 100.0, 300.0)).kgPerYear;
-  let hot = (baskAt(1.0, 100.0, 1000.0)).kgPerYear;
-  let card = match find(\a. a.key == "u", v0.actions) {
-    None => false,
-    Some(a) => a.kind == "build" && a.cost.massKg == hotRadiatorsKg() && a.cost.shipYears == 0.0 && a.cost.earthYears == 0.0
-      && any(\r. r == "a Sun-like star: +0.02 kg → +1.5 kg a year", a.reasons)
-      && any(\r. r == "a red dwarf, Lalande 21185: +0.02 kg → +0.03 kg a year", a.reasons)
-      && any(\r. contains(r, "57.7 MW → 7.13 GW"), a.reasons)
-  };
-  let building = match stepKey(s0, "u") {
-    Err(_) => false,
-    Ok((s1, evs)) => {
-      let v1 = observe(s1);
-      s1.tau == s0.tau && s1.t == s0.t && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - hotRadiatorsKg(), 1.0e-9)
-        && s1.hotRadiatorsAt == Some(hotRadiatorsBuildYears()) && any(\e. e.kind == "build", evs) && phaseOf(s1) == "docked"
-        && not any(\a. a.key == "u", v1.actions) && v1.ship.radiatorK == 300.0 && v1.ship.hotRadiatorsAt == Some(1.0)
-        && rel(gainAt(s1), cold, 1.0e-9)
-        && (match stepKey(s1, "W") {
-          Err(_) => false,
-          Ok((s2, evs2)) => rel(s2.ledger.freeMassKg - s1.ledger.freeMassKg, cold + 9.0 * hot, 1.0e-9)
-            && any(\e. e.title == "Hot radiators online", evs2) && (observe(s2)).ship.radiatorK == 1000.0
-            && rel(gainAt(s2), hot, 1.0e-9) && rel((observe(s2)).ship.baskKgPerYear, hot, 1.0e-12)
-        })
-    }
-  };
-  let poor = { s0 | ledger: { s0.ledger | freeMassKg: hotRadiatorsKg() - 1.0 } };
-  card && building && not any(\a. a.key == "u", legal(poor)) && (match stepKey(poor, "u") { Err(_) => true, Ok(_) => false })
+-- OR-14 (D-197, LL-21 M2): the hot-radiator build project is gone; bare `u` and kind "build" are
+-- neither legal nor observed, and stepKey(u) is refused, in every one of the six kernel phases.
+pure func noBuildState(s: GameState) -> bool = {
+  let acts = legal(s);
+  let vacts = (observe(s)).actions;
+  not any(\a. a.key == "u" || a.kind == "build", acts)
+    && not any(\a. a.key == "u" || a.kind == "build", vacts)
+    && (match stepKey(s, "u") { Err(_) => true, Ok(_) => false })
 }
 
-test "hotRadiators (replay-only, D-197): in a run recorded before D-197 the project's card shows its mass and basking before and after; it spends free mass, comes online a ship year later, and rests then keep the canon's 1.5 kg a year at Sol" { checkHotRadiators(7) }
-
--- D-197 (Mark, 2026-12-15: "if radiators are now essentially worthless, we remove"): a new game
--- (the Sol start and canon's opening) offers no `u` and refuses it.
-pure func checkNoHotRadiators(seed: int) -> bool {
-  let s0 = newGame(seed, quietSetup());
-  let none = not any(\a. a.key == "u" || a.kind == "build", legal(s0)) && (match stepKey(s0, "u") { Err(_) => true, Ok(_) => false })
-    && not any(\a. a.key == "u", (observe(newGame(seed, canonSetup("standard")))).actions);
-  none
+pure func checkNoBuildProject(seed: int) -> bool {
+  let sol = newGame(seed, defaultSetup());
+  let canon = newGame(seed, canonSetup("standard"));
+  let planned = press(sol, "1s");
+  let inFlight = press(press(newGame(seed, testSetup()), "1s"), "y");
+  let inSurvey = press(press(newGame(seed, quietSetup()), "2s"), "y");
+  let inCouncil = press(sol, "W");
+  let over = press(sol, "e");
+  let solWait = any(\a. a.kind == "wait", legal(sol)) && any(\a. a.kind == "wait", (observe(sol)).actions);
+  let dockedOk = (match sol.phase { Docked => true, _ => false }) && noBuildState(sol)
+    && (match canon.phase { Docked => true, _ => false }) && noBuildState(canon);
+  let plannedOk = (match planned.phase { Planned(_) => true, _ => false }) && noBuildState(planned);
+  let inFlightOk = (match inFlight.phase { InFlight(_) => true, _ => false }) && noBuildState(inFlight);
+  let surveyOk = (match inSurvey.phase { Survey(_) => true, _ => false }) && noBuildState(inSurvey);
+  let councilOk = (match inCouncil.phase { Council(_) => true, _ => false }) && noBuildState(inCouncil);
+  let overOk = (match over.phase { Over(_) => true, _ => false }) && noBuildState(over);
+  solWait && dockedOk && plannedOk && inFlightOk && surveyOk && councilOk && overOk
 }
 
-test "noHotRadiators: D-197, new games have no hot radiators" { checkNoHotRadiators(7) }
+test "noBuildProject: OR-14, bare u and kind build are absent and refused across all six phases" { checkNoBuildProject(7) }
 
 -- §1.4, the telescope at rest: a wait integrates the telescope over its span (evidence's transit
 -- model counts whole orbits in the look, direct imaging's S/N grows with it). From Sol (seed 7) a
@@ -2875,8 +2854,7 @@ export pure func loopVm(_u: int) -> string {
     ("noMatterFromOutside", checkNoMatterFromOutside(7) && checkNoMatterFromOutside(11)),
     ("baskPhysics", checkBaskPhysics()),
     ("bask", checkBask(7)),
-    ("hotRadiators", checkHotRadiators(7)),
-    ("noHotRadiators", checkNoHotRadiators(7)),
+    ("noBuildProject", checkNoBuildProject(7)),
     ("restLooksLonger", checkRestLooksLonger(7)),
     ("lifeYearly", checkLifeYearly(7)),
     ("birthsCostMass", checkBirthsCostMass(7)),
