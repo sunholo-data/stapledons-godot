@@ -1,0 +1,28 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+  "scope": "round 2 re-check of test-only commit 61a5ff23 over 4996ff06",
+  "round": 2,
+  "evaluator": "sonnet (claude-sonnet-5-5)",
+  "score": 85,
+  "result": "PASS",
+  "round1_findings": [
+    {"finding": "surveySpeedOf (Gf/Gs survey step) uncovered", "status": "CLOSED",
+     "evidence": "drill 10 repeated: surveySpeedOf restricted to [designSpeed()] now gives J-FAIL from checkHopSpeeds; unmutated baseline J-ok. The new all(...) over fast/slow survey actions cannot pass vacuously: the same && chain asserts map(key, surv) == [G,Gf,Gs] and map(choice, surv) == [design,fast,slow], so the filtered list is exactly 2 elements."},
+    {"finding": "sweepNulls lost its quantitative current-rule assertion", "status": "NOT CLOSED (partly improved)",
+     "evidence": "the assert changed from != to <, so a rise is now rejected in principle, but two own drills in knowledge.sweepLearned's fading branch both left checkSweepNulls at J-ok: (A) logLik negated (the sweep row's effect reversed), (B) logLik zeroed (the sweep row contributes nothing). The row equality is self-referential (actual and expected both come from learnAllWith) and the < holds without the sweep row's contribution, so the check does not pin the size or sign of the sweep row. relearn fading true->false is still caught (round 1, drill 5)."}
+  ],
+  "findings": [
+    {"label": "important", "file": "sim/loop/loop_test.ail", "line": 2076, "issue": "checkSweepNulls survives a mutation that zeroes or negates the fading sweep row (knowledge.ail sweepLearned, fading branch). Add a bound independent of learnAllWith, e.g. mindsExpected after < 0.5 * before (the value the pre-LL-21 test pinned for the current rule), or compare against a run with no sweep evidence.",
+     "repro": "in sim/loop/knowledge.ail replace the fading branch's logLik with map(\\s. 0.0, k.shares); run checkSweepNulls(7) on the strict VM: prints J-ok"}
+  ],
+  "drills": [
+    {"n": 10, "mutation": "surveySpeedOf restricted to [designSpeed()]", "check": "checkHopSpeeds(7)", "result": "killed (J-FAIL); baseline J-ok"},
+    {"n": 15, "mutation": "sweepLearned fading row logLik negated", "check": "checkSweepNulls(7)", "result": "SURVIVED (J-ok)"},
+    {"n": 16, "mutation": "sweepLearned fading row logLik zeroed", "check": "checkSweepNulls(7)", "result": "SURVIVED (J-ok)"}
+  ],
+  "verified": [
+    "git diff 4996ff06 61a5ff23: only sim/loop/loop_test.ail, 9 insertions, 3 deletions; no production file, no fixture changed",
+    "the new stepKey assertions compare tau, t and free mass against the card's shipYears, earthYears and massKg, derived from the card, not from a printed value"
+  ],
+  "method_note": "drills ran in scratch copies under /tmp/i195/judge/d1..d4 with temporary judge entries; judge clone restored to 61a5ff23 with only evaluation JSONs untracked"
+}

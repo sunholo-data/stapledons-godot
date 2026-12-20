@@ -1,0 +1,20 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+  "scope": "round 3 re-check of test-only commit 5ff8f334 over 61a5ff23",
+  "round": 3,
+  "score": 89,
+  "result": "PASS",
+  "round2_finding_sweepNulls": "CLOSED",
+  "drills": [
+    {"n": 10, "mutation": "surveySpeedOf restricted to [designSpeed()]", "check": "checkHopSpeeds(7)", "result": "killed (J-FAIL)"},
+    {"n": 15, "mutation": "fading sweep row logLik negated", "check": "checkSweepNulls(7)", "result": "killed (J-FAIL)"},
+    {"n": 16, "mutation": "fading sweep row logLik zeroed", "check": "checkSweepNulls(7)", "result": "killed (J-FAIL)"},
+    {"n": 17, "mutation": "none (baseline of 5ff8f334)", "check": "checkSweepNulls(7)", "result": "J-ok"}
+  ],
+  "assessment_of_new_assertion": "all(ll < 0, a.logLik) is derived from the rule: every term of sweepLearned's fading row is a log of a probability (nullLik with nulls 0 is 0; findLik is log dot(share, evidence) <= 0; signNullLik is signNulls * log(1 - eta*dot(s, signsRow)) < 0 for signNulls > 0; signsLik is a count times log(eta*dot) <= 0), so a legitimate 46,036-star G1 sweep gives a strictly negative sum. Fragility (nit): strictness needs signNulls > 0 and, per universe, a nonzero chance of some sign; a universe with no sign-capable state and no recorded signs would give exactly 0.0. Not the case for the grid at seed 7. The added withoutSweep comparison (minds estimate lower than with finds only) is the independent bound that kills the negate/zero drills.",
+  "findings": [
+    {"label": "nit", "file": "sim/loop/loop_test.ail", "line": 2078, "issue": "ll < 0.0 is strict; it holds only while signNulls > 0 and every universe can show some sign. True for G1 at the hole, seed 7; would be <= 0.0 in the general case."}
+  ],
+  "verified": ["git diff 61a5ff23 5ff8f334 is sim/loop/loop_test.ail only (+8/-1)"],
+  "method_note": "drills in scratch copies under /tmp/i195/judge/d1..d4; judge clone restored, only evaluation JSONs untracked"
+}

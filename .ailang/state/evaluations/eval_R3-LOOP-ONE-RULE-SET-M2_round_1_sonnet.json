@@ -1,0 +1,61 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+  "scope": "slices S1a, S1b, S2 only (c39f264b..4996ff06 on base 3de0522d)",
+  "round": 1,
+  "evaluator": "sonnet (claude-sonnet-5-5), generator != judge (codex gpt-6.2-sol, gemini-4-neon)",
+  "score": 87,
+  "result": "PASS",
+  "breakdown": {
+    "tests_pass": {"max": 20, "got": 19, "note": "own drills green on baseline (7 entries ok); controller's play-quick ok (118 named checks) read as a claim; full loop-test not run (forbidden)"},
+    "lint_clean": {"max": 10, "got": 10, "note": "ailang check loop_minds.ail and loop_sweep_learn.ail clean; make loop-firewall PASS (63 controls)"},
+    "acceptance_criteria": {"max": 30, "got": 27, "note": "fingerprint, fixtures, folds, OR-14 met; sweepNulls lost its quantitative current-rule assertion; Gf/Gs survey step not covered"},
+    "code_quality": {"max": 15, "got": 12, "note": "folds clean; leftovers: client guard a.choice != '' in screens.hopSpeedsShown, hotRadiatorsAt reserved field with live Some branch in bask.radiatorKAt (both S5 territory)"},
+    "documentation": {"max": 15, "got": 10, "note": "sprint plan and comments updated; no CHANGELOG entry yet (acceptable for a partial M2)"},
+    "design_fidelity": {"max": 10, "got": 9, "note": "matches section 2 inventory for the three slices; Setup fields retained unread as planned for S5"}
+  },
+  "hard_fails": [],
+  "findings": [
+    {"label": "important", "file": "sim/loop/loop_test.ail", "line": 2048, "issue": "checkSweepNulls was rewritten so its expected value comes from learnAllWith(..., true), the same function relearn calls. The old current-rule quantitative asserts (mindsExpected < 0.5 * before, and the fading row weaker than the constant row) are gone, so the physical claim 'a sweep of 46,036 absences lowers the minds estimate by this much' is no longer pinned; only '!= before' remains. Fading true vs false is still killed (drill 5, 8).", "repro": "In sim/loop/knowledge.ail make learnAllWith ignore sweeps' general weight by a small factor; checkSweepNulls still passes if relearn and the check agree. Restore a derived bound such as mindsExpected after < 0.5 * before."},
+    {"label": "important", "file": "sim/loop/actions.ail", "line": 933, "issue": "surveySpeedOf (the folded read site used by step.surveyStep) is not exercised by any named check: stepKey(s,'Gf') / 'Gs' is never run. Mutating it to [designSpeed()] survives checkHopSpeeds (drill 10). The gap pre-dates the fold (base has no stepKey 'Gf' either) but the slice edited exactly this site.", "repro": "mutate surveySpeedOf to find(..., [designSpeed()]); run judge entry for checkHopSpeeds: J-ok. Add a step of Gf and assert shipYears/mass equal the card."},
+    {"label": "nit", "file": "sim/loop/screens.ail", "line": 971, "issue": "hopSpeedsShown still guards on a.choice != '' and speedName has a legacy fallback; voyageOn still matches on Option. These are client-side readers of a View that is now always populated by the kernel; harmless but residual 'old view' branches (screens_test fixtures lensView() rely on choice == '').", "repro": "grep -n 'choice != \"\"' sim/loop/screens.ail"},
+    {"label": "nit", "file": "sim/loop/bask.ail", "line": 52, "issue": "radiatorKAt keeps its Some(hotAt) branch and GameState.hotRadiatorsAt stays as a 'reserved None field' only to keep the 45-field count (gate G). A branch nothing can reach; remove with S5.", "repro": "grep -n 'hotRadiatorsAt' sim/loop/*.ail"},
+    {"label": "nit", "file": "sim/tools/loop_minds.ail", "line": 142, "issue": "The tool's scanAtRest calls were changed from s.setup.beacons to literal true; only `ailang check` covers it (no behavioural gate), so I could not drill it. Equivalent for canon setups.", "repro": "ailang check sim/tools/loop_minds.ail"}
+  ],
+  "verified": [
+    "rulesFingerprint a529491958e80445 and kernelVersion loop-kernel-0.2.0 unchanged (lines 21 and 24); sh tools/loop_one_rule.sh fingerprintStable ok",
+    "git diff 3de0522d..4996ff06 -- tests data: empty, so tui_golden, canon_golden, voices_run, views/* are byte-identical",
+    "make loop-canon-golden: ok (743 transcript lines, 7 run lines identical)",
+    "make loop-firewall: PASS (63 controls caught)",
+    "Deleted tests pinned old rules only: hotRadiators (replay-only), noHotRadiators (superseded by noBuildProject across six phases), old-rule halves of voyageView, shortLegsPhysics, hopSpeeds, sweepNulls, chartFinds, hopSpeedCard, voyageLens. No other tests deleted; renames only. shortLegsPhysics / hopSpeeds expected betas are derived from the formulas with the floors 0.01, 0.03, 0.001 (not copied from output).",
+    "No read site of surveyRules, hopSpeeds, chartFinds, voyageView, beacons, hotRadiators remains outside types.ail and record.ail (header comparison): the Setup fields stay, unread, for S5",
+    "scanAtRest keeps a boolean parameter renamed includeBeacons (tests still pass false as a physics control); every kernel caller passes true"
+  ],
+  "mutation_drills": [
+    {"n": 1, "mutation": "Docked legal() re-adds an action key u kind build", "command": "strict-VM entry for checkNoBuildProject(7)", "result": "killed (J-FAIL)"},
+    {"n": 2, "mutation": "u/build offered only in the Survey phase", "command": "same", "result": "killed (J-FAIL)"},
+    {"n": 3, "mutation": "hopSpeeds() drops the slow speed", "command": "entry for checkHopSpeeds(7)", "result": "killed"},
+    {"n": 4, "mutation": "shortLegAt returns the 0.9c-floor profile again (if true then bp)", "command": "entry for checkShortLegsPhysics(7)", "result": "killed"},
+    {"n": 5, "mutation": "step.relearn passes fading false", "command": "entry for checkSweepNulls(7)", "result": "killed"},
+    {"n": 6, "mutation": "view.observeWith voyage: None", "command": "entry for checkVoyageView(7)+(11)", "result": "killed"},
+    {"n": 7, "mutation": "chartAction dropped from the Docked list", "command": "entry for checkChartFinds(7)", "result": "killed"},
+    {"n": 8, "mutation": "step.lookAround passes beacons false", "command": "entry for checkBeaconAimedAtSol(7)", "result": "killed"},
+    {"n": 9, "mutation": "lensKeyed uses [designSpeed()] only", "command": "entry for checkHopSpeeds(7)", "result": "killed"},
+    {"n": 10, "mutation": "surveySpeedOf uses [designSpeed()] only (Gf/Gs step becomes a silent no-op)", "command": "entry for checkHopSpeeds(7)", "result": "SURVIVED (finding 2)"},
+    {"n": 11, "mutation": "findsOf arrivals map emptied", "command": "entry for checkVoyageView", "result": "killed"},
+    {"n": 12, "mutation": "step.sweepEvidence returns []", "command": "entry for checkSweepNulls(7)", "result": "killed"},
+    {"n": 13, "mutation": "add `pure func buildKey` to actions.ail", "command": "sh tools/loop_one_rule.sh noBuildProject", "result": "killed (rc 1)"},
+    {"n": 14, "mutation": "flip last hex digit of rulesFingerprint", "command": "sh tools/loop_one_rule.sh fingerprintStable", "result": "killed (rc 1)"}
+  ],
+  "method_note": "Drills ran in scratch copies of sim/ under /tmp/i195/judge/d*/ with temporary exports (judge*) wrapping the check functions; the judge clone's tracked files were restored (git status clean apart from this JSON).",
+  "commands": [
+    "sh tools/loop_one_rule.sh fingerprintStable -> ok",
+    "sh tools/loop_one_rule.sh noBuildProject -> ok",
+    "git diff --stat 3de0522d..4996ff06 -- tests data -> empty",
+    "make loop-firewall -> PASS, rc 0",
+    "make loop-canon-golden -> ok, rc 0",
+    "ailang check sim/tools/loop_minds.ail / loop_sweep_learn.ail -> no errors",
+    "baseline strict-VM entries for noBuild, hopSpeeds, shortLegs, sweepNulls, voyageView, chartFinds, beaconAimedAtSol -> all ok",
+    "controller logs (claims only): QJ_S2.Q.log play-quick ok 118 checks; loop-tui-golden, loop-views-test, loop-archive-leak, loop-firewall passed. QJ_S2.J.log shows make loop-chart-test does not exist (make rc 2): a plan gate code J names a missing target, not a defect in the code"
+  ],
+  "verdict": "PASS score=87"
+}

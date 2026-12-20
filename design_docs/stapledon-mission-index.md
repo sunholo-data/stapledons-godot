@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 195 | 2026-12-20 | LL-21 M2 part 1 (fold six kernel switches: S1a, S1b, S2) LANDED (PR #565 merged into `play/loop-lab` as `f5f4309d`, CI green): the radiator project... |
 | 194 | 2026-12-20 | LL-21 M1 (one current rule set, D-224) LANDED (PR #564 merged into `play/loop-lab` as `3de0522d`, CI green): the run header is seven keys with the ... |
 | 193 | 2026-12-19 | LL-18 (the dish at its physics reach, D-219) LANDED (PR #562 merged into `play/loop-lab` as `b71562e9`, CI green): on the cells catalogues a beacon... |
 | 192 | 2026-12-19 | LL-9 (Real chart M4: measured exoplanets on their real hosts) LANDED (PR #560 merged into `play/loop-lab` as `f5e12904`, CI green): on the new cata... |
