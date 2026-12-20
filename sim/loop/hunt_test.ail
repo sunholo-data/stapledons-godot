@@ -73,12 +73,15 @@ pure func watchOf(s: GameState) -> Option[Watch] = last(s.knowledge.hunt.watches
 
 -- H1 at Sol in a quiet game: both clocks move one year, no drive mass is spent (basking adds a
 -- little), the records are exactly what the truth saw from there in that year (watch 1, part 0),
--- the watch is done, and H1 is offered again as a new watch; the same step twice is the same.
+-- the watch is done, H1 is offered again as a new watch, the View carries both hunt and coverage,
+-- and replaying H1 gives the same hunt state as the direct step with zero refusals.
 export pure func checkWatchRest(seed: int) -> bool = {
   let s0 = newGame(seed, quiet());
+  let fresh = replay(seed, quiet(), map(input, ["H1"]));
   match (stepKey(s0, "H1"), stepKey(s0, "H1")) {
     (Ok((s1, evs)), Ok((s1b, _))) => {
       let h = s1.knowledge.hunt;
+      let v1 = observe(s1);
       near(s1.tau - s0.tau, 1.0, 0.000001) && near(s1.t - s0.t, 1.0, 0.000001)
         && s1.ledger.freeMassKg >= s0.ledger.freeMassKg
         && show(h.records) == show(map(\r. { r | watch: 1 }, watchPassages(seed, s0.pos, s0.t, 1.0, 0.0, 64)))
@@ -87,6 +90,9 @@ export pure func checkWatchRest(seed: int) -> bool = {
         && (match find(\a. a.key == "H1", legal(s1)) { Some(a) => a.label == "Watch the sky for dark lenses: 1 year", None => false })
         && (match s1.phase { Docked => true, _ => false })
         && show(s1.knowledge.hunt) == show(s1b.knowledge.hunt)
+        && show(fresh.state.knowledge.hunt) == show(s1.knowledge.hunt) && length(fresh.refusals) == 0
+        && (match v1.hunt { Some(_) => true, None => false })
+        && (match v1.voyage { Some(vg) => (match vg.coverage { Some(_) => true, None => false }), None => false })
     },
     _ => false
   }
@@ -118,18 +124,6 @@ export pure func checkWatchPause(seed: int) -> bool = {
       _ => false
     }
   }
-}
-
--- Disabling the hunt removes watches, hunt and coverage from the View. A quiet
--- game with the hunt enabled replays the watch to the same state as a direct step.
-export pure func checkHoleHuntReplays(seed: int) -> bool = {
-  let old = newGame(seed, { quiet() | holeHunt: false });
-  let vOld = observe(old);
-  let fresh = replay(seed, quiet(), map(input, ["H1"]));
-  let direct = match stepKey(newGame(seed, quiet()), "H1") { Ok((s1, _)) => show(s1.knowledge.hunt), Err(_) => "" };
-  not any(\a. a.kind == "holewatch", legal(old)) && (match vOld.hunt { None => true, Some(_) => false })
-    && (match vOld.voyage { Some(vg) => (match vg.coverage { None => true, Some(_) => false }), None => true })
-    && show(fresh.state.knowledge.hunt) == direct && length(fresh.refusals) == 0
 }
 
 -- ------------------------------------------------------------------ the records and the fit
@@ -513,7 +507,6 @@ export pure func huntVm(_u: int) -> string =
     ("holePopulation", checkHolePopulation(7) && checkHolePopulation(11) && checkHolePopulation(126)),
     ("watchRest", checkWatchRest(7)),
     ("watchPause", checkWatchPause(7)),
-    ("holeHuntReplays", checkHoleHuntReplays(7)),
     ("darkLensRecords", checkDarkLensRecords(7) && checkDarkLensRecords(11)),
     ("watchCardBound", checkWatchCardBound(7)),
     ("foundHoleDestination", checkFoundHoleDestination(7)),

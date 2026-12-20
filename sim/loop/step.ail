@@ -1396,7 +1396,7 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
 
 -- D-217 (OQ-H10, heed.ail): a key on a search card weighed against the crew's counsel there, as the
 -- captain saw it before the step; the people move after it, and a "counsel" event says whose was
--- taken. Nothing when the game plays no counsel (Setup.counselRules 0) or the key is on no search card.
+-- taken. Nothing when no crew is aboard or the key is on no search card.
 pure func heeded(s: GameState, key: string, s2: GameState) -> (GameState, [Event]) = match counselBefore(s, key) {
   None => (s2, []),
   Some(c) => { let h = heedLife(s2.life, c, key); ({ s2 | life: h.life }, [eventNow(s, "counsel", h.title, h.text)]) }

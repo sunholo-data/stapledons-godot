@@ -5,8 +5,7 @@ module stapledons/sim/loop/heed
 -- paused a sweep), where counsel shows unasked, the key the captain presses is weighed against each
 -- advisor's: an advisor whose key was taken lifts their department, one passed over sours it, through
 -- life.applyBind at a third of a card's rates (cards move 60 to 200 per mille, typically 120: here
--- 40), and their own trust in the captain moves 2 points (cards: 5 to 10). Design, rules-versioned
--- (Setup.counselRules 1; a run recorded before it replays with none).
+-- 40), and their own trust in the captain moves 2 points (cards: 5 to 10). Design.
 --
 -- On other cards counsel is the captain's own question (C): nobody pressed it on the captain, so
 -- nothing moves. AI words never move trust (archive-crew-trust): only this pure rule does.
@@ -26,9 +25,9 @@ import std/option (Option, Some, None)
 export pure func heedLiftBy() -> int = 40
 export pure func heedTrustBy() -> int = 2
 
--- The counsel a key answers, if the key is on a search card and the game plays counsel.
+-- The counsel a key answers, if the key is on a search card and the crew is aboard.
 export pure func counselBefore(s: GameState, key: string) -> Option[Counsel] =
-  if s.setup.counselRules < 1 || not s.life.on then None
+  if not s.life.on then None
   else {
     let v = observe(s)
     match searchCardFor(v, key) {

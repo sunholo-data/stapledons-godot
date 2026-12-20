@@ -1,7 +1,7 @@
 module stapledons/sim/loop/society_test
 
 -- R3-LOOP-WORLD-MINDS WM1 checks (design_docs/planned/r3/loop-world-minds.md §5, §14, AC-W2;
--- D-198, D-206, D-208): strict-VM tests for sim/loop/society.ail and Setup.societyRules.
+-- D-198, D-206, D-208): strict-VM tests for sim/loop/society.ail.
 -- SD-14 (worlds 0.7.0 unrest thinning), SD-15 (strike witness), SD-16 (cost bound) await WM2/WM3/WM5
 -- per D-215.
 --
@@ -9,17 +9,15 @@ module stapledons/sim/loop/society_test
 --   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail
 --   make loop-society-test
 
-import stapledons/sim/loop/types (defaultSetup, canonSetup)
 import stapledons/sim/loop/society (
   Society, ScalarSupport, SupportEvent, SupportEventKind, Contact, Upheaval, EndSender,
-  societyRulesScalar, societyRulesNow, useFactions,
   ppmScale, defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm, settleCap,
   gainPlanPpm, gainRelayPpm, gainArrivalPpm, hitDisasterPpm, hitRevolutionPpm,
   newScalarSupport, earthScalarSupport, scalarAt, scalarApply, scalarRun, scalarTrace,
   scalarBeamingAt, scalarAnsweringAt, scalarBeamingAtYears, scalarAnsweringAtYears,
   oneFactionSociety, makeSociety, societyViewAt, societySupportAt,
   societyBeamingAt, societyAnsweringAt, societyApply, societyApplyWith, societyRun, societyTrace,
-  effectiveSigma, periodicSteadyState, firstDayBelow, decayPpm, daysOfYears,
+  periodicSteadyState, firstDayBelow, decayPpm, daysOfYears,
   MindBase, neutralMindBase, mindBaseFromOcean, seedWorldBase,
   susceptibilityOf, quorumOf, fearMultiplierOf, halfLifeYearsMilli, halfLifeDaysOf, kinshipPpm,
   apportionPpm, maxSocieties, maxWorldEdges, maxWebEdges, maxAgentsPerNet, virtualCapPpm,
@@ -286,23 +284,6 @@ pure func checkSd12AndSd13b() -> bool =
     && near(nth(r13b.x, 0), 813535, 5)
     && near(nth(r13b.x, 1), 538650, 5)
     && near(nth(r13b.x, 2), 627433, 5)
-
--- ------------------------------------------------------------------ Setup.societyRules and support
-
-pure func checkVersioning() -> bool =
-  let s0 = defaultSetup() in
-  let sc = canonSetup("standard") in
-  -- effectiveSigma routes rule 0 to ScalarSupport and rule 1 to Society.
-  let scSup = newScalarSupport(400000, 0, 0) in
-  let socSup = oneFactionSociety(800000, 0, 0) in
-  s0.societyRules == 0
-    && sc.societyRules == 0
-    && societyRulesScalar() == 0
-    && societyRulesNow() == 1
-    && not useFactions(0)
-    && useFactions(1)
-    && effectiveSigma(0, scSup, socSup, 0) == 400000
-    && effectiveSigma(1, scSup, socSup, 0) == 800000
 
 -- ------------------------------------------------------------------ emission-time queries & programme latch
 
@@ -659,7 +640,6 @@ test "SD-9 D-198 SUP-1..4 steady states" { assert(checkSd9SupRows()) }
 test "SD-10 polarisation by appraisal and cut" { assert(checkSd10Polarisation()) }
 test "SD-11 stubborn virtual source" { assert(checkSd11VirtualSource()) }
 test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
-test "Setup.societyRules and effective support" { assert(checkVersioning()) }
 test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
 test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
 test "WM2 mind base and Earth factions" { assert(checkMindBaseAndEarth()) }
@@ -687,7 +667,6 @@ export pure func societyVm(arg: int) -> string =
     ("sd10Polarisation", checkSd10Polarisation()),
     ("sd11VirtualSource", checkSd11VirtualSource()),
     ("sd12AndSd13b", checkSd12AndSd13b()),
-    ("societyRulesVersioning", checkVersioning()),
     ("emissionAndLatch", checkEmissionAndLatch()),
     ("lazyContinuityAndRounds", checkLazyContinuityAndRounds()),
     ("mindBaseAndEarth", checkMindBaseAndEarth()),

@@ -9,12 +9,12 @@ import stapledons/sim/loop/types (View, Action, Event, Setup, CrewView, FaceView
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, legal, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe)
-import stapledons/sim/loop/life (founders, captainMilestones)
+import stapledons/sim/loop/life (founders, captainMilestones, applyBind)
 import stapledons/sim/loop/truth (secretPhrases)
 import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
 import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
-  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, counselRulesNow, backers, claimOf, claimWords, claimSubjects, captainMilestoneAges, isWatchKey)
-import stapledons/sim/loop/heed (counselBefore, heedLife, heedTrustBy)
+  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, backers, claimOf, claimWords, claimSubjects, captainMilestoneAges, isWatchKey)
+import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
 import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
 import stapledons/sim/loop/draw (cells)
@@ -181,38 +181,48 @@ pure func checkCounselTwinTruth(seed: int) -> bool = {
 -- ------------------------------------------------------------------ OQ-H10: heed
 
 -- A key on a search card: whoever backed it gains trust, whoever was passed over loses it, their
--- departments move a third of a card's rate, and the log says whose counsel was taken. A run with
--- counsel off (Setup.counselRules 0) moves nothing and logs nothing.
+-- departments move a third of a card's rate, and the log says whose counsel was taken. Quiet crews
+-- project counsel 0 and weigh no counsel; a destination burn is not a search card.
 pure func checkCounselHeed(seed: int) -> bool = {
   let s = atHole(seed)
-  let off = { s | setup: { s.setup | counselRules: 0 } }
+  let sLive = newGame(seed, defaultSetup())
+  let sQuiet = newGame(seed, { defaultSetup() | life: false })
+  let vQuiet = observe(sQuiet)
+  let projOk = (observe(sLive)).crew.counsel == 1 && vQuiet.crew.counsel == 0
+    && all(\card. (counselOn(vQuiet, card)).advice == [], cardsNow(vQuiet))
+    && counselBefore(sQuiet, "G1") == None
   match counselBefore(s, "G1") {
     None => false,
-    Some(c) => match (stepKey(s, "G1"), stepKey(off, "G1")) {
-      (Ok((s1, evs)), Ok((o1, oevs))) => {
-        let trustOf = \st. \r. match find(\f. f.role == r, st.life.featured) { Some(f) => f.trust, None => 0 - 1 }
-        any(\e. e.kind == "counsel", evs) && not any(\e. e.kind == "counsel", oevs)
-          && all(\a. if a.role == "apprentice" then true else if a.key == "G1" then trustOf(s1)(a.role) == minI(100, trustOf(o1)(a.role) + heedTrustBy()) else trustOf(s1)(a.role) == maxI(0, trustOf(o1)(a.role) - heedTrustBy()), c.advice)
-          && show(s1.life.pop) != show(o1.life.pop)
-          && counselBefore(off, "G1") == None
+    Some(c) => match stepKey(s, "G1") {
+      Ok((_, evs)) => {
+        let h = heedLife(s.life, c, "G1")
+        let trustOf = \l. \r. match find(\f. f.role == r, l.featured) { Some(f) => f.trust, None => 0 - 1 }
+        let trustOk = length(s.life.featured) > 0 && all(\f.
+          if any(\a. a.role == f.role && a.key == "G1", c.advice) then trustOf(h.life)(f.role) == minI(100, f.trust + 2)
+          else if any(\a. a.role == f.role && a.key != "G1", c.advice) then trustOf(h.life)(f.role) == maxI(0, f.trust - 2)
+          else trustOf(h.life)(f.role) == f.trust,
+          s.life.featured)
+        let deptFor = \a. if a.role == "apprentice" then "shipborn" else a.department
+        let backing = map(deptFor, filter(\a. a.key == "G1", c.advice))
+        let passed = map(deptFor, filter(\a. a.key != "G1", c.advice))
+        let expectedBind = {
+          lift: backing, liftBy: if backing == [] then 0 else 40,
+          sour: passed, sourBy: if passed == [] then 0 else 40,
+          speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "", massKg: 0.0, successor: ""
+        }
+        let expectedPop = applyBind(s.life.pop, expectedBind, "counsel:${c.card.id}:G1:${show(s.life.pop.year)}")
+        let popOk = show(h.life.pop) == show(expectedPop) && show(h.life.pop) != show(s.life.pop)
+        projOk && any(\e. e.kind == "counsel", evs) && trustOk && popOk
           -- a destination's burn is not a search card: no counsel weighed, nothing moves
-          && counselBefore(newGame(seed, defaultSetup()), "1s") == None
+          && counselBefore(sLive, "1s") == None
       },
-      _ => false
+      Err(_) => false
     }
   }
 }
 
 pure func minI(a: int, b: int) -> int = if a < b then a else b
 pure func maxI(a: int, b: int) -> int = if a > b then a else b
-
--- Current games play counsel; the disabled-rule fixture has no counsel advice.
-pure func checkCounselVersioned(seed: int) -> bool = {
-  let s0 = newGame(seed, defaultSetup())
-  let old = newGame(seed, { defaultSetup() | counselRules: 0 })
-  (observe(s0)).crew.counsel == counselRulesNow() && (observe(old)).crew.counsel == 0
-    && all(\c. (counselOn(observe(old), c)).advice == [], cardsNow(observe(old)))
-}
 
 -- The departments' OCEAN mixes are life.founders()'s.
 pure func checkCounselMix() -> bool = all(\c. c.department == "children" || mixOf(c.department) == c.mix, founders())
@@ -329,7 +339,6 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselDisagrees", checkCounselDisagrees(7)),
   ("counselTwinTruth", checkCounselTwinTruth(7)),
   ("counselHeed", checkCounselHeed(7)),
-  ("counselVersioned", checkCounselVersioned(7)),
   ("counselMix", checkCounselMix()),
   ("counselWords", checkCounselWords(7)),
   ("counselStrip", checkCounselStrip(7)),
@@ -346,7 +355,6 @@ test "counselBands (AC-H10, §B3): candour and confidence follow trust and perso
 test "counselDisagrees (gate 7): the agendas disagree on the sweep" { checkCounselDisagrees(7) }
 test "counselTwinTruth (AC-H11): twin truths give the same counsel and the same heed" { checkCounselTwinTruth(7) }
 test "counselHeed (OQ-H10): taking and passing over counsel on a search card moves trust a third of a card's rate" { checkCounselHeed(7) }
-test "counselVersioned: current games play counsel; disabling it removes advice" { checkCounselVersioned(7) }
 test "counselMix: the departments' personalities are the founders'" { checkCounselMix() }
 test "counselLeak (H13, D-68): no line the crew speaks over a voyage carries the truth or a digit; a planted one is refused" { checkCounselLeak(7) && checkCounselLeak(11) }
 test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }

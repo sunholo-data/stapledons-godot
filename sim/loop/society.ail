@@ -11,7 +11,6 @@ module stapledons/sim/loop/society
 --
 -- Scope of WM1 (loop-world-minds.md §14-§15):
 --   - Integer-ppm scale S = 1,000,000 from sunholo/social_dynamics/influence.
---   - Setup.societyRules versioning (0: D-198 scalar alone, 1: FJ societies).
 --   - D-198 ScalarSupport (compatible with loop-tech T2s: contacts, upheavals, end, half-life
 --     decay via influence.decay, and emission-time beaming/answering queries).
 --   - Society (coupled FJ network, lazy views computed from last commit without mutation,
@@ -35,16 +34,6 @@ import std/list (length, map, foldl, filter, any, zip, range, take, drop, find)
 import std/option (Option, Some, None)
 import std/math (floor, round, floatToInt, intToFloat, sqrt, cos, log)
 import std/result (Result, Ok, Err)
-
--- ------------------------------------------------------------------ rule versions
-
--- Setup.societyRules (run header key "society_rules", absent = 0):
---   0: D-198 scalar support alone (WM1 default until WM2 wires societies into step.ail).
---   1: Friedkin-Johnsen societies (loop-world-minds.md).
-export pure func societyRulesScalar() -> int = 0
-export pure func societyRulesFactions() -> int = 1
-export pure func societyRulesNow() -> int = 1
-export pure func useFactions(societyRules: int) -> bool = societyRules >= 1
 
 -- ------------------------------------------------------------------ constants (ppm, S = 1,000,000)
 
@@ -388,11 +377,6 @@ pure func societyTraceAcc(s: Society, evs: [SupportEvent], acc: [int]) -> [int] 
 -- Returns sigma (ppm) immediately after each event.
 export pure func societyTrace(s: Society, evs: [SupportEvent]) -> [int] =
   societyTraceAcc(s, evs, [])
-
--- Rule-versioned support selection (Setup.societyRules: 0 = scalar, >= 1 = society).
-export pure func effectiveSigma(societyRules: int, sc: ScalarSupport, soc: Society, day: int) -> int =
-  if societyRules >= 1 then societySupportAt(soc, day)
-  else scalarAt(sc, day)
 
 -- ------------------------------------------------------------------ D-198 / SD-9 steady-state helper
 

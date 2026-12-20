@@ -84,7 +84,7 @@ export type AgeClass = { hosts: [string], ageNodes: [(float, float)], params: [W
 -- share of the predictive law after each reweighing that changed it, oldest first (the prior's
 -- first): the ship's own estimate over the game, for the Bridge's sparkline (never truth, D-68).
 -- hunt: the ship's records of its watches for lone holes, what they recorded and the holes they found
--- (R3-LOOP-SEARCH, hunt.ail; empty unless Setup.holeHunt). Held here, the ship's knowledge, so the
+-- (R3-LOOP-SEARCH, hunt.ail). Held here, the ship's knowledge, so the
 -- GameState keeps its 42 fields (one more puts lensStep past the VM's 256 registers).
 export type Knowledge = {
   nodes: [Node],
