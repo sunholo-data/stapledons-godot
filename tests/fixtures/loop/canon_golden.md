@@ -89,11 +89,11 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
+│ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
-                                                                                                    
-chosen Rogue black hole by conserve  1.73 ship y  3.99 Earth y  3 kg                                
-   [y] Commit: Conserve Mass to 1.73 ship y  3.99 Earth y  3 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
@@ -137,11 +137,11 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
+│ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
-                                                                                                    
-chosen Rogue black hole by conserve  1.73 ship y  3.99 Earth y  3 kg                                
-   [y] Commit: Conserve Mass to 1.73 ship y  3.99 Earth y  3 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
@@ -185,11 +185,11 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
+│ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
-                                                                                                    
-chosen Rogue black hole by push  0.02 ship y  3.60 Earth y  38 kg                                   
-   [y] Commit: Relativistic Pus 0.02 ship y  3.60 Earth y  38 kg                                    
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
@@ -233,11 +233,11 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
+│ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
-                                                                                                    
-chosen Rogue black hole by push  0.02 ship y  3.60 Earth y  38 kg                                   
-   [y] Commit: Relativistic Pus 0.02 ship y  3.60 Earth y  38 kg                                    
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
@@ -281,11 +281,11 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Rogue black hole by cruise ─────────────────────────────────┐                            
+│ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
-                                                                                                    
-chosen Rogue black hole by cruise  0.51 ship y  3.64 Earth y  7 kg                                  
-   [y] Commit: Standard Cruise  0.51 ship y  3.64 Earth y  7 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
@@ -508,11 +508,11 @@ reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Sol by cruise ──────────────────────────────────────────────┐                            
+│ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
-                                                                                                    
-chosen Sol by cruise  0.51 ship y  3.64 Earth y  7 kg                                               
-   [y] Commit: Standard Cruise  0.51 ship y  3.64 Earth y  7 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤    10 1 4  2  3 6 5          [1]  ● Lalande 21185 · HZ world  7.1   7.08      100%  1 in 17k

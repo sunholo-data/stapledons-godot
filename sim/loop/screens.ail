@@ -696,12 +696,6 @@ pure func cardRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = 
 pure func asOfNow(v: View) -> [[Span]] = if starKeysLive(v) then [] else [[sp(Warn, "   costs as of now, recalculated after the survey: "), tx("choose the survey first (the action bar)")]]
 
 -- The chosen plan with its costs (the costs move to the next line when the name is long).
-pure func chosenRows(v: View, w: int) -> [[Span]] = match v.plan {
-  Some(pl) => withBadges([sp(Strong, "chosen "), tx("${pl.name} by ${profileShort(pl.profile)} ")],
-    [sp(Ship, " ${years(pl.cost.shipYears)} ship y"), sp(Earth, "  ${years(pl.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(pl.cost.massKg)}")], w),
-  None => []
-}
-
 pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
   Bridge => bridge(p, u, v, w),
   Orbit => orbitScreen(p, u, v, w),
@@ -841,10 +835,7 @@ pure func whereLine(v: View) -> [Span] = match v.cruise {
 -- A decision or a survey shows its options with what each does (their badges, D-21): the bar
 -- has their keys and words, the Bridge what they change.
 pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
-  "planned" => match v.plan {
-    Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w),
-    None => []
-  },
+  "planned" => planRows(v, w),
   "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ (match d.speaker { Some(_) => [], None => [[sp(Dim, "   ${d.brief}")]] }) ++ flatMap(\o. optionRows(o, w), d.options), None => [] },
   "survey" => match v.decision { Some(d) => [[sp(Good, "arrived: "), sp(Strong, d.title), sp(Dim, "  the report and the survey: o Orbit")]] ++ flatMap(\o. optionRows(o, w), d.options), None => [] },
   _ => []
@@ -1249,7 +1240,7 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   if findsLens(u.chart) then findsScreen(p, u, v, w)
   else match (u.chart.lens == "voyage", v.voyage) {
     (true, Some(vg)) => [lensBar(u, v), []] ++ voyageScreen(v, vg, w, h),
-    _ => [lensBar(u, v), []] ++ (if lensOpen(u, v) then openCard(v, u.lens, u.counsel, w, false) else []) ++ planRows(v, w) ++ destinationsScreen(p, u, v, w, h)
+    _ => planRows(v, w) ++ [lensBar(u, v), []] ++ (if lensOpen(u, v) then openCard(v, u.lens, u.counsel, w, false) else []) ++ destinationsScreen(p, u, v, w, h)
   }
 
 -- the worlds the ship arrived at, on the destinations' plot at their distance now
@@ -1363,11 +1354,11 @@ pure func inBand(b: string, d: float) -> bool = match b {
   "20" => d <= 20.0, "59" => d <= 59.0, "100" => d <= 100.0, "far" => d > 100.0, _ => true
 }
 
-pure func bandWord(b: string) -> string = match b { "20" => "≤ 20 ly", "59" => "≤ 59 ly", "100" => "≤ 100 ly", "far" => "> 100 ly", _ => "all" }
+export pure func bandWord(b: string) -> string = match b { "20" => "≤ 20 ly", "59" => "≤ 59 ly", "100" => "≤ 100 ly", "far" => "> 100 ly", _ => "all" }
 
-pure func kindWord2(k: string) -> string = match k { "minds" => "◆ minds", "life" => "● life", "hz" => "○ HZ", _ => "all" }
+export pure func kindWord2(k: string) -> string = match k { "minds" => "◆ minds", "life" => "● life", "hz" => "○ HZ", _ => "all" }
 
-pure func sortWord(x: string) -> string = match x { "interest" => "most interesting", "distance" => "nearest", "light" => "newest light", _ => "kind" }
+export pure func sortWord(x: string) -> string = match x { "interest" => "most interesting", "distance" => "nearest", "light" => "newest light", _ => "kind" }
 
 -- The tap bar's word for the order: "most interesting" reads "odds" there (the chances of minds,
 -- then of life), no longer than "kind", so the CHART group keeps its two rows at 48 and 100 columns.
@@ -2064,8 +2055,35 @@ pure func decisionCard(v: View, d: DecisionView, w: int) -> [[Span]] =
 
 -- The plan chosen, with its commit and cancel and the leg's costs (D-234: Plans folded into the
 -- Chart, and shown on Orbit too: leaving is an action of the node).
-pure func planRows(v: View, w: int) -> [[Span]] = if v.phase != "planned" then [] else
-  chosenRows(v, w) ++ actionRows({ v | actions: filter(\a. a.kind == "commit" || a.kind == "cancel", v.actions) }, w, false) ++ [[]]
+-- The plan to commit, boxed so it stands out (Mark, 2026-12-20, on PR #570: "when we pick a way to
+-- travel we have good UI, then to actually go (push y) it's a small tab at the bottom? It's a big
+-- action"). It names the destination and the burn, the costs on one line (the years the crew ages,
+-- Earth's years, the mass), the light's age and the life there on arrival, that it is final, and y
+-- and x. At most 72 columns wide, and inside the width given (60 on a phone).
+pure func planRows(v: View, w: int) -> [[Span]] = if v.phase != "planned" then [] else match v.plan {
+  Some(pl) => {
+    let bw = minInt(w, 72)
+    let inner = bw - 4
+    let c0 = find(\c. c.world == pl.world, v.candidates ++ (match v.home { Some(h) => [h], None => [] }))
+    let pr0 = match c0 { Some(c) => find(\pr. pr.kind == pl.profile, c.profiles), None => None }
+    let light = match pl.cost.lightAgeOnArrivalYears { Some(a) => [sp(Light, "light ${years(a)} y old on arrival")], None => [] }
+    let life = match (c0, pr0) {
+      (Some(c), Some(pr)) => if pr.predicted == "exact" && c.kind != "home" && c.kind != "hole" && c.kind != "darklens" then [sp(Good, "life there ${chance(pr.livingAtArrival)}")] else [],
+      _ => []
+    }
+    let named = " COMMIT? ${pl.name} by ${profileShort(pl.profile)} "
+    let title = if cells(named) <= bw - 4 then named else " COMMIT? "
+    let body = (if cells(named) <= bw - 4 then [] else [[sp(Strong, pl.name), sp(Dim, " by ${profileShort(pl.profile)}")]]) ++ [
+      [sp(Ship, "crew ages ${years(pl.cost.shipYears)} y"), tx("  "), sp(Earth, "Earth ${years(pl.cost.earthYears)} y"), tx("  "), sp(Mass, kilograms(pl.cost.massKg))],
+      light ++ (if light == [] || life == [] then [] else [tx("  ")]) ++ life,
+      [sp(Warn, "final"), tx(": no going back, Earth moves on  "), sp(Key, "[y]"), sp(Strong, " commit"), tx("  "), sp(Key, "[x]"), tx(" back")]]
+    let rows = flatMap(\l. wrapLine(l, inner), filter(\l. lineCells(l) > 0, body))
+    [[sp(Key, "┌─"), sp(Strong, title), sp(Key, "${repeat("─", maxInt(0, bw - 3 - cells(title)))}┐")]] ++
+      map(\r. [sp(Key, "│ ")] ++ r ++ [tx(repeat(" ", maxInt(0, inner - lineCells(r)))), sp(Key, " │")], rows) ++
+      [[sp(Key, "└${repeat("─", maxInt(0, bw - 2))}┘")]]
+  },
+  None => []
+}
 
 -- ------------------------------------------------------------------ Orbit (D-234)
 

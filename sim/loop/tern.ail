@@ -32,8 +32,8 @@ module stapledons/sim/loop/tern
 import ./types (View, Action, ProfileView, CandidateView, DecisionView, OptionView, SpokenView, Clocks, ShipView, FaceView, CrewView, CohortView, HindsightView, CruiseView, FindView, StopView)
 import ./draw (Span, Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, years, kilograms, thousands, roundInt, fixed, chance, chanceShort)
 import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, Profile, HomeItem, barItems, barNav, shownScreen, screenName, screenKey, tabScreens, findsLens, groupIcon,
-  hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows)
-import std/json (Json, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
+  hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows, sortWord, kindWord2, bandWord)
+import std/json (Json, JObject, JArray, JBool, JString, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
 import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
 import std/bytes (fromInts, toString)
@@ -451,12 +451,57 @@ pure func surveyAlert(v: View) -> [Json] = if v.phase != "survey" then [] else
   [card("arr", [span("◆ ", "accent"), span("Arrived: the survey waits", "strong")], "the report and the survey's options are on Orbit", "accent", [keyButton("arr.o", "Open Orbit", "o", "primary")])]
 
 -- The plan chosen, with its commit and its cancel.
+-- The commit (Mark, 2026-12-20, on PR #570: "when we pick a way to travel we have good UI, then to
+-- actually go (push y) it's a small tab at the bottom? It's a big action"). Committing a voyage is
+-- the biggest decision in the game, so it has its own card. The Chart pins it at the top and scrolls
+-- it into view, and the Bridge and Orbit show it wherever the plan is. It names the destination and
+-- what its light showed, the chosen burn, and the costs as large tiles: the years the crew ages, the
+-- years that pass at home, the drive mass, how old the light will be on arrival and the chance of life
+-- there. Then one line says it is final, followed by one large button that types y and quiet ones for
+-- another burn or for backing out. y and x work as before: a burn picked, then y (D-56: two deliberate
+-- steps, never a reflex).
 pure func planNode(v: View) -> [Json] = if v.phase != "planned" then [] else match v.plan {
-  Some(pl) => [card("plan", [span("◇ ", "info"), span("${pl.name} by ${profileShortW(pl.profile)}", "strong")], "course planned: nothing moves until you commit", "info", [
-    node("plan.s", "stats", [kv("items", ja([tile("ship", "${years(pl.cost.shipYears)} y", "the crew ages", ""), tile("Earth", "${years(pl.cost.earthYears)} y", "pass at home", ""), tile("mass", kilograms(pl.cost.massKg), "drive mass spent", "")]))], []),
-    node("plan.b", "row", [kv("gap", js("md"))], [keyButton("plan.y", "Commit (final)", "y", "primary"), keyButton("plan.x", "Cancel", "x", "default")])])],
+  Some(pl) => {
+    let c0 = find(\c. c.world == pl.world, v.candidates ++ (match v.home { Some(h) => [h], None => [] }))
+    let pr0 = match c0 { Some(c) => find(\pr. pr.kind == pl.profile, c.profiles), None => None }
+    let burn = profileShortW(pl.profile)
+    let light = match pl.cost.lightAgeOnArrivalYears { Some(a) => "${years(a)} y", None => "—" }
+    let life = match (c0, pr0) {
+      (Some(c), Some(pr)) => if c.kind == "home" || c.kind == "hole" || c.kind == "darklens" then [] else
+        [tile("life there", if pr.predicted == "exact" then chance(pr.livingAtArrival) else "?", if pr.predicted == "exact" then "at arrival, as the light says" else pr.noPredictionReason, "success")],
+      _ => []
+    }
+    let why = match c0 {
+      Some(c) => [badge("commit.kind", kindShort(c.kind), kindTone(c.kind)), badge("commit.ly", "${fixed(c.distanceLy, 1)} ly", "neutral")] ++
+        map(\is. match is { (i, sg) => badge("commit.sig${show(i)}", sg, "accent") }, enumerate(c.signals)) ++ (if c.ageNote == "" then [] else [badge("commit.age", c.ageNote, "warning")]),
+      None => []
+    }
+    let gamma = match pr0 { Some(pr) => " · γ ${fixed(pr.cruiseGamma, 2)}", None => "" }
+    let others = match c0 { Some(c) => filter(\pr. pr.kind != pl.profile && burnKey(pr.kind) != "", c.profiles), None => [] }
+    [card("commit", [span("▶ ", "accent"), span("Commit to ${pl.name}?", "title")], "by ${burn}${gamma} · nothing moves until you commit", "accent", [
+      node("commit.why", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [badge("commit.burn", "by ${burn}", "info")] ++ why),
+      node("commit.s", "stats", [kv("items", ja([
+        tile("the crew ages", "${years(pl.cost.shipYears)} y", "ship years, the voyage", "info"),
+        tile("Earth moves on", "${years(pl.cost.earthYears)} y", "pass at home meanwhile", if pl.cost.earthYears > 100.0 then "warning" else "accent"),
+        tile("drive mass", kilograms(pl.cost.massKg), "spent, of ${kilograms(v.ship.freeMassKg)} free", ""),
+        tile("light on arrival", light, "old, the newest you will have seen", "")] ++ life))], []),
+      textNode("commit.final", [span("Final. ", "warning"), span("Once the drive lights there is no turning back mid-flight, and Earth lives ${years(pl.cost.earthYears)} years without you.", "muted")]),
+      node("commit.b", "row", [kv("gap", js("md")), kv("align", js("center")), kv("wrap", jb(true))],
+        [node("commit.y", "button", [kv("text", js("Commit to ${pl.name}")), kv("keys", ja([js("y")])), kv("variant", js("primary")), kv("grow", jint(1)), kv("actions", jo([kv("click", js("key=y"))]))], [])] ++
+        map(\ipr. match ipr { (i, pr) => keyButton("commit.o${show(i)}", "${profileShortW(pr.kind)} instead", burnKey(pr.kind), "quiet") }, enumerate(others)) ++
+        [keyButton("commit.x", "Back", "x", "quiet")])])]
+  },
   None => []
 }
+
+-- Scroll the commit card into view when it first shows, or when the screen changes while it is up.
+export pure func revealOps(old: [Drawn], kids: [Json]) -> [Json] = {
+  let nw = drawnOf(kids)
+  if not hasId(nw, "commit") then []
+  else if not hasId(old, "commit") || not sameAs(old, headOf(nw, "tabs")) then [ja([js("reveal"), js("commit"), js("start")])]
+  else []
+}
+pure func headOf(ds: [Drawn], id: string) -> Drawn = match find(\d. d.id == id, ds) { Some(d) => d, None => { id: id, text: "" } }
 pure func profileShortW(k: string) -> string = match k { "conserve_mass" => "conserve", "standard_cruise" => "cruise", "relativistic_push" => "push", _ => k }
 
 -- What was just said: the Archive or a crew member, as a chat message with a face.
@@ -619,7 +664,7 @@ pure func lastArrival(v: View) -> [Json] = match v.hindsight {
 -- table of finds; the voyage lens as its map (text).
 pure func chartKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let open = textSection("card", p, u, v, textW(x))
-  [lensTabs(u, v)] ++ (if hasText(open) then [lensCardNode(u, open)] else []) ++ planNode(v) ++
+  planNode(v) ++ [lensTabs(u, v)] ++ (if hasText(open) then [lensCardNode(u, open)] else []) ++
   (if findsLens(u.chart) then findsKids(p, u, v, x)
    else if u.chart.lens == "voyage" then [textBlock("voyage", "The voyage", textSection("voyage", p, u, v, textW(x)))]
    else burnsNode(u, v) ++ counselNode(p, u, v, x) ++ plotNode(u, v) ++ starsNode(u, v))
@@ -727,14 +772,42 @@ pure func findsKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let rows = chartRows(v, u.chart)
   let pickedId = match pickedFind(v, u.chart) { Some((n, _)) => "f${show(n)}", None => "" }
   let detail = textSection("find", p, u, v, textW(x))
+  if length(rows) == 0 && u.chart.search == "" && u.chart.kind == "all" && u.chart.host == "all" && u.chart.band == "all" then emptyLens(u, v) else
   [card("finds", [span(lensTitle(u.chart.lens), "strong")], "${thousands(length(rows))} finds · click one, Enter opens its card", "", [
-    node("finds.q", "ansi", [kv("text", js(themeAnsi(textSection("query", p, u, v, textW(x)))))], []),
+    queryNode(u),
+    if length(rows) == 0 then node("finds.none", "empty", [kv("icon", js("search")), kv("title", js("Nothing matches")), kv("text", js("Widen the kind, the stars or the distance, or clear the search."))], []) else
     node("finds.t", "table", [kv("selectable", jb(true)), kv("selected", js(pickedId)), kv("maxRows", jint(400)),
       kv("cols", ja([col("n", "", "end", 9, 0, true), col("name", "World", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("via", "How", "start", 3, 0, false),
         col("ly", "Distance", "end", 7, 0, true), col("life", "Life", "start", 8, 0, false), col("minds", "Minds", "end", 7, 0, true)])),
       kv("rows", ja(map(\ifd. match ifd { (i, f) => findRow(i + 1, f) }, enumerate(take(400, rows)))))], [])])] ++
   (if hasText(detail) then [textBlock("find", "The find picked", detail)] else [])
 }
+-- The query as Tern controls (Mark, 2026-12-20: the keycap row was text in Tern): each button shows
+-- what it is set to and types its key, as the text game's query line does.
+pure func queryNode(u: UiView) -> Json = {
+  let q = u.chart
+  node("finds.q", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))], [
+    keyButton("finds.qk", "order: ${sortWord(q.sort)}", "K", "default"),
+    keyButton("finds.qf", "kind: ${kindWord2(q.kind)}", "F", "default"),
+    keyButton("finds.qh", "stars: ${if q.host == "all" then "all" else q.host}", "H", "default"),
+    keyButton("finds.qd", "distance: ${bandWord(q.band)}", "D", "default"),
+    keyButton("finds.qs", if q.search == "" then "search" else "search: ${q.search}", "/", "quiet")])
+}
+
+-- A lens with no finds yet: what would fill it, and the actions that would, where they are legal now.
+pure func emptyLens(u: UiView, v: View) -> [Json] = {
+  let l = u.chart.lens
+  let acts = filter(\a. a.kind == "deepsurvey" || a.kind == "holewatch", hereActions(v))
+  let (title, text) = if l == "deep" then ("No lens or sweep finds yet", "A lens look (g on a picked star) flies the ship onto a star's focal line and reads one world through the gravitational lens; a deep survey (G) sweeps many. What they keep is listed here.")
+    else if l == "heard" then ("Nothing heard yet", "A world shows here once the ship hears it by radio: listening (d, a) and waiting (w) keep the receivers on.")
+    else if l == "arrived" then ("No arrivals yet", "Each world the ship reaches shows here with what it found.")
+    else ("No finds yet", "The worlds the ship holds a belief about show here.")
+  [card("finds", [span(lensTitle(l), "strong")], "0 finds", "", [
+    node("finds.none", "empty", [kv("icon", js(if l == "heard" then "radio" else "telescope")), kv("title", js(title)), kv("text", js(text))], []),
+    node("finds.do", "row", [kv("gap", js("md")), kv("wrap", jb(true)), kv("justify", js("center"))],
+      map(\ia. match ia { (i, a) => keyButton("finds.do${show(i)}", a.label, actionKeyShown(a), if i == 0 then "primary" else "default") }, enumerate(if l == "deep" then acts else [])))])]
+}
+
 pure func findRow(n: int, f: FindView) -> Json =
   jo([kv("id", js("f${show(n)}")), kv("cells", jo([
     kv("n", js(show(n))),
@@ -919,6 +992,35 @@ export pure func diffOps(parent: string, old: [Drawn], kids: [Json]) -> [Json] =
 }
 pure func zipKids(js0: [Json], ds: [Drawn]) -> [(Json, Drawn)] = match (js0, ds) { (j :: jr, d :: dr) => (j, d) :: zipKids(jr, dr), _ => [] }
 
+-- While the game works (Mark, 2026-12-20: "when things are 'working' we should grey out the buttons so
+-- we don't try to click it again"): every button off with the reason as its tooltip, no row or tab
+-- takes a click, and a banner with what it is doing. The frame after, the page is drawn as usual and
+-- the diff turns them back on. Keys typed meanwhile wait in Tern's input, as in the text game.
+export pure func busyKids(busy: string, kids: [Json]) -> [Json] =
+  if busy == "" then kids else
+  [node("busy", "row", [kv("gap", js("md")), kv("align", js("center"))], [node("busy.p", "progress", [kv("label", ja([span("${busy}…", "")]))], [])])] ++ map(\j. offAll(j, busy), kids)
+
+export pure func busyBar(busy: string, kids: [Json]) -> [Json] = if busy == "" then kids else map(\j. offAll(j, busy), kids)
+
+pure func offAll(j: Json, why: string) -> Json = match j {
+  JObject(kvs) => {
+    let k = match getString(j, "k") { Some(x) => x, None => "" }
+    JObject(map(\e. if e.key == "p" then { key: "p", value: offProps(k, e.value, why) }
+      else if e.key == "c" then { key: "c", value: match e.value { JArray(xs) => JArray(map(\x. offAll(x, why), xs)), other => other } }
+      else e, kvs))
+  },
+  other => other
+}
+
+pure func offProps(k: string, p: Json, why: string) -> Json = match p {
+  JObject(kvs) =>
+    if k == "button" then JObject(filter(\e. e.key != "disabled" && e.key != "actions", kvs) ++ [{ key: "disabled", value: JString("working: ${why}") }])
+    else if k == "table" then JObject(filter(\e. e.key != "selectable", kvs) ++ [{ key: "selectable", value: JBool(false) }])
+    else if k == "chart" || k == "tabs" then JObject(kvs ++ [{ key: "disabled", value: JBool(true) }])
+    else p,
+  other => other
+}
+
 -- A frame of ops (none: nothing to send).
 export pure func opsMsg(seq: int, ops: [Json]) -> string = apc("f", encode(jo([kv("sf", js(surfaceId())), kv("s", jint(seq)), kv("ops", ja(ops))])))
 
@@ -1005,7 +1107,9 @@ export pure func loadingSteps() -> [string] = ["compiling the game", "reading th
 export pure func loadingCard(step: int, seed: int, build: string, blob: string, measured: bool) -> Json = {
   let now = match drop(step, loadingSteps()) { s :: _ => s, [] => "" }
   node("ld", "col", [kv("align", js("center")), kv("gap", js("lg"))],
-    (if blob == "" then [] else [node("ld.img", "image", [kv("blob", js(blob)), kv("alt", js("the rogue black hole")), kv("max", jo([kv("h", js("18lines"))])), kv("basis", js("content"))], [])]) ++ [
+    (if blob == "" then [] else [node("ld.pic", "col", [kv("align", js("center")), kv("gap", js("sm"))], [
+      node("ld.img", "image", [kv("blob", js(blob)), kv("alt", js("the rogue black hole, a model view")), kv("max", jo([kv("h", js("18lines"))])), kv("basis", js("content"))], []),
+      badge("ld.cap", "model view", "neutral")])]) ++ [
     textNode("ld.t", [span("Stapledon's Voyage", "title")]),
     textNode("ld.s", [span("seed ${show(seed)}${if build == "" then "" else " · build ${build}"}", "muted")]),
     node("ld.p", "progress", [kv("label", ja([span("${now}…", "")]))], []),

@@ -54,7 +54,7 @@ import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, picture
 import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart)
 import stapledons/sim/loop/draw (cells, clip)
 import stapledons/sim/loop/scope (viewMessage)
-import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard, revealOps, busyKids, busyBar)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -868,9 +868,13 @@ func ternOpen(args: Args) -> { sent: [string], pg: [Drawn] } ! {IO, FS} = {
   { sent: sent, pg: drawnOf([card]) }
 }
 
--- The rogue hole's picture through the 10 m telescope (True), from the corpus: (its sha256, its file).
+-- The rogue hole for the loading card, from the corpus: (its sha256, its file). The title card is
+-- decoration, so it shows the sharp 1,024 px model picture (camera=model, mode=processed) with a
+-- "model view" chip (Mark, 2026-12-20: "its using the blurry version of the black hole?"). Where the
+-- game shows what the ship's instruments see (the arrival, holePictureOf), the 10 m telescope's True
+-- picture stays, blur and all.
 func holePicture(dir: string) -> Option[(string, string)] ! {FS} =
-  if dir == "" then None else match filterE(\e. startsWith(e.canonical, "hole-picture/") && contains(e.canonical, "camera=telescope-10m") && contains(e.canonical, "mode=true"), entriesIn(sharedIndex())) {
+  if dir == "" then None else match filterE(\e. startsWith(e.canonical, "hole-picture/") && contains(e.canonical, "camera=model") && contains(e.canonical, "mode=processed"), entriesIn(sharedIndex())) {
     e :: _ => if fileExists(blobPath(dir, e.sha256, "png")) then Some((e.sha256, blobPath(dir, e.sha256, "png"))) else None,
     [] => None
   }
@@ -899,7 +903,7 @@ func ternLoop(ctx: Ctx, t: Tern, redraw: bool) -> Tern ! {IO, FS, Clock} =
   if t.s.ui.quit then t else {
     let t1 = if redraw then ternDraw(ctx, t, "") else t
     match t1.queue {
-      e :: rest => ternLoop(ctx, ternFeed(ctx, { t1 | queue: rest }, e), true),
+      e :: rest => ternLoop(ctx, ternFeed(ctx, { t1 | queue: rest }, e), length(rest) == 0),
       [] => match readLineOpt() {
         None => { t1 | s: { t1.s | ui: { t1.s.ui | quit: true } } },
         Some(line) => ternOn(ctx, t1, parseInput(line))
@@ -928,11 +932,50 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
     let busy = match busyFor(t.s, ev) { Some(b) => ternDraw(ctx, t, b.text), None => t }
     let next = feed(busy.s, ev)
     saveIfChanged(ctx, busy.s, next)
-    let heard = if isWaiting(next) then voiceNow(ctx, None, next, 0, 0) else next
-    let pictured = pictureNowResolved(ctx, None, heard).s
+    let tv = if isWaiting(next) then ternVoice(ctx, { busy | s: next }) else { busy | s: next }
+    let pictured = pictureNowResolved(ctx, None, tv.s).s
     let settled = if needsRibbon(pictured) then settle(pictured) else pictured
     if length(settled.inputs) != length(busy.s.inputs) || length(settled.shown) != length(busy.s.shown) then save(ctx, settled) else ()
-    { busy | s: { settled | ui: { settled.ui | page: 0 } }, keyAt: now() }
+    { tv | s: { settled | ui: { settled.ui | page: 0 } }, keyAt: now() }
+  }
+}
+
+-- A voice in Tern mode (Mark, 2026-12-20: Tern must use the live voices, as the text game does): the
+-- request goes to tools/loop_voices.sh as in native mode, and the game draws a working frame and
+-- reads its input while the reply comes: the reader's ticks and Tern's acks go on; a key or a click
+-- gives up and hears the archived line, as a key does in native mode. The reply, or none, is the
+-- step's recorded input (D-7), so a replay hears the same words. Without VOICES=live it is the
+-- archived line at once.
+func ternVoice(ctx: Ctx, t: Tern) -> Tern ! {IO, FS, Clock} = match waitingVoice(t.s) {
+  None => t,
+  Some(va) => if ctx.args.voices == "" then { t | s: voiceNow(ctx, None, t.s, 0, 0) } else {
+    let shown = ternDraw(ctx, t, "${voiceWho(va.speaker)} is answering")
+    let req = voiceReq(shown.s)
+    appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(va, req, shown.s.seed, castOf(va.speaker))}\n")
+    let got = ternPollVoice(ctx, req, voicePolls() * voicePollMs() / 200, shown.acked)
+    let next = answerVoice(shown.s, got.reply)
+    save(ctx, next)
+    { shown | s: next, acked: got.acked }
+  }
+}
+pure func voiceWho(speaker: string) -> string = if speaker == "archive" || speaker == "" then "the Archive" else speaker
+
+func ternPollVoice(ctx: Ctx, req: int, left: int, acked: int) -> { reply: Option[VoiceReply], acked: int } ! {IO, FS} = {
+  let path = "${ctx.args.voices}/out.ndjson"
+  match (if fileExists(path) then voiceAnswer(readFile(path), req) else None) {
+    Some(Ok(h)) => { reply: Some(h.reply), acked: acked },
+    Some(Err(_)) => { reply: None, acked: acked },
+    None => if left <= 0 then { reply: None, acked: acked } else match readLineOpt() {
+      None => { reply: None, acked: acked },
+      Some(line) => match parseInput(line) {
+        Tick => ternPollVoice(ctx, req, left - 1, acked),
+        Acked(n) => ternPollVoice(ctx, req, left, maxInt(acked, n)),
+        Resized(_) => ternPollVoice(ctx, req, left, acked),
+        Hello(_) => ternPollVoice(ctx, req, left, acked),
+        Other => ternPollVoice(ctx, req, left, acked),
+        _ => { reply: None, acked: acked }
+      }
+    }
   }
 }
 
@@ -948,9 +991,10 @@ func ternDraw(ctx: Ctx, t0: Tern, busy: string) -> Tern ! {IO, FS, Clock} = {
   let ports = ternPortraits(pic.t, portraitsWanted(u, view(s)))
   let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits }
   let v = view(s)
-  let pg = pageKids(s.profile, u, v, x)
-  let bar = dockKids(u, v, x)
-  let ops = diffOps("pg", ports.pg, pg) ++ diffOps("bar", ports.bar, bar)
+  let pg = busyKids(busy, pageKids(s.profile, u, v, x))
+  let bar = busyBar(busy, dockKids(u, v, x))
+  let changed = diffOps("pg", ports.pg, pg) ++ diffOps("bar", ports.bar, bar)
+  let ops = if changed == [] then [] else changed ++ revealOps(ports.pg, pg)
   if ops == [] then ports else {
     let seq = ports.seq + 1
     print(opsMsg(seq, ops))

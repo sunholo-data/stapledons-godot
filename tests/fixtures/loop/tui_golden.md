@@ -412,11 +412,12 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Alpha Centauri A · world 2 by conserve ─────────────────────┐                            
+│ crew ages 2.07 y  Earth 4.79 y  3 kg                                 │                            
+│ light 9.11 y old on arrival  life there 0%                           │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
-                                                                                                    
-chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
-   [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -465,11 +466,12 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Alpha Centauri A · world 2 by push ─────────────────────────┐                            
+│ crew ages 0.03 y  Earth 4.32 y  43 kg                                │                            
+│ light 8.64 y old on arrival  life there 0%                           │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
-                                                                                                    
-chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
-   [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg                                    
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -518,11 +520,12 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Alpha Centauri A · world 2 by cruise ───────────────────────┐                            
+│ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
+│ light 8.69 y old on arrival  life there 0%                           │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
-                                                                                                    
-chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
-   [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -571,11 +574,12 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Alpha Centauri A · world 2 by cruise ───────────────────────┐                            
+│ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
+│ light 8.69 y old on arrival  life there 0%                           │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
-                                                                                                    
-chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
-   [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -976,11 +980,11 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Sol by cruise ──────────────────────────────────────────────┐                            
+│ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
-                                                                                                    
-chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg                                               
-   [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg                                     
-   [x] Cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤        1 2 4 6  3 5          [1]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k

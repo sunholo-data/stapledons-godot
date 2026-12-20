@@ -123,7 +123,11 @@ reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 1
  b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
-plan Tau Ceti e by cruise: 5.95 ship y  14.3 Earth y  7,770 kg                                      
+┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
+│ crew ages 5.95 y  Earth 14.3 y  7,770 kg                             │                            
+│ light 26.2 y old on arrival  life there 55%                          │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
                                                                                                     
  ◎ minds  ~470 worlds within 3,000 ly · 71% none  ▄▄▄ · life ~10.4 M · 0 seen                       
                                                                                                     
@@ -152,11 +156,12 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
+│ crew ages 5.95 y  Earth 14.3 y  7,770 kg                             │                            
+│ light 26.2 y old on arrival  life there 55%                          │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
-                                                                                                    
-chosen Tau Ceti e by cruise  5.95 ship y  14.3 Earth y  7,770 kg                                    
-   [y] commit                   5.95 ship y  14.3 Earth y  7,770 kg                                 
-   [x] cancel the plan                                                                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%

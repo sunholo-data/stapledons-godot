@@ -18,26 +18,45 @@ fi
 saved=$(stty -g)
 fifo=$(mktemp -u "${TMPDIR:-/tmp}/stapledon-tern.XXXXXX")
 mkfifo "$fifo" || exit 1
+mark=$fifo.start; : > "$mark"
+tsp() { printf '\033_tsp;%s;%s\033\\' "$1" "$2" }
+# Every way out comes here once (Mark, 2026-12-20: "im tryin to quit now and its hanging?"): q, the
+# end of the voyage, a crash, Ctrl-C, a closed pane (HUP) or a kill. It closes the surface (the game's,
+# or the loading card when the game never drew), stops the raw reader, gives the terminal back as it
+# was, removes the fifo and says where the run was saved, so the prompt plainly comes back.
+# Tern answers on the terminal's input (acks, and an error for a surface that is already gone). Once
+# the reader stops, a late answer would land at the shell's prompt as typed text, and its unbalanced
+# quote leaves zsh waiting at a continuation prompt that looks hung. So the surface is closed here only
+# when the game did not close it, and the input is drained while the terminal is still raw.
+cleaned=; closed=
+zmodload zsh/system 2>/dev/null
 cleanup() {
-  [ -n "$framer" ] && kill "$framer" 2>/dev/null
+  [ -n "$cleaned" ] && return; cleaned=1
+  [ -z "$closed" ] && tsp x '{"id":"sv","keep":false}' 2>/dev/null
+  if [ -n "$framer" ]; then pkill -P "$framer" 2>/dev/null; kill "$framer" 2>/dev/null; fi
+  local junk; exec {drain}</dev/tty && { while sysread -t 0.3 -i $drain junk; do :; done; exec {drain}<&- } 2>/dev/null
+  stty "$saved" < /dev/tty 2>/dev/null || stty sane < /dev/tty 2>/dev/null
   rm -f "$fifo"
-  stty "$saved"
+  local run; run=(playtests/runs/*.ndjson(Nom[1]))
+  if [ -n "$run" ] && [ "$run" -nt "$mark" ]; then printf 'Game saved to %s\n' "$PWD/$run"; fi
+  rm -f "$mark"
 }
-trap cleanup EXIT INT TERM HUP
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 stty -icanon -echo -isig -ixon -icrnl min 1 time 0
 zsh tools/play/tern_input.zsh > "$fifo" &
 framer=$!
 # The loading card (Mark, 2026-12-20: "we need some kind of loading screen for tern as it loads?"),
-# drawn before make runs: the game's name, the seed and the build, the rogue hole through the 10 m
-# telescope, and the step under way (compiling). The game opens its own surface over it with the
-# same card at its next steps (sim/loop/tern.ail loadingCard), and its first frame replaces that.
+# drawn before make runs: the game's name, the seed and the build, the rogue hole and the step under
+# way (compiling). The hole is the sharp model picture captioned "model view": decoration, not what
+# the ship sees. The game opens its own surface over it with the same card at its next steps
+# (sim/loop/tern.ail loadingCard), and its first frame replaces that.
 seed=7; for a in "$@"; do case $a in SEED=*) seed=${a#SEED=} ;; esac; done
 build=$(git rev-parse --short HEAD 2>/dev/null)
-tsp() { printf '\033_tsp;%s;%s\033\\' "$1" "$2" }
 q="\\u0027"   # an apostrophe, inside JSON
 tsp o '{"id":"sv","mode":"screen","title":"Stapledon'$q's Voyage","font":"sans","closable":true}'
 img=
-sha=$(grep -m1 'subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true' data/pictures/index.ndjson 2>/dev/null | sed -n 's/.*"sha256":"\([0-9a-f]*\)".*/\1/p')
+sha=$(grep -m1 'subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=model|mode=processed' data/pictures/index.ndjson 2>/dev/null | sed -n 's/.*"sha256":"\([0-9a-f]*\)".*/\1/p')
 pic=data/raw/pictures/blobs/$sha.png
 if [ -n "$sha" ] && [ -f "$pic" ]; then
   b64=$(base64 < "$pic" | tr -d '\n'); n=${#b64}; i=0; size=60000
@@ -48,7 +67,7 @@ if [ -n "$sha" ] && [ -f "$pic" ]; then
     (( i < n )) && head+='m=1;'
     tsp b "$head$part"
   done
-  img='{"id":"ld.img","k":"image","p":{"blob":"'$sha'","alt":"the rogue black hole","max":{"h":"18lines"},"basis":"content"}},'
+  img='{"id":"ld.pic","k":"col","p":{"align":"center","gap":"sm"},"c":[{"id":"ld.img","k":"image","p":{"blob":"'$sha'","alt":"the rogue black hole, a model view","max":{"h":"18lines"},"basis":"content"}},{"id":"ld.cap","k":"badge","p":{"text":"model view","tone":"neutral"}}]},'
 fi
 badge() { print -rn -- '{"id":"ld.k'$1'","k":"badge","p":{"text":"'$2'","tone":"'$3'"}}' }
 steps="$(badge 0 '● compiling the game' accent),$(badge 1 '○ reading the star catalogue' muted),$(badge 2 "○ the ship${q}s first look" muted)"
@@ -64,10 +83,10 @@ log=${TMPDIR:-/tmp}/stapledon-tern-$$.log
 # Offline voices by default here (the spike draws the offline lines); later make arguments win.
 make play UI=tern AILANG=runtime/bin/ailang VOICES=off MEDIA=off "$@" < "$fifo" 2> "$log"
 rc=$?
-sleep 0.3
+# The game closes its own surface on q and at the end; a failed game may not have.
+[ $rc -eq 0 ] && closed=1
 if [ $rc -ne 0 ]; then
-  tsp x '{"id":"sv","keep":false}'
-  stty "$saved"
+  cleanup
   printf '\nstapledon-tern: the game stopped (exit %s). The last lines of its log:\n\n' $rc
   tail -n 20 "$log"
   printf '\nThe whole log: %s\n' "$log"
