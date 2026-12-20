@@ -28,6 +28,10 @@ LOOP_TUI_RUN = $(LOOP_TUI_AILANG) run --quiet --bytecode --max-recursion-depth 1
 SEED ?= 7
 PACE ?= 90
 MODE ?= auto
+# Spike (spike/tern-surfaces): UI=tern (or MODE=tern) draws the game as Tern's own UI through the
+# Tern Surface Protocol, in a Tern pane with tools/play/stapledon-tern.example feeding its input.
+UI ?=
+LOOP_MODE := $(if $(filter tern,$(UI)),tern,$(MODE))
 PROFILE ?= default
 # §1.7 (D-192, D-195): canon's opening, emergence at the rogue black hole and Earth's clock N, at
 # DIFFICULTY=standard|hard|harshest (N = 24,000 | 16,000 | 10,000 Earth years; the same luck at
@@ -81,13 +85,13 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
 .PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden
-play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=canon-standard|canon-hard|canon-harshest|sol|test-dilemma UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-4|reach-100pc-3|reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
+play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=canon-standard|canon-hard|canon-harshest|sol|test-dilemma UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-4|reach-100pc-3|reach-100pc-2|reach-100pc|embedded PACE=90 MODE=auto|native|line|plain|tern UI=tern PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	case "$(STARS)" in reach-100pc*) if ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi ;; esac; \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
-	if [ -n "$(LOOP_PICTURES_DIR)" ] && [ -s data/pictures/SHA256SUMS ] && ! sh tools/picture_assets.sh has-all $(LOOP_PICTURES_DIR); then CURL_MAX_TIME=30 GODOT=$(GODOT) sh tools/picture_assets.sh fetch $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
-	if [ -n "$(LOOP_PICTURES_DIR)" ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
-	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\",\"media\":\"$(LOOP_MEDIA)\",\"mediaDir\":\"$(MEDIA_DIR)\",\"stars\":\"$(STARS)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
+	if [ -n "$(LOOP_PICTURES_DIR)" ] && [ -s data/pictures/SHA256SUMS ] && ! sh tools/picture_assets.sh has-all $(LOOP_PICTURES_DIR); then CURL_MAX_TIME=30 GODOT=$(if $(filter tern,$(LOOP_MODE)),no-godot-in-tern-mode,$(GODOT)) sh tools/picture_assets.sh fetch $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
+	if [ -n "$(LOOP_PICTURES_DIR)" ] && [ "$(LOOP_MODE)" != tern ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
+	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(LOOP_MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\",\"media\":\"$(LOOP_MEDIA)\",\"mediaDir\":\"$(MEDIA_DIR)\",\"stars\":\"$(STARS)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-stderr.log; exit $$rc
 
 play-replay: ## R3-LOOP-LAB: re-feed RUN=<run>.ndjson's keys through the same session; every screen (.md) and input (.ndjson) must come out identical

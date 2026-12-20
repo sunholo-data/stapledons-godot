@@ -540,6 +540,13 @@ pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> La
   { top: top, body: fitted, bottom: bottom, room: room, w: w }
 }
 
+-- A frame's parts at no height limit, for a client that draws its own head and bar around the
+-- body (sim/loop/tern.ail, the Tern spike). The terminal frame is unchanged.
+export pure func frameParts(p: Profile, u: UiView, v: View, width: int) -> { top: [[Span]], body: [[Span]], bottom: [[Span]] } = {
+  let l = laidOut(p, u, v, width, 0)
+  { top: l.top, body: l.body, bottom: l.bottom }
+}
+
 -- Scrolling a body taller than the terminal (Mark, 2026-12-17: on a phone the window cannot be made
 -- taller): the shell's PgDn and PgUp move a page at a time; presentation only, never an input. The
 -- first page is the screen as it always was, with "more below"; a later page starts with "more

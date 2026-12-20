@@ -1,0 +1,34 @@
+#!/bin/zsh
+# Play Stapledon's Voyage (the loop lab) drawn as Tern's own UI (spike, spike/tern-surfaces): run it
+# in a Tern pane, on the Studio or from the laptop's Tern attached to the Studio:
+#                  stapledon-tern             (seed 7)
+#                  stapledon-tern SEED=39     (any make play options)
+# Not inside tmux: tmux would keep Tern's answers from the game. A dropped connection is Tern's
+# session daemon's to keep (it holds the pane and its program). Runs are logged in this clone's
+# playtests/runs/ as always. The pinned runtime is used, not the dev ailang on PATH.
+# Installed copy: ~/.local/bin/stapledon-tern. Source: tools/play/stapledon-tern.example.
+# Clone: STAPLEDON_TERN_CLONE (default the spike's clone, ~/dev/sunholo-data/stapledons-godot-tern).
+cd "${STAPLEDON_TERN_CLONE:-$HOME/dev/sunholo-data/stapledons-godot-tern}" || exit 1
+if [ -n "$TMUX" ]; then echo "stapledon-tern: run it straight in a Tern pane, not inside tmux"; exit 2; fi
+if [ "$TERM_PROGRAM" != tern ] && [ -z "$STAPLEDON_TERN_FORCE" ]; then
+  echo "stapledon-tern: this is not a Tern pane (TERM_PROGRAM=$TERM_PROGRAM); use stapledon for the text game"; exit 2
+fi
+# The game reads its input a line at a time; tools/play/tern_input.zsh reads the terminal raw and
+# hands it Tern's answers (clicks, acks) and the keys as lines. The terminal goes back as it was.
+saved=$(stty -g)
+fifo=$(mktemp -u "${TMPDIR:-/tmp}/stapledon-tern.XXXXXX")
+mkfifo "$fifo" || exit 1
+cleanup() {
+  [ -n "$framer" ] && kill "$framer" 2>/dev/null
+  rm -f "$fifo"
+  stty "$saved"
+}
+trap cleanup EXIT INT TERM HUP
+stty -icanon -echo -isig -ixon -icrnl min 1 time 0
+zsh tools/play/tern_input.zsh > "$fifo" &
+framer=$!
+# Offline voices by default here (the spike draws the offline lines); later make arguments win.
+make play UI=tern AILANG=runtime/bin/ailang VOICES=off MEDIA=off "$@" < "$fifo"
+rc=$?
+sleep 0.3
+exit $rc
