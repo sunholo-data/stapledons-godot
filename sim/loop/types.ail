@@ -25,45 +25,20 @@ export pure func rulesFingerprint() -> string = "a529491958e80445"
 
 -- ------------------------------------------------------------------ setup
 
--- What newGame needs besides the seed. Pure data: the kernel reads no file. The shell
--- (sim/tools/loop_play.ail) resolves a canonical setup and applies the chosen universe and catalogue.
---   setupId        recorded in the run header; names this setup ("sol", "test-dilemma", "canon-<difficulty>")
---   universe       how the universe is drawn (design loop-lab.md §1 "Universe modes"):
---                  "select"  (default) honest 1-in-N anthropic selection: draws from the
---                            literature's priors until one meets the design's setting
---                            (sim/universe.ail stapledon3000LySetting);
---                  "pure"    the first draw from the priors, unselected (hardcore);
---                  "dial:<preset>"  a preset dial (sim/data/presets).
---                  The mode is the player's choice. The universe it draws (its parameters,
---                  its draw number and its 1-in-N luck) is HIDDEN truth: never in a View
---                  before the run's end, where the chronicle reveals it.
---   earthClockYears  Earth's clock at Standard difficulty: the run ends when it runs out
---   endAge         the captain's age (ship years) at which the run ends
---   maxCandidates  how many destinations the chart offers (keys 1..n)
---   testDilemmaAt  for tests: a seeded test dilemma at this fraction of the first leg's
---                  proper time (None in play)
---   life           L2: the people aboard live through the voyage (sim/loop/life.ail); true in
---                  canonical setups, false only as an unrecorded quiet-crew test hook
---   destRank       Mark, 2026-12-17 ("sort the list of destinations be interesting? obviously chances
---                  of minds etc top"): how the chart ranks the worlds it offers as keys 1..n.
---                  "interest2" (D-214, every canonical setup): interestBeforeIn, the minds odds in
---                  factor-of-two bands, nearest first within a band, named stars first within a
---                  5-ly step. "interest" (interestBefore) and "kind" (minds, life, habitable zone,
---                  each nearest first) remain for unrecorded fixtures until M3
---   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
---                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
---                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
---                  the Sol start: the ship waits at Sol and Earth has 100,000 years
---   difficulty     with the hole: "standard" | "hard" | "harshest", N = 24,000 | 16,000 | 10,000
---                  Earth years (D-195); "" at Sol
---   stars          the ship's star catalogue (loop-real-chart M1, sim/loop/catalogue.ail): "embedded",
---                  the 32 rows of sim/loop/stars.ail (the pure tests and fast developer start), or
---                  a measured tier handed to step.newGameIn by the FS entry (e.g. "reach-100pc-4").
---                  newGameIn sets it from the catalogue it is given
---
--- The setup ids a run header names (record.setupFor): "sol" is the Sol start; "canon-standard",
--- "canon-hard" and "canon-harshest" are canon's opening at each difficulty (make play's default is
--- canon-standard, 24,000 years; D-195); "test-dilemma" is the Sol start with the test dilemma.
+-- What newGame needs besides the seed. Pure data: the kernel reads no file; the shell
+-- (sim/tools/loop_play.ail) resolves a canonical setup ("sol", "test-dilemma", "canon-<difficulty>")
+-- and applies the chosen universe and star catalogue.
+--   setupId          recorded in the run header ("sol", "test-dilemma", "canon-<difficulty>")
+--   universe         player choice: "select" (anthropic 1-in-N), "pure" (unselected), or "dial:<preset>"; drawn truth stays hidden until the end
+--   earthClockYears  Earth's clock (100,000 at Sol; 24,000 / 16,000 / 10,000 in canon's opening); the run ends when it runs out
+--   endAge           the captain's age (ship years) at which the run ends (100)
+--   maxCandidates    how many destinations the chart offers (keys 1..n)
+--   testDilemmaAt    tests only: a seeded test dilemma at this fraction of the first leg's proper time (None in play)
+--   life             true for canonical setups (ship life on); false only as an unrecorded quiet-crew test/measurement hook
+--   destRank         chart ranking: "interest2" (D-214) in canonical setups; "interest" and "kind" remain for unrecorded fixtures until M3
+--   opening          "hole" (canon's emergence at the rogue black hole, D-192) or "sol" (docked at Sol)
+--   difficulty       with the hole: "standard" | "hard" | "harshest" (D-195); "" at Sol
+--   stars            star catalogue id ("embedded" 32-star test sky, or measured tier set by step.newGameIn, e.g. "reach-100pc-4")
 export type Setup = {
   setupId: string,
   universe: string,
@@ -72,18 +47,7 @@ export type Setup = {
   maxCandidates: int,
   testDilemmaAt: Option[float],
   life: bool,
-  beacons: bool,
-  hotRadiators: bool,
-  surveyRules: int,
-  hopSpeeds: bool,
-  chartFinds: bool,
   destRank: string,
-  sweepCards: bool,
-  voyageView: bool,
-  holeHunt: bool,
-  counselRules: int,
-  societyRules: int,
-  contactRules: int,
   opening: string,
   difficulty: string,
   stars: string
@@ -98,18 +62,7 @@ export pure func defaultSetup() -> Setup = {
   maxCandidates: 12,
   testDilemmaAt: None,
   life: true,
-  beacons: true,
-  hotRadiators: false,
-  surveyRules: 2,
-  hopSpeeds: true,
-  chartFinds: true,
   destRank: "interest2",
-  sweepCards: true,
-  voyageView: true,
-  holeHunt: true,
-  counselRules: 1,
-  societyRules: 0,
-  contactRules: 1,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -136,18 +89,7 @@ pure func holeSetupOf(d: string, n: float) -> Setup = {
   maxCandidates: 12,
   testDilemmaAt: None,
   life: true,
-  beacons: true,
-  hotRadiators: false,
-  surveyRules: 2,
-  hopSpeeds: true,
-  chartFinds: true,
   destRank: "interest2",
-  sweepCards: true,
-  voyageView: true,
-  holeHunt: true,
-  counselRules: 1,
-  societyRules: 0,
-  contactRules: 1,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

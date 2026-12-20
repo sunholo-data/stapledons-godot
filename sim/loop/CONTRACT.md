@@ -72,15 +72,13 @@ planets do not enter `fairWorld` learning. The other catalogue ids (`embedded`, 
 | `endAge` | float | The captain's age at which the run ends: 100 |
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
-| `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in every canonical setup; false is a quiet-crew test hook for unrecorded games |
-| `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in every canonical setup |
-| `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every canonical setup |
+| `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. True in every canonical setup; false only as an unrecorded quiet-crew test and measurement hook |
 | `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` is the banded interest order (D-214), used by every canonical setup. Unrecorded fixtures may use `interest` (the first interest order) or `kind` (minds, then life, then the habitable zone, each nearest first) |
-| `voyageView` | bool | Mark, 2026-12-17: a world the ship arrived at shows what arriving found (`FindView.found`) in place of the light's odds, the interest order ranks it by that (see "What arriving found"), and the View carries the voyage (`View.voyage`, see "The voyage"). On in every canonical setup |
-| `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every canonical setup |
+| `stars` | string | Star catalogue id recorded in the run header: `embedded` (the 32-star test sky in `sim/loop/stars.ail`), or a measured tier (e.g. `reach-100pc-4`) handed to `step.newGameIn` by the shell |
 
-The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
-else.
+The kernel reads no file: `newGame` uses the embedded 32-star test sky (`sim/loop/stars.ail`),
+while measured catalogues are loaded from `data/` by the shell (`sim/tools/loop_play.ail`) and
+handed to `step.newGameIn`, which sets `Setup.stars` from the catalogue it is given.
 
 ### Universe modes
 

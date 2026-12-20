@@ -745,18 +745,7 @@ pure func checkRecordsCanonicalOnly() -> bool {
       ({ base | earthClockYears: 500.0 }, "earthClockYears"),
       ({ base | maxCandidates: 1 }, "maxCandidates"),
       ({ base | testDilemmaAt: Some(0.5) }, "testDilemmaAt"),
-      ({ base | beacons: false }, "beacons"),
-      ({ base | hotRadiators: true }, "hotRadiators"),
-      ({ base | surveyRules: 0 }, "surveyRules"),
-      ({ base | hopSpeeds: false }, "hopSpeeds"),
-      ({ base | chartFinds: false }, "chartFinds"),
       ({ base | destRank: "kind" }, "destRank"),
-      ({ base | sweepCards: false }, "sweepCards"),
-      ({ base | voyageView: false }, "voyageView"),
-      ({ base | holeHunt: false }, "holeHunt"),
-      ({ base | counselRules: 0 }, "counselRules"),
-      ({ base | societyRules: 1 }, "societyRules"),
-      ({ base | contactRules: 0 }, "contactRules"),
       ({ base | opening: "hole" }, "opening"),
       ({ base | difficulty: "hard" }, "difficulty")
     ])

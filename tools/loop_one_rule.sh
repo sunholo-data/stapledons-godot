@@ -3,6 +3,7 @@
 # Run A implements fingerprintStable (OR-12) and noBuildProject (OR-14).
 # Run D adds sweepOnlyGeneral (OR-13).
 # Run E adds society (society selector cleanup).
+# Run H adds noLegacyBranches (OR-11).
 
 set -u
 
@@ -58,7 +59,7 @@ check_no_build_project() {
     exit 1
   elif [ "$rc" -eq 1 ]; then
     echo "loop-one-rule: noBuildProject ok (controls: legal, stepVoice)"
-    exit 0
+    return 0
   else
     echo "loop-one-rule: FAIL noBuildProject git grep error (rc $rc)" >&2
     exit "$rc"
@@ -82,7 +83,7 @@ check_sweep_only_general() {
     exit 1
   elif [ "$rc" -eq 1 ]; then
     echo "loop-one-rule: sweepOnlyGeneral ok (controls: sweepRun, lensSweepWith)"
-    exit 0
+    return 0
   else
     echo "loop-one-rule: FAIL sweepOnlyGeneral git grep error (rc $rc)" >&2
     exit "$rc"
@@ -106,11 +107,38 @@ check_society() {
     exit 1
   elif [ "$rc" -eq 1 ]; then
     echo "loop-one-rule: society ok (controls: scalarAt, societySupportAt)"
-    exit 0
+    return 0
   else
     echo "loop-one-rule: FAIL society git grep error (rc $rc)" >&2
     exit "$rc"
   fi
+}
+
+check_no_legacy_branches() {
+  ctrl1_rc=0
+  git grep -nP '\.testDilemmaAt\b|\btestDilemmaAt: ' -- sim/loop >/dev/null || ctrl1_rc=$?
+  [ "$ctrl1_rc" -eq 0 ] || fail "noLegacyBranches positive control failed: testDilemmaAt not found in sim/loop (rc $ctrl1_rc)"
+
+  ctrl2_rc=0
+  git grep -nP '\.setup\.opening\b' -- sim/loop >/dev/null || ctrl2_rc=$?
+  [ "$ctrl2_rc" -eq 0 ] || fail "noLegacyBranches positive control failed: setup opening read not found in sim/loop (rc $ctrl2_rc)"
+
+  F='surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons'
+  rc=0
+  hits=$(git grep -nP "\.($F)\b|(?<!loop-far-)\b($F): " -- sim/loop sim/tools mk tools) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    echo "loop-one-rule: FAIL noLegacyBranches found folded setup fields or readers:" >&2
+    printf '%s\n' "$hits" >&2
+    exit 1
+  elif [ "$rc" -ne 1 ]; then
+    echo "loop-one-rule: FAIL noLegacyBranches git grep error (rc $rc)" >&2
+    exit "$rc"
+  fi
+
+  check_no_build_project
+  check_sweep_only_general
+  check_society
+  echo "loop-one-rule: noLegacyBranches ok (controls: testDilemmaAt, setup opening; 0 folded hits; X/Y/Zs ok)"
 }
 
 case "${1:-}" in
@@ -118,5 +146,6 @@ case "${1:-}" in
   noBuildProject) check_no_build_project ;;
   sweepOnlyGeneral) check_sweep_only_general ;;
   society) check_society ;;
-  *) echo "usage: sh tools/loop_one_rule.sh {fingerprintStable [path]|noBuildProject|sweepOnlyGeneral|society}" >&2; exit 1 ;;
+  noLegacyBranches) check_no_legacy_branches ;;
+  *) echo "usage: sh tools/loop_one_rule.sh {fingerprintStable [path]|noBuildProject|sweepOnlyGeneral|society|noLegacyBranches}" >&2; exit 1 ;;
 esac
