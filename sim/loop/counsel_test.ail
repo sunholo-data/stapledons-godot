@@ -11,16 +11,18 @@ import stapledons/sim/loop/step (newGame, legal, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/life (founders, captainMilestones, applyBind)
 import stapledons/sim/loop/truth (secretPhrases)
-import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
-import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
-  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, backers, claimOf, claimWords, claimSubjects, captainMilestoneAges, isWatchKey)
+import stapledons/sim/loop/voice (hasDigit, leakOf, accept, heard, validateCounselReply, validateCounselReplyWithForbidden, counselPrompt, counselBatchPrompt, counselBatchAsk, parseCounselBatch, applyCounselBatch, applyCounselBatchWithForbidden)
+import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, Severity, counselOn, counselOnWith, adviceOnKey, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
+  mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, backers, claimOf, claimWords, claimWordsAt, claimSubjects, captainMilestoneAges, isWatchKey,
+  severityBands, threshNotable, threshHeavy, threshMostOfLife, threshBeyondLife, severityRank, bandOfShare, severityOf, toneOfSeverity, causeHurtExtreme, voiceVariant, severityPlain, chancePlain)
+import stapledons/sim/loop/advice (moodEmotion, counselRowsLive)
 import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
 import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
 import stapledons/sim/loop/draw (cells)
 import pkg/sunholo/terminal_ui/events (Input, Character)
 import std/list (map, filter, flatMap, foldl, find, any, all, length, range, take, drop)
-import std/string (join, startsWith, contains, lines, substring)
+import std/string (join, startsWith, contains, lines, substring, split, toLower, replaceMany, words)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -111,13 +113,15 @@ pure func checkCounselParochial(seed: int) -> bool = {
   let highA = match adviceBy(counselOn(withTrust(base, [("analyst", 90)]), card), "analyst") { Some(a) => a, None => dummy() }
   let paused = observe(press(atHole(seed), "G2"))
   let pilotLow = match cardFor(paused, "1") { Some(pc) => adviceBy(counselOn(withTrust(paused, [("pilot", 30)]), pc), "pilot"), None => None }
-  lowA.key == "2" && lowA.parochial && startsWith(lowA.words, "The archive would welcome it.") && not contains(lowA.words, "Most found per year")
-    && not highA.parochial && highA.key != "2" && startsWith(highA.words, "Most found per year of ours.")
-    && (match pilotLow { Some(a) => a.key == "1" && a.parochial && startsWith(a.words, "Navigation would welcome it.") && not contains(a.words, "Nearest first"), None => false })
+  lowA.key == "2" && lowA.parochial && contains(lowA.words, parochialPitch("archive")) && not contains(lowA.words, "Optimise discovery") && not contains(lowA.words, "Maximise yield")
+    && not highA.parochial && highA.key != "2" && not contains(highA.words, parochialPitch("archive"))
+    && (match pilotLow { Some(a) => a.key == "1" && a.parochial && contains(a.words, parochialPitch("navigation")) && not contains(a.words, "Closest mark"), None => false })
     && all(\d. not hasDigit(parochialPitch(d)), parochialDepartments())
+    && distinctAll(map(parochialPitch, parochialDepartments()))
 }
 
-pure func dummy() -> Advice = { role: "", name: "", department: "", emotion: "", agenda: "", icon: "", key: "", trust: "", guarded: false, candour: "", confidence: "", named: [], omitted: [], words: "", heir: false, parochial: false }
+pure func zeroSev() -> Severity = { overall: "fine", ship: "fine", earth: "fine", mass: "fine", people: "fine", shipShare: 0.0, earthShare: 0.0, massShare: 0.0, captainEndAge: 30.0, foundersLost: 0, foundersTotal: 5 }
+pure func dummy() -> Advice = { role: "", name: "", department: "", emotion: "", agenda: "", icon: "", key: "", trust: "", guarded: false, candour: "", confidence: "", named: [], omitted: [], words: "", heir: false, parochial: false, severity: zeroSev(), refuses: false, toneLevel: 0 }
 
 -- §B3's table: candour and confidence by trust band and personality (the founders' mixes).
 pure func checkCounselBands(seed: int) -> bool = {
@@ -127,6 +131,8 @@ pure func checkCounselBands(seed: int) -> bool = {
     Some(card) => {
       let at = \ts. counselOn(withTrust(h, ts), card)
       let get = \c. \r. match adviceBy(c, r) { Some(a) => a, None => dummy() }
+      let inputCount = length(h.recent) + h.ship.legsFlown
+      let varOf = \r. voiceVariant(h.seed, inputCount, r, 3)
       let high = at([("pilot", 90), ("medic", 90), ("engineer", 90), ("analyst", 90), ("counselor", 90)])
       let fair = at([("pilot", 60), ("medic", 60), ("engineer", 60), ("analyst", 60), ("counselor", 60)])
       let low = at([("pilot", 30), ("medic", 30), ("engineer", 30), ("analyst", 30), ("counselor", 30)])
@@ -139,8 +145,8 @@ pure func checkCounselBands(seed: int) -> bool = {
         -- low trust: high Agreeableness (medic 80, counselor 80) still names the cost to their own cause
         && all(\a. not any(\x. x != "ship", a.named), [get(low)("medic")]) && (get(low)("pilot")).named == [] && (get(low)("engineer")).named == []
         && all(\a. a.trust == "none" && a.candour == "upside" && a.confidence == "over", none.advice)
-        && all(\a. contains(a.words, claimWords(a.agenda, claimOf(h, card, a.key), true)), low.advice)
-        && not any(\a. contains(a.words, claimWords(a.agenda, claimOf(h, card, a.key), true)), high.advice)
+        && all(\a. contains(a.words, claimWordsAt(a.agenda, claimOf(h, card, a.key), true, varOf(a.role))), low.advice)
+        && not any(\a. contains(a.words, claimWordsAt(a.agenda, claimOf(h, card, a.key), true, varOf(a.role))), high.advice)
         -- omitted costs are the costs of the pick not named: nothing is hidden from the strip
         && all(\a. length(a.named) + length(a.omitted) == length((get(high)(a.role)).named) || a.key != (get(high)(a.role)).key, low.advice)
     }
@@ -289,7 +295,7 @@ pure func checkCounselWatch(seed: int) -> bool = {
         && (match searchCardFor(v, "H10") { Some(x) => x.id == "watch", None => false })
         && length(c.advice) >= 5 && all(\a. any(\k. k == a.key, card.keys), c.advice)
         && (match claimOf(v, card, "H5") { Some(cl) => cl.subject == "hole", None => false })
-        && (match eng { Some(a) => contains(a.words, "drive mass"), None => false })
+        && (match eng { Some(a) => contains(a.words, "mass") || contains(a.words, "fuel"), None => false })
         && (match medic { Some(a) => a.key == "H1", None => false })
         && countOf(f80, "COUNSEL · who backs what") == 1 && countOf(f60, "COUNSEL · who backs what") == 1
         && contains(f80, "WATCH FOR DARK LENSES") && all(\a. contains(f80, "→ [${a.key}]"), c.advice)
@@ -300,25 +306,170 @@ pure func checkCounselWatch(seed: int) -> bool = {
 
 pure func countOf(t: string, x: string) -> int = length(filter(\l. contains(l, x), lines(t)))
 
--- Each voice says how sure they are in their own words (Mark, 2026-12-18): for every claim kind and
--- confidence band, and for the over-confident and the no-claim lines, no two voices share a clause;
--- and on the cards a voyage meets, at every trust band, no two advisors on one card speak the same
--- confidence clause.
+-- ------------------------------------------------------------------ W3.3: distinct voices, zero shared sentences or 5-word runs
+
+pure func normTokens(s: string) -> [string] =
+  filter(\w. w != "", words(replaceMany(toLower(s), [(".", " "), (",", " "), (";", " "), (":", " "), ("!", " "), ("?", " "),
+    ("\"", " "), ("'", " "), ("(", " "), (")", " "), ("-", " "), ("—", " "), ("–", " "), ("{", " "), ("}", " "), ("…", " "), ("/", " ")])))
+
+pure func sentencesOf(s: string) -> [string] =
+  filter(\x. x != "", map(\p. join(" ", normTokens(p)), split(replaceMany(s, [("!", "."), ("?", ".")]), ".")))
+
+pure func ngrams(xs: [string], n: int) -> [string] =
+  if length(xs) < n then [] else join(" ", take(n, xs)) :: ngrams(drop(1, xs), n)
+
+pure func hasOverlap(xs: [string], ys: [string]) -> bool = any(\x. any(\y. x == y, ys), xs)
+
+pure func pairUnique(a: string, b: string) -> bool =
+  not hasOverlap(sentencesOf(a), sentencesOf(b)) && not hasOverlap(ngrams(normTokens(a), 5), ngrams(normTokens(b), 5))
+
+pure func allPairsUnique(xs: [string]) -> bool = match xs {
+  [] => true,
+  x :: rest => all(\y. pairUnique(x, y), rest) && allPairsUnique(rest)
+}
+
+-- W3.3 strict check: NO TWO VOICES on one card share a sentence OR any 5-word run, across every
+-- card, trust band, and deterministic variant index.
 pure func clausesOf(agenda: string) -> [string] =
   [claimWords(agenda, None, false), claimWords(agenda, None, true)] ++
   flatMap(\sub. map(\p. claimWords(agenda, Some({ subject: sub, p: p }), false), [0.05, 0.2, 0.5, 0.9]) ++ [claimWords(agenda, Some({ subject: sub, p: 0.5 }), true)], claimSubjects())
 
 pure func distinctAll(xs: [string]) -> bool = match xs { [] => true, x :: rest => not any(\y. y == x, rest) && distinctAll(rest) }
 
-pure func cardClauses(v: View, card: CounselCard) -> [string] =
-  map(\a. claimWords(a.agenda, claimOf(v, card, a.key), a.confidence == "over"), (counselOn(v, card)).advice)
-
 pure func checkCounselVoicesDiffer(seed: int) -> bool = {
   let perSlot = map(\i. map(\ag. match drop(i, clausesOf(ag)) { x :: _ => x, [] => "" }, agendaIds()), range(0, length(clausesOf("near"))))
   let static = all(distinctAll, perSlot) && all(\ag. all(\l. not hasDigit(l), clausesOf(ag)), agendaIds())
   let views = [observe(newGame(seed, defaultSetup())), observe(atHole(seed)), observe(press(atHole(seed), "G2"))]
-  let onCards = all(\v0. all(\t. { let v = allTrust(v0, t); all(\card. distinctAll(cardClauses(v, card)), cardsNow(v)) }, [90, 60, 30, 10]), views)
-  static && onCards
+  let onCards = all(\v0. all(\t. {
+    let v = allTrust(v0, t)
+    all(\ic. all(\card. {
+      let ws = map(\a. a.words, (counselOnWith(v, card, ic)).advice)
+      allPairsUnique(ws)
+    }, cardsNow(v)), [0, 1, 2])
+  }, [90, 60, 30, 10]), views)
+  -- Deterministic variant changes with inputCount/seed/speaker without losing uniqueness
+  let detOk = voiceVariant(7, 0, "pilot", 3) == voiceVariant(7, 0, "pilot", 3)
+  static && onCards && detOk
+}
+
+-- ------------------------------------------------------------------ W3.4: severity calibration
+
+pure func hasHumanCostWord(s: string) -> bool = {
+  let ts = normTokens(s)
+  any(\w. any(\t. t == w, ts), ["human", "mortality", "founders", "elders", "die", "dies", "perish", "bury", "funeral", "lifespans", "lifespan", "lifetime", "lifetimes", "life", "lives", "majority", "decades", "years", "grief", "graves", "fatal", "terminal", "unsurvivable", "command", "mortal"])
+}
+
+pure func checkCounselCalibration(seed: int) -> bool = {
+  let h = observe(atHole(seed))
+  match cardFor(h, "G1") {
+    None => false,
+    Some(sweep) => {
+      -- Build a synthetic card spanning all 5 severity bands at captain age 30 (70 years left):
+      -- fine (1y = 1.4%), notable (10y = 14%), heavy (25y = 36%), most_of_a_life (56.6y = 81%), beyond_a_life (75y = 107%)
+      let opt = \k. \yrs. \kg. { key: k, kind: "deepsurvey", label: "Sweep ${k}", target: "hole", choice: "",
+        cost: { shipYears: yrs, earthYears: yrs, massKg: kg, lightAgeOnArrivalYears: None }, reasons: ["1,000,000 stars"] }
+      let acts = [opt("F")(1.0)(500.0), opt("N")(10.0)(5000.0), opt("H")(25.0)(15000.0), opt("M")(56.6)(26000.0), opt("B")(75.0)(49000.0)]
+      let v5 = { h | clocks: { h.clocks | captainAge: 30.0, endAge: 100.0, earthYearsLeft: 24000.0 }, ship: { h.ship | freeMassKg: 50000.0 }, actions: acts }
+      let c5 = { id: "calib", kind: "sweep", title: "Calibration sweep", keys: ["F", "N", "H", "M", "B"], search: true }
+      let bandSeq = map(\k. (severityOf(v5, meritOf(v5, c5, k))).overall, c5.keys)
+      let bandsOk = bandSeq == severityBands()
+        && threshNotable() < threshHeavy() && threshHeavy() < threshMostOfLife() && threshMostOfLife() < threshBeyondLife()
+      -- Monotonic tone rise per voice across fine < notable < heavy < most_of_a_life < beyond_a_life
+      let monoOk = all(\f. {
+        let ts = map(\k. (adviceOnKey(v5, c5, k, f, 0)).toneLevel, c5.keys)
+        match ts {
+          [t0, t1, t2, t3, t4] => t0 <= t1 && t1 <= t2 && t2 <= t3 && t3 <= t4 && t0 == 0 && t3 >= 3 && t4 == 4,
+          _ => false
+        }
+      }, v5.crew.faces)
+      -- Real Deep Survey G2 (~56.6 ship y at captain age 30): nobody is mild, Analyst admits human cost,
+      -- and medic/counselor refuse to back G2 (they pick G1 instead)!
+      let g2OnAll = map(\f. adviceOnKey(h, sweep, "G2", f, 0), h.crew.faces)
+      let g2Sev = severityOf(h, meritOf(h, sweep, "G2"))
+      let g2NotMild = (g2Sev.ship == "most_of_a_life" || g2Sev.ship == "beyond_a_life")
+        && all(\a. a.toneLevel >= 3 && hasHumanCostWord(a.words) && moodEmotion(a) != "happy", g2OnAll)
+        && allPairsUnique(map(\a. a.words, g2OnAll))
+      let analystG2 = match find(\a. a.role == "analyst", g2OnAll) { Some(a) => a, None => dummy() }
+      let analystAdmits = contains(toLower(analystG2.words), "human") || contains(toLower(analystG2.words), "founders") || contains(toLower(analystG2.words), "mortality")
+      let cnSweep = counselOn(h, sweep)
+      let medicPicks = match adviceBy(cnSweep, "medic") { Some(a) => a.key == "G1" && not a.refuses, None => false }
+      let counselorPicks = match adviceBy(cnSweep, "counselor") { Some(a) => a.key == "G1" && not a.refuses, None => false }
+      -- When EVERY option is beyond_a_life, advisor whose cause is hurt refuses outright
+      let allExtreme = { h | clocks: { h.clocks | captainAge: 30.0, endAge: 100.0 }, actions: [opt("X")(80.0)(49000.0)] }
+      let cExt = { id: "ext", kind: "sweep", title: "Extreme sweep", keys: ["X"], search: true }
+      let extCn = counselOn(allExtreme, cExt)
+      let extRefuse = (match adviceBy(extCn, "medic") { Some(a) => a.refuses && a.toneLevel == 4 && moodEmotion(a) == "angry", None => false })
+        && (match adviceBy(extCn, "analyst") { Some(a) => a.refuses && a.toneLevel == 4, None => false })
+      bandsOk && monoOk && g2NotMild && analystAdmits && medicPicks && counselorPicks && extRefuse
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ W3.5: AI-worded counsel prompt & strict validator
+
+pure func checkCounselValidator(seed: int) -> bool = {
+  let s = atHole(seed)
+  let h = observe(s)
+  let secrets = secretPhrases(s.truth)
+  match cardFor(h, "G1") {
+    None => false,
+    Some(sweep) => {
+      let cn = counselOn(h, sweep)
+      let asks = map(\a. counselAsk(h, cn, a), cn.advice)
+      let analystG2 = match find(\f. f.role == "analyst", h.crew.faces) {
+        Some(f) => adviceOnKey(h, sweep, "G2", f, 0),
+        None => dummy()
+      }
+      let askG2 = counselAsk(h, cn, analystG2)
+      let askG1 = match asks { x :: _ => x, [] => askG2 }
+      -- Prompts carry fixed backing, costs, severity band + plain facts, chance words, recent events (View-only)
+      let p1 = counselPrompt(askG1)
+      let pBatch = counselBatchPrompt(asks)
+      let promptOk = contains(p1.user, "backs_key:") && contains(p1.user, "severity_band:") && contains(p1.user, "severity_facts:")
+        && contains(p1.user, "chance_words:") && contains(p1.user, "recent_events:") && contains(pBatch.user, "OFFICER")
+        && not contains(p1.user, "truth")
+      -- Every authored calibrated line passes strict validation (including G2!)
+      let authoredOk = all(\a. match validateCounselReply(counselAsk(h, cn, a), "{fearful} ${a.words}", secrets) { Ok(_) => true, Err(_) => false }, cn.advice)
+        && (match validateCounselReply(askG2, "{fearful} ${analystG2.words}", secrets) { Ok(_) => true, Err(_) => false })
+      -- Every single rejection rule explicitly tested:
+      let rejDigit = match validateCounselReply(askG1, "{neutral} Wait fifty years, not 50.", secrets) { Err("numeral") => true, _ => false }
+      let rejEmpty = match validateCounselReply(askG1, "{neutral}   ", secrets) { Err("ai_markup:empty_segment") => true, Err("empty") => true, _ => false }
+      let rejMarkup = match validateCounselReply(askG1, "{unknown} Bad marker.", secrets) { Err(_) => true, _ => false }
+      let longStr = "{neutral} ${join(" ", map(\_. "words", range(0, 60)))}"
+      let rejLen = match validateCounselReply(askG1, longStr, secrets) { Err("length") => true, _ => false }
+      let rejOow = match validateCounselReply(askG1, "{neutral} This game feels tense, Captain.", secrets) { Err("out_of_world") => true, _ => false }
+      let secretWord = match secrets { x :: _ => x, [] => "" }
+      let rejTruth = secretWord == "" || (match validateCounselReply(askG1, "{neutral} I suspect ${secretWord}.", secrets) { Err("truth") => true, _ => false })
+      let askAlpha = { askG1 | context: map(\f. if f.name == "other_keys" then { f | value: "Gf,Gs" } else f, askG1.context) }
+      let rejContraKey = match validateCounselReply(askAlpha, "{neutral} Forget this, let us fly Gf instead.", secrets) { Err("contradicts_backing") => true, _ => false }
+      let rejContraOppose = match validateCounselReply(askG1, "{angry} I refuse to back this choice.", secrets) { Err("contradicts_backing") => true, _ => false }
+      let rejUnderstateMin = match validateCounselReply(askG2, "{happy} This is a trifling, easy little cost.", secrets) { Err("understates_severity") => true, _ => false }
+      let rejUnderstateBland = match validateCounselReply(askG2, "{happy} Bold adventure awaits out among bright stars!", secrets) { Err("understates_severity") => true, _ => false }
+      let rejScaffold = match validateCounselReply(askG1, "{neutral} Reading severity_band from my briefing.", secrets) { Err("prompt_leak") => true, _ => false }
+      let rejUnlisted = match validateCounselReplyWithForbidden(askG1, "{neutral} Gliese signals confirm everything.", secrets, ["gliese"]) { Err("prompt_leak") => true, _ => false }
+      -- Refusal stance contradiction check
+      let askRefuse = { askG2 | context: map(\f. if f.name == "refuses" then { f | value: "yes" } else f, askG2.context) }
+      let rejContraRefuse = match validateCounselReply(askRefuse, "{happy} Great idea, go for it right away.", secrets) { Err("contradicts_backing") => true, _ => false }
+      -- Valid severe reply accepted
+      let okLiveG2 = match validateCounselReply(askG2, "{grieving} The steep mortality price weighs heavily; founders perish before we finish, yet this survey yields the sharpest map.", secrets) { Ok(_) => true, Err(_) => false }
+      -- Batched card parse + partial swap (accepted live swapped in, rejected voice falls back to authored!)
+      let batchText = join("\n", map(\a.
+        if a.speaker == "pilot" then "pilot: {curious} Tighter heading keeps our crew nimble and home-clock short."
+        else if a.speaker == "engineer" then "engineer: {happy} Easy call, take G2 instead for fun!"
+        else "${a.speaker}: {fearful} ${a.offline}", asks))
+      let res1 = applyCounselBatch(asks, Some({ text: batchText, via: "live" }), secrets)
+      let res2 = applyCounselBatch(asks, Some({ text: batchText, via: "live" }), secrets)
+      let pilotSwapped = match find(\x. x.speaker == "pilot", res1) { Some(x) => x.via == "live" && not x.damaged && contains(x.text, "Tighter heading"), None => false }
+      let engFallback = match find(\x. x.speaker == "engineer", res1) { Some(x) => x.via == "offline" && x.damaged, None => false }
+      let batchDet = show(res1) == show(res2) && length(parseCounselBatch(batchText)) == length(asks)
+      -- heard() enforces strict counsel validator when purpose == "counsel"
+      let heardRej = (heard(askG2, Some({ text: "{happy} Easy breezy, costs us little!", via: "live" }), secrets)).damaged
+      let batchAskOk = (counselBatchAsk(asks)).purpose == "counsel"
+      promptOk && authoredOk && rejDigit && rejEmpty && rejMarkup && rejLen && rejOow && rejTruth
+        && rejContraKey && rejContraOppose && rejContraRefuse && rejUnderstateMin && rejUnderstateBland
+        && rejScaffold && rejUnlisted && okLiveG2 && pilotSwapped && engFallback && batchDet && heardRej && batchAskOk
+    }
+  }
 }
 
 -- The medic's milestones are the captain's portrait ages (life.captainMilestones).
@@ -345,6 +496,8 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselLeak", checkCounselLeak(7) && checkCounselLeak(11)),
   ("counselWatch", checkCounselWatch(7)),
   ("counselVoicesDiffer", checkCounselVoicesDiffer(7)),
+  ("counselCalibration", checkCounselCalibration(7)),
+  ("counselValidator", checkCounselValidator(7)),
   ("counselMilestones", checkCounselMilestones())
 ], "counsel-ok", "counsel-BAD")
 
@@ -359,21 +512,27 @@ test "counselMix: the departments' personalities are the founders'" { checkCouns
 test "counselLeak (H13, D-68): no line the crew speaks over a voyage carries the truth or a digit; a planted one is refused" { checkCounselLeak(7) && checkCounselLeak(11) }
 test "counselStrip (AC-H16): the strip by itself on a search card at 60, 80 and 160 columns; on C elsewhere; C never steps" { checkCounselStrip(7) }
 test "counselWatch (H3 + H9): the watch is a search card; the strip shows once under it; the engineer is for it" { checkCounselWatch(7) }
-test "counselVoicesDiffer: no two advisors on one card speak the same confidence clause" { checkCounselVoicesDiffer(7) }
+test "counselVoicesDiffer: no two advisors on one card share a sentence or 5-word run" { checkCounselVoicesDiffer(7) }
+test "counselCalibration (W3.4): monotonic severity tone rise, G2 56.6y never mild, Analyst admits human cost, extreme refusal" { checkCounselCalibration(7) }
+test "counselValidator (W3.5): strict validator rejects every violation, batches 5 voices, deterministic fallback/swap" { checkCounselValidator(7) }
 test "counselMilestones: the medic's milestones are the captain's portrait ages" { checkCounselMilestones() }
 test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
 
-pure func showAdvice(a: Advice) -> string = "${a.role} ${a.trust} -> ${a.key} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"
+pure func showAdvice(a: Advice) -> string = "${a.name} (${a.role}) ${a.trust} -> ${a.key} sev=${a.severity.overall}(${show(a.toneLevel)}) ref=${show(a.refuses)} face=${moodEmotion(a)} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"
 pure func showCard(v: View, c: CounselCard) -> string = {
   let cn = counselOn(v, c)
-  join("\n", ["CARD ${c.id} ${c.kind} keys=${join(",", c.keys)} search=${show(c.search)}"] ++ map(\k. { let m = meritOf(v, c, k); "  ${k}: ship=${show(m.ship)} earth=${show(m.earth)} mass=${show(m.mass)} finds=${show(m.finds)} calm=${show(m.calm)}" }, c.keys) ++ map(showAdvice, cn.advice))
+  join("\n", ["CARD ${c.id} ${c.kind} keys=${join(",", c.keys)} search=${show(c.search)}"] ++ map(\k. { let m = meritOf(v, c, k); let sv = severityOf(v, m); "  ${k}: ship=${show(m.ship)} earth=${show(m.earth)} mass=${show(m.mass)} finds=${show(m.finds)} calm=${show(m.calm)} sev=${sv.overall} endAge=${show(sv.captainEndAge)} foundersLost=${show(sv.foundersLost)}/${show(sv.foundersTotal)}" }, c.keys) ++ map(showAdvice, cn.advice))
 }
--- What the crew say on the first cards from Sol and the search cards at the hole (a finding, never a gate).
+-- What the crew say on the first cards from Sol, the search cards at the hole, and every voice directly on Deep Survey G2 (~56.6 y at age 30).
 export pure func counselDemo(seed: int) -> string = {
   let s0 = newGame(seed, defaultSetup())
   let v0 = observe(s0)
   let h = observe(atHole(seed))
-  join("\n", map(\c. showCard(v0, c), take(3, cardsNow(v0))) ++ map(\c. showCard(h, c), filter(\c. c.search, cardsNow(h))))
+  let g2Block = match cardFor(h, "G2") {
+    Some(sw) => ["CARD G2-direct-calibration (all voices evaluated directly on G2)"] ++ map(\f. showAdvice(adviceOnKey(h, sw, "G2", f, 0)), h.crew.faces),
+    None => []
+  }
+  join("\n", map(\c. showCard(v0, c), take(2, cardsNow(v0))) ++ map(\c. showCard(h, c), filter(\c. c.search, cardsNow(h))) ++ g2Block)
 }
 
 -- ------------------------------------------------------------------ H14: the strip on real cards
