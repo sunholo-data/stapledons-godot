@@ -909,7 +909,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's lens" else "this star's lens"
 
 -- A world's look opens on the Design speed (D-201), or, if the ship cannot afford it, the slow one,
--- then the fast; a game before D-201 has Design alone (Ng).
+-- then the fast.
 export pure func lensKeyIn(v: View, c: CandidateView) -> string = {
   let base = "${show(c.index)}g"
   match find(\k. legalHere(v, k), [base, "${base}s", "${base}f"]) { Some(k) => k, None => base }
@@ -956,7 +956,7 @@ export pure func isSweepKey(k: string) -> bool = k == "G1" || k == "G2" || k == 
 
 -- ------------------------------------------------------------------ hop speeds (D-201)
 -- A short hop (a lens look, a star's deep survey) offers three speeds on its card when the game
--- does (actions.hopSpeeds): 1 fast (key Ngf, Gf), 2 Design (Ng, G; the default), 3 slow (Ngs, Gs).
+-- does: 1 fast (key Ngf, Gf), 2 Design (Ng, G; the default), 3 slow (Ngs, Gs).
 -- The card shows every speed the ship can afford, each with its cost on both clocks and in free
 -- mass (D-21); 1 to 3 switch while it is open, as the hole sweep's presets do.
 export pure func hopBase(k: string) -> string =
@@ -966,8 +966,8 @@ pure func hopSuffix(n: int) -> string = if n == 1 then "f" else if n == 3 then "
 
 export pure func hopKey(base: string, n: int) -> string = "${base}${hopSuffix(n)}"
 
--- The speeds this card offers: 1 to 3 when the kernel gives the look a speed (its choice), none in a
--- game before D-201.
+-- The speeds this card offers: 1 to 3 for a lens look or star survey with a speed choice.
+-- Hole-sweep presets have their own speed and keys.
 export pure func hopSpeedsShown(v: View, k: string) -> [int] =
   if isSweepKey(k) || k == "" then [] else
   if any(\a. (a.kind == "lens" || a.kind == "deepsurvey") && hopBase(a.key) == hopBase(k) && a.choice != "", v.actions) then [1, 2, 3] else []

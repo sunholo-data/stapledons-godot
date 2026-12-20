@@ -287,8 +287,7 @@ export pure func hopView() -> View = { let b = solSurveyView(); { b | actions: f
 -- hopSpeedCard: g opens a look on the Design speed (or, if only the slow one is open, on it); the
 -- card lists every speed with its ship time, Earth time and free mass, the open one marked; 1, 2
 -- and 3 switch while it is open, and y takes exactly the speed shown; the bar offers the other two.
--- G does the same for the tour. A game before D-201 (no choice on its looks) shows no speeds. On a
--- short terminal the card leads the screen with its speeds and keys.
+-- G does the same for the tour. On a short terminal the card leads the screen with its speeds and keys.
 pure func checkHopSpeedCard() -> bool = {
   let v = hopView()
   let u0 = { ui(Chart) | selected: 2 }
@@ -297,11 +296,10 @@ pure func checkHopSpeedCard() -> bool = {
   allOf([opened.act == None, opened.ui.lens == "2g", (keys(u0, v, ["g", "1"])).ui.lens == "2gf", (keys(u0, v, ["g", "1"])).act == None,
     (keys(u0, v, ["g", "1", "y"])).act == Some("2gf"), (keys(u0, v, ["g", "3", "y"])).act == Some("2gs"), (keys(u0, v, ["g", "3", "2", "y"])).act == Some("2g"),
     (keys(u0, v, ["g", "y"])).act == Some("2g"), (keys(u0, v, ["g", "f", "y"])).act == Some("2gf"), (keys(ui(Chart), v, ["2", "g", "s", "y"])).act == Some("2gs"),
-    (keys(ui(Bridge), v, ["G", "f", "y"])).act == Some("Gf"), (keys(u0, lensView(), ["g", "s"])).ui.lens == "", (onKey((keys(u0, v, ["g", "1"])).ui, v, Input(Accept))).act == Some("2gf"),
+    (keys(ui(Bridge), v, ["G", "f", "y"])).act == Some("Gf"), (onKey((keys(u0, v, ["g", "1"])).ui, v, Input(Accept))).act == Some("2gf"),
     (keys(u3, v, ["g"])).ui.lens == "3gs", (keys(u3, v, ["g", "2"])).ui.lens == "3gs", contains((keys(u3, v, ["g", "2"])).ui.message, "not enough free mass"),
     (keys(ui(Bridge), v, ["G"])).ui.lens == "G", (keys(ui(Bridge), v, ["G", "1", "y"])).act == Some("Gf"), (keys(ui(Bridge), v, ["G", "3", "y"])).act == Some("Gs"),
-    hopSpeedsShown(lensView(), "2g") == [], hopSpeedsShown(holeSweepView(), "G2") == [], hopSpeedsShown(v, "2gf") == [1, 2, 3],
-    not contains(flatAll(frame(defaultProfile(), (keys(u0, lensView(), ["g"])).ui, lensView(), 100, 0)), "[2] Design")] ++
+    hopSpeedsShown(holeSweepView(), "G2") == [], hopSpeedsShown(v, "2gf") == [1, 2, 3]] ++
   -- a short terminal (the phone's 60 x 24, 80 x 24): the card leads, its speeds and keys on screen
   map(\wh. { let (w, h) = wh; let f = frame(defaultProfile(), opened.ui, v, w, h); let flat = squash(flatAll(f));
     length(split(f, "\n")) <= h && contains(flat, "◉ Lens look at") && contains(flat, "▸ [2] Design +60 days +60 days 0.47 kg") && contains(flat, "[3] slow")
@@ -319,7 +317,7 @@ pure func checkHopSpeedCard() -> bool = {
      contains(squash(flatAll(three)), "▸ [3] slow"), contains(squash(flatAll(three)), "[2] Design not enough free mass")]
   }, barWidths()))
 }
-test "hopSpeedCard (D-201): a short hop's card lists fast, Design and slow with both clocks and the mass; 1 to 3 switch, y takes the one shown; G the same; none before D-201; 48 to 160 columns" { checkHopSpeedCard() }
+test "hopSpeedCard (D-201): a short hop's card lists fast, Design and slow with both clocks and the mass; 1 to 3 switch, y takes the one shown; G the same; 48 to 160 columns" { checkHopSpeedCard() }
 
 -- ------------------------------------------------------------------ checks
 

@@ -19,7 +19,7 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorl
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade, SweepEvidence, learnAllWith)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
@@ -50,7 +50,7 @@ import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, 
   pictureLine, pictureOfLine, picturesWanted, pictureSubject)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
-import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
+import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed, sweepPlanOf, sweepPresets)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
 import pkg/sunholo/observe/belief (GasFade, gasFadeValid, likelihoodRowFaded, industrialGasLastsYr)
@@ -1966,21 +1966,21 @@ pure func checkHoleSurvey(seed: int) -> bool {
 -- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
 -- focal line (604 AU) flies at the speed that takes 30 days (0.116 c) and costs m_eff 2 atanh(beta)
 -- each way, not the conserve-mass profile's 0.9 c floor (2.96 kg a leg); its clocks and mass still
--- bind exactly. The old rule prices the same look at the floor.
+-- bind exactly.
 pure func checkShortLegsPhysics(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let old = { s0 | setup: { s0.setup | surveyRules: 0 } };
   match filter(\a. a.kind == "lens", legal(s0)) {
     [] => false,
     a :: _ => match (find(\o. o.world == a.target, s0.options)) {
       None => false,
-      Some(o) => match (lensPlanOf(s0, o), lensPlanOf(old, o)) {
-        (Some(p), Some(q)) => {
+      Some(o) => match lensPlanOf(s0, o) {
+        Some(p) => {
           let lM = norm(sub(p.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
-          let beta = shortLegBeta(lM);
-          near(beta, lM / (299792458.0 * 30.0 * 86400.0), 1.0e-12) && beta > 0.1 && beta < 0.13
+          let b = lM / (299792458.0 * 30.0 * 86400.0);
+          let beta = if b < 0.01 then 0.01 else b;
+          near(shortLegBeta(lM), beta, 1.0e-12) && near(p.trip.cruiseBeta, beta, 1.0e-12) && beta > 0.1 && beta < 0.13
             && near(p.trip.cost.massKg, surveyHopKg(1.0, beta), 1.0e-12) && near(p.trip.cost.earthYears * 365.25, 30.0, 0.001)
-            && q.trip.cost.massKg > 2.9 && q.trip.cruiseBeta >= 0.9 && lensCost(p).massKg < 0.5 && lensCost(q).massKg > 5.8
+            && lensCost(p).massKg < 0.5
             && near(a.cost.massKg, lensCost(p).massKg, 1.0e-12)
             && (match stepKey(s0, a.key) { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001, Err(_) => false })
         },
@@ -1990,47 +1990,47 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
   }
 }
 
-test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; the old rule prices at the floor" { checkShortLegsPhysics(7) }
+test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor" { checkShortLegsPhysics(7) }
 
 -- D-201 (Mark, 2026-12-16): the captain picks a short hop's speed on its card. At Sol every lens
 -- look and the deep survey are offered fast (Ngf, Gf), Design (Ng, G: D-200's rule) and slow (Ngs,
 -- Gs), each priced at physics: the Sun's look at 0.349 c (a leg in 10 days) costs 2 x 2 atanh(beta),
 -- at 0.0095 c (a leg in a year) a twelfth of Design's. More mass buys less ship time, and Earth's
 -- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look's key
--- charges exactly its card. The old rule offers the Design speed alone, at the same price, under the same key.
+-- charges exactly its card.
 pure func speedNamed(id: string) -> HopSpeed = match find(\sp. sp.id == id, hopSpeeds()) { Some(sp) => sp, None => designSpeed() }
 
 pure func checkHopSpeeds(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let old = newGame(seed, { quietSetup() | hopSpeeds: false });
   let lens = filter(\a. a.kind == "lens", legal(s0));
-  let lensOld = filter(\a. a.kind == "lens", legal(old));
   let surv = filter(\a. a.kind == "deepsurvey", legal(s0));
-  let survOld = filter(\a. a.kind == "deepsurvey", legal(old));
   let costOf = \k xs. match find(\a. a.key == k, xs) { Some(a) => a.cost, None => { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None } };
   let ordered = \f d sl. f.massKg > d.massKg && d.massKg > sl.massKg && f.shipYears < d.shipYears && d.shipYears < sl.shipYears
     && f.earthYears >= f.shipYears && d.earthYears >= d.shipYears && sl.earthYears >= sl.shipYears && f.massKg > 0.0 && sl.massKg > 0.0;
-  match (find(\a. a.key == "1g", lens), find(\a. a.key == "1gs", lens), find(\a. a.key == "1g", lensOld)) {
-    (Some(d), Some(sl), Some(od)) => match find(\o. o.world == d.target, s0.options) {
+  match (find(\a. a.key == "1g", lens), find(\a. a.key == "1gs", lens)) {
+    (Some(d), Some(sl)) => match find(\o. o.world == d.target, s0.options) {
       None => false,
       Some(o) => match (lensPlanAt(s0, o, speedNamed("fast")), lensPlanAt(s0, o, speedNamed("slow"))) {
         (Some(pf), Some(ps)) => {
           let lM = norm(sub(pf.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
-          let bf = hopBeta(speedNamed("fast"), lM);
-          let bs = hopBeta(speedNamed("slow"), lM);
+          let f = lM / (299792458.0 * 10.0 * 86400.0);
+          let slow = lM / (299792458.0 * 365.25 * 86400.0);
+          let bf = if f < 0.03 then 0.03 else f;
+          let bs = if slow < 0.001 then 0.001 else slow;
           map(\a. a.key, filter(\a. a.target == d.target, lens)) == ["1g", "1gf", "1gs"]
             && map(\a. a.choice, filter(\a. a.target == d.target, lens)) == ["design", "fast", "slow"]
-            && near(bf, lM / (299792458.0 * 10.0 * 86400.0), 1.0e-12) && bf > 0.33 && bf < 0.37
-            && near(bs, lM / (299792458.0 * 365.25 * 86400.0), 1.0e-12) && bs > 0.009 && bs < 0.01
+            && near(hopBeta(speedNamed("fast"), lM), bf, 1.0e-12) && near(pf.trip.cruiseBeta, bf, 1.0e-12) && bf > 0.33 && bf < 0.37
+            && near(hopBeta(speedNamed("slow"), lM), bs, 1.0e-12) && near(ps.trip.cruiseBeta, bs, 1.0e-12) && bs > 0.009 && bs < 0.01
             && near(pf.trip.cost.massKg, surveyHopKg(1.0, bf), 1.0e-12) && near(ps.trip.cost.massKg, surveyHopKg(1.0, bs), 1.0e-12)
             && near(pf.trip.cost.earthYears * 365.25, 10.0, 0.001) && near(ps.trip.cost.earthYears, 1.0, 0.00001)
             && near(costOf("1gf", lens).massKg, lensCost(pf).massKg, 1.0e-12) && near(sl.cost.massKg, lensCost(ps).massKg, 1.0e-12)
             && ordered(costOf("1gf", lens), d.cost, sl.cost)
             && ordered(costOf("Gf", surv), costOf("G", surv), costOf("Gs", surv))
-            && map(\a. a.key, surv) == ["G", "Gf", "Gs"] && map(\a. a.key, survOld) == ["G"]
-            && all(\a. endsWith(a.key, "g") && a.choice == "" && not contains(a.label, "("), lensOld)
-            && od.cost.massKg == d.cost.massKg && od.cost.shipYears == d.cost.shipYears && od.cost.earthYears == d.cost.earthYears
-            && od.reasons == filter(\r. not startsWith(r, "speed "), d.reasons) && costOf("G", survOld).massKg == costOf("G", surv).massKg
+            && map(\a. a.key, surv) == ["G", "Gf", "Gs"]
+            && map(\a. a.choice, surv) == ["design", "fast", "slow"]
+            && all(\a. endsWith(a.label, if a.choice == "design" then " (Design)" else " (${a.choice})")
+              && any(\r. startsWith(r, if a.choice == "design" then "speed Design:" else "speed ${a.choice}:"), a.reasons),
+              filter(\a. a.target == d.target, lens) ++ surv)
             && (match stepKey(s0, "1gs") { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - sl.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - sl.cost.shipYears) < 0.000000001, Err(_) => false })
         },
         _ => false
@@ -2040,32 +2040,45 @@ pure func checkHopSpeeds(seed: int) -> bool {
   }
 }
 
-test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card; the old rule offers Design alone" { checkHopSpeeds(7) }
+test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card" { checkHopSpeeds(7) }
 
--- D-200: a sweep's absences teach the galaxy estimate. At the hole, G1 checks 46,036 stars; the
--- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
--- sweep that finds nothing at 46,036 stars rules out the crowded galaxies); under the rules before
--- (surveyRules 0) the estimate does not move. The View carries only the ship's records (D-68).
--- D-201 (surveyRules 2, new games): an ended world's gas fades with the time since its end, so the
--- same absences rule out the galaxies full of dead civilisations far less hard than the constant
--- row did (surveyRules 1, departure 19), and the estimate falls less.
+-- A completed embedded G1 counts every FGK star's signs. Derive its evidence independently
+-- from the preset size, recorded finds and detected makers; the ended worlds' gases fade.
 pure func checkSweepNulls(seed: int) -> bool {
-  let (q1, _) = driveSettled(newGame(seed, { holeSetup("standard") | sweepCards: false }), ["1s", "y"]);
-  let before = (galaxyOf(q1.knowledge)).mindsExpected;
-  let d200 = { q1 | setup: { q1.setup | surveyRules: 1 } };
-  let old = { q1 | setup: { q1.setup | surveyRules: 0 } };
-  match (stepKey(q1, "G1"), stepKey(d200, "G1"), stepKey(old, "G1")) {
-    (Ok((n1, _)), Ok((m1, _)), Ok((o1, _))) => (match n1.sweeps { [w] => near(w.checked, 46036.0, 1.0) && length(w.found) == length(n1.positions) - length(q1.positions), _ => false })
-      && q1.setup.surveyRules == 2
-      && (galaxyOf(n1.knowledge)).mindsExpected < 0.5 * before && (galaxyOf(m1.knowledge)).mindsExpected < 0.2 * before
-      && (galaxyOf(n1.knowledge)).mindsExpected > 2.0 * (galaxyOf(m1.knowledge)).mindsExpected
-      && near((galaxyOf(o1.knowledge)).mindsExpected, before, 1.0e-9)
-      && (galaxyOf(n1.knowledge)).worldsLearned == (galaxyOf(q1.knowledge)).worldsLearned,
+  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  match (find(\pr. pr.key == "G1", sweepPresets()), stepKey(q1, "G1")) {
+    (Some(pr), Ok((n1, _))) => match n1.sweeps {
+      [w] => {
+        let checked = (sweepPlanOf(q1, pr)).stars.fgk;
+        let makers = filter(\wb. any(\id. id == wb.world, w.found) && any(\o. o.detected && isTechnoQ(o.quantity), wb.records), n1.beliefs);
+        let signs = foldl(\acc x. match x { (_, n) => acc + n }, 0.0, w.signs);
+        let noSigns = checked - intToFloat(length(makers)) - signs;
+        let evidence: SweepEvidence = { id: "${q1.at}:${show(floatToInt(pr.radiusLy))}", nulls: 0.0,
+          signNulls: if noSigns > 0.0 then noSigns else 0.0, finds: makers, general: true, signs: w.signs, kept: w.found };
+        let expected = learnAllWith(q1.knowledge, n1.beliefs, [evidence], true);
+        let rowId = "sweep:${evidence.id}";
+        let actualRow = find(\a. a.world == rowId, n1.knowledge.learned);
+        let expectedRow = find(\a. a.world == rowId, expected.learned);
+        let retainedCensus = filter(\a. not startsWith(a.world, "sweep:") && not any(\id. id == a.world, w.found), q1.knowledge.learned);
+        let actualCensus = filter(\a. not startsWith(a.world, "sweep:"), n1.knowledge.learned);
+        w.lensAt == q1.at && w.radiusLy == pr.radiusLy && w.done == 1.0 && w.checked == checked && w.lifeChecked == checked
+          && near(checked, 46036.0, 1.0)
+          && all(\pp. any(\id. id == pp.world, w.found), filter(\pp. not any(\old. old.world == pp.world, q1.positions), n1.positions))
+          && all(\id. any(\pp. pp.world == id, n1.positions), w.found)
+          && (match (actualRow, expectedRow) { (Some(a), Some(e)) => a.logLik == e.logLik, _ => false })
+          && (galaxyOf(n1.knowledge)).mindsExpected == (galaxyOf(expected)).mindsExpected
+          && (galaxyOf(n1.knowledge)).mindsExpected != (galaxyOf(q1.knowledge)).mindsExpected
+          && map(\a. a.world, actualCensus) == map(\a. a.world, retainedCensus)
+          && (galaxyOf(n1.knowledge)).worldsLearned == length(retainedCensus)
+          && all(\a. not any(\id. id == a.world, w.found), n1.knowledge.learned)
+      },
+      _ => false
+    },
     _ => false
   }
 }
 
-test "sweepNulls (D-200, D-201): a sweep's absences lower the ship's minds estimate, less once the remnants' gas fades; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+test "sweepNulls (D-200, D-201): a sweep teaches the galaxy estimate from counted signs, nulls and makers with faded gases" { checkSweepNulls(7) }
 
 -- D-209 (Mark, 2026-12-17): the hole's sweep is a general scan, a crew card pauses it, and the
 -- captain ages on cards. Without crew life G1 runs to the end and keeps every world the D-196 sweep

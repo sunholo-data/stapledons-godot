@@ -189,7 +189,6 @@ pure func addSigns(acc: [(string, float)], xs: [(string, int)]) -> [(string, flo
 pure func signsTotal(xs: [(string, float)]) -> float = foldl(\a x. match x { (_, n) => a + n }, 0.0, xs)
 
 -- What the sweeps taught, from the ship's own records (D-200): each sweep's absences and finds.
--- A run recorded before D-200 (Setup.surveyRules 0) learned nothing from a sweep as a whole.
 -- Sweeps from the same lens are nested (a wider one passes every star of a narrower one, both
 -- round the sky in longitude from the same start), so a star is counted once: a narrower sweep
 -- keeps only the share of its sky no wider sweep has reached, and only finds no wider sweep kept.
@@ -221,12 +220,11 @@ pure func sweepEvidenceOf(s: GameState, w: SweepDone) -> SweepEvidence = {
 }
 
 pure func sweepEvidence(s: GameState) -> [SweepEvidence] =
-  if s.setup.surveyRules < 1 then [] else map(\w. sweepEvidenceOf(s, w), s.sweeps)
+  map(\w. sweepEvidenceOf(s, w), s.sweeps)
 
--- From D-201 (Setup.surveyRules 2) an ended world's long-lived gas fades with the time since its
--- end in the weighing (knowledge.learnAllWith); runs recorded with surveyRules 1 or 0 replay without.
+-- An ended world's long-lived gas fades with the time since its end in the weighing (knowledge.learnAllWith).
 export pure func relearn(s: GameState) -> GameState {
-  let k = learnAllWith(s.knowledge, s.beliefs, sweepEvidence(s), s.setup.surveyRules >= 2);
+  let k = learnAllWith(s.knowledge, s.beliefs, sweepEvidence(s), true);
   { s | knowledge: k, beliefs: map(\wb. believe(k, wb), s.beliefs) }
 }
 
@@ -1024,7 +1022,7 @@ pure func flyBackRest(s: GameState, bp: BurnProfile, home: Vec3) -> (GameState, 
 }
 
 pure func surveyStep(s: GameState, a: Action) -> (GameState, [Event]) =
-  match (match surveySpeedOf(s, a.key) { Some(sp) => surveyPlanAt(s, sp, \w. lensedHere(s, w)), None => None }) {
+  match (match surveySpeedOf(a.key) { Some(sp) => surveyPlanAt(s, sp, \w. lensedHere(s, w)), None => None }) {
     None => (s, []),
     Some(p) => {
       let home = \st. if s.at == holeId() then restPos(s, st.t) else s.pos;

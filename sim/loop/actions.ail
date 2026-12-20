@@ -559,8 +559,8 @@ export pure func studyActions(s: GameState) -> [Action] =
 -- ------------------------------------------------------------------ the lens look (loop-lab §1.6)
 
 -- A look along the focal line of the star the ship rests at, opposite a world on the chart: the
--- trip out and back is priced as a leg (the conserve-mass profile of burnProfilesForTarget to
--- the focal point), the hold is the one its reading needs (lens.holdFor, D-196). The card (D-21)
+-- trip out and back is priced at the selected hop speed, with the conserve-mass profile as
+-- fallback; the hold is the one its reading needs (lens.holdFor, D-196). The card (D-21)
 -- shows where, the gain, the S/N an Earth twin there would reach, what it reads, and what the
 -- radio does not gain. At the rogue black hole (§1.7) the lens is dark (lens.darkLens): the ship
 -- hovers on the focal line 2.69 AU out for the hold (D-196: no fall; the hover's photon-drive mass,
@@ -574,7 +574,7 @@ pure func darkMassOr(s: GameState) -> float = match darkMassHere(s) { Some(m) =>
 
 pure func holeHere(s: GameState) -> Here = if s.at == holeId() then { host: holeId(), name: "the rogue black hole", lSun: 0.0 } else { host: s.at, name: s.atName, lSun: 0.0 }
 
--- The look at the Design speed (D-200), as every game before D-201 flies it.
+-- The look at the Design speed (D-200).
 export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] = lensPlanAt(s, o, designSpeed())
 
 -- The look at a hop speed (D-201): the trip priced once, then flown at the speed.
@@ -683,11 +683,11 @@ pure func lensBefore(s: GameState, p: LensPlan) -> [string] = {
 pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
   key: "${show(p.option.index)}g${p.speed.key}",
   kind: "lens",
-  label: "Lens look at ${p.option.name}${speedSuffix(s, p.speed)}",
+  label: "Lens look at ${p.option.name} (${p.speed.name})",
   target: p.option.world,
-  choice: speedChoice(s, p.speed),
+  choice: p.speed.id,
   cost: lensCost(p),
-  reasons: lensBefore(s, p) ++ lensSpeedReasons(s, p) ++ (match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
+  reasons: lensBefore(s, p) ++ lensSpeedReasons(p) ++ (match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
     "${p.here.name}'s gravity focuses its light ${sciText(p.geom.gain)} times at 1 micron",
     "${daysText(p.geom.holdYears)} on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
     readsLine(p.geom),
@@ -706,10 +706,10 @@ pure func darkLensReasons(p: LensPlan, dl: DarkLens) -> [string] =
 
 pure func holdDvMs(dl: DarkLens) -> float = hoverDvPerDayMs(dl.massSun * 1.32712440018e20, holeRadiusM(dl))
 
--- One action a world and a hop speed (D-201: keys Ng, Ngf, Ngs; a game before it, Ng only).
+-- One action a world and a hop speed (D-201: keys Ng, Ngf, Ngs).
 pure func lensActions(s: GameState) -> [Action] =
   if atHole(s) then flatMap(\o. if noWorld(o) then [] else match lensRaw(s, o) {
-      Some(raw) => flatMap(\sp. { let p = lensAt(s, sp, raw); if p.trip.affordable && lensCost(p).massKg <= s.ledger.freeMassKg then [lensAction(s, p, 0.0)] else [] }, hopSpeedsOf(s)),
+      Some(raw) => flatMap(\sp. { let p = lensAt(s, sp, raw); if p.trip.affordable && lensCost(p).massKg <= s.ledger.freeMassKg then [lensAction(s, p, 0.0)] else [] }, hopSpeeds()),
       None => []
     }, s.options)
   else
@@ -718,7 +718,7 @@ pure func lensActions(s: GameState) -> [Action] =
     Some(h) => {
       let radioAu = if h.host == "Sol" then sunRadioFocusAu() else 0.0;
       flatMap(\o. if isHole(o) || isDarkLens(o) then [] else match lensRaw(s, o) {
-        Some(raw) => flatMap(\sp. { let p = lensAt(s, sp, raw); if p.trip.affordable && 2.0 * p.trip.cost.massKg <= s.ledger.freeMassKg then [lensAction(s, p, radioAu)] else [] }, hopSpeedsOf(s)),
+        Some(raw) => flatMap(\sp. { let p = lensAt(s, sp, raw); if p.trip.affordable && 2.0 * p.trip.cost.massKg <= s.ledger.freeMassKg then [lensAction(s, p, radioAu)] else [] }, hopSpeeds()),
         None => []
       }, s.options)
     }
@@ -726,7 +726,7 @@ pure func lensActions(s: GameState) -> [Action] =
 
 -- The lens look a key names (D-201): the world's option and the hop speed.
 export pure func lensKeyed(s: GameState, key: string) -> Option[(DestOption, HopSpeed)] =
-  foldl(\acc o. match acc { Some(x) => Some(x), None => match find(\sp. "${show(o.index)}g${sp.key}" == key, hopSpeedsOf(s)) { Some(sp) => Some((o, sp)), None => None } }, None, s.options)
+  foldl(\acc o. match acc { Some(x) => Some(x), None => match find(\sp. "${show(o.index)}g${sp.key}" == key, hopSpeeds()) { Some(sp) => Some((o, sp)), None => None } }, None, s.options)
 
 -- ------------------------------------------------------------------ the deep survey (D-196)
 
@@ -736,7 +736,7 @@ export pure func lensKeyed(s: GameState, key: string) -> Option[(DestOption, Hop
 -- is the antipode of the world's direction at the lens's focal distance (observe
 -- survey.focalPoint); the ship flies the chords between them, never the arc; the order is
 -- repeated nearest neighbour (observe survey.tourOrder, a heuristic, labelled). Every leg is
--- priced as the lens look's trip is (the first, conserve-mass, profile of burnProfilesForTarget);
+-- priced as the lens look's trip is (physical hop speed with the conserve-mass profile fallback);
 -- every hold is the reading's (lens.holdFor). Holding the image costs under 0.1 m/s a day
 -- (observe survey.holdDvPerDayMs): not charged. At the hole the survey is the blind sweep below.
 --   adds          what a stop gives: "first look at its air" (no spectrum of it yet), "sharper"
@@ -777,7 +777,7 @@ pure func rawLeg(s: GameState, from: Vec3, id: string, to: Vec3) -> Option[BurnP
 -- that flies the leg in shortLegDays (Design: 30 days), and no slower than 0.01 c (the hole sweep's
 -- speed); a leg that would need more than the floor's 0.9 c is not short and keeps the profile.
 -- Time: L / (beta c) on Earth's clock, over gamma on the ship's (survey.hopTimeS; the burns are
--- short beside the coast). Runs recorded before D-200 (Setup.surveyRules 0) keep the profile.
+-- short beside the coast).
 export pure func shortLegDays() -> float = 30.0
 export pure func shortLegMinBeta() -> float = 0.01
 pure func lightYearM() -> float = 299792458.0 * julianYearS()
@@ -793,27 +793,17 @@ export pure func shortLegBeta(lM: float) -> float = hopBeta(designSpeed(), lM)
 -- sooner for about three times the mass; slow takes a year a leg for about a twelfth of it. Ship
 -- time, Earth time and reaction mass trade against each other on the card (D-21).
 --   key     the suffix of the action's key: Ng / G (Design), Ngf / Gf (fast), Ngs / Gs (slow)
---   id      the action's choice ("fast", "design", "slow") in a game that offers them
+--   id      the action's choice ("fast", "design", "slow")
 export type HopSpeed = { key: string, id: string, name: string, days: float, minBeta: float }
 
 export pure func designSpeed() -> HopSpeed = { key: "", id: "design", name: "Design", days: shortLegDays(), minBeta: shortLegMinBeta() }
 
--- Design first: the actions list it first, as every game before D-201 did.
+-- Design first in the action list.
 export pure func hopSpeeds() -> [HopSpeed] = [
   designSpeed(),
   { key: "f", id: "fast", name: "fast", days: 10.0, minBeta: 0.03 },
   { key: "s", id: "slow", name: "slow", days: 365.25, minBeta: 0.001 }
 ]
-
--- The speeds offered in this game: all three under D-201 (Setup.hopSpeeds, with short legs at
--- physics); Design alone in a run recorded before it.
-export pure func hopSpeedsOf(s: GameState) -> [HopSpeed] =
-  if s.setup.hopSpeeds && s.setup.surveyRules >= 1 then hopSpeeds() else [designSpeed()]
-
-pure func speedsOffered(s: GameState) -> bool = s.setup.hopSpeeds && s.setup.surveyRules >= 1
-
-pure func speedChoice(s: GameState, sp: HopSpeed) -> string = if speedsOffered(s) then sp.id else ""
-pure func speedSuffix(s: GameState, sp: HopSpeed) -> string = if speedsOffered(s) then " (${sp.name})" else ""
 
 export pure func hopBeta(sp: HopSpeed, lM: float) -> float {
   let b = lM / (299792458.0 * sp.days * 86400.0);
@@ -827,21 +817,20 @@ pure func speedRule(sp: HopSpeed) -> string =
 pure func betaText(b: float) -> string = if b >= 0.01 then formatFixed(b, 3) else formatFixed(b, 4)
 
 -- The lens look's speed on its card: the speed it flies at each way, and the rules.
-pure func lensSpeedReasons(s: GameState, p: LensPlan) -> [string] =
-  if speedsOffered(s) then ["speed ${p.speed.name}: ${betaText(p.trip.cruiseBeta)} c each way (${speedRule(p.speed)})"] else []
+pure func lensSpeedReasons(p: LensPlan) -> [string] =
+  ["speed ${p.speed.name}: ${betaText(p.trip.cruiseBeta)} c each way (${speedRule(p.speed)})"]
 
-pure func shortLegAt(s: GameState, sp: HopSpeed, from: Vec3, to: Vec3, bp: BurnProfile) -> BurnProfile =
-  if s.setup.surveyRules < 1 then bp else {
-    let lM = norm(sub(to, from)) * lightYearM();
-    let beta = hopBeta(sp, lM);
-    if beta > bp.cruiseBeta then bp else {
-      let gamma = 1.0 / sqrt(1.0 - beta * beta);
-      let earth = hopTimeS(lM, beta) / julianYearS();
-      let kg = hopMassKg(1.0, beta);
-      { bp | label: "short leg at ${formatFixed(beta, 3)} c", cruisePhi: 0.5 * hopMassKg(1.0, beta), cruiseBeta: beta, cruiseOneMinusBeta: 1.0 - beta, cruiseGamma: gamma,
-        cost: { bp.cost | earthYears: earth, shipYears: earth / gamma, massKg: kg }, affordable: kg <= s.ledger.freeMassKg }
-    }
+pure func shortLegAt(s: GameState, sp: HopSpeed, from: Vec3, to: Vec3, bp: BurnProfile) -> BurnProfile = {
+  let lM = norm(sub(to, from)) * lightYearM();
+  let beta = hopBeta(sp, lM);
+  if beta > bp.cruiseBeta then bp else {
+    let gamma = 1.0 / sqrt(1.0 - beta * beta);
+    let earth = hopTimeS(lM, beta) / julianYearS();
+    let kg = hopMassKg(1.0, beta);
+    { bp | label: "short leg at ${formatFixed(beta, 3)} c", cruisePhi: 0.5 * hopMassKg(1.0, beta), cruiseBeta: beta, cruiseOneMinusBeta: 1.0 - beta, cruiseGamma: gamma,
+      cost: { bp.cost | earthYears: earth, shipYears: earth / gamma, massKg: kg }, affordable: kg <= s.ledger.freeMassKg }
   }
+}
 
 -- Each world's geometry through this lens, in the tour's order, with the leg from the previous
 -- point (the lens for the first).
@@ -862,7 +851,7 @@ pure func surveyStops(s: GameState, geomOf: DestOption -> LensGeom, os: [DestOpt
 
 -- The survey from where the ship rests at a star, if it has worlds to visit (at the hole the
 -- survey is the blind sweep below). lensedHere: whether a world was already lensed through this lens.
--- At the Design speed (D-200), as every game before D-201 flies it.
+-- At the Design speed (D-200).
 export pure func surveyPlanOf(s: GameState, lensedHere: string -> bool) -> Option[SurveyPlan] = surveyPlanAt(s, designSpeed(), lensedHere)
 
 -- At a hop speed (D-201): the tour ordered and priced once, then every leg flown at the speed.
@@ -908,14 +897,12 @@ export pure func surveyCost(p: SurveyPlan) -> Cost =
     { shipYears: p.back.cost.shipYears, earthYears: p.back.cost.earthYears, massKg: p.back.cost.massKg, lightAgeOnArrivalYears: None }, p.stops)
 
 -- The card (D-21): the stops in order and what each adds, the skipped, the totals, the radio.
-export pure func surveyReasons(p: SurveyPlan) -> [string] = surveyReasonsIn(false, p)
-
-pure func surveyReasonsIn(speeds: bool, p: SurveyPlan) -> [string] {
+export pure func surveyReasons(p: SurveyPlan) -> [string] {
   let c = surveyCost(p);
   let radio = if p.here.host == "Sol" then "radio: none, the corona moves the hydrogen line's focus out to 0.60 ly" else "radio: none, no lens assumed for this star's corona";
   ["fly the focal sphere ${formatFixed(p.focalAu, 0)} AU behind ${p.here.name}, world to world",
    "${show(length(p.stops))} stops, shortest order by nearest neighbour (a heuristic)"]
-  ++ (if speeds then ["speed ${p.speed.name}: ${speedRule(p.speed)}"] else [])
+  ++ ["speed ${p.speed.name}: ${speedRule(p.speed)}"]
   ++ map(\st. "${show(st.option.index)} ${st.option.name}: ${st.adds}, ${daysText(st.geom.holdYears)}", p.stops)
   ++ map(\o. "${show(o.index)} ${o.name}: skipped, already lensed here", p.skipped)
   ++ ["reads each world's air and gases; night lights need a single look (g)",
@@ -929,21 +916,21 @@ export pure func lensedHere(s: GameState, world: string) -> bool = any(\l. l.wor
 export pure func surveyLensName(p: SurveyPlan) -> string = if p.here.host == "Sol" then "the Sun" else p.here.name
 
 -- The deep survey's action at a star, `G` (D-196).
-pure func surveyAction(s: GameState, p: SurveyPlan) -> Action = {
+pure func surveyAction(p: SurveyPlan) -> Action = {
   key: "G${p.speed.key}",
   kind: "deepsurvey",
-  label: "Deep survey through ${p.here.name}'s lens: ${show(length(p.stops))} worlds${speedSuffix(s, p.speed)}",
+  label: "Deep survey through ${p.here.name}'s lens: ${show(length(p.stops))} worlds (${p.speed.name})",
   target: p.here.host,
-  choice: speedChoice(s, p.speed),
+  choice: p.speed.id,
   cost: surveyCost(p),
-  reasons: surveyReasonsIn(speedsOffered(s), p)
+  reasons: surveyReasons(p)
 }
 
 -- A hole sweep's key: G1, G2, G3 (D-196); G, Gf and Gs are a star's deep survey (D-201).
 export pure func isSweepKey(k: string) -> bool = any(\pr. pr.key == k, sweepPresets())
 
 -- The speed a star's deep survey key names (D-201): G, Gf, Gs.
-export pure func surveySpeedOf(s: GameState, key: string) -> Option[HopSpeed] = find(\sp. "G${sp.key}" == key, hopSpeedsOf(s))
+export pure func surveySpeedOf(key: string) -> Option[HopSpeed] = find(\sp. "G${sp.key}" == key, hopSpeeds())
 
 -- ------------------------------------------------------------------ the hole's blind sweep (D-196)
 
@@ -1065,7 +1052,7 @@ export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
   ++ (if s.setup.sweepCards then ["a crew card pauses the sweep: answering it goes on; the card also offers to stop the sweep there"] else [])
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
-  ++ [sweepForecastLine(sweepProspect(s.knowledge, unsweptFgk(s, p), s.setup.surveyRules >= 2))]
+  ++ [sweepForecastLine(sweepProspect(s.knowledge, unsweptFgk(s, p), true))]
   ++ ["a find is a candidate: a single look (g) at it confirms"]
 
 pure func leftPct(x: float) -> string = if x > 0.0 && x < 0.095 then "${formatFixed(100.0 * x, 1)}%" else "${formatFixed(100.0 * x, 0)}%"
@@ -1092,7 +1079,7 @@ export pure func surveyActions(s: GameState) -> [Action] =
       if p.done < 1.0 && p.cost.massKg <= s.ledger.freeMassKg then [sweepAction(s, p)] else []
     }, sweepPresets())
   else match surveyRaw(s, \w. lensedHere(s, w)) {
-    Some(raw) => flatMap(\sp. { let p = surveyAt(s, sp, raw); if sp.key == "" || surveyCost(p).massKg <= s.ledger.freeMassKg then [surveyAction(s, p)] else [] }, hopSpeedsOf(s)),
+    Some(raw) => flatMap(\sp. { let p = surveyAt(s, sp, raw); if sp.key == "" || surveyCost(p).massKg <= s.ledger.freeMassKg then [surveyAction(p)] else [] }, hopSpeeds()),
     None => []
   }
 
