@@ -1,0 +1,1544 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+  "design_doc": "design_docs/planned/r3/loop-one-rule-set.md",
+  "sprint_plan": "design_docs/planned/r3/loop-one-rule-set-m2-sprint.md",
+  "charter_row": "LL-21",
+  "iteration": 195,
+  "status": "planned",
+  "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195",
+  "branch": "mission/stapledon-iter195-ll21m2",
+  "base": "3de0522d",
+  "design_head": "615ea746e810864ba62bb319fd1093fc6bd78b99",
+  "pr_target": "play/loop-lab",
+  "ailang": "/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang",
+  "environment": "export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH",
+  "rulings": [
+    "D-224",
+    "D-218",
+    "D-185"
+  ],
+  "syntax": {
+    "ailang_version": "v1.0.0",
+    "ailang_commit": "32083c8",
+    "showcase_module": false,
+    "contracts": "No new verified runtime contract.",
+    "effects": "Preserve a pure kernel. Use shell for source and fixture checks.",
+    "inline_tests": "OR-13/14 named test blocks and loopVm verdicts. OR-11/12 source checks.",
+    "imports": "Remove deleted helpers and migrate every changed signature within its owning run."
+  },
+  "executor": {
+    "model": "Gemini",
+    "interface": "agy",
+    "watchdog": "30 minutes wall, 10 minutes silence. Heartbeat every 60 s on long gates. One quick invocation per run.",
+    "runs_allowed": 8,
+    "assigned_milestones": [
+      "S1a",
+      "S1b",
+      "S2",
+      "S3",
+      "S4a",
+      "S4b",
+      "S5a",
+      "S5b"
+    ],
+    "fixture_only": false,
+    "allowed_local_gates": [
+      "make loop-firewall",
+      "make loop-canon-golden",
+      "make play-quick",
+      "make loop-chart-test",
+      "make loop-hunt-test",
+      "make loop-counsel-test",
+      "make loop-society-test",
+      "make loop-landing-test",
+      "make loop-replay-test"
+    ],
+    "allowed_local_checks": [
+      "bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "sh tools/loop_one_rule.sh fingerprintStable",
+      "bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "test \"$(awk '/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f' sim/loop/state.ail | grep -cE '^[[:space:]]+[a-zA-Z]+:')\" -eq 45",
+      "sh tools/loop_one_rule.sh noBuildProject",
+      "bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'",
+      "ailang check sim/tools/loop_minds.ail",
+      "ailang check sim/tools/loop_sweep_learn.ail",
+      "sh tools/loop_one_rule.sh sweepOnlyGeneral",
+      "sh tools/loop_one_rule.sh society",
+      "sh tools/loop_one_rule.sh noLegacyBranches",
+      "bash -eo pipefail -c 'F=\"surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons\"; p=\"\\.($F)\\b|\\b($F): \"; git grep -nP \"$p\" -- sim/loop sim/tools mk tools | tee /dev/stderr | cmp - <(git show 3de0522d:mk/loop-chart.mk | grep -n \"loop-far-beacons: \" | sed \"s@^@mk/loop-chart.mk:@\")'",
+      "test \"$(awk '/^export type Setup = \\{/{f=1;next} f&&/^\\}/{exit} f' sim/loop/types.ail | grep -cE '^[[:space:]]+[a-zA-Z]+:')\" -eq 11",
+      "Temporary strict VM drill in owning test module as documented in the plan."
+    ],
+    "controller_only_local_gates": [
+      "make loop-tui-golden",
+      "make loop-views-test",
+      "make loop-real-chart",
+      "make loop-chart-parity"
+    ],
+    "forbidden_commands": [
+      "make loop-test",
+      "make loop-parity",
+      "make test",
+      "make golden",
+      "LONG=1",
+      "Git writes by executor",
+      "GPU, Godot, publishing, live services and controller-only targets"
+    ],
+    "timeout_wrapper": "perl -e 'alarm shift; exec @ARGV' 900 <cmd>",
+    "git_writes": false,
+    "snapshot_rule": "Keep cumulative files, deletion list, outputs, rc, failed assertion, restored green and remaining work under /tmp/i195/ll21/<run>/."
+  },
+  "runs": [
+    {
+      "run": "A",
+      "milestones": [
+        "S1a"
+      ],
+      "planned_loc": 175,
+      "estimate_min": 24,
+      "work": "Remove the radiator project and prove refusal in every phase",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noBuildProject",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "B",
+      "milestones": [
+        "S1b"
+      ],
+      "planned_loc": 105,
+      "estimate_min": 25,
+      "work": "Fold reception, charting and voyage projection",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_minds.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "C",
+      "milestones": [
+        "S2"
+      ],
+      "planned_loc": 140,
+      "estimate_min": 26,
+      "work": "Use physical short legs, speed choices and fading",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_sweep_learn.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "D",
+      "milestones": [
+        "S3"
+      ],
+      "planned_loc": 145,
+      "estimate_min": 26,
+      "work": "Keep general sweeps, card pauses and ageing",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh sweepOnlyGeneral",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "E",
+      "milestones": [
+        "S4a"
+      ],
+      "planned_loc": 145,
+      "estimate_min": 25,
+      "work": "Fold the hunt and counsel and remove the society selector",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-counsel-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-society-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh society"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "F",
+      "milestones": [
+        "S4b"
+      ],
+      "planned_loc": 155,
+      "estimate_min": 23,
+      "work": "Remove all contact version arguments in one change",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-landing-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "G",
+      "milestones": [
+        "S5a"
+      ],
+      "planned_loc": 125,
+      "estimate_min": 20,
+      "work": "Retire historical comments and document the fixed mechanics",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    },
+    {
+      "run": "H",
+      "milestones": [
+        "S5b"
+      ],
+      "planned_loc": 145,
+      "estimate_min": 27,
+      "work": "Shrink Setup atomically and close the contract and guards",
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noLegacyBranches",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'F=\"surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons\"; p=\"\\.($F)\\b|\\b($F): \"; git grep -nP \"$p\" -- sim/loop sim/tools mk tools | tee /dev/stderr | cmp - <(git show 3de0522d:mk/loop-chart.mk | grep -n \"loop-far-beacons: \" | sed \"s@^@mk/loop-chart.mk:@\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type Setup = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/types.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 11'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_minds.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_sweep_learn.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-replay-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "checkpoint": "Complete the focused mutation proofs first. Run the shared heartbeat around long commands. Require all listed gates green before controller commit.",
+      "status": "pending"
+    }
+  ],
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 1135,
+    "design_estimated_loc": 660,
+    "estimated_total_min": 196,
+    "controller_time_additional": true,
+    "baseline": {
+      "play_quick": "Budget 8 minutes from controller's 479 s prior. Record actual base and final times separately.",
+      "fixture_exclusion": "No fixture edits."
+    }
+  },
+  "registry_reuse": [
+    {
+      "milestone": "S1a",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S1b",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S2",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S3",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S4a",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S4b",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S5a",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    },
+    {
+      "milestone": "S5b",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse pinned runtime and existing test infrastructure."
+    }
+  ],
+  "plan_time_verification": {
+    "P1": {
+      "command": "export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH; pwd; git log -1 --format='%H %s'; git status -sb; git rev-parse --short=8 origin/play/loop-lab; ailang --version; git ls-files '*sprint-planner*' '*stapledons-design-doc/SKILL.md'",
+      "observed": "3de0522d13fce948a3d23bdc0d7c2d29e0b5cbc3, merge #564. Clean mission/stapledon-iter195-ll21m2 tracking origin/play/loop-lab at 3de0522d. Iter195 root, AILANG v1.0.0 32083c8. Design skill tracked, no tracked sprint-planner."
+    },
+    "P2": {
+      "command": "export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH; for t in play-quick loop-canon-golden loop-firewall loop-hunt-test loop-counsel-test loop-landing-test loop-society-test loop-chart-test loop-tui-golden loop-views-test loop-real-chart loop-chart-parity loop-archive-leak loop-replay-test; do perl -e 'alarm shift; exec @ARGV' 30 make -n \"$t\" >/dev/null; echo \"$t $?\"; done",
+      "observed": "13 dry runs rc 0. loop-views-test exists but rc 2, cat could not read orphan/pics/local.ndjson and make reported Error 1."
+    },
+    "P3": {
+      "command": "cat -n mk/loop-views.mk; grep -nE '^(play-quick|loop-.*:)|Vm|xargs' mk/loop.mk; sed -n '124,146p' mk/loop-tui.mk",
+      "observed": "mk/loop-views.mk:29–51 recursive MAKE at 32/38, cat at 33, native smoke at 50. mk/loop.mk:199–215 quick checks sim/loop/*.ail and loop_play, runs loopVm and counselVm. Hunt uses huntVm. TUI mk:126–129 compares draw, screens, session. 139–141 plays Sol and compares md and NDJSON."
+    },
+    "P4": {
+      "command": "F='surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons'; git grep -nP \"\\.($F)\\b|\\b($F): \" -- sim/loop sim/tools mk tools",
+      "observed": "200 matching lines in 25 files. Exact locations and dispositions in the slice inventory and AC-7 ledger in the plan."
+    },
+    "P5": {
+      "command": "F='surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons'; git grep -nP \"\\.($F)\\b|\\b($F): \" -- sim/loop sim/tools mk tools | wc -l; git grep -nP '\\.testDilemmaAt\\b|\\btestDilemmaAt: ' -- sim/loop | wc -l; git grep -n 'setup.opening' -- sim/loop | head -3; awk '/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f' sim/loop/state.ail | grep -cE '^\\s+[a-zA-Z]+:'; sed -n '21p;24p;138,224p' sim/loop/types.ail; sed -n '49,88p' sim/loop/record.ail",
+      "observed": "200 hits, 10 testDilemmaAt, opening at actions:300. GameState 45. Both Setup literals give false for hotRadiators, 2 survey, 1 counsel/contact, 0 society, true for the six remaining switches. record:51–85 differingFields controls runFor, life 58 and destRank 64."
+    },
+    "P6": {
+      "command": "git grep -nEi 'hotRadiator|buildActions|buildStep|\\bbuild\\b|\"u\"|hotK|radiator(Start|Project)' -- 'sim/loop/*.ail' 'sim/tools/loop*.ail' | grep -vE 'types.ail:([1-9]?[0-9]|1[0-9][0-9]|2[0-2][0-9]):'",
+      "observed": "actions:509–545 project, step:887–898 spend and events, screens:721 countdown, tui:313/334. state:140 and types:461 hotRadiatorsAt, step:100 None, view:72/604 carries it. Separate tech:807 buildActions, tech_test:211/214 uses u.brine_membranes and rejects bare u."
+    },
+    "P7": {
+      "command": "git grep -nE 'speedsOffered|speedsFor|designSpeed|shortLeg\\(|hopSpeeds\\(|sweepProspect\\(|learnAllWith\\(|surveyRules|sweepCards|lensSweep(With)?\\(' -- 'sim/loop/*.ail' 'sim/tools/loop*.ail' | grep -vE 'types.ail|record.ail'",
+      "observed": "actions:858–881 speed guards, 986 and 1115. step:99,204,225,230,1080 and 1194. hunt_test:317–379 compares forecast variants. chart_test:2121/2127 uses lensSweepWith true and false. truth:854–858 and loop_sweep_real:58 still use gas-only API."
+    },
+    "P8": {
+      "command": "git grep -nE 'buildKey|[Bb]uild[A-Z]|[Rr]adiator|[Bb]uild\"|BUILD|\\bbuild\\b|\\b[u]\\b' -- sim/loop/{actions,step,screens,types}.ail | grep -Ei 'build|radiator|\\bu\\b' | cut -c1-150; cat -n sim/tools/loop_sweep_learn.ail",
+      "observed": "Build hooks in actions:36,502–546,1185, step:41,46,884–901,1262,1444, screens:349,354,357,364,634,721,873,2002,2025,2076 and types:380,441–442. loop_sweep_learn:48–60 sets rules and prints G1/G2 × 2,1,0."
+    },
+    "P9": {
+      "command": "git grep -nE 'contactRules|[Cc]ontactVersioned|checkAtRestForMeff|validateMeffChange|validateAltitude(At|Transition)|societyRules|useFactions|effectiveSigma|[Vv]ersioning|counselRules|[Cc]ounselVersioned|[Hh]oleHuntReplays|[Cc]ounselHeed' -- '*.ail' | grep -vE '(types|record).ail'",
+      "observed": "Landing signatures 136,146,163,383 and forwarding 147. Actions 1269/1281, step 1475/1491/1534/1593/1625. Landing test version arguments 84–99,103–113,133–134,233–235,239–241,296,326. Counsel, hunt and society version helpers and registrations as in E/F."
+    },
+    "P10": {
+      "command": "cat -n sim/loop/loop_test.ail | sed -n '1938,2170p'",
+      "observed": "loop_test:1942–1973 old G1/G2, 1979–2002 old profile, 2012–2052 old speed, 2061–2077 three rules, 2091–2138 general vs old plus pause/resume/stop, 2145–2170 ageing. G1 costs 3.763±.002 y and 920.8±.5 kg in assertions."
+    },
+    "P11": {
+      "command": "cat -n sim/loop/loop_test.ail | sed -n '737,772p;1270,1295p;1842,1868p;2713,2758p'; grep -inE 'holeSurvey|sweepGeneral|sweepNulls|[Bb]eaconsOffReplays|checkBeacons|recordsCanonicalOnly|rulesPinned|func loopVm|checkVoyageView|checkChartFinds|func holeSetup|checkCaptainCards|[Hh]opSpeeds|phaseOf\\(' sim/loop/loop_test.ail | tail -38",
+      "observed": "loop_test:737–767 eleven OR-17 overrides plus retained hooks. 1275–1295 on/off voyage, 1842–1865 receiver on/off, 2713–2755 @ and replay. holeSetup:2214 life false. loopVm:2821, registrations 2825–26,2849–56,2928."
+    },
+    "P12": {
+      "command": "cd sim/loop; cat -n hunt_test.ail | sed -n '120,142p;505,531p'; cat -n counsel_test.ail | sed -n '180,220p'; cat -n landing_test.ail | sed -n '175,211p;490,512p'; grep -nE 'test \"|\\(\".*\", check' society_test.ail | tail -47",
+      "observed": "hunt_test:123–133 H1 direct and replay, 516 verdict. counsel_test:183–215 compares G1 and off, 331–332/348–349. landing_test:177–206 includes current W replay, 496/506. society_test:662/690 versioning alongside SD tests."
+    },
+    "P13": {
+      "command": "cd sim/loop; cat -n heed.ail | head -90; cat -n step.ail | sed -n '194,225p;1097,1116p;1190,1228p;1434,1465p'; grep -nE 'speed|Speed|[sS]hortLeg|chartAction' actions.ail | grep -vE '^(8[2-5][0-9]|8[67][0-9]):'; grep -nE 'sweep(Evidence|Null)|learn\\(|learnAll\\(|[Gg]eneral|[Ff]ading' knowledge.ail | tail -32",
+      "observed": "heed:26–31,55–68 rates 40 and 2, applyBind and clamp. step:200–225 evidence, 1105 end of old body, 1190–1222 general credits and pause, 1435–1457 heed after apply. actions:733–776,960–993,1142 speed consumers,1185–86 chart. knowledge:515–525 learns with flag."
+    },
+    "P14": {
+      "command": "grep -nE 'beacons|^export pure func scanAtRest' sim/loop/truth.ail; grep -nEi 'beaconsoffreplays|lifeoffreplays|beaconaimedatsol|hotradiators|chartfinds|func check.*(Key|Legal)|func check.*Dilemma' sim/loop/loop_test.ail | cut -c1-105; grep -nE 'func |^test ' sim/loop/screens_test.ail | grep -Ei 'voyage|arriv|hopSpeed|lensBar|actionBar|plansMinds'; git grep -nE 'buildActions|buildKey\\(|radiatorsOnline|hotRadiatorsKg|sweepStepD196|sweepRun\\(' -- sim/loop/{actions,step,bask,tech}.ail | cut -c1-104; cat mk/loop-{landing,society}.mk | head -42",
+      "observed": "truth:742,761–763 local beacons argument. loop_test:1136–1179 and 2878–79 old project checks. screens_test:292/740/989 speed, voyage, Plans. mk/loop-landing.mk:8 runs landingVm and test blocks. mk/loop-society.mk:6 runs societyVm and cohortsVm."
+    },
+    "P15": {
+      "command": "git grep -nE 'hopSpeedsOf|surveyReasons(In)?\\(|surveySpeedOf|sweptNow\\(|^.*func apply\\(|^.*func .*([Ss]weep|[Rr]elearn)\\(|newLife\\(|\\.ageing|crew.counsel' -- 'sim/loop/*.ail' 'sim/tools/loop*.ail' | cut -c1-144; sed -n '881,896p' sim/loop/actions.ail; sed -n '290,322p;735,758p' sim/loop/screens_test.ail; sed -n '1454,1469p' sim/loop/loop_test.ail",
+      "observed": "actions:958,960,965,986 surveyReasonsIn false wrapper and conditional speed line, 884 beta cutoff. step:177,1098 sweptNow. life:161,682 ageing argument. counsel:693, advice:73, tui:304 crew guards. screens_test:290–322 and 735–758 include pre-rule cases."
+    },
+    "P16": {
+      "command": "grep -nE 'func |^export type Setup' sim/loop/types.ail | head -15; grep -nE '^(## Setup|\\| `(life|beacons|sweepCards|destRank|voyageView|chartFinds)|.*BUILD|.*`build`|.*hotRadiatorsAt|.*reads gases|.*conserve-mass profile|.*Kernel version and rules pin)' sim/loop/CONTRACT.md | cut -c1-130; grep -n 'sweep-learn\\|loop_sweep_learn\\|rules 2' mk/loop.mk; git ls-files 'tests/fixtures/loop/views/*' 'changelogs/unreleased/*rule-set*'; cat -n sim/loop/step.ail | sed -n '895,905p;1060,1086p'; grep -n 'func .*\\|.*lensSweep' sim/loop/step.ail | grep -E 'swept|lensSweep|^10[0-9][0-9]|^11[0-9][0-9]' | cut -c1-112",
+      "observed": "types:21/24 literal definitions, Setup 137, default 163, canon 199 → holeSetupOf 201. CONTRACT:63–80 table, 119 BUILD, 202–219 project, 309/367 profiles, 391 gases, 519/541 kinds, 863 pin. Views ndjson, keys, voices and M1 changelog tracked. step:901 boundary and 1077–1084 dispatch."
+    },
+    "P17": {
+      "command": "cd sim/loop; grep -nEi 'before D-20[019]|before (it|the hunt|the crew)|before .*sweep|recorded before|old (run|rule|game)|legacy|contact_rules|society_rules|no counsel|without the hunt|disabled' {actions,step,loop_test,screens,screens_test,landing,landing_test,life,heed,hunt_test,counsel,counsel_test,view,society,tui}.ail | cut -c1-150; cat -n loop_test.ail | sed -n '1450,1455p;3246,3258p'; sed -n '254,273p;849,855p;1108,1132p' actions.ail; sed -n '1172,1186p' step.ail; cat -n types.ail | sed -n '25,31p;129,137p'",
+      "observed": "Old prose and labels in actions:624,756,827,848,855–56,912, screens:785,914,972,1232,1282, life:68,624,767 and tests. actions:261–267 nearest three and 849–852 speed list, 1110–1129 scan and continuation. step:1172–1183 starts sweep. types:26–31,129–137 historical block."
+    },
+    "P18": {
+      "command": "git grep -nE 'surveyReasons|hopSpeedsOf|buildKey\\(|\\.setup\\.societyRules\\b|\\.setup\\.contactRules\\b|sweepStepD196|sweptNow\\(|thousandsWords\\(' -- '*.ail' | cut -c1-140; git grep -nE 'func check|\\.counsel' -- sim/loop/counsel_test.ail | cut -c1-98; sed -n '1,18p;110,124p' mk/loop.mk; cat -n sim/loop/landing_test.ail | sed -n '114,157p'; grep -nE 'testDilemmaAt|^export type Phase|^export type GameState|Council\\(' sim/loop/state.ail",
+      "observed": "surveyReasons only defined as false wrapper, hopSpeedsOf in actions. step:1236 thousandsWords shared at 1086/1178. mk/loop.mk:5 strict runner prefix and 110–115 canon comparisons. landing_test:115–151 phase, altitude and ceiling checks. state:74,107 Phase and GameState."
+    },
+    "P19": {
+      "command": "F='surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons'; git grep -nP \"\\.($F)\\b|(?<!loop-far-)\\b($F): \" -- sim/loop sim/tools mk tools | wc -l; git grep -nP '\\.testDilemmaAt\\b|\\btestDilemmaAt: ' -- sim/loop | cut -c1-90; git grep -nP '\\.setup\\.opening\\b' -- sim/loop | head -2; git grep -nE 'loop-far-beacons: ' -- mk/loop-chart.mk | cut -c1-70; sed -n '74,83p;175,186p' sim/loop/state.ail; grep -n 'rulesFingerprint()' sim/loop/types.ail; bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "observed": "193 narrowed hits. 10 testDilemmaAt and positive .setup.opening. Seven target strings in mk/loop-chart.mk. Six Phase variants, two called decision. Fingerprint line 24. Seven cmp successes and views directory diff rc 0."
+    },
+    "P20": {
+      "command": "export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH; perl -e 'alarm shift; exec @ARGV' 60 make loop-firewall",
+      "observed": "rc 0, loop-firewall PASS, 63 controls caught."
+    },
+    "P21": {
+      "command": "grep -nE 'git |CI|base=' tools/loop_rules_bump.sh; grep -nE '(^LOOP_TUI_RUN|^loop-tui-vm:|^loop-chart-|^loop-real-chart:|tmux|GODOT|^LOOP_TEST_FLAGS)' mk/loop{,-chart,-tui}.mk | cut -c1-144; sed -n '145,163p;228,240p' sim/loop/step.ail; sed -n '515,536p' sim/loop/knowledge.ail; grep -nE 'watchRest|[Hh]unt|coverage' sim/loop/hunt_test.ail | head -25; cat changelogs/unreleased/2026-12-19-loop-one-rule-set.md",
+      "observed": "tools/loop_rules_bump.sh:53,77–87 committed source and CI fetch. mk/loop.mk:21 strict flags, TUI runner :27. step:155 residual hole- greeting, 230 relearn. knowledge:519–534 excludes kept and makers from fair census. hunt_test:77–89 duplicate direct watch. M1 changelog names five ids."
+    },
+    "P22": {
+      "command": "cat -n sim/loop/loop_test.ail | sed -n '75,106p;1130,1136p;1170,1181p;1447,1455p;1735,1746p;2817,2829p'; grep -nE 'func (check|.*Vm)|^test ' sim/loop/loop_test.ail | grep -Ei 'chartfind|beacon|lifeoff|shortleg|bask|survey|shortleg|test.*legacy'; grep -nE 'func |^test ' sim/loop/hunt_test.ail | head -19; sed -n '169,183p;229,240p;1238,1268p' sim/loop/step.ail; grep -nE '^(export )?pure func (watch|legal|survey|speed)|speeds then' sim/loop/actions.ail | cut -c1-122",
+      "observed": "loop_test:77–104 fixtures and settlement, 1052–1127 bask checks, 1448–54 status states, 1736–46 W decision, 2821–29 VM, 3251–56 survey. step:177 sweptNow delegates to sweptWith, 1238–1268 dispatch. actions:1183 legal, 1214 watchActions."
+    },
+    "P23": {
+      "command": "git grep -nE 'beaconsOffReplays|lifeOffReplays|beaconAimedAtSol|recordsCanonicalOnly|hotRadiatorsKg|hotRadiatorsBuildYears|buildActions\\(|\\blearn\\(|\\blearnAll\\(' -- 'sim/**/*.ail' | cut -c1-105; grep -nE 'func |^test ' sim/loop/screens_test.ail | grep -iE 'counsel|hunt|speed|voyage'; grep -nE 'func (check|.*Vm)|^test ' sim/loop/loop_test.ail | grep -iE 'chartfinds|beacon|lifeOff|version|rulesPinned|hopSpeeds|shortlegs|recordsCanonical'; sed -n '96,113p' mk/loop-tui.mk; head -45 mk/loop-chart.mk; grep -nE '^(export )?(pure )?func|\\bif\\b' sim/loop/view.ail | grep -E '^4(3|4)[0-9]:'; git grep -n 'loop-far-beacons:' -- mk/loop-chart.mk | wc -l; grep -n 'setupId.*\"hole-\"' sim/loop/{actions,step,view}.ail",
+      "observed": "beaconAimedAtSol and recordsCanonicalOnly present, no lifeOffReplays or beaconsOffReplays. Project constants under bask:50–51. mk/loop-tui.mk:100–109 VM demos. mk/loop-chart.mk:21/26/42 chart targets. view:439–440 hunt guard. step:155 hole-."
+    },
+    "P24": {
+      "command": "git grep -nwE 'surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons' -- 'sim/**/*.ail' | grep -vE '\\.(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons)\\b|\\b(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons): ' | grep -v -- '--' | cut -c1-120; grep -nE 'import .*heed|func atHole' sim/loop/counsel_test.ail; sed -n '104,111p' sim/loop/step.ail; sed -n '14,22p' sim/loop/loop_test.ail; git grep -nE 'func (learn|learnAll)\\(|\\blearn\\(|\\blearnAll\\(' -- 'sim/loop/*.ail' | head -15; grep -n 'learn' sim/loop/loop_test.ail | head -12",
+      "observed": "Outside field-pattern lines, local beacons at truth:761–763 and loop_test:1843–44, landing guards and forwarder, society:394 selector. hopSpeeds and voyageView functions. counsel_test:17 imports heedLife, :39 atHole. step:109–111 meff, altitude, contact."
+    },
+    "P25": {
+      "command": "git grep -nE 'func (applyBind|.*[Ss]weep|.*[Hh]unt)|^export type (Knowledge|Learned|SweepEvidence)|worldsLearned:|^export type Phase|^export type GameState' -- sim/loop/{life,knowledge,view,state}.ail | cut -c1-136; sed -n '421,450p' sim/loop/view.ail; grep -nE '^(export )?(pure )?func |societyRules' sim/loop/society.ail | grep -Ei 'scalar|societySupportAt|sigma|factions' | head -20; cat -n sim/loop/actions.ail | sed -n '1179,1194p'; sed -n '77,97p' sim/loop/hunt_test.ail; git grep -nE 'func (check|.*Vm)|^test ' sim/loop/landing_test.ail | grep -E ':[2-4][0-9][0-9]:' | cut -c1-110; cat -n sim/loop/step.ail | sed -n '1532,1539p;1591,1596p;1623,1630p'",
+      "observed": "knowledge:618 excludes sweep: from worldsLearned. life:255 applyBind. view:428–450 coverage and hunt. society:181/314 scalarAt and societySupportAt. actions:1183–91 six phase arms. hunt_test:77–96 H1. step:1534–38,1592–96,1624–28 keep physical restrictions."
+    },
+    "P26": {
+      "command": "git grep -nwE 'learn|learnAll|learnAllWith|surveyReasons|hopSpeedsOf' -- 'sim/**/*.ail' | grep -v -- '--' | cut -c1-144 | head -48; cat -n sim/loop/knowledge.ail | sed -n '488,506p'; sed -n '127,146p' sim/loop/landing.ail; grep -nE 'signalAtRest|landAt|liftOffFrom|func .*Guard' sim/loop/landing_test.ail; grep -nE 'kindChart|func check|fresh|seed' sim/loop/loop_test.ail | grep -E '^((112[7-9]|284[89]|2850|29[0-9][0-9])):' | head -8; grep -n -E 'func .*|[.](choice|voyage)' sim/loop/screens.ail | grep -E '^(9[67][0-9]|128[0-9]):'; grep -nE 'sweep|crew|review' sim/loop/loop_test.ail | grep -E '^2(17[1-9]|1[89][0-9]|20[0-9]):'; git grep -nF 'setupId:' -- 'sim/**/*.ail' | grep -vE 'test|view|tools' | cut -c1-115 | head -24",
+      "observed": "learn at loop_chart_probe:295 and loop_minds:143/145 via knowledge:379/515. knowledge:488–505 sweep: likelihood uses fading. landing_test:242,300–323,465–474 land/lift/signal flows. screens:973–975 and 1283–85 inspect View. types:164/202 scenario ids."
+    },
+    "P27": {
+      "command": "git grep -nP '\\b(beaconsOffReplays|lifeOffReplays|beaconAimedAtSol|recordsCanonicalOnly)\\b' -- sim/loop/loop_test.ail; git grep -nP '\\b(hopSpeeds|beacons|surveyRules|societyRules)\\s*:' -- 'sim/**/*.ail' | grep -vE '(^sim/loop|^sim/tools)' ; git grep -nP '\\b(beacons|societyRules)\\s*:' -- sim/loop/types.ail; cat -n sim/loop/loop_test.ail | sed -n '1127,1130p;2848,2856p'; grep -nE 'life|sweep' sim/loop/life.ail | grep -E '^(1[56][0-9]|68|767):'; sed -n '20,27p' sim/loop/types.ail; git grep -nE 'testDilemmaAt:|setupId: \"sol\"' -- 'sim/**/*.ail' | cut -c1-112; cat -n mk/loop-chart.mk | sed -n '46,94p' | cut -c1-96",
+      "observed": "Four positive test/control lines and no old replay names. loop_test:1129 project begins, 2848–56 VM entries. types:143,169,207 hook. mk/loop-chart.mk:48–92 all four catalogue games, replay checks."
+    },
+    "P28": {
+      "command": "git status -sb; git ls-files '*sprint-planner*' 'design_docs/planned/r3/loop-one-rule-set*' '.ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET*'; cat -n sim/loop/loop_test.ail | sed -n '769,786p'; grep -nE 'func (check|.*Vm)|^test ' sim/loop/screens_test.ail | grep -Ei 'speeds|voyage|chart'; sed -n '379,397p' sim/loop/society.ail; sed -n '130,154p' sim/loop/actions.ail; grep -nE 'func (check|.*Vm)|[Hh]eed' sim/loop/counsel_test.ail | grep -Ei 'heed|Vm'; grep -nE 'sweeps|fgk|KG|lifeChecked|signs' sim/loop/step.ail | grep '^18'; grep -nE 'func (.*[Vv]m|.*[Ss]can)|[.](beacons|sweepCards)' sim/loop/step.ail | head -15; grep -nE 'sweep|speed|[Rr]adiator' sim/loop/screens_test.ail | grep -Ei 'old|before|D-196|D-201|legacy|stops|radiator' | cut -c1-137; grep -nE '^[[:space:]]*\\|.*(sweepCards|hopSpeeds|chartFinds|voyageView|beacons|life|stars)' sim/loop/CONTRACT.md | head -9 | cut -c1-82",
+      "observed": "Plan inputs tracked. loop_test:770–786 final View/events/refusals, two seed-7 games, first 16 hex. society:392–395 selector chooses society at ≥1, scalar otherwise. counsel_test:324/331/348. step:180–184 cumulative evidence."
+    },
+    "P29": {
+      "command": "git grep -nP '\\b(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons)\\s*:' -- '*.ail' | cut -d: -f1 | sort | uniq -c; git grep -nE 'func (chartActions|watchActions)|s\\.setup\\.beacons' -- sim | cut -c1-116; cat -n sim/loop/loop_test.ail | sed -n '1903,1915p'; grep -nE 'func |^test ' sim/loop/landing_test.ail | sed -n '10,24p'; grep -nE 'hot|radiator|build' sim/loop/bask.ail | head -22; git grep -n 'if .*setupId.*hole-' -- sim/loop; sed -n '97,104p' sim/loop/step.ail; sed -n '292,307p' sim/loop/society_test.ail; git grep -nE 'func (check|[[:alnum:]]*Vm)|[Hh]oleHunt' -- sim/loop/hunt_test.ail | grep -Ei 'huntVm|HuntReplay|WatchRest|watchCardBound|[Ff]orecast'",
+      "observed": "Five Setup beacon sites. bask:23–27,47–55 and 95–101 project constants and temperature integration. landing_test:154/177/213/288/351/390/430. society_test:292–305 asserts defaults 0 and Now 1. hunt_test:511/516."
+    },
+    "P30": {
+      "command": "git grep -nP '\\b(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons)\\s*:' -- sim/evidence.ail sim/loop/{screens,view}.ail; git grep -nP '\\.(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons)\\b|\\b(surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons): ' -- sim/loop sim/tools mk tools | cut -d: -f1 | sort | uniq -c; git grep -n 'sweepStepD196\\|sweepRun(' -- sim/loop/step.ail | cut -c1-115; cat -n sim/loop/screens_test.ail | sed -n '296,305p;740,757p'; cat -n sim/loop/step.ail | sed -n '33,43p'; cat -n sim/loop/landing_test.ail | sed -n '70,84p;100,104p'; sed -n '1,17p' sim/loop/society_test.ail; sed -n '1,16p' sim/loop/hunt_test.ail; cat -n sim/loop/screens.ail | sed -n '964,976p'; sed -n '1,14p' .godot/tmp/loop-views.9wCVp3/orphan/adopt.txt | cut -c1-126",
+      "observed": "Counts by file in AC-7 ledger. Outside scope sim/evidence:564 prose. screens_test:300,303–304,742,746–755 mixed assertions. step:35/41 imports. landing_test:102 checkAtRestPure. society_test:12/15 imports. Dry-run adopt.txt contains printed commands."
+    },
+    "P31": {
+      "command": "cat -n sim/loop/types.ail | sed -n '29,136p' | grep -E -- '--   [a-z]'; cat -n sim/loop/step.ail | sed -n '246,268p' | cut -c1-120; grep -nE 'ceilF|gainYear|beforeAfter|repayText|powerText|heatCeilingW|kelvinText|[Rr]adiatorKAt' sim/loop/{actions,step}.ail | cut -c1-100; git grep -nP '\\b(sweepStepD196|sweptNow|buildActions|buildRadiators|radiatorsOnline|useFactions|effectiveSigma)\\b' -- sim/loop/{actions,step,society}.ail | cut -c1-90; sed -n '1048,1062p' sim/loop/screens_test.ail; sed -n '152,176p' sim/loop/landing_test.ail; cat -n sim/loop/loop_test.ail | sed -n '2090,2097p'; grep -n 'func \\(beacon\\|checkBeacon\\)' sim/loop/loop_test.ail; grep -n 'func .*\\|.*setupId' sim/loop/record.ail | head -15",
+      "observed": "types:31–128 comment starts, including life 48. step:246–268 signal and look. actions:475 powerText and 511–524 project helpers. screens_test:1050 includes both affected checks. landing_test:154–175 docked success and refusal reasons. record:38–40 test-dilemma."
+    },
+    "P32": {
+      "command": "awk '/^export type Setup = \\{/{f=1;next} f&&/^\\}/{exit} f' sim/loop/types.ail | grep -cE '^[[:space:]]+[a-zA-Z]+:'; test \"$(awk '/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f' sim/loop/state.ail | grep -cE '^[[:space:]]+[a-zA-Z]+:')\" -eq 45; echo \"state rc=$?\"; sed -n '2821,2929p' sim/loop/loop_test.ail | grep -cE '^[[:space:]]+\\(\"'; sed -n '324,340p' sim/loop/counsel_test.ail | grep -cE '^[[:space:]]+\\(\"'; git grep -nP '\\.setup\\.(societyRules|contactRules)\\b' -- sim/loop | cut -c1-91; git grep -nP 'func (checkMeffChange|legal|landAt|setMeffAtRest|setAltitude|stepAltitude|liftOffFrom|signalAtRest)\\(' -- sim/loop/{actions,step}.ail | cut -c1-85; git log -1 --format=%H -- design_docs/planned/r3/loop-one-rule-set.md; grep -nE '(^ci-loop:|^play-quick:|^loop-rules-bump:)' mk/loop.mk; grep -nE '^[^#]+|^#' sim/loop/CONTRACT.md | sed -n '60,71p' | cut -c1-76",
+      "observed": "22 Setup, 45 GameState assertion rc 0. 104 loopVm plus 15 counselVm. No .setup.societyRules, seven .setup.contactRules. step:1468,1474,1490,1523,1592,1624. Design last commit 615ea746. mk/loop.mk:182,205,245."
+    },
+    "P33": {
+      "command": "export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH; perl -e 'alarm shift; exec @ARGV' 30 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'; echo \"pin rc=$?\"; git show 3de0522d:mk/loop-chart.mk | grep -n 'loop-far-beacons: ' | sed 's@^@mk/loop-chart.mk:@' | cmp - <(git grep -n 'loop-far-beacons: ' -- mk/loop-chart.mk); echo \"seven rc=$?\"; git grep -nE 'func (check|.*Vm)|^test ' sim/loop/society_test.ail | grep -Ei 'Versioning|[sS]d5|Vm'; git grep -nP '\\b(scanAtRest|learnAllWith)\\(' -- 'sim/loop/*.ail' | grep -E 'false\\);|true\\);|setup\\.|func learnAllWith' | cut -c1-90 | head -8; cat -n sim/loop/screens.ail | sed -n '714,724p'; sed -n '483p' sim/loop/actions.ail; grep -nE 'func |^test ' sim/loop/loop_test.ail | grep -iE 'council|rulespinned|recordscanoni' | head -6",
+      "observed": "Pin comparison rc 0 with line 24 a529491958e80445. Seven base target lines match rc 0. society_test:160/655/678 SD-5 and VM. screens:715–723 separates hot countdown and gain. actions:483 still uses kelvinText."
+    },
+    "P34": {
+      "command": "grep -nE 'stareSpans|lookAround\\(|stareHere|^pure func .*(Survey|Watch)' sim/loop/{actions,step}.ail | grep -E 'stare|lookAround'; git grep -nE '^(export )?pure func (watch|.*[Ss]weep|.*[Bb]eacon)|farPool|beacon-test' -- sim/loop/truth.ail | head -23 | cut -c1-120; grep -nE 'sweepGeneral|Setup\\.|^## (Run record|Setup)|^\\| .stars.' sim/loop/CONTRACT.md | cut -c1-80; grep -nE '^(export )?pure func .*|^test ' sim/loop/loop_test.ail | grep -iE 'techno|beacon' | head -12; sed -n '187,198p' sim/loop/step.ail; sed -n '518,529p' sim/loop/actions.ail; git grep -nP 'func (check|.*Vm)|^test ' -- sim/loop/society_test.ail | grep -Ei 'Versioning|[sS]d5|Vm'",
+      "observed": "actions:423 a = 30 days. step:872–879/1261 stare invokes lookAround. truth:595–596 beacon builders. loop_test:1838–1865 planted source. CONTRACT:432 sweepGeneral and 798 run record. step:187–198 signs and wider sweeps."
+    }
+  },
+  "controller_post_slice": [
+    {
+      "order": 1,
+      "after_run": "A",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 2,
+      "after_run": "A",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 3,
+      "after_run": "A",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 4,
+      "after_run": "A",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 5,
+      "after_run": "B",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 6,
+      "after_run": "B",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 7,
+      "after_run": "B",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 8,
+      "after_run": "B",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 9,
+      "after_run": "C",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 10,
+      "after_run": "C",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 11,
+      "after_run": "C",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 12,
+      "after_run": "C",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 13,
+      "after_run": "D",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 14,
+      "after_run": "D",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 15,
+      "after_run": "D",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 16,
+      "after_run": "D",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 17,
+      "after_run": "E",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 18,
+      "after_run": "E",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 19,
+      "after_run": "E",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 20,
+      "after_run": "E",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 21,
+      "after_run": "F",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 22,
+      "after_run": "F",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 23,
+      "after_run": "F",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 24,
+      "after_run": "F",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 25,
+      "after_run": "G",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 26,
+      "after_run": "G",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 27,
+      "after_run": "G",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 28,
+      "after_run": "G",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 29,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 30,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 31,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+      "what": "Controller at the slice commit. Require pin and whole files identical and host TUI comparisons green."
+    },
+    {
+      "order": 32,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'",
+      "what": "Host controller plays fresh Sol into scratch and compares both files."
+    },
+    {
+      "order": 33,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 34,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noBuildProject",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 35,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh sweepOnlyGeneral",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 36,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh society",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 37,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noLegacyBranches",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 38,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'F=\"surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons\"; p=\"\\.($F)\\b|\\b($F): \"; git grep -nP \"$p\" -- sim/loop sim/tools mk tools | tee /dev/stderr | cmp - <(git show 3de0522d:mk/loop-chart.mk | grep -n \"loop-far-beacons: \" | sed \"s@^@mk/loop-chart.mk:@\")'",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 39,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type Setup = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/types.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 11'",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 40,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 41,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 42,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 43,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-replay-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 44,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-archive-leak",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 45,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_minds.ail",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 46,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_sweep_learn.ail",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 47,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 48,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 49,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-counsel-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 50,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-landing-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 51,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-society-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 52,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-views-test",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 53,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 3600 make loop-real-chart",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 54,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 3600 make loop-chart-parity",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 55,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 /usr/bin/time make play-quick )",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    },
+    {
+      "order": 56,
+      "after_run": "H",
+      "command": "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 git diff --shortstat 3de0522d..HEAD -- sim mk tools",
+      "what": "Controller on final committed HEAD. Require all assertions and real host checks including lateAdopt. Report scoped shortstat and elapsed time against controller base."
+    }
+  ],
+  "acceptance_commands": {
+    "AC-3": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'd=$(mktemp -d /tmp/i195-sol.XXXXXX); f=tests/fixtures/loop; env -u AI_LIVE ailang run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock --entry play --args-json \"{\\\"seed\\\":7,\\\"mode\\\":\\\"plain\\\",\\\"date\\\":\\\"golden\\\",\\\"pace\\\":0,\\\"cols\\\":100,\\\"rows\\\":30,\\\"out\\\":\\\"$d\\\",\\\"profile\\\":\\\"default\\\",\\\"setup\\\":\\\"sol\\\",\\\"universe\\\":\\\"select\\\",\\\"build\\\":\\\"golden\\\",\\\"voices\\\":\\\"\\\",\\\"ceiling\\\":2.0,\\\"pictures\\\":\\\"\\\",\\\"graphics\\\":\\\"off\\\",\\\"media\\\":\\\"\\\",\\\"mediaDir\\\":\\\"\\\",\\\"stars\\\":\\\"embedded\\\"}\" sim/tools/loop_play.ail < \"$f/tui_script.txt\" > \"$d/out\" 2> \"$d/err\"; cmp \"$d/golden-7.md\" \"$f/tui_golden.md\"; cmp \"$d/golden-7.ndjson\" \"$f/tui_golden.ndjson\"'"
+      ],
+      "runner": "Every slice. Controller runs U outside sandbox."
+    },
+    "AC-7": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noLegacyBranches",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'F=\"surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons\"; p=\"\\.($F)\\b|\\b($F): \"; git grep -nP \"$p\" -- sim/loop sim/tools mk tools | tee /dev/stderr | cmp - <(git show 3de0522d:mk/loop-chart.mk | grep -n \"loop-far-beacons: \" | sed \"s@^@mk/loop-chart.mk:@\")'"
+      ],
+      "runner": "Proposed clarification only. Zero after excluding the exact loop-far-beacons prefix, raw output must equal seven base lines. Original zero is unresolved until controller ruling."
+    },
+    "AC-8": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall"
+      ],
+      "runner": "Every slice, unchanged firewall."
+    },
+    "AC-9": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-tui-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-views-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-archive-leak"
+      ],
+      "runner": "Host controller including tmux."
+    },
+    "AC-10": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-counsel-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-landing-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-society-test"
+      ],
+      "runner": "Owning runs and controller final."
+    },
+    "AC-12": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
+      ],
+      "runner": "Every slice. One quick run shared with other rows."
+    },
+    "AC-13": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'"
+      ],
+      "runner": "Every slice, 45."
+    },
+    "AC-14": {
+      "commands": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 git diff --shortstat 3de0522d..HEAD -- sim mk tools",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 /usr/bin/time make play-quick )"
+      ],
+      "runner": "Controller PR body after final commit. Compare against identical timed invocation at 3de0522d."
+    }
+  },
+  "milestones": [
+    {
+      "id": "S1a",
+      "title": "Remove the radiator project and prove refusal in every phase",
+      "run": "A",
+      "dependencies": [],
+      "files": [
+        "sim/loop/actions.ail",
+        "sim/loop/bask.ail",
+        "sim/loop/step.ail",
+        "sim/loop/screens.ail",
+        "sim/loop/tui.ail",
+        "sim/loop/state.ail",
+        "sim/loop/types.ail",
+        "sim/loop/loop_test.ail",
+        "tools/loop_one_rule.sh"
+      ],
+      "or_checks": [
+        "OR-12",
+        "OR-14"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "noBuildProject",
+        "bask",
+        "baskPhysics"
+      ],
+      "mutations": {
+        "OR-14": "Restore the radiator helpers and dispatch from P6/P8 without the flag guard so a funded Sol game offers u. Run the VM predicate even if the source check already fails. noBuildProject fails on Docked. The source guard names buildActions. Also plant a lone unused buildActions to exercise the guard separately.",
+        "OR-12": "In a scratch copy of types.ail change the last pin digit from 5 to 4, then separately change 0.2.0 to 0.2.1. Compare each with base using the same checker and explicit scratch path. fingerprintStable rejects each changed line. Restore each copy and match both numbered lines."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13"
+      ],
+      "criteria": [
+        "hotRadiators = false [P4–6, P8, P14, P22–23, P25, P27, P29, P31, P33]. Delete actions.ail:502–546 including buildKey, gainYear, beforeAfter, repayText, ceilF, buildAction and buildActions. Remove the Docked concatenation at 1185, powerText at 475 and project-only imports at 36. Keep kelvinText for 483. Delete step.ail:884–901 buildRadiators and radiatorsOnline, dispatch 1262 and call 1444. Feed evs0 directly at 1445 in both cases, preserving heed and voice order. Trim imports 41/46. Delete bask.ail:47–51 project constants and revise 23–27. Keep thermal calculations and the separate high-temperature physics checks. Preserve step.ail:100 None, state.ail:140, types.ail:461 and view.ail:72/604 including the JSON field.",
+        "Remove project rendering at screens.ail:349,354,357,364,721,873,2025,2076 and legal-key forwarding at tui.ail:313. Preserve the existing D-197 refusal at 334. Clear project prose at screens.ail:634,715–716,2002, types.ail:380,440–442 and state.ail:84–85. Leave build identity and tech actions alone.",
+        "Tests [P6, P11, P14, P19, P22, P25, P27]. Delete hotRadiators and noHotRadiators wholesale at loop_test.ail:1129–1179,2878–2879 and clean import 20. Install OR-14 there. Exercise seed 7 Sol and canon, planned 1s, testSetup 1s/y in flight, quietSetup 2s/y in survey, default W in council and Sol e over. Match the six Phase constructors individually before checking each state. Require no legal or observed bare u or build kind and stepKey(u) Err. Include a positive legal wait at Sol. Keep bask and baskPhysics.",
+        "Create tools/loop_one_rule.sh modes fingerprintStable and noBuildProject. Follow the source controls in the plan."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noBuildProject",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'"
+      ],
+      "estimated_loc": 175,
+      "estimate_min": 24,
+      "snapshot": "/tmp/i195/ll21/A/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S1b",
+      "title": "Fold reception, charting and voyage projection",
+      "run": "B",
+      "dependencies": [
+        "S1a"
+      ],
+      "files": [
+        "sim/loop/step.ail",
+        "sim/loop/truth.ail",
+        "sim/loop/actions.ail",
+        "sim/loop/view.ail",
+        "sim/loop/state.ail",
+        "sim/loop/types.ail",
+        "sim/loop/screens.ail",
+        "sim/loop/screens_test.ail",
+        "sim/loop/tui.ail",
+        "sim/loop/loop_test.ail",
+        "sim/tools/loop_minds.ail"
+      ],
+      "or_checks": [
+        "OR-12"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "beaconAimedAtSol",
+        "chartFinds",
+        "voyageView",
+        "voyageLens",
+        "visitedFinds"
+      ],
+      "mutations": {
+        "chartFinds": "Return no chart action for Docked at 1185 while keeping Planned intact. chartFinds fails the initial @ placement. Separately return None at view:257 and require voyageView to fail.",
+        "beaconAimedAtSol": "Pass false at step:263 while retaining the direct scan test. The planted two-stare extension fails on the missing signal."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13",
+        "AC-10"
+      ],
+      "criteria": [
+        "beacons = true [P4, P11, P14, P24, P29, P31, P34]. Pass true at step.ail:263 and sim/tools/loop_minds.ail:142,144,271,272. Rename the unrelated boolean argument to includeBeacons in truth.ail:742,761–763 and loop_test.ail:1842–1844. Keep both low-level settings and beaconAimedAtSol:1850–1865/2900. Extend it to drive two 30-day stares (key a) at quiet Sol with the planted builder from 1838–1852. Require the candidate then confirmation for beacon-test in the ledger through stepKey, so disabling the game call cannot hide behind direct scans. M1 already removed lifeOffReplays and beaconsOffReplays [P27].",
+        "chartFinds = true, voyageView = true [P4, P11, P13, P15, P25, P30]. Inline the singleton chartAction from actions.ail:1168 at 1185–1186 in the same order, preserving phase and target validation. In view.ail:257 always emit Some(voyageOf(...)), at 308 map all hindsights by world. Preserve Option types, visit ordering and unknown-world refusals. Trim chartFinds at loop_test.ail:2713–17,2734,2744, keeping 2721–2755/2852 replay, free placement and newest-six assertions. Trim voyageView:1269–72,1277,1289–90,1295/2928 to both current seeds and positive JSON. Derive found from actualState, label and arrival time as at 1280–88. Reword its title to avoid the colon after voyageView. In screens_test.ail:735–758 remove old findsView-only cycle/Help/disabled V expectations at 742,746–749,754–755. Keep voyageLens six lenses, V toggle, widths and visitedFinds. Retain defensive Option handling and synthetic rendering fixtures. Reword the comments assigned to B in the hit ledger."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_minds.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "estimated_loc": 105,
+      "estimate_min": 25,
+      "snapshot": "/tmp/i195/ll21/B/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S2",
+      "title": "Use physical short legs, speed choices and fading",
+      "run": "C",
+      "dependencies": [
+        "S1b"
+      ],
+      "files": [
+        "sim/loop/actions.ail",
+        "sim/loop/step.ail",
+        "sim/loop/knowledge.ail",
+        "sim/loop/loop_test.ail",
+        "sim/loop/screens.ail",
+        "sim/loop/screens_test.ail",
+        "sim/tools/loop_sweep_learn.ail"
+      ],
+      "or_checks": [
+        "OR-12"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "shortLegsPhysics",
+        "hopSpeeds",
+        "hopSpeedCard",
+        "sweepNulls",
+        "forecastCards",
+        "prospectFixture"
+      ],
+      "mutations": {
+        "shortLegsPhysics": "Return bp for the 604 AU trip before the beta test. Separately restrict lens offers to [designSpeed()]. shortLegsPhysics fails the 30-day mass assertion. hopSpeeds fails the three-key list.",
+        "sweepNulls": "Return [] at step:225, then independently pass false at 230. sweepNulls loses its learned sweep row or disagrees with the faded likelihood."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13",
+        "AC-10"
+      ],
+      "criteria": [
+        "surveyRules = 2, hopSpeeds = true [P4, P7–8, P10, P13, P15, P17–18, P26, P30]. In actions.ail:855–860 remove hopSpeedsOf and speedsOffered. Use hopSpeeds() at 759,768,776,993,1142. At 862–863,878 and callers 733,735,737,982,984 use sp.id, the parenthesised name and the speed reason unconditionally. Collapse 958–965/986 to one surveyReasons with that line. Drop 881's immediate profile return, retain 884's physical ceiling and affordability tests. Keep Design, fast, slow in that order. At 1115 pass true to sweepProspect. In step.ail:225 always map evidence, at 230 pass true to learnAllWith. Preserve its parameter and the lower-level controls at knowledge.ail:379,488–519. In sim/tools/loop_sweep_learn.ail:6–10,48–52,60 remove the rules argument, override and six-way report. Run each of G1 and G2 once on the current quiet fixture, with no legacy labels.",
+        "Tests [P7, P10–11, P15, P17, P26–27, P30]. In loop_test.ail trim shortLegsPhysics:1975–2002 (1981,1986–87,1992 old q only), hopSpeeds:2004–2052 (2014,2016,2018,2022–23 and old halves 2039–42). Keep 2850–51. Derive beta from distance / (c × leg duration), floored per speed, with the existing profile fallback. Check 30/10/365.25 days, cost via surveyHopKg, exact key order, choices, suffixes and reasons, mass/time trade and the charged slow step. In screens_test.ail:290–322 trim only lensView no-speed assertions at 300,303–304 and stale wording. Preserve the G2 preset and unavailable-speed cases.",
+        "Trim sweepNulls:2054–2077/2854 now, including the false sweepCards fixture at 2062. Use holeSetup(\"standard\") from 2214 and only the live G1. Delete d200, old, the version assertion and all constant-row ratios. Use the independent evidence construction in D below immediately. This moves the shared fixture once. Keep prospectFixture controls.",
+        "sweepNulls oracle for C and D [P10, P13, P21, P25–26, P28]. From a completed first embedded G1 use checked = lifeChecked = preset FGK, left = 1, all found ids as kept, detected techno records among them as makers and the full sign histogram. Require all new positions in found and every found id in positions, allowing previously known worlds. Derive nulls = 0 and signNulls = max(0, checked − makers count − sum of signs). Build that single general evidence row with lens:radius id independently in the test. Compare the learned sweep log likelihood and galaxy estimate against learnAllWith on the pre-sweep knowledge and updated records with that row and fading true. Require an actual sweep: row, changed estimate and census exclusion per knowledge.ail:521–525,618. Do not copy a printed threshold."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_sweep_learn.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'out=$(env -u AI_LIVE ailang run --quiet --strict-bytecode --package-dir sim --entry screensVm --args-json 0 sim/loop/screens_test.ail); echo \"$out\"; test \"$out\" = screens-ok'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "estimated_loc": 140,
+      "estimate_min": 26,
+      "snapshot": "/tmp/i195/ll21/C/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S3",
+      "title": "Keep general sweeps, card pauses and ageing",
+      "run": "D",
+      "dependencies": [
+        "S2"
+      ],
+      "files": [
+        "sim/loop/actions.ail",
+        "sim/loop/step.ail",
+        "sim/loop/life.ail",
+        "sim/loop/knowledge.ail",
+        "sim/loop/loop_test.ail",
+        "tools/loop_one_rule.sh"
+      ],
+      "or_checks": [
+        "OR-12",
+        "OR-13"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "sweepOnlyGeneral",
+        "holeSurvey",
+        "sweepNulls",
+        "captainCards"
+      ],
+      "mutations": {
+        "OR-13": "Restore step:1083–1105 with sweptNow and the lensSweep import, route Some(pr) to sweepStepD196 even on canon, and run both checks. sweepOnlyGeneral fails the G2 pause and stop option. The source guard finds the old path. Also suppress only pauseSweep at 1213 to test the predicate independently.",
+        "captainCards": "Force false for ageing in newLifeWith at step:99. captainCards rejects a live crew without ageing."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13",
+        "AC-10"
+      ],
+      "criteria": [
+        "sweepCards = true [P4, P7, P13–17, P22, P28, P30–31]. In step.ail:99 pass setup.life for ageing, preserving quiet crews. At 204–221 unwrap 205–217, drop the gas-only else, retain wider-sweep deduplication at 197–203. At 1080 call sweepRun(s, pr, a.label, false) only. Delete 1083–1105, sweptNow:177 and the lensSweep import at 35. Keep sweptWith:180–184, resume at 774, lensSweepWith(...,true) at 1194–95 and pause at 1213. Keep the low-level measurement and chart callers. In actions.ail:1110–1112 keep general scan and pause copy, at 1128 remove only the switch, retaining progress and matching-lens/radius conditions.",
+        "Tests [P10–11, P13, P17, P21, P25–28]. Trim loop_test.ail holeSurvey:1938–1973,2210/2849. At 1943 use quiet holeSetup. Keep 46,036 FGK, 3.763±.002 ship years, 920.8±.5 kg, both clock deltas, position and completion. Replace 1956–57 with sweep start and done events (1177–81,1211) and detected non-planet, non-radio signs. Drop the automatic stop at 1960–71. Transfer the moving-hole assertion to the live G2 pause. Rename the retained sweepGeneral:2079–2138/2855 to sweepOnlyGeneral. Delete old/keptOld and comparisons at 2093–95,2097,2099. Keep the counted signs, minds-first result, pause, last stop_sweep:G2 badge, immediate resume, explicit stop leaving the original card, then Continue costing (1 − done) × full. Trim captainCards:2144–2170/2856 at 2166–67, dropping the old no-age assertions. Keep milestone, successor, health and badge checks plus ageing on for life and off for quiet.",
+        "sweepNulls oracle for C and D [P10, P13, P21, P25–26, P28]. From a completed first embedded G1 use checked = lifeChecked = preset FGK, left = 1, all found ids as kept, detected techno records among them as makers and the full sign histogram. Require all new positions in found and every found id in positions, allowing previously known worlds. Derive nulls = 0 and signNulls = max(0, checked − makers count − sum of signs). Build that single general evidence row with lens:radius id independently in the test. Compare the learned sweep log likelihood and galaxy estimate against learnAllWith on the pre-sweep knowledge and updated records with that row and fading true. Require an actual sweep: row, changed estimate and census exclusion per knowledge.ail:521–525,618. Do not copy a printed threshold.",
+        "Add sweepOnlyGeneral source mode and VM entry."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh sweepOnlyGeneral",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "estimated_loc": 145,
+      "estimate_min": 26,
+      "snapshot": "/tmp/i195/ll21/D/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S4a",
+      "title": "Fold the hunt and counsel and remove the society selector",
+      "run": "E",
+      "dependencies": [
+        "S3"
+      ],
+      "files": [
+        "sim/loop/actions.ail",
+        "sim/loop/view.ail",
+        "sim/loop/knowledge.ail",
+        "sim/loop/types.ail",
+        "sim/loop/heed.ail",
+        "sim/loop/counsel.ail",
+        "sim/loop/step.ail",
+        "sim/loop/hunt_test.ail",
+        "sim/loop/counsel_test.ail",
+        "sim/loop/society.ail",
+        "sim/loop/society_test.ail",
+        "tools/loop_one_rule.sh",
+        "mk/loop.mk"
+      ],
+      "or_checks": [
+        "OR-12"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "watchRest",
+        "watchCardBound",
+        "foundHoleDestination",
+        "counselHeed",
+        "sd5ScalarReduction"
+      ],
+      "mutations": {
+        "watchRest": "Make watchActions always empty, then separately drop coverage at view:379. watchRest loses H1 success or the coverage witness.",
+        "counselHeed": "Return None for live G1 at heed:31. counselHeed fails on missing advice/event. Separately force zero trust movement at heed:61 and require the independent +2 check to fail.",
+        "society": "Restore effectiveSigma and its integer selector from society:392–395 on the old scalar route. The society source check fails on effectiveSigma even though a dead helper cannot affect a replay."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13",
+        "AC-10"
+      ],
+      "criteria": [
+        "holeHunt = true [P4, P12, P17, P21, P25, P29]. actions.ail:262 retain the nearest three found holes excluding the current one. At 1215 map watchPresets unconditionally at the existing call sites. view.ail:379 always supply Some(coverageOf(s)) and at 440 keep the Some hunt with options from legal actions. Delete holeHuntReplays at hunt_test.ail:123–133/516. Move its current quiet H1 replay witness to watchRest:77–96/514, comparing with the direct result and checking zero refusals, hunt and coverage present. Preserve watchCardBound and foundHoleDestination.",
+        "counselRules = 1 [P4, P9, P12–13, P15, P24–25, P28]. Remove counselRulesNow at counsel.ail:54–55. In heed.ail:31 retain only the life guard before search-card lookup. At view.ail:168 use 1 with crew and 0 without. Keep client guards for an absent crew. Delete counselVersioned at counsel_test.ail:209–215,332,349 and clean import 16. In counselHeed:183–204,331,348 drop the off state at 188, paired step 191–92 and off assertions 194–197. Keep actual G1 event and burn negative. Assert live/quiet projection separately. For trust use heedLife on the same known Life with G1 advice at 39, independent ±2 clamped to 0–100 per featured role. Verify the population against applyBind with the backing and passed departments at 40 per mille, apprentice mapped to shipborn and the same card/key/year binding as heed.ail:55–64. Time advances before heed at step.ail:1438–45, so comparing the entire G1 step directly to pre-trip trust would confound crew changes.",
+        "societyRules = 0 [P4–5, P9, P12, P25, P28–30, P32–33]. Remove society.ail:41–47 scalar/factions/now constants and useFactions, plus effectiveSigma:392–395. No kernel routing to replace. Preserve scalarAt and societySupportAt independently. Delete societyRulesVersioning/checkVersioning at society_test.ail:290–305,662,690 including its 0 vs 1 claims, clean imports 12,15,22. Retain sd5ScalarReduction and all model tests. Update the versioning description at mk/loop.mk:214.",
+        "Add society source mode with positive controls."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-counsel-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-society-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh society"
+      ],
+      "estimated_loc": 145,
+      "estimate_min": 25,
+      "snapshot": "/tmp/i195/ll21/E/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S4b",
+      "title": "Remove all contact version arguments in one change",
+      "run": "F",
+      "dependencies": [
+        "S4a"
+      ],
+      "files": [
+        "sim/loop/actions.ail",
+        "sim/loop/landing.ail",
+        "sim/loop/step.ail",
+        "sim/loop/landing_test.ail",
+        "mk/loop-landing.mk"
+      ],
+      "or_checks": [
+        "OR-12"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "meffCeiling",
+        "meffAtRestOnly",
+        "landingLadder",
+        "liftNoBeam",
+        "actEvidenceAndContact"
+      ],
+      "mutations": {
+        "meffAtRestOnly": "Return the removed disabled error for a docked mass change at landing:137. Separately reject legal images at step:1625. meffAtRestOnly fails dockedOk. actEvidenceAndContact fails images success."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13"
+      ],
+      "criteria": [
+        "contactRules = 1 [P4, P9, P12, P14, P17, P24–26, P29–32]. Remove contactRulesNow at landing.ail:38–41. Delete the first parameter at 136 checkAtRestForMeff, 146 validateMeffChange, 163 validateAltitudeAt and 383 validateAltitudeTransition, its forwarding at 147 and the disabled errors at 137,164,384. Update actions.ail:1269,1281 and step.ail:1475,1491 together. Remove disabled branches in step.ail:1534 landAt, 1593 liftOffFrom and 1625 signalAtRest. Preserve the following docked, altitude, physical and light-only guards. Clean landing.ail:135, step.ail:1465–66 and mk/loop-landing.mk:4 prose.",
+        "Tests [P9, P12, P18, P25–26, P30–31]. In landing_test.ail remove import 10's version helper and leading 1 at meffCeiling 84–99, checkAtRestPure 103–113 and checkAltitudeSetters 133–134 under meffAtRestOnly, landingLadder 233–235,239–241 and liftNoBeam 296,326. Delete contactVersioned:177–206,496,506. Carry the current default mass and orbit plus canonical W direct/file replay into meffAtRestOnly:154–175. Require successful Result arms, zero refusals, equal digest, 1 kg and orbit1000. Delete oldS and old-game refusal checks. Keep sound/touch refusal and images success in actEvidenceAndContact."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-landing-test"
+      ],
+      "estimated_loc": 155,
+      "estimate_min": 23,
+      "snapshot": "/tmp/i195/ll21/F/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S5a",
+      "title": "Retire historical comments and document the fixed mechanics",
+      "run": "G",
+      "dependencies": [
+        "S4b"
+      ],
+      "files": [
+        "sim/loop/types.ail",
+        "sim/loop/CONTRACT.md",
+        "sim/loop/life.ail"
+      ],
+      "or_checks": [
+        "OR-12"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "sweepOnlyGeneral",
+        "captainCards"
+      ],
+      "mutations": {
+        "pause": "Against the newly documented rule, return a plain council without the stop option at step:1220–22. sweepOnlyGeneral fails lastIsStop on current G2."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13"
+      ],
+      "criteria": [
+        "Documentation before the type edit [P4, P15–17, P27, P31, P34]. No production branch or test deletion. Delete the switch histories in types.ail:50–76,85–121, including the actions.hopSpeeds prose at 70. Keep the 22 declarations through this gate. In life.ail:68,624,767 describe quiet test crews and succession. In CONTRACT.md:119–120,179–180,202–210,216–221,519,541 remove the build group, project and events. Preserve the 300 K rule and reserved None field. At 186–187,192,199–200,309,367 document current pricing, speed choices and profile fallback. Replace actions.hopSpeeds with plain speed wording. At 391–406 and 486 reconcile general scan, signs, gas-only outer nulls, pausing and ageing. Point the D-209 check reference at 432 to sweepOnlyGeneral. Reword 597,653,658,698,726,740,786 to describe the current voyage, finds and keys without switches. Keep the Setup table for H. Verify the documented pause against the running kernel."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-hunt-test"
+      ],
+      "estimated_loc": 125,
+      "estimate_min": 20,
+      "snapshot": "/tmp/i195/ll21/G/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "S5b",
+      "title": "Shrink Setup atomically and close the contract and guards",
+      "run": "H",
+      "dependencies": [
+        "S5a"
+      ],
+      "files": [
+        "sim/loop/types.ail",
+        "sim/loop/record.ail",
+        "sim/loop/loop_test.ail",
+        "sim/loop/CONTRACT.md",
+        "mk/loop.mk",
+        "tools/loop_one_rule.sh",
+        "changelogs/unreleased/2026-12-20-loop-one-rule-set-m2.md"
+      ],
+      "or_checks": [
+        "OR-12",
+        "OR-11"
+      ],
+      "tests": [
+        "fingerprintStable",
+        "rulesPinned",
+        "recordsCanonicalOnly",
+        "noLegacyBranches"
+      ],
+      "mutations": {
+        "OR-11": "Reinsert beacons: bool and both true literals in types, restore the step:263 reader and its false alternative. Run the source check on the compiling tree. Repeat with the control pattern deliberately misspelled in a scratch checker. noLegacyBranches identifies the reader and fields, then separately fails on a missing positive control.",
+        "recordsCanonicalOnly": "Drop the life difference at record:58 so recording accepts the quiet hook. Separately force the false beacon argument at step:263 without any old field. recordsCanonicalOnly fails the quiet rejection. beaconAimedAtSol catches the old receiver behavior even with a clean grep."
+      },
+      "acceptance_criteria": [
+        "AC-3",
+        "AC-8",
+        "AC-12",
+        "AC-13",
+        "AC-10",
+        "AC-7",
+        "AC-9",
+        "AC-14"
+      ],
+      "criteria": [
+        "One type edit [P4–5, P11, P16, P22, P27–32]. At types.ail:137–160 remove 145–149 and 151–156. Delete matching entries in defaultSetup:163–186 at 171–175,177–182 and holeSetupOf:201–224 at 209–213,215–220. Keep canonSetup:199. At record.ail:51–73 delete differingFields entries 59–63,65–70. Trim recordsCanonicalOnly at loop_test.ail:733–767,2825 by deleting only 748–752,754–759. Keep 753, all life/endAge and remaining rejection cases, five canonical successes and quiet unrecorded replay. Preserve runFor diagnostics and the seven-key header.",
+        "Eleven fields [P5, P16–17, P27, P31–32]. Finish types.ail:28–136 with one line per retained field in order, setupId, universe, earthClockYears, endAge, maxCandidates, testDilemmaAt, life, destRank, opening, difficulty, stars. Mark life true for canonical setups and false only as an unrecorded quiet-crew test/measurement hook. In CONTRACT.md:63–83 delete rows 76–77,79–80, retain 75 and 78, add stars and clarify catalogue supply. Keep the recording and bump policy. Add changelogs/unreleased/2026-12-20-loop-one-rule-set-m2.md covering LL-21 M2 and unchanged games. Finish OR-11 and wire its read-only structural checks into mk/loop.mk:182,205 alongside the bump guard. Keep the M1-specific pin comparison sprint-only.",
+        "Use the proposed negative lookbehind only with controller disposition. Require the exact raw seven-line comparison and positive controls on testDilemmaAt and .setup.opening."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'p=sim/loop/types.ail; grep -n \"rulesFingerprint()\" \"$p\"; git show 3de0522d:\"$p\" | grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" | cmp - <(grep -nE \"(kernelVersion|rulesFingerprint)\\(\\)\" \"$p\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh fingerprintStable",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/views/20261216-105052-7.{ndjson,keys}; do git show \"3de0522d:$f\" | cmp - \"$f\"; echo \"$f identical\"; done; git diff --exit-code 3de0522d -- tests/fixtures/loop/views'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type GameState = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/state.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 45'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-firewall",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-canon-golden",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 sh tools/loop_one_rule.sh noLegacyBranches",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'F=\"surveyRules|hopSpeeds|chartFinds|sweepCards|voyageView|holeHunt|counselRules|societyRules|contactRules|hotRadiators|beacons\"; p=\"\\.($F)\\b|\\b($F): \"; git grep -nP \"$p\" -- sim/loop sim/tools mk tools | tee /dev/stderr | cmp - <(git show 3de0522d:mk/loop-chart.mk | grep -n \"loop-far-beacons: \" | sed \"s@^@mk/loop-chart.mk:@\")'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 bash -eo pipefail -c 'test \"$(awk '\\''/^export type Setup = \\{/{f=1;next} f&&/^\\}/{exit} f'\\'' sim/loop/types.ail | grep -cE '\\''^[[:space:]]+[a-zA-Z]+:'\\'')\" -eq 11'",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_minds.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 ailang check sim/tools/loop_sweep_learn.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-replay-test",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter195 && export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH && unset CI AI_LIVE && perl -e 'alarm shift; exec @ARGV' 900 make loop-chart-test"
+      ],
+      "estimated_loc": 145,
+      "estimate_min": 27,
+      "snapshot": "/tmp/i195/ll21/H/",
+      "status": "pending",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "test_protocol": {
+    "named_rows": 4,
+    "row_ids": [
+      "OR-11",
+      "OR-12",
+      "OR-13",
+      "OR-14"
+    ],
+    "loopvm_rows": [
+      "OR-13",
+      "OR-14"
+    ],
+    "red_first_rule": "Write the check first. Prove behavior with a planted regression when the current baseline already passes.",
+    "mutation_rule": "Apply one change, capture a specific assertion failure, restore by hand from scratch, rerun green. Compilation failure, timeout or unrelated failure never counts.",
+    "runtime_budget": "Use the plan heartbeat, one quick per run. Focused drill entry only for red/green. Run each long command in its own bash subshell after the heartbeat prefix.",
+    "heartbeat": "(while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT",
+    "mutation_rows": [
+      {
+        "run": "A",
+        "check": "OR-14",
+        "mutation": "Restore the radiator helpers and dispatch from P6/P8 without the flag guard so a funded Sol game offers u. Run the VM predicate even if the source check already fails.",
+        "expected": "noBuildProject fails on Docked. The source guard names buildActions. Also plant a lone unused buildActions to exercise the guard separately.",
+        "status": "pending"
+      },
+      {
+        "run": "A",
+        "check": "OR-12",
+        "mutation": "In a scratch copy of types.ail change the last pin digit from 5 to 4, then separately change 0.2.0 to 0.2.1. Compare each with base using the same checker and explicit scratch path.",
+        "expected": "fingerprintStable rejects each changed line. Restore each copy and match both numbered lines.",
+        "status": "pending"
+      },
+      {
+        "run": "B",
+        "check": "chartFinds",
+        "mutation": "Return no chart action for Docked at 1185 while keeping Planned intact.",
+        "expected": "chartFinds fails the initial @ placement. Separately return None at view:257 and require voyageView to fail.",
+        "status": "pending"
+      },
+      {
+        "run": "B",
+        "check": "beaconAimedAtSol",
+        "mutation": "Pass false at step:263 while retaining the direct scan test.",
+        "expected": "The planted two-stare extension fails on the missing signal.",
+        "status": "pending"
+      },
+      {
+        "run": "C",
+        "check": "shortLegsPhysics",
+        "mutation": "Return bp for the 604 AU trip before the beta test. Separately restrict lens offers to [designSpeed()].",
+        "expected": "shortLegsPhysics fails the 30-day mass assertion. hopSpeeds fails the three-key list.",
+        "status": "pending"
+      },
+      {
+        "run": "C",
+        "check": "sweepNulls",
+        "mutation": "Return [] at step:225, then independently pass false at 230.",
+        "expected": "sweepNulls loses its learned sweep row or disagrees with the faded likelihood.",
+        "status": "pending"
+      },
+      {
+        "run": "D",
+        "check": "OR-13",
+        "mutation": "Restore step:1083–1105 with sweptNow and the lensSweep import, route Some(pr) to sweepStepD196 even on canon, and run both checks.",
+        "expected": "sweepOnlyGeneral fails the G2 pause and stop option. The source guard finds the old path. Also suppress only pauseSweep at 1213 to test the predicate independently.",
+        "status": "pending"
+      },
+      {
+        "run": "D",
+        "check": "captainCards",
+        "mutation": "Force false for ageing in newLifeWith at step:99.",
+        "expected": "captainCards rejects a live crew without ageing.",
+        "status": "pending"
+      },
+      {
+        "run": "E",
+        "check": "watchRest",
+        "mutation": "Make watchActions always empty, then separately drop coverage at view:379.",
+        "expected": "watchRest loses H1 success or the coverage witness.",
+        "status": "pending"
+      },
+      {
+        "run": "E",
+        "check": "counselHeed",
+        "mutation": "Return None for live G1 at heed:31.",
+        "expected": "counselHeed fails on missing advice/event. Separately force zero trust movement at heed:61 and require the independent +2 check to fail.",
+        "status": "pending"
+      },
+      {
+        "run": "E",
+        "check": "society",
+        "mutation": "Restore effectiveSigma and its integer selector from society:392–395 on the old scalar route.",
+        "expected": "The society source check fails on effectiveSigma even though a dead helper cannot affect a replay.",
+        "status": "pending"
+      },
+      {
+        "run": "F",
+        "check": "meffAtRestOnly",
+        "mutation": "Return the removed disabled error for a docked mass change at landing:137. Separately reject legal images at step:1625.",
+        "expected": "meffAtRestOnly fails dockedOk. actEvidenceAndContact fails images success.",
+        "status": "pending"
+      },
+      {
+        "run": "G",
+        "check": "pause",
+        "mutation": "Against the newly documented rule, return a plain council without the stop option at step:1220–22.",
+        "expected": "sweepOnlyGeneral fails lastIsStop on current G2.",
+        "status": "pending"
+      },
+      {
+        "run": "H",
+        "check": "OR-11",
+        "mutation": "Reinsert beacons: bool and both true literals in types, restore the step:263 reader and its false alternative. Run the source check on the compiling tree. Repeat with the control pattern deliberately misspelled in a scratch checker.",
+        "expected": "noLegacyBranches identifies the reader and fields, then separately fails on a missing positive control.",
+        "status": "pending"
+      },
+      {
+        "run": "H",
+        "check": "recordsCanonicalOnly",
+        "mutation": "Drop the life difference at record:58 so recording accepts the quiet hook. Separately force the false beacon argument at step:263 without any old field.",
+        "expected": "recordsCanonicalOnly fails the quiet rejection. beaconAimedAtSol catches the old receiver behavior even with a clean grep.",
+        "status": "pending"
+      }
+    ]
+  },
+  "partial_run_policy": {
+    "snapshot_contents": "Keep cumulative files, deletion list, outputs, rc, failed assertion, restored green and remaining work under /tmp/i195/ll21/<run>/.",
+    "mid_slice_timeout": "Leave pending, preserve working tree and logs, resume unfinished gates in a fresh budget.",
+    "commit_rule": "Controller only after each independently green run. No Git writes by executor."
+  },
+  "risks": [
+    "R1. No pin change, no fixture refresh. Compare complete files and test non-probe paths.",
+    "A stale argument can break the tree. Fold readers before the single atomic Setup edit.",
+    "Sandbox tmux/socket results are UNINFORMATIVE UNDER SANDBOX. Controller repeats on host."
+  ],
+  "planning_decisions": [
+    "S1 and S4 split by independent consumers, S5 by documentation and type. S2 moves the shared sweepNulls fixture immediately.",
+    "OR-14 scope excludes the independent tech module. OR-11 proposes a narrow target-prefix exception plus exact raw comparison.",
+    "Keep destRank, catalogue ids, life hook, all GameState and View fields."
+  ],
+  "questions_for_controller": [
+    "AC-7 needs explicit disposition of the seven loop-far-beacons matches. See P4/P19/P33.",
+    "P2/P3 dry run of loop-views-test returns 2 before tmux. Run real host gate. Supply AC-14 base timing."
+  ],
+  "out_of_scope": [
+    "M1 wire changes and the residual hole- greeting, M3 ranking and catalogue consolidation, gameplay, package changes, fixture updates, Godot, publishing and Git writes."
+  ]
+}
