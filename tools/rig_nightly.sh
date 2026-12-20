@@ -82,7 +82,8 @@ rc=0
 if [ $phase = test ]; then
   ctx=rig/full; other=rig/golden; suite="make test"
   log "main $short: make test"
-  sh "$here/rig_check.sh" "$sha" > "$out" 2>&1 || rc=$?
+  # D-232 B: main's nightly trims loop-lab suites (they run on play/loop-lab's loop nightly and main's ci-fast).
+  RIG_NIGHT_VARS='LOOP_SUITES=off' sh "$here/rig_check.sh" "$sha" > "$out" 2>&1 || rc=$?
 else
   ctx=rig/golden; other=rig/full; suite="make golden"
   log "main $short: make golden"

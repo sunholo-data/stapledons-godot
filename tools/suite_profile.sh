@@ -174,6 +174,10 @@ case "$cmd" in
     "$maker" -j "$jobs" "SHELL=$SELF/timed_recipe_shell.sh" 'SUITE_TARGET=$@' "$@" & child=$!
     rc=0; wait "$child" || rc=$?; child=
     finish "$rc" ;;
+  closure)
+    # D-232 guard: print the closure the run subcommand records for these make args (closure.txt), one name a line.
+    maker=make; [ "${1:-}" = --make ] && { maker=$2; shift 2; }; [ "${1:-}" = -- ] && shift
+    out=$(mktemp -d "${TMPDIR:-/tmp}/suite-profile-closure.XXXXXX"); trap 'rm -rf "$out"' EXIT; closure "$@" > /dev/null; cat "$out/closure.txt" ;;
   summary) [ "$#" = 1 ] || die 'summary TSV'; summary "$1" ;;
   targets) [ "$#" = 1 ] || die 'targets TSV'; targets "$1" ;;
   compare)
@@ -260,5 +264,5 @@ print "CPU is a lower bound for unreaped daemons.\n";
 exit($ratio<=$threshold?0:1);
 PERL
     ;;
-  *) die 'expected run, summary, targets, compare, gap, agree or report' ;;
+  *) die 'expected run, closure, summary, targets, compare, gap, agree or report' ;;
 esac

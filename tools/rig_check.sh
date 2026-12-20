@@ -24,6 +24,7 @@
 set -eu
 REPO=sunholo-data/stapledons-godot
 TEST_S=${RIG_TEST_S:-9000}   # make test is 66-90 min on the Studio; D-126 C 7,200 (2026-10-28); D-177 A 9,000 (Mark, 2026-12-01)
+NIGHT_VARS=${RIG_NIGHT_VARS:-}   # D-232 B: make variables for the make test run, supplied by the nightly launcher (tools/rig_nightly.sh); empty = make test exactly as before
 GOLDEN_S=${RIG_GOLDEN_S:-1800}
 GOLDEN_SETUP="deps starmap-assets planet-assets import"   # 7af: what make golden read from make test; import last
 SETUP_S=${RIG_SETUP_S:-600}                               # per target; slowest measured 9 s
@@ -110,16 +111,16 @@ if [ $tests = 1 ]; then
   trace=; if [ "${RIG_TRACE:-0}" = 1 ]; then trace=--trace; fi
   case "$fb" in
     '')
-      bounded "$TEST_S" sh tools/suite_profile.sh run --make gmake --out "$dir.profile" -- $trace -k test >> "$log" 2>&1 || trc=$? ;;
+      bounded "$TEST_S" sh tools/suite_profile.sh run --make gmake --out "$dir.profile" -- $trace -k $NIGHT_VARS test >> "$log" 2>&1 || trc=$? ;;
     profile-off)
       echo "rig-check FALLBACK profile-off" >> "$log"; mark='(SERIAL FALLBACK: profile-off)'
-      bounded "$TEST_S" make -k test >> "$log" 2>&1 || trc=$? ;;
+      bounded "$TEST_S" make -k $NIGHT_VARS test >> "$log" 2>&1 || trc=$? ;;
     profile-absent)
       echo "rig-check FALLBACK profile-absent" >> "$log"; mark='(SERIAL FALLBACK: profile-absent)'
-      bounded "$TEST_S" make -k test >> "$log" 2>&1 || trc=$? ;;
+      bounded "$TEST_S" make -k $NIGHT_VARS test >> "$log" 2>&1 || trc=$? ;;
     gmake-missing)
       echo "rig-check FALLBACK gmake-missing" >> "$log"; mark='(SERIAL FALLBACK: gmake-missing)'
-      bounded "$TEST_S" sh tools/suite_profile.sh run --make make --out "$dir.profile" -- $trace -k test >> "$log" 2>&1 || trc=$? ;;
+      bounded "$TEST_S" sh tools/suite_profile.sh run --make make --out "$dir.profile" -- $trace -k $NIGHT_VARS test >> "$log" 2>&1 || trc=$? ;;
   esac
   case "$fb" in '' | gmake-missing)
     # The profiled run's summary (its top 10 rows and the totals) closes the log, pass or fail; a failed summary is one line.

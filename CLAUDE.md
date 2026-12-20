@@ -58,7 +58,7 @@ is a release: `release.yml` runs the full CI suite first and builds only if it p
 The full `make test` + `make golden` (70+ min) runs once a night on main: `tools/rig_nightly.sh` (launchd
 `dev.stapledon.rig-nightly`, `tools/launchd/`) runs it in two halves on main's head: `make test` as `rig/full`
 whenever the CPU is free, then `make golden` as `rig/golden` once the GPU is idle too, since local-model evals
-hold the GPU most nights (2026-11-06). A red night opens a `nightly-rig` issue: fix forward or
+hold the GPU most nights (2026-11-06). The nightly runs `make test` with `LOOP_SUITES=off` (D-232 B): the loop-lab suites run on `play/loop-lab`'s loop nightly and in main's `ci-fast`, not in main's night. A red night opens a `nightly-rig` issue: fix forward or
 revert first thing. Per-PR runs (serialised, ~70 min each) queued for hours and mostly failed on host load, not
 bugs. `tools/rig_check.sh <PR> [--golden]` is still there for a change risky enough to want the whole suite
 first. Release tags run the full CI suite. main is not branch-protected.
