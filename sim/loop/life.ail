@@ -160,7 +160,7 @@ export pure func foundingCrew(seed: int) -> [Featured] {
 
 export pure func newLife(seed: int, on: bool) -> Life = newLifeWith(seed, on, false, 30.0)
 
--- ageing (D-209, Setup.sweepCards): the captain's years raise crew cards (captainCard); age0: the
+-- ageing (D-209): the captain's years raise crew cards (captainCard); age0: the
 -- captain's age at ship year 0.
 export pure func newLifeWith(seed: int, on: bool, ageing: bool, age0: float) -> Life = {
   on: on,

@@ -442,7 +442,7 @@ pure func fadedMarginals(ss: [[float]], fades: [GasFade], wb: WorldBelief) -> [f
 -- star, universe.hzWorldsPerStar; the gases read in under a second, so a gas there is read), and a
 -- find adds its own records' marginal. Its finds are not also learned one by one (that would count
 -- them twice, and alone they are chosen by what they show).
--- general (D-209, Setup.sweepCards): the sweep kept every world showing any sign it reads (oxygen,
+-- general (D-209): the sweep kept every world showing any sign it reads (oxygen,
 -- a red edge, CF4, CFC-11), so a null is a star where none showed: per state 1 - eta (1 - the product
 -- of each sign's absence), the belief model's own rows read as independent, as it reads them (signsRow).
 -- signs: every living world the sweep read and the signs it showed (truth Sweep.signs: oxygen "o2",

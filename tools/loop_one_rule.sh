@@ -1,6 +1,7 @@
 #!/bin/sh
 # LL-21 M2 (R3-LOOP-ONE-RULE-SET-M2): source and pin guards.
 # Run A implements fingerprintStable (OR-12) and noBuildProject (OR-14).
+# Run D adds sweepOnlyGeneral (OR-13).
 
 set -u
 
@@ -63,8 +64,33 @@ check_no_build_project() {
   fi
 }
 
+check_sweep_only_general() {
+  ctrl1_rc=0
+  git grep -nP '\bsweepRun\b' -- sim/loop/step.ail >/dev/null || ctrl1_rc=$?
+  [ "$ctrl1_rc" -eq 0 ] || fail "sweepOnlyGeneral positive control failed: sweepRun not found in sim/loop/step.ail (rc $ctrl1_rc)"
+
+  ctrl2_rc=0
+  git grep -nP '\blensSweepWith\b' -- sim/loop/step.ail >/dev/null || ctrl2_rc=$?
+  [ "$ctrl2_rc" -eq 0 ] || fail "sweepOnlyGeneral positive control failed: lensSweepWith not found in sim/loop/step.ail (rc $ctrl2_rc)"
+
+  rc=0
+  hits=$(git grep -nP '\b(sweepStepD196|sweptNow|lensSweep)\b' -- sim/loop/step.ail) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    echo "loop-one-rule: FAIL sweepOnlyGeneral found legacy sweep identifiers in sim/loop/step.ail:" >&2
+    printf '%s\n' "$hits" >&2
+    exit 1
+  elif [ "$rc" -eq 1 ]; then
+    echo "loop-one-rule: sweepOnlyGeneral ok (controls: sweepRun, lensSweepWith)"
+    exit 0
+  else
+    echo "loop-one-rule: FAIL sweepOnlyGeneral git grep error (rc $rc)" >&2
+    exit "$rc"
+  fi
+}
+
 case "${1:-}" in
   fingerprintStable) check_fingerprint_stable "${2:-}" ;;
   noBuildProject) check_no_build_project ;;
-  *) echo "usage: sh tools/loop_one_rule.sh {fingerprintStable [path]|noBuildProject}" >&2; exit 1 ;;
+  sweepOnlyGeneral) check_sweep_only_general ;;
+  *) echo "usage: sh tools/loop_one_rule.sh {fingerprintStable [path]|noBuildProject|sweepOnlyGeneral}" >&2; exit 1 ;;
 esac
