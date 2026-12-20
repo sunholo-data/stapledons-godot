@@ -29,14 +29,15 @@ module stapledons/sim/loop/tern
 -- and keys as the terminal footer (screens.barItems, barNav), each a button that types its key. A
 -- click is turned into the keys a keyboard would type (keysForAct, keysForPick), so the game cannot
 -- tell a click from a key, and the run records the same keys.
-import ./types (View, ProfileView, CandidateView, DecisionView, OptionView, SpokenView, Clocks, ShipView, FaceView, CrewView, HindsightView)
+import ./types (View, Action, ProfileView, CandidateView, DecisionView, OptionView, SpokenView, Clocks, ShipView, FaceView, CrewView, CohortView, HindsightView, CruiseView, FindView, StopView)
 import ./draw (Span, Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, years, kilograms, thousands, roundInt, fixed, chance, chanceShort)
-import ./screens (UiView, ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, Profile, HomeItem, barItems, barNav, shownScreen, screenName, screenKey, frameParts, findsLens, groupIcon)
+import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, Profile, HomeItem, barItems, barNav, shownScreen, screenName, screenKey, tabScreens, findsLens, groupIcon,
+  hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows)
 import std/json (Json, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
-import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse)
+import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
 import std/bytes (fromInts, toString)
-import std/math (floatToInt, maxInt, minInt)
+import std/math (floatToInt, intToFloat, maxInt, minInt)
 import std/option (Option, Some, None)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Previous, Next, MoveLeft, MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove, NoInput, Cancelled, Finished)
 
@@ -189,10 +190,13 @@ pure func allDigits(w: string) -> bool = w != "" && foldl(\ok c. ok && (match st
 -- A button's action ("key" and its key name) as keys; anything else is none.
 export pure func keysForAct(act: string, value: string) -> [KeyEvent] = if act == "key" then keysOfName(value) else []
 
--- A row or tab picked: a panel's tab types its key; a star's row its number (the way home h).
+-- A row or tab picked: a panel's tab types its key; a star's row or dot its number (the way home h);
+-- a find's row its number on the list; a chart lens's tab k as many times as it takes to reach it.
 export pure func keysForPick(id: string, item: string) -> [KeyEvent] =
   if id == "tabs" then keysOfName(item)
-  else if id == "stars" then (if item == "home" then [Input(Character("h"))] else if startsWith(item, "s") then keysOfName(substring(item, 1, strLength(item))) else [])
+  else if id == "stars" || id == "plot.c" then (if item == "home" then [Input(Character("h"))] else if startsWith(item, "s") then keysOfName(substring(item, 1, strLength(item))) else [])
+  else if id == "finds.t" then (if startsWith(item, "f") then keysOfName(substring(item, 1, strLength(item))) else [])
+  else if id == "lenses" then (if startsWith(item, "k") then (match stringToInt(substring(item, 1, strLength(item))) { Some(n) => flatMap(\_. [Input(Character("k"))], rangeN(0, n)), None => [] }) else [])
   else []
 
 test "clicks as keys: a number, a number then a key, Enter, a tab, a star's row" {
@@ -279,88 +283,263 @@ pure func portraitNode(id: string, x: Extras, role: string, name: string, emotio
 export type PicNode = { blob: string, name: string, caption: string, label: string } deriving (Eq)
 export type Extras = { build: string, picture: Option[PicNode], wait: string, cols: int, portraits: [(string, string)] }
 
-export pure func page(p: Profile, u: UiView, v: View, x: Extras) -> Json = {
+-- D-234 (Mark, 2026-12-20: six screens; "tailor, don't stack"): each screen is drawn from its own
+-- rich parts, each piece of information once. Text stays only where there is no rich form yet (the
+-- lens and watch cards, the voyage map, a find's detail, Help), in a plain block, never a second copy.
+-- The page is a list of top-level blocks with stable ids; the shell sends only the blocks that
+-- changed (diffOps), so moving between screens costs a few small ops, not the whole document.
+export pure func pageKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let screen = shownScreen(u, v)
-  let shown = { v | spoken: None, decision: if showsDecision(screen) then None else v.decision }
-  let parts = frameParts(p, u, shown, maxInt(60, minInt(120, x.cols - 6)))
-  node("pg", "col", [], [headRow(v, x), clockStats(v), tabsNode(v, screen)] ++ spokenNode(v, x) ++ arrivalNode(v, x, screen) ++ decisionNode(v, x, screen) ++
-    burnsNode(u, v, screen) ++ starsNode(u, v, screen) ++ crewNode(v, x, screen) ++ [panelNode(screen, parts.body, length(starsNode(u, v, screen)) > 0 && u.selected == 0)])
+  [headRow(v, x), tabsNode(v, screen)] ++ screenKids(p, u, v, x, screen)
 }
 
-pure func showsDecision(s: ScreenId) -> bool = s == Bridge || s == Plans || s == Hindsight || s == Chart
+pure func screenKids(p: Profile, u: UiView, v: View, x: Extras, screen: ScreenId) -> [Json] = match screen {
+  Bridge => bridgeKids(u, v, x),
+  Orbit => orbitKids(p, u, v, x),
+  Chart => chartKids(p, u, v, x),
+  Crew => crewKids(u, v, x),
+  Talk => talkKids(u, v, x),
+  Log => logKids(p, u, v, x),
+  Help => [textBlock("help", "", textSection("help", p, u, v, textW(x)))],
+  Chronicle => chronicleKids(v, x)
+}
 
--- The title: the game, where the ship is, the phase and the build.
+pure func textW(x: Extras) -> int = maxInt(60, minInt(120, x.cols - 6))
+
+-- A tone of the drawing kit as a Tern span token (the theme's colours, light and dark alike).
+pure func tok(t: Tone) -> string = match t {
+  Plain => "", Dim => "muted", Strong => "strong", Title => "strong", Ship => "info", Earth => "warning", Light => "accent",
+  Mass => "success", Good => "success", Warn => "warning", Bad => "error", Key => "strong", Note => "muted", Spire => "info", Cap(_) => "strong"
+}
+pure func spansJ(line: [Span]) -> Json = ja(map(\x. span(x.text, tok(x.tone)), filter(\x. x.text != "", line)))
+
+-- A section with no rich form yet: its text in the theme's 16 colours, in a plain block.
+pure func textBlock(id: string, head: string, lines: [[Span]]) -> Json =
+  if head == "" then node(id, "ansi", [kv("text", js(themeAnsi(lines)))], [])
+  else node(id, "card", [kv("head", ja([span(head, "strong")]))], [node("${id}.t", "ansi", [kv("text", js(themeAnsi(lines)))], [])])
+
+pure func hasText(lines: [[Span]]) -> bool = lines != []
+
+-- The title: the game, where the ship is, the phase, the clocks in brief and the build.
 pure func headRow(v: View, x: Extras) -> Json = {
   let wherePart = if v.ship.atName != "" then v.ship.atName else match v.cruise { Some(c) => "bound for ${c.toName}", None => "in flight" }
-  node("hd", "row", [], [
+  let c = v.clocks
+  node("hd", "row", [kv("wrap", jb(true)), kv("align", js("center"))], [
     textNode("hd.t", [span("Stapledon's Voyage", "title"), span("  ·  ", "dim"), span(wherePart, "strong")]),
     badge("hd.ph", phaseWord(v.phase), phaseTone(v.phase)),
     node("hd.sp", "spacer", [kv("grow", jint(1))], []),
-    textNode("hd.b", [span("seed ${show(v.seed)}${if x.build == "" then "" else " · ${x.build}"}", "dim mono")])
+    textNode("hd.c", [span("ship ${years(c.shipYears)} y", "info"), span("  ·  ", "dim"), span("Earth ${thousands(roundInt(c.earthYears))}", "warning"), span("  ·  ", "dim"),
+      span("${kilograms(v.ship.freeMassKg)} free", "success"), span("   seed ${show(v.seed)}${if x.build == "" then "" else " · ${x.build}"}", "dim mono")])
   ])
 }
-pure func phaseWord(p: string) -> string = match p { "docked" => "at rest", "planned" => "course planned", "survey" => "surveying", "cruise" => "under way", "ended" => "voyage over", _ => p }
-pure func phaseTone(p: string) -> string = match p { "docked" => "success", "planned" => "info", "survey" => "accent", "ended" => "error", _ => "pending" }
+pure func phaseWord(p: string) -> string = match p { "docked" => "at rest", "planned" => "course planned", "survey" => "arrived", "decision" => "a decision waits", "ended" => "voyage over", _ => p }
+pure func phaseTone(p: string) -> string = match p { "docked" => "success", "planned" => "info", "survey" => "accent", "decision" => "warning", "ended" => "error", _ => "pending" }
 
--- The clocks and the ship's readouts as stat tiles, toned when they need attention.
-pure func clockStats(v: View) -> Json = {
+-- The panels as tabs (a tab types the panel's key); the Log is the Chronicle once the voyage is over.
+pure func tabsNode(v: View, screen: ScreenId) -> Json = {
+  let ended = v.phase == "ended"
+  node("tabs", "tabs", [kv("variant", js("segmented")), kv("active", js(tabId(screen))),
+    kv("items", ja(map(\s0. { let s = if s0 == Log && ended then Chronicle else s0; jo([kv("id", js(screenKey(s))), kv("label", js(screenName(s))), kv("title", js("key ${screenKey(s)}"))]) }, tabScreens())))], [])
+}
+pure func tabId(s: ScreenId) -> string = screenKey(s)
+
+pure func tile(label: string, value: string, sub: string, tone: string) -> Json =
+  jo([kv("label", js(label)), kv("value", js(value)), kv("sub", js(sub))] ++ (if tone == "" then [] else [kv("tone", js(tone))]))
+pure func pair(k: string, v: string) -> Json = jo([kv("k", js(k)), kv("v", js(v))])
+pure func pairJ(k: string, v: Json) -> Json = jo([kv("k", js(k)), kv("v", v)])
+pure func intToF(n: int) -> float = intToFloat(n)
+pure func meterNode(id: string, value: float, tone: string, label: string) -> Json =
+  node(id, "meter", [kv("value", jnum(value)), kv("tone", js(tone)), kv("size", js("md")), kv("label", ja([span(label, "")]))], [])
+pure func progressNode(id: string, value: float, tone: string, label: [Json]) -> Json =
+  node(id, "progress", [kv("value", jnum(value)), kv("tone", js(tone)), kv("label", ja(label))], [])
+pure func keyButton(id: string, text: string, key: string, variant: string) -> Json =
+  node(id, "button", [kv("text", js(text)), kv("keys", ja([js(key)])), kv("variant", js(variant)), kv("actions", jo([kv("click", js("key=${key}"))]))], [])
+pure func card(id: string, head: [Json], meta: string, tone: string, kids: [Json]) -> Json =
+  node(id, "card", [kv("head", ja(head))] ++ (if meta == "" then [] else [kv("meta", js(meta))]) ++ (if tone == "" then [] else [kv("tone", js(tone))]), kids)
+pure func frac0(a: float, b: float) -> float = if b <= 0.0 then 0.0 else if a / b > 1.0 then 1.0 else if a < 0.0 then 0.0 else a / b
+pure func toneOfShare(f: float) -> string = if f >= 0.66 then "success" else if f >= 0.33 then "warning" else "error"
+
+-- ------------------------------------------------------------------ Bridge
+
+-- The ship (D-234): the alerts first (a decision, the plan to commit, the survey waiting, the words
+-- just heard, the hole), the clocks, the crew in one strip, the stocks and needs, the minds.
+pure func bridgeKids(u: UiView, v: View, x: Extras) -> [Json] =
+  spokenNode(v, x) ++ decisionNode(v, x, "dec") ++ planNode(v) ++ surveyAlert(v) ++ strideNode(v) ++ (match v.cruise { Some(c) => [cruiseNode(v, c)], None => [] }) ++ holeNode(v) ++
+  [clockNode(v), crewStrip(v, x), shipNode(v), mindsNode(v)]
+
+pure func clockNode(v: View) -> Json = {
   let c = v.clocks
   let s = v.ship
   let left = c.earthYearsLeft
-  node("clk", "stats", [kv("items", ja([
-    tile("Ship time", "${years(c.shipYears)} y", "captain ${fixed(c.captainAge, 1)} of ${fixed(c.endAge, 0)}", if c.endAge - c.captainAge < 5.0 then "warning" else ""),
-    tile("Earth year", thousands(roundInt(c.earthYears)), "${thousands(roundInt(left))} y left", if left < 0.1 * c.earthClockYears then "error" else if left < 0.3 * c.earthClockYears then "warning" else ""),
-    tile("Free mass", kilograms(s.freeMassKg), "of ${kilograms(s.startMassKg)}", if s.freeMassKg < 0.1 * s.startMassKg then "warning" else ""),
-    tile("From Sol", "${fixed(s.distanceFromSolLy, 1)} ly", "${show(s.legsFlown)} legs flown", ""),
-    tile("Newest light", "${years(c.newestLightAgeYears)} y", "old, from Earth", ""),
-    tile("Crew", if v.crew.on then thousands(v.crew.total) else "—", if v.crew.on then "${show(roundInt(v.crew.calm * 100.0))}% calm · ${show(roundInt(v.crew.unrest * 100.0))}% unrest" else "",
-      if v.crew.on && v.crew.unrest >= 0.35 then "error" else "")
-  ]))], [])
+  card("clk", [span("◷ ", "info"), span("Clocks", "strong")], "watch tick: t", "", [
+    node("clk.s", "stats", [kv("items", ja([
+      tile("Ship time", "${years(c.shipYears)} y", "the crew's years", ""),
+      tile("Captain", "${fixed(c.captainAge, 1)}", "of ${fixed(c.endAge, 0)} years", if c.endAge - c.captainAge < 5.0 then "warning" else ""),
+      tile("Earth year", thousands(roundInt(c.earthYears)), "${thousands(roundInt(left))} y left", if left < 0.1 * c.earthClockYears then "error" else if left < 0.3 * c.earthClockYears then "warning" else ""),
+      tile("Free mass", kilograms(s.freeMassKg), "of ${kilograms(s.startMassKg)}", if s.freeMassKg < 0.1 * s.startMassKg then "warning" else ""),
+      tile("From Sol", "${fixed(s.distanceFromSolLy, 1)} ly", "${show(s.legsFlown)} legs flown", ""),
+      tile("Newest light", "${years(c.newestLightAgeYears)} y old", "left Earth year ${years(c.newestLightYears)}", "")]))], []),
+    progressNode("clk.cap", frac0(c.captainAge, c.endAge), "info", [span("the captain's life ", "muted"), span("${fixed(c.endAge - c.captainAge, 1)} y left", "info")]),
+    progressNode("clk.earth", frac0(c.earthYears, c.earthClockYears), "warning", [span("Earth's clock ", "muted"), span("${thousands(roundInt(left))} y left", "warning")]),
+    progressNode("clk.mass", frac0(s.freeMassKg, s.startMassKg), "success", [span("free mass ", "muted"), span(kilograms(s.freeMassKg), "success")])])
 }
-pure func tile(label: string, value: string, sub: string, tone: string) -> Json =
-  jo([kv("label", js(label)), kv("value", js(value)), kv("sub", js(sub))] ++ (if tone == "" then [] else [kv("tone", js(tone))]))
 
--- The panels as tabs (a tab types the panel's key).
-pure func tabsNode(v: View, screen: ScreenId) -> Json = {
-  let ended = v.phase == "ended"
-  let screens = filter(\s. if ended then s != Bridge else s != Chronicle, [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle])
-  node("tabs", "tabs", [kv("variant", js("segmented")), kv("active", js(tabId(screen))),
-    kv("items", ja(map(\s. jo([kv("id", js(tabId(s))), kv("label", js(screenName(s))), kv("title", js("key ${tabId(s)}"))]), screens)))], [])
+-- The crew in one strip: a face each, then how calm, trusting and restless the ship is.
+pure func crewStrip(v: View, x: Extras) -> Json = {
+  let c = v.crew
+  if not c.on then card("crw", [span("Crew", "strong")], "no crew in this run", "", []) else
+  card("crw", [span("☉ ", "info"), span("Crew", "strong")], "${thousands(c.total)} aboard · f for faces and departments", if c.warned then "error" else "", [
+    node("crw.r", "row", [kv("wrap", jb(true)), kv("gap", js("md")), kv("align", js("center"))],
+      map(\ie. match ie { (i, f) => node("crw.f${show(i)}", "row", [kv("gap", js("sm")), kv("align", js("center"))], [faceNode("crw.f${show(i)}.a", x, f.role, f.name, f.emotion, "md"),
+        textNode("crw.f${show(i)}.n", [span(firstWord(f.name), "strong"), span(" ${faceEmoji(f.emotion)}", "")])]) }, enumerate(c.faces))),
+    node("crw.m", "row", [kv("wrap", jb(true)), kv("gap", js("lg"))], [
+      meterNode("crw.calm", c.calm, toneOfShare(c.calm), "calm ${pctW(c.calm)}"),
+      meterNode("crw.trust", c.trusting, toneOfShare(c.trusting), "trust ${pctW(c.trusting)}"),
+      meterNode("crw.unrest", c.unrest, if c.unrest >= 0.35 then "error" else if c.unrest >= 0.2 then "warning" else "muted", "unrest ${pctW(c.unrest)}")])])
 }
-pure func tabId(s: ScreenId) -> string = if s == Chronicle then "b" else screenKey(s)
+pure func firstWord(n: string) -> string = match split(n, " ") { f :: _ => f, [] => n }
+pure func pctW(f: float) -> string = "${show(roundInt(f * 100.0))}%"
+
+-- The stocks against the needs: one meter each, toned by how tight the need is.
+pure func shipNode(v: View) -> Json = {
+  let s = v.ship
+  let need = \id. match find(\n. n.id == id, v.needs.ranked) { Some(n) => n.tightness, None => 0.0 }
+  let row = \id label value tone. meterNode("shp.${id}", value, tone, "${label} ${pctW(value)}")
+  card("shp", [span("▣ ", "accent"), span("The ship", "strong")], "", "", [
+    node("shp.m", "row", [kv("wrap", jb(true)), kv("gap", js("lg"))], [
+      row("water", "water", s.water, if need("water") > 0.66 then "error" else "info"),
+      row("garden", "garden", s.garden, if need("garden") > 0.66 then "error" else "success"),
+      ] ++ (if v.crew.on then [] else [row("crew", "cohesion", s.cohesion, "warning")]) ++ [
+      row("archive", "Archive trust", s.archiveTrust, "info"),
+      row("sensors", "sensors", s.calibration, "accent")]),
+    node("shp.n", "row", [kv("wrap", jb(true)), kv("gap", js("lg"))], map(\n. meterNode("shp.need.${n.id}", n.tightness, if n.tightness > 0.66 then "error" else if n.tightness > 0.33 then "warning" else "success", "needs ${n.id}"), take(4, v.needs.ranked))),
+    node("shp.kv", "kv", [kv("items", ja([pair("radiator", "${thousands(roundInt(s.radiatorK))} K")] ++
+      (if s.baskKgPerYear > 0.0 then [pair("at rest", "☀ +${gainWords(s.baskKgPerYear)} a year")] else []) ++
+      (if s.baskedKg > 0.0 then [pair("kept so far", gainWords(s.baskedKg))] else [])))], [])])
+}
+
+-- The ship's estimate of the minds within reach, its trail over the voyage as a spark.
+pure func mindsNode(v: View) -> Json = {
+  let g = v.galaxy
+  card("mnd", [span("◎ ", "warning"), span("Minds", "strong")], "within ${thousands(roundInt(g.radiusLy))} ly", "", [
+    node("mnd.s", "stats", [kv("items", ja([
+      tile("Minds expected", "~${howManyW(g.mindsExpected)}", "worlds", ""),
+      tile("None at all", chance(g.noMindsChance), "the chance", ""),
+      tile("Life", "~${howManyW(g.livingExpected)}", "worlds", ""),
+      tile("Seen", show(g.worldsLearned), if g.arrivalsLearned > 0 then "${show(g.arrivalsLearned)} arrived" else "worlds", "")]))], []),
+    ] ++ (if length(g.mindsTrail) < 3 then [] else [node("mnd.t", "chart", [kv("kind", js("spark")), kv("token", js("warning")), kv("series", ja(map(\m. jo([kv("value", jnum(m))]), g.mindsTrail))),
+      kv("summary", ja([span("the estimate after each thing the ship learned", "muted")]))], [])]))
+}
+pure func howManyW(x: float) -> string = if x < 10.0 then fixed(x, 1) else if x < 1000000.0 then thousands(roundInt(x)) else "${fixed(x / 1000000.0, 1)} M"
+
+-- The rogue hole as an alert: its mass, distance, and the share of Earth's years already gone.
+pure func holeNode(v: View) -> [Json] = match v.hole {
+  None => [],
+  Some(h) => [card("hole", [span("☄ ", "error"), span("The rogue black hole", "strong")], "${fixed(h.massSun, 0)} suns · ${if h.distanceLy < 0.05 then "here" else "${fixed(h.distanceLy, 1)} ly away"} · ${fixed(h.distanceFromSolLy, 1)} ly from the Sun", "error", [
+    progressNode("hole.p", frac0(h.passEarthYears - h.yearsToPass, h.passEarthYears), "error", [span("reaches the Sun in ", "muted"), span("${thousands(roundInt(h.yearsToPass))} y", "error")]),
+    textNode("hole.e", [span(if h.earthConfirmed then "Earth confirms it" else "Earth has not confirmed it yet", if h.earthConfirmed then "success" else "muted")])])]
+}
+
+-- While away: the stretch the last step moved.
+pure func strideNode(v: View) -> [Json] = match v.stretch {
+  None => [],
+  Some(st) => [node("away", "row", [kv("wrap", jb(true))], [badge("away.l", "while away", "neutral"), badge("away.e", "Earth +${years(st.earthYears)} y", "warning"), badge("away.s", "ship +${years(st.shipYears)} y", "info"),
+    badge("away.n", "✉ ${show(st.newsReceived)} news${if st.repliesReceived > 0 then " + Earth's answer" else ""}", "accent")])]
+}
+
+pure func surveyAlert(v: View) -> [Json] = if v.phase != "survey" then [] else
+  [card("arr", [span("◆ ", "accent"), span("Arrived: the survey waits", "strong")], "the report and the survey's options are on Orbit", "accent", [keyButton("arr.o", "Open Orbit", "o", "primary")])]
+
+-- The plan chosen, with its commit and its cancel.
+pure func planNode(v: View) -> [Json] = if v.phase != "planned" then [] else match v.plan {
+  Some(pl) => [card("plan", [span("◇ ", "info"), span("${pl.name} by ${profileShortW(pl.profile)}", "strong")], "course planned: nothing moves until you commit", "info", [
+    node("plan.s", "stats", [kv("items", ja([tile("ship", "${years(pl.cost.shipYears)} y", "the crew ages", ""), tile("Earth", "${years(pl.cost.earthYears)} y", "pass at home", ""), tile("mass", kilograms(pl.cost.massKg), "drive mass spent", "")]))], []),
+    node("plan.b", "row", [kv("gap", js("md"))], [keyButton("plan.y", "Commit (final)", "y", "primary"), keyButton("plan.x", "Cancel", "x", "default")])])],
+  None => []
+}
+pure func profileShortW(k: string) -> string = match k { "conserve_mass" => "conserve", "standard_cruise" => "cruise", "relativistic_push" => "push", _ => k }
 
 -- What was just said: the Archive or a crew member, as a chat message with a face.
 pure func spokenNode(v: View, x: Extras) -> [Json] = match v.spoken {
   None => [],
   Some(s) => [node("said", "message", [kv("variant", js("bubble")), kv("author", js("${s.name}  ${faceEmoji(s.emotion)}")), kv("avatar", js("said.face")),
-      kv("time", js(if s.damaged then "transmission damaged" else if s.via == "offline" then "archived line" else "live")),
-      kv("motionKey", js("said"))],
+      kv("time", js(if s.damaged then "transmission damaged" else if s.via == "offline" then "archived line" else "live")), kv("motionKey", js("said"))],
     [faceNode("said.face", x, s.speaker, s.name, s.emotion, "lg"), node("said.md", "md", [kv("text", js(s.text))], [])])]
 }
 
--- An arrival: the world's picture large (or the telescope focusing), what the ship found, and
--- the badges of its biosphere.
-pure func arrivalNode(v: View, x: Extras, screen: ScreenId) -> [Json] = match x.picture {
-  None => if x.wait == "" then [] else [node("pic", "card", [kv("head", ja([span("◌ ", "pending"), span("focusing the telescope on ${x.wait}…", "muted")])), kv("tone", js("pending"))], [
-    node("pic.sk", "skeleton", [kv("shape", js("block")), kv("h", js("12lines"))], [])])],
-  Some(pn) => [node("pic", "card", [kv("head", ja([span(pn.name, "strong")])), kv("meta", js(pn.label)), kv("tone", js("accent")), kv("motionKey", js("pic.${pn.blob}"))], [
+-- A decision: its title, who raises it and what they say, the brief, then each option as a button
+-- with its summary and badges.
+pure func decisionNode(v: View, x: Extras, id: string) -> [Json] = match v.decision {
+  None => [],
+  Some(d) => [card(id, [span("◆ ", "warning"), span(d.title, "strong")], if v.phase == "survey" then "the survey" else "decision", "warning",
+    (match d.speaker {
+      Some(sp) => [node("${id}.sp", "message", [kv("variant", js("bubble")), kv("author", js("${sp.name}  ${faceEmoji(sp.emotion)}")), kv("avatar", js("${id}.face"))],
+        [faceNode("${id}.face", x, sp.role, sp.name, sp.emotion, "lg"), node("${id}.words", "md", [kv("text", js(sp.words))], [])])],
+      None => []
+    }) ++ (if d.brief == "" || (match d.speaker { Some(sp) => sp.words == d.brief, None => false }) then [] else [node("${id}.brief", "md", [kv("text", js(d.brief))], [])]) ++
+    map(\io. match io { (i, o) => optionRow(id, i, o) }, enumerate(d.options)))]
+}
+pure func optionRow(id: string, i: int, o: OptionView) -> Json =
+  node("${id}.o${show(i)}", "row", [kv("gap", js("md")), kv("wrap", jb(true))], [
+    node("${id}.o${show(i)}.b", "button", [kv("text", js(o.label)), kv("keys", ja([js(o.key)])), kv("variant", js(if i == 0 then "primary" else "default")), kv("actions", jo([kv("click", js("key=${o.key}"))]))], []),
+    node("${id}.o${show(i)}.s", "text", [kv("spans", ja([span(o.summary, "muted")])), kv("grow", jint(1))], [])] ++
+    map(\jb2. match jb2 { (j, b) => badge("${id}.o${show(i)}.g${show(j)}", b, "warning") }, enumerate(o.badges)))
+
+-- ------------------------------------------------------------------ Orbit
+
+-- Where the ship is (D-234, the showcase): the picture large beside what was found and the report,
+-- the survey's options as buttons, every action here as a card with its costs, how to leave. In
+-- flight: the leg and what the ship is bound for.
+pure func orbitKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let open = textSection("card", p, u, v, textW(x))
+  let cardK = if hasText(open) then [lensCardNode(u, open ++ textSection("counsel", p, u, v, textW(x)))] else []
+  match v.cruise {
+    Some(c) => cardK ++ [cruiseNode(v, c)] ++ heldNode(v) ++ lastArrival(v),
+    None => cardK ++ [orbitHead(v)] ++ arrivalNode(v, x) ++ (if v.phase == "survey" then decisionNode(v, x, "dec") else []) ++ heldNode(v) ++ planNode(v) ++
+      lifeNode(v) ++ hereNode(v) ++ leaveNode(v)
+  }
+}
+
+pure func orbitHead(v: View) -> Json = {
+  let here = if v.ship.atName == "" then "rest" else v.ship.atName
+  node("orb", "row", [kv("wrap", jb(true)), kv("align", js("center"))], [
+    textNode("orb.t", [span(if v.phase == "survey" then "Arrived at " else "Orbiting ", "muted"), span(here, "title")]),
+    badge("orb.d", "${fixed(v.ship.distanceFromSolLy, 1)} ly from Sol", "neutral")] ++
+    (match v.hole { Some(h) => if v.ship.at == "hole" then [badge("orb.h", "${fixed(h.massSun, 0)} suns, spinning, no corona", "error")] else [], None => [] }))
+}
+
+-- An open card with no rich form yet (a lens look's speeds, a sweep's presets, a watch): its text,
+-- and its two keys as buttons.
+pure func lensCardNode(u: UiView, lines: [[Span]]) -> Json =
+  card("lens", [span("◉ ", "accent"), span(if startsWith(u.lens, "G") then "Deep survey" else if startsWith(u.lens, "H") then "Watch for dark lenses" else "Lens look", "strong")], "nothing moves until you take it", "accent", [
+    node("lens.t", "ansi", [kv("text", js(themeAnsi(lines)))], []),
+    node("lens.b", "row", [kv("gap", js("md"))], [keyButton("lens.y", "Take it (final)", "y", "primary"), keyButton("lens.x", "Back out", "x", "default")])])
+
+-- The arrival: the world's picture large (or the telescope focusing), what the ship found, the
+-- report kind by kind, and the badges of its biosphere.
+pure func arrivalNode(v: View, x: Extras) -> [Json] = match x.picture {
+  None => if x.wait != "" then [card("pic", [span("◌ ", "pending"), span("focusing the telescope on ${x.wait}…", "muted")], "", "pending", [node("pic.sk", "skeleton", [kv("shape", js("block")), kv("h", js("12lines"))], [])])]
+    else match hereReport(v) { Some(h) => [card("pic", [span(h.name, "strong")], "the arrival report", "accent", foundNodes("", h))], None => [] },
+  Some(pn) => [card("pic", [span(pn.name, "strong")], pn.label, "accent", [
     node("pic.row", "row", [kv("gap", js("lg")), kv("wrap", jb(true)), kv("align", js("start"))], [
       node("pic.img", "image", [kv("blob", js(pn.blob)), kv("alt", js(pn.name)), kv("title", js(pn.caption)), kv("max", jo([kv("h", js("22lines"))])), kv("basis", js("content")),
         kv("actions", jo([kv("click", js("zoom"))]))], []),
-      node("pic.side", "col", [kv("grow", jint(1)), kv("basis", jnum(0.5))], foundNodes(v) ++
+      node("pic.side", "col", [kv("grow", jint(1)), kv("basis", jnum(0.5))], (match hereReport(v) { Some(h) => foundNodes("", h), None => [] }) ++
         [node("pic.cap", "row", [kv("wrap", jb(true))], map(\ic. match ic { (i, c) => badge("pic.c${show(i)}", c, "neutral") }, enumerate(filter(\c. c != "", split(pn.caption, " · ")))))])])])]
 }
 
--- What the ship found there: the state as a badge, the outcome, and the light against the world:
--- what the light said, what was predicted, and what was there, kind by kind, as bars.
-pure func foundNodes(v: View) -> [Json] = match v.hindsight {
-  None => [],
-  Some(h) => [
-    node("pic.found", "row", [kv("wrap", jb(true))], [badge("pic.f0", h.actualLabel, "success"), textNode("pic.f1", [span(h.outcomeTitle, "title")])]),
-    node("pic.sum", "text", [kv("spans", ja([span(h.outcomeSummary, "muted")])), kv("measure", js("prose"))], []),
-    node("pic.bel", "table", [kv("cols", ja([col("k", "", "start", 9, 0, false), col("said", "light said", "start", 8, 1, false), col("pred", if h.predicted == "exact" then "predicted" else "no prediction", "start", 7, 1, false), col("there", "there", "center", 9, 0, false)])),
-      kv("rows", ja(map(\ik. match ik { (i, k) => beliefRow(h, i, k) }, enumerate(stateWords()))))], [])]
-}
+-- What the ship found there: the state as a badge, the outcome, the light against the world (what
+-- the light said, what was predicted, what was there, kind by kind, as bars), how old the light was.
+pure func foundNodes(pre: string, h: HindsightView) -> [Json] = [
+  node("${pre}rep.found", "row", [kv("wrap", jb(true))], [badge("${pre}rep.f0", h.actualLabel, "success"), textNode("${pre}rep.f1", [span(h.outcomeTitle, "title")])]),
+  node("${pre}rep.sum", "text", [kv("spans", ja([span(h.outcomeSummary, "muted")])), kv("measure", js("prose"))], [])] ++
+  (match h.biosphere { Some(b) => [node("${pre}rep.bio", "text", [kv("spans", ja([span("❦ ", "success"), span(join(" ", map(trim, b.lines)), "success")])), kv("measure", js("prose"))], [])], None => [] }) ++ [
+  node("${pre}rep.bel", "table", [kv("cols", ja([col("k", "", "start", 9, 0, false), col("said", "light said", "start", 8, 1, false), col("pred", if h.predicted == "exact" then "predicted" else "no prediction", "start", 7, 1, false), col("there", "there", "center", 9, 0, false)])),
+    kv("rows", ja(map(\ik. match ik { (i, k) => beliefRow(h, i, k) }, enumerate(stateWords()))))], []),
+  node("${pre}rep.kv", "kv", [kv("items", ja([pair("light left", "Earth year ${years(h.tEmit)}"), pair("committed", "Earth year ${years(h.tCommit)}"), pair("arrived", "Earth year ${years(h.tArrive)}"),
+    pair("light's age", "${years(h.lightAgeAtCommit)} y at commit, ${years(h.totalStalenessYears)} y by arrival")] ++
+    (if h.observedSignals == [] then [] else [pair("seen", join(", ", h.observedSignals))])))], [])] ++
+  map(\ix. match ix { (i, n) => textNode("${pre}rep.w${show(i)}", [span("⚠ ${n}", "warning")]) }, enumerate(h.falsePositiveNotes))
 pure func stateWords() -> [string] = ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]
 pure func nth(xs: [float], i: int) -> float = match drop(i, xs) { x :: _ => x, [] => 0.0 }
 pure func beliefRow(h: HindsightView, i: int, k: string) -> Json = {
@@ -369,42 +548,120 @@ pure func beliefRow(h: HindsightView, i: int, k: string) -> Json = {
   let here = h.actualState == k
   jo([kv("id", js(k)), kv("cells", jo([
     kv("k", ja([span(k, if here then "strong" else "dim")])),
-    kv("said", jo([kv("meter", jo([kv("value", jnum(said)), kv("tone", js("accent")), kv("title", js("the light said ${chance(said)}"))]))])),
-    kv("pred", jo([kv("meter", jo([kv("value", jnum(pred)), kv("tone", js("info")), kv("title", js("predicted ${chance(pred)}"))]))])),
+    kv("said", jo([kv("meter", jo([kv("value", jnum(said)), kv("tone", js("accent")), kv("label", ja([span(chanceShort(said), "muted")])), kv("title", js("the light said ${chance(said)}"))]))])),
+    kv("pred", if h.predicted == "exact" then jo([kv("meter", jo([kv("value", jnum(pred)), kv("tone", js("info")), kv("label", ja([span(chanceShort(pred), "muted")])), kv("title", js("predicted ${chance(pred)}"))]))]) else js("—")),
     kv("there", if here then jo([kv("badge", jo([kv("text", js("there")), kv("tone", js("success"))]))]) else js(""))]))])
 }
 
--- A decision: its title, who raises it and what they say, the brief, then each option as a button
--- with its summary and badges.
-pure func decisionNode(v: View, x: Extras, screen: ScreenId) -> [Json] = if not showsDecision(screen) then [] else match v.decision {
-  None => [],
-  Some(d) => [node("dec", "card", [kv("head", ja([span("◆ ", "warning"), span(d.title, "strong")])), kv("meta", js("decision")), kv("tone", js("warning"))],
-    (match d.speaker {
-      Some(sp) => [node("dec.sp", "message", [kv("variant", js("bubble")), kv("author", js("${sp.name}  ${faceEmoji(sp.emotion)}")), kv("avatar", js("dec.face"))],
-        [faceNode("dec.face", x, sp.role, sp.name, sp.emotion, "lg"), node("dec.words", "md", [kv("text", js(sp.words))], [])])],
-      None => []
-    }) ++ (if d.brief == "" || (match d.speaker { Some(sp) => sp.words == d.brief, None => false }) then [] else [node("dec.brief", "md", [kv("text", js(d.brief))], [])]) ++
-    map(\io. match io { (i, o) => optionRow(i, o) }, enumerate(d.options)))]
-}
-pure func optionRow(i: int, o: OptionView) -> Json =
-  node("dec.o${show(i)}", "row", [kv("gap", js("md"))], [
-    node("dec.o${show(i)}.b", "button", [kv("text", js(o.label)), kv("keys", ja([js(o.key)])), kv("variant", js(if i == 0 then "primary" else "default")), kv("actions", jo([kv("click", js("key=${o.key}"))]))], []),
-    node("dec.o${show(i)}.s", "text", [kv("spans", ja([span(o.summary, "muted")])), kv("grow", jint(1))], [])] ++
-    map(\jb2. match jb2 { (j, b) => badge("dec.o${show(i)}.g${show(j)}", b, "warning") }, enumerate(o.badges)))
+pure func lifeNode(v: View) -> [Json] = if v.biology.here == "" then [] else
+  [node("life", "row", [kv("wrap", jb(true)), kv("align", js("center"))], [badge("life.b", "life here: ${v.biology.here}", "success"),
+    progressNode("life.p", lifeShare(v), "success", [span("of what orbit can teach of it, learned", "muted")])])]
+pure func lifeShare(v: View) -> float = { let b = v.biology; if b.here == "microbial" then b.microbial else if b.here == "complex" then b.complex else if b.here == "remnant" then b.remnant else 0.0 }
 
--- The chart's stars (the Chart and Plans panels, while the chart lists them, not the finds): a
--- table whose rows pick the star, as its number does, the chances of life and of minds as meters.
-pure func starsNode(u: UiView, v: View, screen: ScreenId) -> [Json] =
-  if not ((screen == Chart && not findsLens(u.chart) && u.chart.lens != "voyage") || screen == Plans) then [] else {
-    let cs = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
-    let live = v.phase == "docked" || v.phase == "planned"
-    if length(cs) == 0 then [] else [node("stars.card", "card", [kv("head", ja([span("Destinations", "strong")])), kv("icon", js("star")),
-        kv("meta", js(if live then "click a star to pick it, then a burn in the bar" else "costs are recalculated after the survey")), kv("inset", jb(true))], [
-      node("stars", "table", [kv("selectable", jb(live)), kv("selected", js(rowId(u.selected))),
-        kv("cols", ja([col("n", "", "end", 5, 0, true), col("name", "Star", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("sure", "Signal", "start", 3, 0, false),
-          col("ly", "Distance", "end", 7, 0, true), col("age", "Light", "end", 4, 0, true), col("life", "Life now", "start", 8, 0, false), col("lifep", "", "end", 8, 0, true), col("minds", "Minds", "start", 8, 0, true)])),
-        kv("rows", ja(map(\c. starRow(c, u.selected), cs)))], [])])]
-  }
+-- Every action here as a card: its key as a button, its words, its costs as badges, its reasons.
+pure func hereNode(v: View) -> [Json] = {
+  let acts = hereActions(v)
+  if length(acts) == 0 then [] else
+  [card("here", [span("⊙ ", "success"), span("At ${if v.ship.atName == "" then "rest" else v.ship.atName}", "strong")], "what the ship can do here", "", [
+    node("here.r", "col", [kv("gap", js("md"))], map(\ia. match ia { (i, a) => actionCard(v, i, a) }, enumerate(acts)))])]
+}
+
+-- One action: a button named for it that types its key, its costs as badges, and why (two lines,
+-- the whole of it on hover).
+pure func actionCard(v: View, i: int, a: Action) -> Json = {
+  let id = "act${show(i)}"
+  let k = actionKeyShown(a)
+  let g = restGain(v.actions, a)
+  let costs = (if a.cost.shipYears > 0.0 then [badge("${id}.s", if a.kind == "stare" then "+${daysWords(a.cost.shipYears)}" else "+${years(a.cost.shipYears)} ship y", "info")] else []) ++
+    (if a.cost.earthYears > 0.0 && a.kind != "stare" then [badge("${id}.e", "+${years(a.cost.earthYears)} Earth y", "warning")] else []) ++
+    (if a.cost.massKg > 0.0 then [badge("${id}.m", if a.kind == "study" then "${kilograms(a.cost.massKg)} built" else kilograms(a.cost.massKg), "success")] else []) ++
+    (if g > 0.0 then [badge("${id}.g", "☀ +${gainWords(g)}", "success")] else [])
+  let why = join("; ", a.reasons)
+  node(id, "col", [kv("gap", js("xs"))], [
+    node("${id}.r", "row", [kv("wrap", jb(true)), kv("align", js("center"))], [node("${id}.b", "button", [kv("text", js(a.label)), kv("keys", ja([js(k)])),
+      kv("variant", js(if a.kind == "end" then "danger" else if i == 0 then "primary" else "default")), kv("actions", jo([kv("click", js("key=${k}"))]))], [])] ++ costs)] ++
+    (if why == "" then [] else [node("${id}.w", "text", [kv("spans", ja([jo([kv("t", js(why)), kv("s", js("muted")), kv("title", js(why))])])), kv("lines", jint(2))], [])]))
+}
+
+pure func leaveNode(v: View) -> [Json] =
+  if v.phase == "docked" && any(\a. a.kind == "plan", v.actions) then [node("leave", "row", [kv("align", js("center")), kv("gap", js("md"))], [textNode("leave.t", [span("Leave: ", "strong"), span("pick a star on the Chart, then a burn", "muted")]), keyButton("leave.m", "Chart", "m", "default")])]
+  else []
+
+pure func heldNode(v: View) -> [Json] = if v.phase != "decision" then [] else match v.decision {
+  Some(d) => [card("held", [span("◆ ", "warning"), span("A crew card waits: ${d.title}", "strong")], "answer it on the Crew screen (or in the bar)", "warning", [keyButton("held.f", "Crew", "f", "primary")])],
+  None => []
+}
+
+-- In flight: the leg as a progress bar and what the light of the destination says now.
+pure func cruiseNode(v: View, c: CruiseView) -> Json = {
+  let bound = find(\f. f.world == c.to, v.finds)
+  card("leg", [span("▶ ", "info"), span("Under way to ${c.toName}", "strong")], "by ${profileShortW(c.profile)}", "info", [
+    progressNode("leg.p", frac0(c.doneShipYears, c.legShipYears), "info", [span("${years(c.doneShipYears)} of ${years(c.legShipYears)} ship y", "info")]),
+    node("leg.kv", "kv", [kv("items", ja([pair("Earth years over the leg", years(c.legEarthYears))]))], [])] ++
+    (match bound {
+      Some(f) => [node("leg.b", "row", [kv("wrap", jb(true)), kv("gap", js("lg"))], [
+        meterNode("leg.life", logShare(f.livingNow), "success", "life ${chance(f.livingNow)}"), meterNode("leg.minds", logShare(f.techNow), "warning", "minds ${chance(f.techNow)}"),
+        badge("leg.age", "light ${years(f.lightAgeYears)} y old", "accent")])],
+      None => []
+    }))
+}
+
+pure func lastArrival(v: View) -> [Json] = match v.hindsight {
+  Some(h) => [node("last", "row", [kv("wrap", jb(true))], [badge("last.b", "last arrival", "neutral"), textNode("last.t", [span(h.name, "strong"), span(": ${h.outcomeTitle}", ""), span("  (its report is in the Log)", "muted")])])],
+  None => []
+}
+
+-- ------------------------------------------------------------------ Chart
+
+-- Where to go (D-234, Plans folded in): the chart's lens as tabs, the plan with its commit, the sky
+-- as a scatter (distance against the chance of life now, a dot per star; a dot picks its star), the
+-- destinations as a table, the picked star's burns as cards with their costs. The finds lenses as a
+-- table of finds; the voyage lens as its map (text).
+pure func chartKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let open = textSection("card", p, u, v, textW(x))
+  [lensTabs(u, v)] ++ (if hasText(open) then [lensCardNode(u, open)] else []) ++ planNode(v) ++
+  (if findsLens(u.chart) then findsKids(p, u, v, x)
+   else if u.chart.lens == "voyage" then [textBlock("voyage", "The voyage", textSection("voyage", p, u, v, textW(x)))]
+   else burnsNode(u, v) ++ counselNode(p, u, v, x) ++ plotNode(u, v) ++ starsNode(u, v))
+}
+
+-- The lenses as tabs: a tab types k as many times as it takes to reach it from the lens open now.
+pure func lensTabs(u: UiView, v: View) -> Json = {
+  let ls = chartLensesIn(v)
+  let at = foldl(\m il. match il { (i, l) => if l == u.chart.lens then i else m }, 0, enumerate(ls))
+  let n = length(ls)
+  node("lenses", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js("k0")),
+    kv("items", ja(map(\il. match il { (i, l) => jo([kv("id", js("k${show((i - at + n) % n)}")), kv("label", js(lensTitle(l)))]) }, enumerate(ls))))], [])
+}
+
+pure func counselNode(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let ls = textSection("counsel", p, u, v, textW(x))
+  if hasText(ls) then [textBlock("counsel", "", ls)] else []
+}
+
+-- The sky as the ship sees it: a dot per destination at its distance (log scale) and its chance of
+-- life now; minds in their colour; the dot picked ringed. A dot picks its star, as its number does.
+pure func plotNode(u: UiView, v: View) -> [Json] = {
+  let cs = filter(\c. c.kind != "home" && c.kind != "hole" && c.kind != "darklens" && c.distanceLy > 0.0, v.candidates)
+  if length(cs) == 0 then [] else
+  [card("plot", [span("✦ ", "accent"), span("The sky", "strong")], "distance against the chance of life now; the larger the dot, the likelier minds · click a star", "", [
+    node("plot.c", "chart", [kv("kind", js("scatter")), kv("size", js("lg")), kv("xLog", jb(true)), kv("xUnit", js(" ly")), kv("xLabel", js("ly")), kv("yLabel", js("life %")),
+      kv("selected", js(rowId(u.selected))),
+      kv("points", ja(map(\c. jo([kv("x", jnum(c.distanceLy)), kv("y", jnum(c.livingNow * 100.0)), kv("id", js("s${show(c.index)}")), kv("label", js("${show(c.index)} ${c.name}")),
+        kv("group", js(kindShort(c.kind))), kv("size", jnum(1.0 + 9.0 * logShare(c.techNow))),
+        kv("title", js("${show(c.index)} ${c.name} · ${fixed(c.distanceLy, 1)} ly · life ${chance(c.livingNow)} · minds ${chance(c.techNow)}"))]), cs)))], [])])]
+}
+
+-- The destinations: a table whose rows pick the star, the chances of life and of minds as meters.
+pure func starsNode(u: UiView, v: View) -> [Json] = {
+  let cs = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
+  let live = v.phase == "docked" || v.phase == "planned"
+  if length(cs) == 0 then [] else [card("stars.card", [span("Destinations", "strong")], if live then "click a star to pick it, then a burn" else "costs are recalculated after the survey", "", [
+    node("stars", "table", [kv("selectable", jb(live)), kv("selected", js(rowId(u.selected))),
+      kv("cols", ja([col("n", "", "end", 5, 0, true), col("name", "Star", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("sure", "Signal", "start", 3, 0, false),
+        col("ly", "Distance", "end", 7, 0, true), col("age", "Light", "end", 4, 0, true), col("life", "Life now", "start", 8, 0, false), col("lifep", "", "end", 8, 0, true), col("minds", "Minds", "start", 8, 0, true)])),
+      kv("rows", ja(map(\c. starRow(c, u.selected), cs)))], [])])]
+}
 pure func rowId(sel: int) -> string = if sel == -1 then "home" else if sel > 0 then "s${show(sel)}" else ""
 pure func col(id: string, head: string, align: string, priority: int, grow: int, mono: bool) -> Json =
   jo([kv("id", js(id)), kv("head", js(head)), kv("align", js(align)), kv("priority", jint(priority)), kv("grow", jint(grow)), kv("mono", jb(mono))])
@@ -413,7 +670,7 @@ pure func starRow(c: CandidateView, sel: int) -> Json = {
   let id = if home then "home" else "s${show(c.index)}"
   jo([kv("id", js(id)), kv("title", js(if c.signals == [] then c.name else "${c.name}: ${join(", ", c.signals)}")), kv("cells", jo([
     kv("n", js(if home then "h" else show(c.index))),
-    kv("name", ja([span(c.name, if id == rowId(sel) then "strong" else "")] ++ (if c.ageNote == "" then [] else [span("  ${c.ageNote}", "dim")]))),
+    kv("name", ja([span(c.name, if id == rowId(sel) then "strong" else "")] ++ (if c.ageNote == "" then [] else [span("  ${c.ageNote}", "dim")]) ++ (if length(c.lensed) == 0 then [] else [span("  ◉ lensed", "accent")]))),
     kv("kind", jo([kv("badge", jo([kv("text", js(kindShort(c.kind))), kv("tone", js(kindTone(c.kind)))]))])),
     kv("sure", jo([kv("text", js(c.sure)), kv("dot", js(if c.sure == "strong" then "success" else if c.sure == "hint" then "warning" else "muted"))])),
     kv("ly", js("${fixed(c.distanceLy, 1)} ly")),
@@ -429,21 +686,28 @@ pure func logShare(f: float) -> float = if f <= 0.000001 then 0.0 else if f >= 1
   let digits = foldl(\acc t. if f < t then acc + 1.0 else acc, 0.0, [0.1, 0.01, 0.001, 0.0001, 0.00001])
   1.0 - digits / 6.0
 }
-pure func kindShort(k: string) -> string = match k { "techno" => "minds?", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", _ => k }
-pure func kindTone(k: string) -> string = match k { "techno" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", _ => "muted" }
+pure func kindShort(k: string) -> string = match k { "techno" => "minds?", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
+pure func kindTone(k: string) -> string = match k { "techno" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
 
--- The star picked on the Chart or Plans panel: its burns side by side, what each costs in ship
--- years, Earth years and mass, and what the light will be on arrival; a button each chooses it.
-pure func burnsNode(u: UiView, v: View, screen: ScreenId) -> [Json] =
-  if not ((screen == Chart || screen == Plans) && u.selected > 0 && (v.phase == "docked" || v.phase == "planned")) then [] else
-  match filter(\c. c.index == u.selected, v.candidates) {
-    [] => [],
-    c :: _ => if length(c.profiles) == 0 then [] else [node("burns", "card", [kv("head", ja([span("${show(c.index)}  ", "dim mono"), span(c.name, "strong")])), kv("icon", js("rocket")),
-        kv("meta", js("${fixed(c.distanceLy, 1)} ly · light ${years(c.lightAgeYears)} y old now")), kv("tone", js("info")), kv("motionKey", js("burns${show(c.index)}"))], [
-      node("burns.r", "row", [kv("gap", js("md")), kv("wrap", jb(true))], map(\ip. match ip { (i, pr) => burnCard(i, pr) }, enumerate(c.profiles)))])]
+-- The star picked: what its light says, then its burns side by side, each with what it costs in
+-- ship years, Earth years and mass and the light on arrival; a button each chooses it; the lens look.
+pure func burnsNode(u: UiView, v: View) -> [Json] = match candidateBy(v, u.selected) {
+  None => [],
+  Some(c) => {
+    let live = v.phase == "docked" || v.phase == "planned"
+    let g = find(\a. a.kind == "lens" && a.key == lensKeyIn(v, c), v.actions)
+    [card("burns", [span(if c.kind == "home" then "h  " else "${show(c.index)}  ", "dim mono"), span(c.name, "strong")], "${fixed(c.distanceLy, 1)} ly · light ${years(c.lightAgeYears)} y old now${if live then "" else " · costs as of now, recalculated after the survey"}", "info", [
+      node("burns.why", "row", [kv("wrap", jb(true)), kv("gap", js("lg"))],
+        (if c.kind == "home" || c.kind == "hole" || c.kind == "darklens" then [] else [meterNode("burns.life", logShare(c.livingNow), "success", "life ${chance(c.livingNow)}"), meterNode("burns.minds", logShare(c.techNow), "warning", "minds ${chance(c.techNow)}")]) ++
+        map(\is. match is { (i, sg) => badge("burns.sig${show(i)}", sg, "accent") }, enumerate(c.signals)) ++
+        (if c.ageNote == "" then [] else [badge("burns.age", c.ageNote, "warning")])),
+      node("burns.r", "row", [kv("gap", js("md")), kv("wrap", jb(true))], map(\ip. match ip { (i, pr) => burnCard(live, i, pr) }, enumerate(c.profiles)))] ++
+      (match g { Some(a) => if live then [node("burns.g", "row", [kv("gap", js("md")), kv("align", js("center"))], [keyButton("burns.gb", "Lens look", "g", "default"),
+        textNode("burns.gt", [span("${a.label}: ", ""), span("+${daysWords(a.cost.shipYears)} ship · ${kilograms(a.cost.massKg)}", "muted")])])] else [], None => [] }))]
   }
+}
 pure func burnKey(kind: string) -> string = match kind { "conserve_mass" => "c", "standard_cruise" => "s", "relativistic_push" => "p", _ => "" }
-pure func burnCard(i: int, pr: ProfileView) -> Json = {
+pure func burnCard(live: bool, i: int, pr: ProfileView) -> Json = {
   let id = "burn${show(i)}"
   let k = burnKey(pr.kind)
   node(id, "card", [kv("head", ja([span(pr.label, "strong")])), kv("meta", js("γ ${fixed(pr.cruiseGamma, 2)}")), kv("tone", js(if pr.affordable then "neutral" else "error")), kv("grow", jint(1)), kv("basis", jnum(0.3))], [
@@ -453,47 +717,250 @@ pure func burnCard(i: int, pr: ProfileView) -> Json = {
       tile("mass", kilograms(pr.cost.massKg), "drive mass spent", if pr.affordable then "" else "error")]))], []),
     node("${id}.kv", "kv", [kv("items", ja([pair("light on arrival", match pr.cost.lightAgeOnArrivalYears { Some(a) => "${years(a)} y old", None => "—" }),
       pair("life at arrival", if pr.predicted == "exact" then chance(pr.livingAtArrival) else pr.noPredictionReason)]))], [])] ++
-    (if k == "" then [] else [node("${id}.b", "button", [kv("text", js("choose ${pr.label}")), kv("keys", ja([js(k)])), kv("variant", js(if i == 1 then "primary" else "default")),
+    (if k == "" || not live then [] else [node("${id}.b", "button", [kv("text", js("choose ${profileShortW(pr.kind)}")), kv("keys", ja([js(k)])), kv("variant", js(if i == 1 then "primary" else "default")),
       kv("actions", jo([kv("click", js("key=${k}"))]))] ++ (if pr.affordable then [] else [kv("disabled", js("not enough mass"))]), [])]))
 }
 
--- The featured crew on the Crew panel: a portrait each, with role, age, trust and mood.
-pure func crewNode(v: View, x: Extras, screen: ScreenId) -> [Json] = if screen != Crew || not v.crew.on || length(v.crew.faces) == 0 then [] else
-  [node("faces", "row", [kv("wrap", jb(true))], map(\ie. match ie { (i, f) => faceCard(i, f, x) }, enumerate(v.crew.faces)))]
+-- Every find the ship holds, as the query shows them (k lens, K order, F kind, H host, D distance, /
+-- search: the bar's buttons): a row picks the find (its number), its detail under the table.
+pure func findsKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let rows = chartRows(v, u.chart)
+  let pickedId = match pickedFind(v, u.chart) { Some((n, _)) => "f${show(n)}", None => "" }
+  let detail = textSection("find", p, u, v, textW(x))
+  [card("finds", [span(lensTitle(u.chart.lens), "strong")], "${thousands(length(rows))} finds · click one, Enter opens its card", "", [
+    node("finds.q", "ansi", [kv("text", js(themeAnsi(textSection("query", p, u, v, textW(x)))))], []),
+    node("finds.t", "table", [kv("selectable", jb(true)), kv("selected", js(pickedId)), kv("maxRows", jint(400)),
+      kv("cols", ja([col("n", "", "end", 9, 0, true), col("name", "World", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("via", "How", "start", 3, 0, false),
+        col("ly", "Distance", "end", 7, 0, true), col("life", "Life", "start", 8, 0, false), col("minds", "Minds", "end", 7, 0, true)])),
+      kv("rows", ja(map(\ifd. match ifd { (i, f) => findRow(i + 1, f) }, enumerate(take(400, rows)))))], [])])] ++
+  (if hasText(detail) then [textBlock("find", "The find picked", detail)] else [])
+}
+pure func findRow(n: int, f: FindView) -> Json =
+  jo([kv("id", js("f${show(n)}")), kv("cells", jo([
+    kv("n", js(show(n))),
+    kv("name", ja([span(f.name, "")] ++ (match f.found { Some(x) => [span("  ◎ ${x.label}", "success")], None => [] }))),
+    kv("kind", jo([kv("badge", jo([kv("text", js(kindShort(f.kind))), kv("tone", js(kindTone(f.kind)))]))])),
+    kv("via", js(f.via)),
+    kv("ly", js("${fixed(f.distanceLy, 1)} ly")),
+    kv("life", chanceCell(f.livingNow, "success")),
+    kv("minds", ja([span(if f.techNow <= 0.0 then "—" else chanceShort(f.techNow), if f.techNow >= 0.0001 then "warning" else "muted")]))]))])
+
+-- ------------------------------------------------------------------ Crew
+
+-- The people aboard (D-234): a crew card waiting, the faces as portraits, the ship's numbers, then
+-- each department's mood and trust as stacked meters.
+pure func crewKids(u: UiView, v: View, x: Extras) -> [Json] = {
+  let c = v.crew
+  if not c.on then [node("crew.none", "empty", [kv("icon", js("users")), kv("title", js("No crew in this run")), kv("text", js("It was recorded before the people aboard came to the loop."))], [])] else
+  (match v.decision { Some(d) => (match d.speaker { Some(_) => decisionNode(v, x, "dec"), None => [] }), None => [] }) ++
+  [node("faces", "row", [kv("wrap", jb(true))], map(\ie. match ie { (i, f) => faceCard(i, f, x) }, enumerate(c.faces))),
+   node("ppl", "stats", [kv("items", ja([
+     tile("Aboard", thousands(c.total), "${thousands(c.shipborn)} born aboard", ""),
+     tile("Born", thousands(c.births), "births: ${c.birthPolicy}", ""),
+     tile("Died", thousands(c.deaths), "oldest ${show(c.oldest)}", ""),
+     tile("Unrest", pctW(c.unrest), if c.warned then "mutiny warned" else "a warning at 35%", if c.unrest >= 0.35 then "error" else if c.unrest >= 0.2 then "warning" else ""),
+     tile("Births", "${show(c.moodBirthRate)} of ${show(c.birthRate)}", "a year per 1,000 adults 20-44", if c.moodBirthRate < c.birthRate then "warning" else "")]))], []),
+   card("depts", [span("Departments", "strong")], "mood: content · uneasy · strained · breaking   trust: high · fair · low · none", "", [
+     node("depts.t", "table", [kv("cols", ja([col("d", "Department", "start", 9, 1, false), col("h", "People", "end", 7, 0, true), col("mood", "Mood", "start", 8, 1, false), col("trust", "Trust", "start", 8, 1, false)])),
+       kv("rows", ja(map(\ik. match ik { (i, k) => deptRow(i, k) }, enumerate(filter(\k. k.headcount > 0, c.cohorts)))))], [])])] ++
+  (if c.growthMassKg > 0.0 then [textNode("ppl.g", [span("${kilograms(c.growthMassKg)} of drive mass turned into people", "success"), span(" (70 kg each above the most aboard)", "muted")])] else [])
+}
+pure func bandParts(bands: [int]) -> Json = {
+  let tot = foldl(\a b. a + b, 0, bands)
+  let toks = ["success", "neutral", "warning", "error"]
+  ja(map(\ib. match ib { (i, b) => jo([kv("value", jnum(if tot <= 0 then 0.0 else intToF(b) / intToF(tot))), kv("token", js(match drop(i, toks) { t :: _ => t, [] => "neutral" }))]) }, enumerate(bands)))
+}
+pure func deptRow(i: int, k: CohortView) -> Json =
+  jo([kv("id", js("d${show(i)}")), kv("cells", jo([
+    kv("d", js(if k.shipborn then "${k.department}, ship-born" else k.department)),
+    kv("h", js(show(k.headcount))),
+    kv("mood", jo([kv("meter", jo([kv("parts", bandParts(k.mood)), kv("value", jnum(1.0))]))])),
+    kv("trust", jo([kv("meter", jo([kv("parts", bandParts(k.trust)), kv("value", jnum(1.0))]))]))]))])
 pure func faceCard(i: int, f: FaceView, x: Extras) -> Json = {
   let id = "face${show(i)}"
-  node(id, "card", [kv("head", ja([span(f.name, "strong")])), kv("meta", js(f.department)), kv("tone", js(emotionTone(f.emotion))), kv("grow", jint(1))], [
+  node(id, "card", [kv("head", ja([span(f.name, "strong")])), kv("meta", js("the ${f.role}, ${f.department}")), kv("tone", js(emotionTone(f.emotion))), kv("grow", jint(1))], [
     node("${id}.r", "row", [kv("gap", js("md")), kv("align", js("center"))], [
       portraitNode("${id}.a", x, f.role, f.name, f.emotion),
-      node("${id}.kv", "kv", [kv("items", ja([pair("mood", "${faceEmoji(f.emotion)} ${f.emotion}"), pair("age", "${fixed(f.age, 0)} y"), pair("trust", "${show(f.trust)} / 100")]))], [])]),
+      node("${id}.kv", "kv", [kv("items", ja([pair("mood", "${faceEmoji(f.emotion)} ${f.emotion}"), pair("age", "${fixed(f.age, 0)} y"), pair("trust", "${show(f.trust)} / 100")] ++
+        (if f.generation > 1 then [pair("successor", show(f.generation))] else [])))], [])]),
     node("${id}.t", "progress", [kv("value", jnum(intToF(f.trust) / 100.0)), kv("tone", js(if f.trust >= 60 then "success" else if f.trust >= 30 then "warning" else "error"))], [])])
 }
-pure func intToF(n: int) -> float = foldl(\acc _. acc + 1.0, 0.0, rangeN(0, n))
-pure func pair(k: string, v: string) -> Json = jo([kv("k", js(k)), kv("v", js(v))])
 
--- The panel as the terminal draws it (its plots and gauges are drawn in text), in the theme's colours.
-pure func panelNode(screen: ScreenId, body: [[Span]], folded: bool) -> Json =
-  node("panel", "card", [kv("head", ja([span(screenName(screen), "strong")])), kv("meta", js(if folded then "the instruments: the plot and the full list (click to open)" else "the instruments")),
-    kv("collapsible", jb(true)), kv("collapsed", jb(folded))], [
-    node("panel.ansi", "ansi", [kv("text", js(themeAnsi(body)))], [])])
+-- ------------------------------------------------------------------ Talk
+
+-- The conversation (D-234): a chat transcript, newest last, each message with its speaker's portrait,
+-- where the ship was and both clocks; your own words on the right.
+pure func talkKids(u: UiView, v: View, x: Extras) -> [Json] = {
+  let n = length(u.talk)
+  if n == 0 then [node("talk.none", "empty", [kv("icon", js("message")), kv("title", js("Nobody has spoken yet")),
+    kv("text", js("Ask the Archive (v). The crew speak when they raise a card; Earth answers each course it hears."))], [])]
+  else [node("talk", "col", [kv("gap", js("none"))], map(\it. match it { (i, t) => talkMsg(i, t, x) }, enumerate(drop(maxInt(0, n - 60), u.talk))))]
+}
+pure func talkMsg(i: int, t: TalkRec, x: Extras) -> Json = {
+  let id = "tk${show(i)}"
+  let mine = t.side == "captain"
+  let when = "${t.place} · ship ${years(t.shipYears)} · Earth ${thousands(roundInt(t.earthYears))}"
+  let body = (if t.title == "" then [] else [node("${id}.h", "text", [kv("spans", ja([span(t.title, if mine then "muted" else "strong")]))], [])]) ++ [node("${id}.md", "md", [kv("text", js(t.text))], [])]
+  node(id, "message", [kv("variant", js("bubble")), kv("side", js(if mine then "end" else "start")), kv("author", js(if t.emotion == "" then t.who else "${t.who}  ${faceEmoji(t.emotion)}")),
+    kv("time", js(when))] ++ (if mine then [] else [kv("avatar", js("${id}.a"))]),
+    (if mine then [] else [talkFace("${id}.a", x, t)]) ++ body)
+}
+pure func talkFace(id: string, x: Extras, t: TalkRec) -> Json =
+  if t.side == "earth" then node(id, "avatar", [kv("text", js("⌂")), kv("seed", js("earth")), kv("size", js("md")), kv("status", js("warning")), kv("title", js("Earth"))], [])
+  else faceNode(id, x, t.role, t.who, if t.emotion == "" then "neutral" else t.emotion, "md")
+
+-- ------------------------------------------------------------------ Log
+
+-- The voyage record (D-234): every stop as a card that opens to what was found there (the last
+-- arrival's whole report under it), the last stretch, then the ship's log with your notes in it.
+pure func logKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] =
+  stopsNode(v) ++ stretchNode(u) ++ [logTable(u, v)]
+
+pure func stopsNode(v: View) -> [Json] = match v.voyage {
+  None => [],
+  Some(vg) => {
+    let n = length(vg.stops)
+    let last = foldl(\m ist. match ist { (i, st) => match v.hindsight { Some(h) => if st.world == h.world && st.kind != "bound" then i else m, None => m } }, 0 - 1, enumerate(vg.stops))
+    [card("stops", [span("✦ ", "accent"), span("The voyage", "strong")], "${show(length(v.legs))} ${if length(v.legs) == 1 then "leg" else "legs"} · open a stop for what was found there", "",
+      map(\ist. match ist { (i, st) => stopCard(v, i, st, i == last || (last < 0 && i == n - 1)) }, enumerate(vg.stops)))]
+  }
+}
+pure func stopWordT(st: StopView) -> string = match st.kind {
+  "emergence" => "Emerged at ${st.name}", "thrown" => "Thrown to ${st.name}", "start" => "Set out from ${st.name}", "bound" => "Bound for ${st.name}", _ => st.name
+}
+pure func stopCard(v: View, i: int, st: StopView, open: bool) -> Json = {
+  let id = "st${show(i)}"
+  let leg = match filter(\l. l.toName == st.name, v.legs) { l :: _ => if st.kind != "bound" then [node("${id}.leg", "row", [kv("wrap", jb(true))], [badge("${id}.lp", profileShortW(l.profile), "neutral"),
+    badge("${id}.ls", "${years(l.shipYears)} ship y", "info"), badge("${id}.le", "${years(l.earthYears)} Earth y", "warning"), badge("${id}.lm", kilograms(l.massKg), "success")])] else [], [] => [] }
+  let report = match v.hindsight { Some(h) => if open && h.world == st.world then foundNodes("${id}.", h) else [], None => [] }
+  let found = if report != [] then [] else match st.found { Some(f) => [node("${id}.f", "row", [kv("wrap", jb(true))], [badge("${id}.fb", f.label, if f.life == "found" then "success" else "neutral"), textNode("${id}.ft", [span(f.title, "")])])], None => [] }
+  let kids = leg ++ found ++ report
+  node(id, "card", [kv("head", ja([span(glyphOf(st.kind), toneOfStop(st)), span(stopWordT(st), if st.kind == "bound" then "" else "strong")])),
+    kv("meta", js("ship ${years(st.shipYears)} · Earth ${thousands(roundInt(st.earthYears))}")), kv("inset", jb(true))] ++
+    (if kids == [] then [] else [kv("collapsible", jb(true)), kv("collapsed", jb(not open))]), kids)
+}
+pure func glyphOf(k: string) -> string = match k { "world" => "◎ ", "hole" => "◉ ", "home" => "⌂ ", "bound" => "▶ ", _ => "○ " }
+pure func toneOfStop(st: StopView) -> string = match st.found { Some(f) => if f.life == "found" then "success" else "muted", None => if st.kind == "hole" then "error" else if st.kind == "bound" then "info" else "muted" }
+
+pure func stretchNode(u: UiView) -> [Json] = {
+  let all = ribbonRows(u.ribbon)
+  let total = length(all)
+  -- the quiet rows (nothing happened) stay in the text game's ribbon; here only what happened
+  let rows = filter(\r. not r.quiet, all)
+  let n = length(rows)
+  if n == 0 then [] else
+  [card("stretch", [span("◷ ", "info"), span("The last stretch", "strong")], "${show(n)} of ${show(total)} ${if total == 1 then "step" else "steps"} had news${if n > 40 then ", the last 40" else ""}", "", [
+    node("stretch.t", "table", [kv("cols", ja([col("s", "Ship y", "end", 9, 0, true), col("e", "Earth y", "end", 8, 0, true), col("a", "Age", "end", 5, 0, true), col("w", "What", "start", 9, 1, false)])),
+      kv("rows", ja(map(\ir. match ir { (i, r) => jo([kv("id", js("r${show(i)}")), kv("cells", jo([kv("s", js(years(r.ship))), kv("e", js(thousands(roundInt(r.earth)))), kv("a", js(fixed(r.captainAge, 1))),
+        kv("w", if r.quiet then ja([span("·", "muted")]) else spansJ(r.marks))]))]) }, enumerate(drop(maxInt(0, n - 40), rows)))))], [])])]
+}
+
+pure func logTable(u: UiView, v: View) -> Json = {
+  let evs = map(\ie. match ie { (i, e) => (e.shipYears, i, jo([kv("id", js("e${show(i)}")), kv("cells", jo([kv("s", js(years(e.shipYears))), kv("e", js(thousands(roundInt(e.earthYears)))), kv("w", eventSpans(e.kind, e.title, e.text))]))])) }, enumerate(v.recent))
+  let ns = map(\ix. match ix { (i, n) => (n.shipYears, 100000 + i, jo([kv("id", js("n${show(i)}")), kv("cells", jo([kv("s", js(years(n.shipYears))), kv("e", js(thousands(roundInt(n.earthYears)))), kv("w", ja([span("✎ ${n.text}", "accent")]))]))])) }, enumerate(u.notes))
+  let rows = sortBy(\a b. match (a, b) { ((ta, ia, _), (tb, ib, _)) => if ta < tb then 0 - 1 else if ta > tb then 1 else ia - ib }, evs ++ ns)
+  card("log", [span("✎ ", "accent"), span("The log", "strong")], "newest last · n writes a note", "", [
+    node("log.t", "table", [kv("cols", ja([col("s", "Ship y", "end", 9, 0, true), col("e", "Earth y", "end", 8, 0, true), col("w", "What", "start", 9, 1, false)])),
+      kv("rows", ja(map(\r. match r { (_, _, j) => j }, rows)))], [])])
+}
+-- (kind, title, text): an annotation `e: Event` here resolves to terminal_ui's Event, imported as
+-- KeyEvent (the alias does not hide the original name; reported upstream).
+pure func eventSpans(kind: string, title: string, text: string) -> Json = ja([span(title, if kind == "decision" || kind == "ending" then "error" else if kind == "arrival" then "success" else if kind == "news" || kind == "reply" then "warning" else "")] ++
+  (if text == "" || text == title then [] else [span("  ${text}", "muted")]))
+
+-- ------------------------------------------------------------------ Chronicle
+
+pure func chronicleKids(v: View, x: Extras) -> [Json] = match v.ending {
+  None => [],
+  Some(c) => [card("chron", [span("■ ", "error"), span(endingWords(c.kind), "strong")], "the chronicle", "error", [
+      node("chron.txt", "md", [kv("text", js(c.text))], []),
+      node("chron.s", "stats", [kv("items", ja([tile("Captain", fixed(c.captainAge, 1), "${years(c.shipYears)} y aboard", ""), tile("Earth", thousands(roundInt(c.earthYears)), "years passed", ""),
+        tile("Free mass", kilograms(c.freeMassKg), "left", ""), tile("Legs", show(length(c.legs)), "flown", "")]))], [])]),
+    card("chron.h", [span("What the light said, and what was there", "strong")], "", "", [node("chron.ht", "table", [kv("cols", ja([col("n", "World", "start", 9, 1, false), col("l", "Light", "end", 7, 0, true), col("o", "There", "start", 8, 1, false)])),
+      kv("rows", ja(map(\ih. match ih { (i, h) => jo([kv("id", js("h${show(i)}")), kv("cells", jo([kv("n", js(h.name)), kv("l", js("${years(h.totalStalenessYears)} y stale")), kv("o", js(h.outcomeTitle))]))]) }, enumerate(c.hindsights))))], [])])] ++
+    (match c.fate { Some(f) => [card("chron.f", [span("Earth's fate: ", "strong"), span(f.fate, "error")], "", "error", [node("chron.fl", "md", [kv("text", js(join("\n\n", f.lines)))], [])])], None => [] }) ++
+    [card("chron.u", [span("Which universe this was", "strong")], "", "", [node("chron.ul", "md", [kv("text", js(join("\n\n", c.universe.lines)))], [])])]
+}
+pure func endingWords(k: string) -> string = match k { "captain_died" => "The captain's years ran out", "earth_clock" => "Earth's clock ran out", "ended_at_sol" => "The voyage ended at Sol", "mutiny" => "The crew took the ship", _ => k }
+
+-- ------------------------------------------------------------------ frames: only what changed
+
+-- A block's id and its JSON text: what the last frame drew.
+export type Drawn = { id: string, text: string }
+
+export pure func drawnOf(kids: [Json]) -> [Drawn] = map(\j. { id: idOf(j), text: encode(j) }, kids)
+pure func idOf(j: Json) -> string = match getString(j, "id") { Some(i) => i, None => "" }
+pure func hasId(xs: [Drawn], id: string) -> bool = any(\d. d.id == id, xs)
+pure func sameAs(xs: [Drawn], d: Drawn) -> bool = any(\o. o.id == d.id && o.text == d.text, xs)
+
+-- The ops that turn the blocks drawn under `parent` into the new ones: a block gone is deleted, a
+-- block new or changed is (re)added before the block after it; a block the same is left alone. If
+-- the blocks kept come in another order, everything is redrawn.
+export pure func diffOps(parent: string, old: [Drawn], kids: [Json]) -> [Json] = {
+  let nw = drawnOf(kids)
+  let kept = filter(\o. hasId(nw, o.id), old)
+  let keptNew = filter(\d. hasId(old, d.id), nw)
+  if map(\o. o.id, kept) != map(\d. d.id, keptNew) then map(\o. ja([js("del"), js(o.id)]), old) ++ map(\j. ja([js("add"), js(idOf(j)), js(parent), jn(()), j]), kids)
+  else {
+    let dels = map(\o. ja([js("del"), js(o.id)]), filter(\o. not hasId(nw, o.id), old))
+    let n = length(kids)
+    let ops = foldl(\acc i. {
+      let k = n - 1 - i
+      match drop(k, zipKids(kids, nw)) {
+        (j, d) :: rest => if sameAs(old, d) then acc else {
+          let before = match rest { (_, d2) :: _ => js(d2.id), [] => jn(()) }
+          acc ++ (if hasId(old, d.id) then [ja([js("del"), js(d.id)])] else []) ++ [ja([js("add"), js(d.id), js(parent), before, j])]
+        },
+        [] => acc
+      }
+    }, [], rangeN(0, n))
+    dels ++ ops
+  }
+}
+pure func zipKids(js0: [Json], ds: [Drawn]) -> [(Json, Drawn)] = match (js0, ds) { (j :: jr, d :: dr) => (j, d) :: zipKids(jr, dr), _ => [] }
+
+-- A frame of ops (none: nothing to send).
+export pure func opsMsg(seq: int, ops: [Json]) -> string = apc("f", encode(jo([kv("sf", js(surfaceId())), kv("s", jint(seq)), kv("ops", ja(ops))])))
+
+-- The first frame: the page and the bar as empty regions, then their first blocks.
+export pure func initOps(pg: [Json], bar: [Json]) -> [Json] =
+  [ja([js("add"), js("main"), js(surfaceId()), jn(()), node("main", "col", [], [node("pg", "col", [], pg)])]),
+   ja([js("add"), js("dock"), js(surfaceId()), jn(()), node("dock", "col", [], [node("bar", "col", [], bar)])])]
+
+test "diffOps: a block the same is left alone, a changed one re-added in place, a gone one deleted" {
+  let a = node("a", "text", [kv("t", js("1"))], [])
+  let b = node("b", "text", [kv("t", js("2"))], [])
+  let b2 = node("b", "text", [kv("t", js("3"))], [])
+  let c = node("c", "text", [], [])
+  let old = drawnOf([a, b, c])
+  diffOps("pg", old, [a, b, c]) == []
+    && diffOps("pg", old, [a, b2, c]) == [ja([js("del"), js("b")]), ja([js("add"), js("b"), js("pg"), js("c"), b2])]
+    && diffOps("pg", old, [a, c]) == [ja([js("del"), js("b")])]
+}
 
 -- ------------------------------------------------------------------ the bar
 
 -- The action bar: what the game says (the message, or the note being typed), then the same items
 -- and keys as the terminal's footer, a button each, grouped under their group's chip; then the keys
 -- for moving about.
-export pure func dock(u: UiView, v: View, x: Extras) -> Json = {
+export pure func dockKids(u: UiView, v: View, x: Extras) -> [Json] = {
   let screen = shownScreen(u, v)
-  let items = barItems(u, v)
+  let items = filter(\it. not hiddenOn(screen, v, it.group), barItems(u, v))
   let groups = filter(\g. any(\it. it.group == g, items), ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "END", "ASK", "CHART", ""])
   let say = match u.writing {
     Some(t) => [textNode("say", [span(if u.chart.typing then "search ▸ " else "note ▸ ", "accent"), span("${t}▏", "")])],
     None => if u.message == "" then [] else [node("say", "row", [], [badge("say.b", "ship", "warning"), textNode("say.t", [span(u.message, "")])])]
   }
-  node("bar", "col", [], say ++ [node("acts", "row", [kv("wrap", jb(true))],
+  say ++ [node("acts", "row", [kv("wrap", jb(true))],
     map(\ig. match ig { (i, g) => groupNode(i, g, filter(\it. it.group == g, items), u) }, enumerate(groups))),
-    node("nav", "row", [kv("wrap", jb(true))], map(\ik. match ik { (i, kw) => match kw { (k, l) => navButton(i, k, l) } }, enumerate(barNav(u, v, screen))))])
+    node("nav", "row", [kv("wrap", jb(true))], map(\ik. match ik { (i, kw) => match kw { (k, l) => navButton(i, k, l) } }, enumerate(barNav(u, v, screen))))]
 }
+-- "Tailor, don't stack": a group the page already draws as buttons stays off the bar (Orbit's actions
+-- here, a decision's options on the screens that draw its card).
+pure func hiddenOn(screen: ScreenId, v: View, g: string) -> bool =
+  (screen == Orbit && (match v.cruise { Some(_) => false, None => true }) && (g == "REST" || g == "LISTEN" || g == "END" || g == "ASK" || g == "SURVEY" || g == "LOOK")) ||
+  (g == "DECIDE" && hasDecision(v) && (screen == Bridge || (screen == Orbit && v.phase == "survey") || (screen == Crew && (match v.decision { Some(d) => (match d.speaker { Some(_) => true, None => false }), None => false }))))
+pure func hasDecision(v: View) -> bool = match v.decision { Some(_) => true, None => false }
 
 pure func groupNode(i: int, g: string, its: [HomeItem], u: UiView) -> Json =
   node("g${show(i)}", "row", [],
@@ -524,4 +991,24 @@ test "a range types the star picked, or waits for one" {
 pure func navButton(i: int, k: string, l: string) -> Json = {
   let typed = if k == "↑↓" then "↓" else if k == "←→" then "→" else k
   node("nv${show(i)}", "button", [kv("text", js(l)), kv("keys", ja([js(k)])), kv("variant", js("quiet")), kv("size", js("sm")), kv("actions", jo([kv("click", js("key=${typed}"))]))], [])
+}
+
+-- ------------------------------------------------------------------ the loading card
+
+-- The title card while the game starts (Mark, 2026-12-20: "we need some kind of loading screen for
+-- tern as it loads?"): the game's name, the seed and the build, the rogue hole's picture (blob: its
+-- id, "" none), and the steps with the one under way. Step 0, compiling, is the launcher's (it draws
+-- this same card before make runs, tools/play/stapledon-tern.example); 1 the star catalogue; 2 the
+-- ship's first look. The game's first frame replaces it.
+export pure func loadingSteps() -> [string] = ["compiling the game", "reading the star catalogue", "the ship's first look"]
+
+export pure func loadingCard(step: int, seed: int, build: string, blob: string, measured: bool) -> Json = {
+  let now = match drop(step, loadingSteps()) { s :: _ => s, [] => "" }
+  node("ld", "col", [kv("align", js("center")), kv("gap", js("lg"))],
+    (if blob == "" then [] else [node("ld.img", "image", [kv("blob", js(blob)), kv("alt", js("the rogue black hole")), kv("max", jo([kv("h", js("18lines"))])), kv("basis", js("content"))], [])]) ++ [
+    textNode("ld.t", [span("Stapledon's Voyage", "title")]),
+    textNode("ld.s", [span("seed ${show(seed)}${if build == "" then "" else " · build ${build}"}", "muted")]),
+    node("ld.p", "progress", [kv("label", ja([span("${now}…", "")]))], []),
+    node("ld.steps", "row", [kv("gap", js("md")), kv("wrap", jb(true))], map(\is. match is { (i, s) => badge("ld.k${show(i)}", "${if i < step then "✓" else if i == step then "●" else "○"} ${s}", if i < step then "success" else if i == step then "accent" else "muted") }, enumerate(loadingSteps()))),
+    textNode("ld.w", [span(if step == 2 && measured then "302,808 stars out to 326 light-years: the ship builds the worlds its telescope can image (about a minute)." else if step == 0 then "the first start after an update takes longest" else "", "muted")])])
 }

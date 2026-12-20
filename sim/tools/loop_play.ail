@@ -33,7 +33,7 @@ import std/terminal (TerminalSession, readEvent)
 import std/list (map, mapE, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate, reverse)
 import std/json (Json, encode, decode, get, getString, getNumber, getArray, getBool, jo, kv, js, ja, jb, jint, jnum)
 import std/math (floor, floatToInt, minInt, maxInt)
-import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, length as strLength)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, contains, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
@@ -51,10 +51,10 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues, Busy, busyFor)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
 import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
-import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge, Chart)
+import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart)
 import stapledons/sim/loop/draw (cells, clip)
 import stapledons/sim/loop/scope (viewMessage)
-import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Acked, Resized, Hello, Tick, Other, PicNode, Extras, parseInput, keysForAct, keysForPick, helloMsg, openMsg, closeMsg, frameMsg, blobMsgs, page, dock, portraitsWanted)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -344,10 +344,10 @@ func bakeMissing(ctx: Ctx, s: Session) -> bool ! {FS} =
   }
 
 -- The baked art for the picture shown now, if the terminal can take it and it is baked
--- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on the Hindsight panel, or at the
--- rogue hole (no world, so no report) on the Bridge, where the ship comes home after the arrival.
+-- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on Orbit (D-234: where the ship is,
+-- the arrival report and the rogue hole alike).
 pure func artRows() -> int = 13
-pure func artScreen(s: Session) -> bool = s.ui.screen == Hindsight || (s.ui.screen == Bridge && (match pictureSubject(s) { Some(t) => t.hole, None => false }))
+pure func artScreen(s: Session) -> bool = s.ui.screen == Orbit
 
 -- The words beside the half-block art: where, what, how it came (labelled generated, canon
 -- living-worlds.md acceptance 5), wrapped to the columns the art leaves (Mark, 2026-12-17: at 60
@@ -651,8 +651,8 @@ func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO, FS} =
   if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last, gameName(ctx.base), pictureWait(ctx, s)))
 
 -- View bank rung 2 (Mark, 2026-12-17: "if we are looking through telescope at barnards, we see what
--- we would see"): with each frame the page gets the world in focus (a star picked on the Chart or
--- Plans, a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
+-- we would see"): with each frame the page gets the world in focus (a star picked on the Chart,
+-- a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
 -- goes back to where the ship is docked (sim/loop/scope.ail). The page draws only when it changes.
 -- Like the bar, only with media sent: no run, transcript or golden sees it.
 func sendScope(ctx: Ctx, s: Session) -> () ! {IO} =
@@ -852,34 +852,47 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
 --   sent     the blob ids Tern holds (pictures, portraits); portraits: path -> blob id
 --   queue    keys read while waiting for an ack, played next
 --   keyAt    the clock when the last key came (the digit window counts from it)
-type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int }
+--   pg, bar  the blocks drawn now (id and JSON): a frame sends only the ones that changed
+type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn] }
 
-func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue) -> () ! {IO, FS, Clock} =
+-- The game's surface and its loading card, step 1 (the star catalogue), before the catalogue loads:
+-- the launcher drew step 0 (compiling); this replaces it, and the game's first frame replaces this.
+func ternOpen(args: Args) -> { sent: [string], pg: [Drawn] } ! {IO, FS} = {
+  print(helloMsg(args.build))
+  print(openMsg())
+  let pic = holePicture(args.pictures)
+  let sent = match pic { Some((sha, path)) => (match readFileBase64(path) { Ok(b64) => { printAll(blobMsgs(b64, "image/png", substring(sha, 0, 12), 60000)); [sha] }, Err(_) => [] }), None => [] }
+  let card = loadingCard(1, args.seed, args.build, match sent { sha :: _ => sha, [] => "" }, false)
+  print(opsMsg(1, initOps([card], [])))
+  flush()
+  { sent: sent, pg: drawnOf([card]) }
+}
+
+-- The rogue hole's picture through the 10 m telescope (True), from the corpus: (its sha256, its file).
+func holePicture(dir: string) -> Option[(string, string)] ! {FS} =
+  if dir == "" then None else match filterE(\e. startsWith(e.canonical, "hole-picture/") && contains(e.canonical, "camera=telescope-10m") && contains(e.canonical, "mode=true"), entriesIn(sharedIndex())) {
+    e :: _ => if fileExists(blobPath(dir, e.sha256, "png")) then Some((e.sha256, blobPath(dir, e.sha256, "png"))) else None,
+    [] => None
+  }
+
+func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { sent: [string], pg: [Drawn] }) -> () ! {IO, FS, Clock} =
   match choose(Plain, Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => { eprintln("loop_play: no terminal mode: ${show(e)}"); exit(1) },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
-      print(helloMsg(args.build))
-      print(openMsg())
-      print(frameMsg(1, true, loadingPage(cat), node0("bar")))
+      let card = loadingCard(2, args.seed, args.build, match opened.sent { sha :: _ => sha, [] => "" }, isMeasured(cat))
+      print(opsMsg(2, diffOps("pg", opened.pg, [card])))
       flush()
       adoptEarlier(args)
       let s0 = withMedia(withPictures(startIn(args.seed, withUniverse(setup, args.universe), cat, args.profile), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
-      let t = ternLoop(ctx, { s: s0, seq: 1, acked: 0, cols: args.cols, sent: [], portraits: [], queue: [], keyAt: 0 }, true)
+      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [] }, true)
       print(closeMsg())
       flush()
       save(ctx, t.s)
       eprintln("loop_play: tern mode; build ${if args.build == "" then "unknown" else args.build}; ${show(length(t.s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
     }
   }
-
-pure func node0(id: string) -> Json = jo([kv("id", js(id)), kv("k", js("col"))])
-pure func loadingPage(cat: Catalogue) -> Json =
-  jo([kv("id", js("pg")), kv("k", js("col")), kv("c", ja([
-    jo([kv("id", js("ld")), kv("k", js("empty")), kv("p", jo([kv("icon", js("star")), kv("title", js("Stapledon's Voyage")),
-      kv("text", js(if isMeasured(cat) then "Loading the real sky: 302,808 stars out to 326 light-years. The ship's first look builds the worlds its telescope can image (about a minute)." else "Waking the ship…"))]))]),
-    jo([kv("id", js("ld.s")), kv("k", js("shimmer")), kv("p", jo([kv("text", js("the ship's first look"))]))])]))])
 
 -- Draw when something changed; then read a line and play it.
 func ternLoop(ctx: Ctx, t: Tern, redraw: bool) -> Tern ! {IO, FS, Clock} =
@@ -924,7 +937,9 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
 }
 
 -- A frame of the session now (busy: what a long step is working out, "" none), after sending the
--- pictures it shows; at most two frames wait for Tern's ack.
+-- pictures it shows; at most two frames wait for Tern's ack. Only the blocks that changed are sent
+-- (tern.diffOps), and nothing at all when none did (Mark, 2026-12-20: "are we taking time to load
+-- between screens still?").
 func ternDraw(ctx: Ctx, t0: Tern, busy: string) -> Tern ! {IO, FS, Clock} = {
   let t = waitAck(t0, 10)
   let s = t.s
@@ -932,10 +947,16 @@ func ternDraw(ctx: Ctx, t0: Tern, busy: string) -> Tern ! {IO, FS, Clock} = {
   let pic = ternPicture(ctx, t)
   let ports = ternPortraits(pic.t, portraitsWanted(u, view(s)))
   let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits }
-  let seq = ports.seq + 1
-  print(frameMsg(seq, false, page(s.profile, u, view(s), x), dock(u, view(s), x)))
-  flush()
-  { ports | seq: seq }
+  let v = view(s)
+  let pg = pageKids(s.profile, u, v, x)
+  let bar = dockKids(u, v, x)
+  let ops = diffOps("pg", ports.pg, pg) ++ diffOps("bar", ports.bar, bar)
+  if ops == [] then ports else {
+    let seq = ports.seq + 1
+    print(opsMsg(seq, ops))
+    flush()
+    { ports | seq: seq, pg: drawnOf(pg), bar: drawnOf(bar) }
+  }
 }
 
 -- Read until Tern has drawn all but one frame (or `left` ticks pass); keys read meanwhile wait in
@@ -955,11 +976,11 @@ func waitAck(t: Tern, left: int) -> Tern ! {IO} =
   }
 
 -- The picture an arrival shows (the corpus's own file, sent once as a blob named by its sha256),
--- on the Bridge, the Hindsight panel, and the Chart while the survey is chosen.
+-- on Orbit (D-234), and the Chart while the survey is chosen.
 func ternPicture(ctx: Ctx, t: Tern) -> { t: Tern, node: Option[PicNode] } ! {IO, FS} = {
   let s = t.s
   let screen = shownScreen(uiView(s.ui), view(s))
-  let here = screen == Bridge || screen == Hindsight || (screen == Chart && s.v.phase == "survey")
+  let here = screen == Orbit || (screen == Chart && s.v.phase == "survey")
   if ctx.args.pictures == "" || not here then { t: t, node: None } else match (pictureSubject(s), pictureNow(s)) {
     (Some(sub), Some(r)) => if r.sha256 == "" then { t: t, node: None } else {
       let png = blobPath(ctx.args.pictures, r.sha256, "png")
@@ -1013,6 +1034,7 @@ export func play(args: Args) -> () ! {IO, FS, Clock} {
     eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
     exit(2)
   }
+  let opened = if args.mode == "tern" then ternOpen(args) else { sent: [], pg: [] }
   match setupOf(args.setup) {
     Err(e) => {
       eprintln("loop_play: ${e}")
@@ -1023,7 +1045,7 @@ export func play(args: Args) -> () ! {IO, FS, Clock} {
         eprintln("loop_play: ${e}")
         exit(2)
       },
-      Ok(cat) => playOn(args, base, setup, cat)
+      Ok(cat) => playOn(args, base, setup, cat, opened)
     }
   }
 }
@@ -1052,9 +1074,9 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     flush()
   }
 
-func playOn(args: Args, base: string, setup: Setup, cat: Catalogue) -> () ! {IO, FS, Clock} {
+func playOn(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { sent: [string], pg: [Drawn] }) -> () ! {IO, FS, Clock} {
   if args.out == "" then () else mkdirAll(args.out)
-  if args.mode == "tern" then ternPlay(args, base, setup, cat) else
+  if args.mode == "tern" then ternPlay(args, base, setup, cat, opened) else
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => {
       eprintln("loop_play: no terminal mode: ${show(e)}")
@@ -1263,9 +1285,9 @@ export type StepArgs = { run: string, key: string, seed: int, setup: string, pro
 type Offer = { key: string, kind: string, label: string }
 
 pure func lookOffers() -> [Offer] = [
-  { key: "b", kind: "look", label: "Bridge" }, { key: "m", kind: "look", label: "Chart" }, { key: "o", kind: "look", label: "Plans" },
-  { key: "r", kind: "look", label: "Timeline" }, { key: "i", kind: "look", label: "Hindsight" }, { key: "l", kind: "look", label: "Log" },
-  { key: "j", kind: "look", label: "Notes" }, { key: "?", kind: "look", label: "Help" }]
+  { key: "b", kind: "look", label: "Bridge" }, { key: "o", kind: "look", label: "Orbit" }, { key: "m", kind: "look", label: "Chart" },
+  { key: "f", kind: "look", label: "Crew" }, { key: "T", kind: "look", label: "Talk" }, { key: "l", kind: "look", label: "Log" },
+  { key: "?", kind: "look", label: "Help" }]
 
 -- A star's number opens its reason card (a look; it changes nothing). Offered while docked or
 -- planned: in a decision or a survey the digits are the options, already among the actions. Safe
