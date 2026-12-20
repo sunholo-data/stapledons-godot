@@ -7,51 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 178 — 2026-12-16 — W16-2 M6 BUILT (draft PR #544, plan `bc2f12f0`, code `296040f2`): the F9 upload's 1-in-1,000 bogus status 125 from the parent/child `setpgrp` race is gone (9 of 3,000 before, 0 of 3,000 after); six more checks cover the mask restore, inherited masks, a stopped CLI and TERM-before-KILL; judge Sonnet 91 PASS; this branch's D-196 re-filed as D-199 after main reused the id [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved: M6 hardens W16-2 (AC4 robustness). Wave 16: W16-1 built (M1–M4); W16-2 built (M1–M6); W16-3 M1–M2 built, M3 held on D-189.
-- **Pick:** row 7ce (a)–(d), iteration 177's banked Next. D-196 (the nightly bound) unanswered, so its A branch did not apply. W16-3 M3/M4 held on D-189 (default B), W16-4/W16-5 on D-188. 7ce is inside Mark's Wave-16 tranche (W16-2's file grant), as 7cc was at 177. Clause map: no routable row moves clause 4. Premise first-party at `a937c27d` before routing: the decoded wrapper with `/usr/bin/true` exited 125 in 9 of 3,000 runs (37 s, load ~20). Not already landed: no M6 in `sprint_W16-2.json`.
-- **Preflight / observation:**
-  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797407088-2193` attempt 1. #547 (9 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451` on #523, already reported). Weekly sweep: already ran this week (iteration 174).
-  - Inbox: controlplane Go-cache notices (64 GB, up from 56 GB); nothing for this mission. Nothing outranks the queue.
-  - Main and CI: origin/main `7661f8b9` (`mission-base.sh record gate1` → `7661f8b9…@2026-12-16T07:46:26Z`), fast tier success; its four new commits since `631bbc31` are attended ledger rows D-196 (`39309fde`), D-197 (`6f8493c1`, `2cd28379`) and D-198 (`7661f8b9`), each created resolved in one commit by the rig identity, like D-185 to D-195.
-  - Nightly: #392's report of 2026-12-15T05:35Z on `631bbc31` (missed by iteration 177): rc 2 inside the bound, 15 red, same list as `5fddc6c5`. No nightly since: the host rebooted about 12:57 on 2026-12-15 (`uptime` 19:50 at 08:47), and `dev.stapledon.rig-nightly` (Aqua) shows runs = 0; the console GUI session returned at 08:43 today. The rig-check folder under `/var/folders/.../T` was cleared by the reboot, so the load samples of both nights are gone.
-  - Records: the newest log is on PR #532's branch (iteration 177); this record stacks there. No died-mid-flight trace: the 177 record commit is 08:56 on 2026-12-15; no clone holds unpushed commits; `/tmp` (driver log) was cleared by the reboot.
-  - Skill: the resolved symlink copy (`b202dd7de`) equals `origin/dev` on `SKILL.md` and all 13 resource files, and the driver pin is the same commit. A first drift loop printed DIFF for every resource file; that was my path bug (`$(cd $S && ls resources)` dropped the `resources/` prefix), re-run correctly before relying on it.
-- **Plan** (`bc2f12f0`): codex `gpt-6.3-astra` via the codex recipe (probe rc 0, run rc 0, 6 min, 72,645 tok, `workspace-write` in `../stapledons-godot-iter165-exec`, no git writes). One milestone M6, 150 LOC in two files: child line `setpgrp(0, 0) or getpgrp() == $$ or exit 125`, keeping the parent's call so the group exists before the alarm; checks M6.1 (opt-in 3,000-run `groupstress`), M6.2 (deterministic leader/nonleader), M6.3 (mask restore), M6.4/M6.5 (inherited CHLD/ALRM), M6.6 (SIGSTOPped CLI), M6.7 (TERM-before-KILL); a mutation per check; (e) cut. Its probe: 11 of 11 logged failures were errno 1 with the child already leading its group.
-- **Build** (`296040f2`): codex `gpt-6.2-sol` (probe rc 0, run rc 0, 6 min, 73,063 tok, no git writes). Exporter 235/0; `groupstress` base 6 of 3,000 failures, final 0; M6.2 and M5.2 red on the old wrapper first; mutations RACE (M6.2 and the stress batch), BYPASS, RESTORE, CHLD, ALRM, STOP, NO_TERM, SWAP each red and `cmp`-restored. Controller outside the sandbox (load 7–9): 235/0 twice, `groupstress` ok in 60 s, pull 195/0, `uid-guard`, `script-gate-lint`, `python-guard` rc 0, numstat only the two scripts plus sprint artifacts; controller mutations RACE → M6.2 + M5.2 red, RESTORE → M6.3–M6.6 red, STOP → M6.6 red, each restored and `cmp`-verified; the decoded new wrapper run directly 3,000 times: 0 failures (29 s). Fast tier success on `296040f2` (`bc2f12f0` was pushed with it, so it has no run of its own).
-- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground, own clone `../stapledons-godot-iter177-judge` detached at `296040f2`; 415 s, 14 tool uses, 58,707 tok. **91 PASS, 0 blocking** (tests 20/20, lint 10/10, acceptance 27/30, quality 13/15, docs 13/15, fidelity 8/10). It re-ran every gate; decoded old vs new wrappers 5,000 runs each: 7 vs 0 failures; the RACE mutation failed `groupstress` 2 of 2; under ten busy CPU loops the stop and alarm fixtures took about 1.2 s against 5 s; no stray processes. Its twelve mutations: eleven killed, one survived (the child's restore made unchecked). It judged the fix correct by reading plus M6.2, not by a separate experiment on the parent's unchecked call. Notes → row 7cf.
-- **Routing evidence**
-
-  base=7661f8b987fe0bc96ea0f6495d2fb6617beb1218@2026-12-16T07:46:26Z (Gate 1 `record gate1`). Work on `mission/stapledon-iter169` → draft PR #544 (plan `bc2f12f0`, code `296040f2`) from `../stapledons-godot-iter165-exec`. Record on PR #532's branch from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty (as configured). Resolver output: designer `recipe claude:claude-opus-5-5 declared:provider-pin` (not spawned: no new doc; the approved Wave-16 design covers W16-2 and the judge specified the follow-ups); planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin` with the W16-2 sprint doc (without a doc the resolver says `agent-tool opus fail-closed:no-doc`; `derive-planner-lane.sh` with the doc agrees with the pin); executor `recipe codex:gpt-6.2-sol declared:provider-pin`; evaluator `agent-tool sonnet declared:alias-pin`.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies and makes the evaluator REQUIRED. The evaluator ran through the Agent tool (sonnet, a different vendor from both codex roles). The planner and executor are provider-pinned codex recipes, where the routing table says the Agent tool is not a valid path (the spawn-pin hook would deny an alias spawn); both ran there and returned deliverables. No role failed to spawn; no fallback was used; no lane was recorded dead. As at 177, project memory carries Mark's 2026-10-03 "Don't use Astra at all" (about the retired 6.0 Astra, for codex art agents) while the fleet pins `gpt-6.3-astra` for the planner; the resolver was followed and this is flagged again.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Planner `codex:gpt-6.3-astra` (72,645 tok; OpenAI subscription).
-  - Executor `codex:gpt-6.2-sol` (73,063 tok; OpenAI subscription).
-  - Evaluator `sonnet` (Agent tool): 58,707 tok; subscription.
-  - Metered total: **$0 of $5**.
-- **CI:** fast tier success on `296040f2`. PR #544 stays a draft; W16-2 merges with Wave 16 after Mark's OK on the W16-5 combined `--dev` build. #545 (stacked on #544) is now two milestones behind its base.
-- **Ruled out:**
-  - Dropping the parent's `setpgrp($p, $p)` instead (the judge's other option): it would leave a window where the alarm or the normal-path kill signals a group that does not exist yet if the child is not scheduled; the planner kept both calls and let the child accept leadership.
-  - Raising the nightly bound under D-196/D-199: unanswered; and the `631bbc31` night shows the 9,000 s limit is not a certain cut.
-  - Touching main's ledger or re-numbering Mark's attended rows: the loop never edits attended rows; only its own open ask moved (D-196 → D-199).
-- **Retro:**
-  1. The planner's errno probe (11 of 11 failures with the child already leading its group) turned the judge's two candidate fixes into a measured choice; ask planners for a cause probe when a fix is chosen between options.
-  2. Iteration 177 recorded "no new nightly since 176" while #392 already carried the `631bbc31` report from 05:35Z; read the newest #392 comment's SHA against the last recorded one, not just whether a night has passed.
-  3. Main reused D-196 on the morning of 2026-12-15 (`39309fde`, 09:28), about seven hours after iteration 176 posted this branch's ask and half an hour after iteration 177's dashboard named it, because the open ask lives only on the unmerged record branch. While #532 stays unmerged, every loop ask is invisible on main; that is why the collisions keep recurring (D-185 to D-189, now D-196). Reported to Mark; the fix is a merge of the record branch or asking on main, which is his call.
-  4. Controller slip: my first skill-drift loop printed DIFF for all 13 resource files because of a path bug; caught by reading the output against the expected base, re-run correctly.
-  5. Controller slip: the #544 push (plan and code) went out before the public-publish secret scan; the scan ran afterwards on the same four files, `verdict=clean hits=0 control=ok`. Scan before the push.
-  6. Harness share over the last 20 log headlines (159–178, 173 an orphan credited in 174): 0/20 HARNESS. Bar-moving check: the last builds (175, 177, 178) moved no UNMET clause and no routable row moves clause 4, so no drift alarm; once 7cf is cut or folded into W16-5, the W16-2 grant has no headless work left.
-- **Record:**
-  - Charter: STATUS 178 added; STATUS 175 moved to the end of the status archive; W16-2 row tagged `M6 BUILT iteration 178`; 7ce (a)–(d) closed; row 7cf filed; 7cd re-pointed to D-199 with the `631bbc31` measurement; D-196 re-filed as D-199; D-189's free-id note amended; CURRENT GOAL names iteration 178.
-  - On #544: plan `bc2f12f0`, code and sprint JSON `296040f2`.
-  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** D-199 (nightly bound): with A, the loop raises it next fire. Otherwise row 7cf is the only headless W16-2 item left and is small; after it, record-only fires under D-168 C until Mark answers D-189/D-188/D-199. W16-3 M3 stays held on D-189 (default B), W16-4/W16-5 on D-188.
-  - Mark: D-199 (was D-196); D-189 (re-record list, now D-199 onward free); D-188; D-187, D-186, D-185, D-180 to D-184 unchanged. Also: the record branch #532 carries every open ask; while it is unmerged, main cannot see them and ids collide.
-
 ## 179 — 2026-12-16 — W16-2 M7 BUILT (draft PR #544, plan `9c1f32cb`, code `4508bcbc`): the F9 upload wrapper's four unpinned `or exit 125` setup guards (signal block, CHLD handler, mask restore, reap) now each have a check that goes red on exactly its own mutation; judge Sonnet 91 PASS; follow-ups row 7cg [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved: M7 is test strength for W16-2 (AC4). Wave 16: W16-1 built (M1–M4); W16-2 built (M1–M7, no headless work left); W16-3 M1–M2 built, M3 held on D-189.
@@ -1280,4 +1235,65 @@ Append-only. One entry per iteration, newest at the bottom.
   - A10 on the next nightly: main's `rig/full` without the loop targets (expect about 12 minutes less wall time than 7,879 s).
   - LL-21 M3 (`destRank`, the old catalogue ids: a kernel bump and a re-pin, per the design).
   - LL-23 (D-233: H5, H7, H15; H7's card line waits for Mark's look before play); LL-18 follow-ups; LL-9 and LL-8 follow-ups, WM6, LL-7b; then LL-19, LL-20, LL-10, LL-22.
+  - Mark: nothing to decide.
+
+## 198 — 2026-12-20 — LL-21 M3b part 1 (S1–S5: every chart check on `reach-100pc-4` or `embedded`) LANDED (PR #571 merged into `play/loop-lab` as `f47f0078`, CI green): five chart checks that pinned the retired M1–M3 catalogue rules go (RG-8, CC-12, EX-1, CC-1, EX-3-game) and about 40 move to the hydrated `reach-100pc-4` fixture with expected values derived from independent inputs; test-only (`sim/loop/chart_test.ail`, +373/−626), fingerprint `a529491958e80445`, kernel 0.2.0 and every golden unchanged. M3a (`destRank`) held for the attended Tern round 2; S6–S8 (probes, OR-16, the predicate fold) next. Planner codex Astra, executor agy Neon (S1, then its silence watchdog, FLAG) then codex Sol, judge Sonnet 90 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; #511 re-read this fire: head `4d87f9c5`, 0 comments, 0 reviews; nothing routable moves it); clause 5 ongoing. LL-21 M3b is five of eight slices done.
+- **Pick:** no allowlisted directive on #547 (40 comments, whole read; no watermark file, DEGRADED whole read). 197's Next named LL-21 M3; main's new handover `design_docs/planned/r3/loop-lab-roadmap.md` (`f1dbed5f`, LL-28) lists LL-21 first among the loop's remaining W5 items. M3 has two halves that land on their own (design, Sub-milestones). **M3a held:** it removes `View.destRank`, ports 39 `kindChart` sites and re-records `screens_golden.txt`, while the attended W1 (Tern round 2, `wip/six-screens-round2`, #570) and five unpushed attended swarm branches (`loop/wire-interject`, `-landing`, `-society`, `-tech`, `-viewbank`, committed 2026-12-20 12:45–13:27 in `~/.gemini/antigravity-cli/worktrees/…`, no remote; they touch `view.ail` ×4, `screens.ail` ×5, `types.ail` ×5, `step.ail` ×4) edit the same files. **M3b picked:** premise measured at `07284c80` (`radioRules`/`cellsRules`/`planetsRules`/`catalogueAs`/old ids in 5 files: catalogue 15, chart_test 86, truth 13, probe 5, loop_play 9). Plan approval taken from D-224 and the LL-21 row, as iterations 195–196 did for M2. Main's new attended rulings D-235–D-239 and rows LL-24–LL-28 are acknowledged; LL-24, LL-25, LL-28 are `[ATTENDED]`, LL-26 and LL-27 come after.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797787243-39161` attempt 1. Step 6a rc 0, control 4:5, 0 crash notices, 1 old transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). Weekly sweep not due (Sunday).
+  - Skill: the pin's copy (origin/dev `84301fbbe`) followed; the resolved symlink differs only in `gate-3-route.md`, as in 195–197. (My first per-file check used a wrong relative path and printed DIFF for every resource; the corrected loop shows only `gate-3-route.md`.)
+  - Main `f1dbed5f` (base); `play/loop-lab` `07284c80`. Record on #532's branch at `e6769d14`.
+  - Baseline at `07284c80` (pinned v1.0.0): `loop-chart-test` rc 0 (196 s), `loop-real-chart` rc 0 (733 s), `loop-chart-parity` chart-ok (strict VM = interpreter). The base `play-quick` was dropped to free the clone for the executor; iteration 196 measured it green at this tree (117 checks).
+- **Design:** none needed (M3b is specified in `loop-one-rule-set.md`; quorum artifacts `loop-one-rule-set-2026-12-19T20-48-46Z`/`…20-53-52Z`, round 2's objection applied under the carve-out by 194).
+- **Plan:** planner codex `gpt-6.3-astra` (recipe, probe rc 0) → `design_docs/planned/r3/loop-one-rule-set-m3b-sprint.md` + `.ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET-M3B.json` (`43387472`): eight slices A–H (about 1,150 changed lines), 23 verification rows, 10 mutation rows, a reader audit showing no outcome change for `embedded` or `-4`, so no bump.
+- **Build:**
+  - Run A, agy `gemini-4-neon-high` (recipe, directive linted rc 0): `success:false`, "agy produced no output for 11m19s" (900 s, $1.65 list-price equivalent). The S1 edit was complete; the controller verified it (gates below; the EX-2 drill, radio forced to None at `truth.ail:221`, killed) and committed it (`5e0b93c9`). FLAG; lane recorded dead with `mission-lane-dead.sh`; harness ticket `stall:gate-3:agy-executor-no-output-watchdog` filed (blocking none; instance 2 after 195's 30-min cap inside play-quick).
+  - Fallback executor codex `gpt-6.2-sol` (recipe, probe rc 0) in a second clone `../stapledons-godot-iter198-exec`, `play-quick` left to the controller: run BC built S2 and S3 (three drills killed), run DE built S4 and S5 (two drills killed); per-slice `.snap/` snapshots, the controller built one commit per slice (`66e89a41`, `6d5b9b51`, `4b83e0bc`, `459795df`), each snapshot byte-identical to the executor's final file.
+- **Controller gates** (pinned v1.0.0, outside any sandbox, one at a time under `nice -n 15`):
+  - S1 `loop-chart-test` rc 0 (184 s), `play-quick` rc 0 (480 s, 117 checks); S2 184/455 s; S3 181/447 s; S4 `loop-chart-test` rc 0 (188 s, 58/58; chart_test only); S5 `loop-chart-test` rc 0 (183 s, 57/57), `play-quick` rc 0 (468 s), `loop-chart-parity` rc 0 (2,317 s, chart-ok, strict VM = interpreter).
+  - At every slice: the fingerprint and version lines identical to base, the five goldens byte-identical, `loop-firewall` PASS (63 controls), GameState 45 and Setup 11.
+  - `loop-real-chart` not re-run: its recipe never reads `chart_test.ail` and no production file changed.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`; Agent tool, `model=sonnet`, foreground, own clone `../stapledons-godot-iter198-judge` at `459795df`. **90/100 PASS**, 0 blocking, 0 important, 3 nits (RG-7's embedded control never asserts a nonempty pool, pre-existing and kept by the plan; EX-8-prior's exclusion list copies `uninhabitableWorlds`; the PR body lacked S5's gate row, posted as a PR comment). 5 drills of its own, 5 killed. Its "exactly five deletions" claim re-derived by the controller (a diff of `check*` names, base 65 functions). Report: `.ailang/state/evaluations/eval_R3-LOOP-ONE-RULE-SET-M3B-P1_round_1_sonnet.json`. Judge-independence: cross-vendor (Anthropic judge; Google and OpenAI builders; OpenAI planner).
+- **Publish / merge:** test-only, not visual or audible. Secret scan clean on the branch patch, commit messages, PR body and PR comment. #571 head `459795df`: CI 3/3 success (run 50665352087); base `07284c80` unmoved; merged under D-211 with `--merge --match-head-commit`, never `--auto` → `f47f0078`.
+- **Routing evidence**
+
+  base=f1dbed5fbc2681a27a0b882324600c23df23f772@2026-12-20T17:22:15Z (`mission-base.sh record gate1`). Work in `../stapledons-godot-iter198` on `mission/stapledon-iter198-ll21m3b` (from play `07284c80`) → #571 → `f47f0078`. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Resolver output this fire:
+  - designer `recipe claude:claude-opus-5-5 declared:provider-pin`: not spawned (no new doc)
+  - planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`: one run, rc 0
+  - executor `recipe agy:gemini-4-neon-high declared:provider-pin`: run A `success:false` (silence watchdog), FLAG; fallback `codex:gpt-6.2-sol` (first entry of `MISSION_EXECUTOR_FALLBACK`): two runs, rc 0
+  - evaluator `agent-tool sonnet declared:alias-pin`: one round
+
+  The operator's standing request asked for every role through the routing table, the evaluator REQUIRED. Planner, executor and evaluator ran as the table specifies; the designer was not needed (no new doc). No role failed to spawn; the agy executor lane failed mid-run and its fallback took the remaining slices.
+
+  Per-role cost:
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Planner `codex:gpt-6.3-astra`: 345,748 tok (subscription; codex weekly 6 %).
+  - Executor `agy:gemini-4-neon-high`: tok not reported; cost_usd 1.65 list-price equivalent (subscription, google 49 % of the week).
+  - Executor fallback `codex:gpt-6.2-sol`: 122,805 + 147,879 = 270,684 tok (subscription).
+  - Evaluator Agent `sonnet`: 111,108 tok (bucket anthropic).
+  - Metered total: **$0 of $5**.
+- **CI:** #571 head `459795df`: 3/3 success. Gate 3b on merge `f47f0078` (SHA-pinned push-run poll, run 50669513705, 60-minute cap): **completed success** (3/3: fast tier, loop-test, rest of ci-loop; about 37 min); M3b part 1 has LANDED.
+- **Ruled out:**
+  - M3a this fire: it edits the View and the screens under the attended Tern round 2 and the unpushed swarm branches.
+  - Re-running agy for the later slices: its no-output watchdog ends a run inside any gate longer than about 10 minutes; the recipe falls back rather than re-prompting.
+  - `play-quick` at S4: S4 changes only `chart_test.ail`, which play-quick only type-checks; `loop-chart-test` compiles and runs it at S4, and play-quick ran at S5.
+  - Local `make test`, `loop-test`, `loop-parity`, `make golden`: forbidden locally (they run on GitHub and the nightly).
+- **Retro:**
+  1. Executor lane: agy Neon was cut by its 10-minute no-output watchdog during a gate (run A), the second agy run in four fires to die inside a long gate (195: 30-min cap in play-quick). Keeping `play-quick` out of executor runs and running it in the controller's own clone while the executor works in a second clone pipelined well: five slices in one fire. Ticket filed; a directive rule ("no single command over ~8 minutes in an agy run") would let Neon keep the work.
+  2. Instrument: my first skill-drift check built `resources/<f>` paths wrong and printed DIFF for all 12 files; the per-file verdict with a pin-vs-origin column caught it. A comparison that says "everything differs" is as suspect as one that says "nothing does".
+  3. Judge: cross-vendor, 90 PASS, 5/5 own drills killed, every sampled move re-derived from independent inputs.
+  4. Attended state the handover does not list: five unpushed `loop/wire-*` swarm branches with committed work (see the report).
+  5. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. No routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 198; STATUS 195 moved to the status archive; CURRENT GOAL names iteration 198. No new ask.
+  - On #532: this entry (the oldest live entry moved to the archive to keep 20), the evaluation JSON, the dashboard and the index.
+- **Next:**
+  - LL-21 M3b part 2: S6 (retire the old real-chart games and probe words), S7 (OR-16: `catalogueKnown` takes `embedded` and `reach-100pc-4` only; `STARS=reach-100pc-3` refused with the two names), S8 (fold `radioRules`/`cellsRules`/`planetsRules` into `isMeasured`; extend `noLegacyBranches`). Plan sections F–H are ready; keep long gates out of executor runs.
+  - LL-21 M3a (`destRank`, kernel 0.3.0) once W1 (Tern round 2) has merged into play, or on Mark's word.
+  - A10 on main's next nightly (the trimmed night).
+  - LL-19, LL-20, LL-22, LL-23, LL-26 per the roadmap's W5.
   - Mark: nothing to decide.

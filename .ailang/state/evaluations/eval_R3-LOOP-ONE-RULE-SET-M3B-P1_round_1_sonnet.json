@@ -1,0 +1,23 @@
+{
+ "sprint_id": "R3-LOOP-ONE-RULE-SET-M3B-P1", "round": 1, "score": 90, "pass": true,
+ "blocking": [],
+ "important": [],
+ "nits": [
+  {"file":"sim/loop/chart_test.ail","line":436,"issue":"RG-7 embedded far-pool control compares two lists with eqStrings and never asserts the embedded pool is nonempty; a mutant emptying both sides would pass. Pre-existing shape (the plan kept lines 465-470 verbatim), but the plan asked for a complete-pool comparison."},
+  {"file":"sim/loop/chart_test.ail","line":2105,"issue":"EX-8-prior 'exclusions' is a copy of uninhabitableWorlds' own body (starOf/rowOfStarIn/habOf), so it guards the wiring and the map size, not habOf itself."},
+  {"file":"design_docs/planned/r3/loop-one-rule-set-m3b-sprint.md","line":1,"issue":"PR body leaves the S5 gate row as 'see the comment'; judge reran it (57/57)."}
+ ],
+ "drills": [
+  {"plant":"truth.ail:195 farPool = if false then [] (old M2 far pool for cells catalogue)","check":"checkCc11","result":"killed (CHECK FAIL; control CHECK ok)"},
+  {"plant":"truth.ail radioOnlyTargetsWith: drop dedupTargets around heard++cells++known++cat","check":"checkRg6","result":"killed"},
+  {"plant":"truth.ail radioOnlyTargetsWith heardRows: drop d > imgR bound","check":"checkRg5","result":"killed"},
+  {"plant":"record.ail replayRunIn message 'star catalogue' -> 'star chart'","check":"checkEx11 && checkReplayOnCatalogue(7)","result":"killed (exact-message strengthening is live)"},
+  {"plant":"catalogue.ail:159 uninhabitableWorlds iterates [] instead of planetList","check":"checkEx8Prior","result":"killed (control CHECK ok)"}
+ ],
+ "gates": [
+  {"command":"PATH=runtime/bin:$PATH nice -n 15 make loop-chart-test","rc":0,"summary":"57 tests: 57 passed, 0 failed (2m44s) strict VM"},
+  {"command":"nice -n 15 make loop-firewall","rc":0,"summary":"PASS, 63 controls caught"},
+  {"command":"git diff --name-only 07284c80 HEAD","rc":0,"summary":"only sim/loop/chart_test.ail plus plan md and sprint json; no production, golden or kernel file touched, so fingerprint a529491958e80445 and loop-kernel-0.2.0 cannot move"}
+ ],
+ "judge_independence": "claude sonnet 5.5 (Anthropic); generators were agy Gemini Neon and codex gpt-6.2-sol, planner codex gpt-6.3-astra"
+}
