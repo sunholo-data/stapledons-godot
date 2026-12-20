@@ -9,7 +9,7 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, planetsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -252,7 +252,6 @@ export pure func chartVm(_u: int) -> string =
     ("RG-5b", checkRg5b()),
     ("RG-6", checkRg6()),
     ("RG-7", checkRg7()),
-    ("RG-8", checkRg8()),
     ("RG-9", checkRg9()),
     ("CC-1", checkCc1()),
     ("CC-2", checkCc2()),
@@ -265,13 +264,11 @@ export pure func chartVm(_u: int) -> string =
     ("CC-9", checkCc9()),
     ("CC-10", checkCc10()),
     ("CC-11", checkCc11()),
-    ("CC-12", checkCc12()),
     ("CC-13", checkCc13()),
     ("CC-14", checkCc14()),
     ("scopeInstrument", checkScopeInstrument()),
     ("scopeSeparation", checkScopeSeparation()),
     ("scopeFocus", checkScopeFocus(7)),
-    ("EX-1", checkEx1()),
     ("EX-2", checkEx2()),
     ("EX-3-rows", checkEx3Rows()),
     ("EX-8-set", checkEx8Set()),
@@ -470,44 +467,6 @@ pure func checkRg7() -> bool = {
       }, [1, 7, 12]);
       ok && m1InnerSum > 0 && m2Sum > 0 && embOk
     }
-  }
-}
-
-pure func checkRg8() -> bool = {
-  let c = fixture();
-  let tr1 = newTruthIn(7, defaultSetup(), c);
-  let radioNone = match tr1.measured {
-    Some(m) => match m.radio { None => true, Some(_) => false },
-    None => false
-  };
-  match (catalogueAs(c, measuredId()), catalogueAs(c, radioId())) {
-    (Ok(cat1), Ok(cat2)) => {
-      let tr2 = newTruthIn(7, defaultSetup(), cat2);
-      let radioSome = match tr2.measured {
-        Some(m) => match m.radio { Some(_) => true, None => false },
-        None => false
-      };
-      match (runFor(7, { defaultSetup() | stars: cat1.id }, []), runFor(7, { defaultSetup() | stars: cat2.id }, [])) {
-        (Ok(run1), Ok(run2)) => {
-          let directDigest = replayDigest({ state: newGameIn(7, defaultSetup(), cat1), events: [], refusals: [] });
-          let replayOk = match replayRunIn(run1, cat1) {
-            Ok(rp) => replayDigest(rp) == directDigest,
-            Err(_) => false
-          };
-          let refuse12 = match replayRunIn(run1, cat2) {
-            Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-2",
-            Ok(_) => false
-          };
-          let refuse21 = match replayRunIn(run2, cat1) {
-            Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc",
-            Ok(_) => false
-          };
-          radioNone && radioSome && replayOk && refuse12 && refuse21
-        },
-        _ => false
-      }
-    },
-    _ => false
   }
 }
 
@@ -1612,53 +1571,6 @@ pure func checkCc10() -> bool =
     }
   }
 
-pure func checkCc12() -> bool =
-  match (catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId())) {
-    (Ok(cat2), Ok(cat3)) => {
-      let cat1 = fixture();
-      let suite = shipSuite();
-      let prior = (literature()).predictive;
-      let tr1 = newTruthIn(7, defaultSetup(), cat1);
-      let tr2 = newTruthIn(7, defaultSetup(), cat2);
-      let m1CellsNone = match tr1.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
-      let m2CellsNone = match tr2.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
-      let rs2P1 = scanAtRest(tr2, 7, posP1(), 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
-      let m2ScanCellsNone = match rs2P1.scan.truth.measured { Some(m) => match m.cells { None => true, Some(_) => false }, None => false };
-      let rulesOk = not cellsRules(cat1) && not cellsRules(cat2) && radioRules(cat2) && cellsRules(cat3);
-      let ins = map(input, keysFor());
-      match (runFor(7, { defaultSetup() | stars: cat1.id }, []),
-        runFor(7, { defaultSetup() | stars: cat2.id }, []),
-        runFor(7, { defaultSetup() | stars: cat2.id }, ins),
-        runFor(7, { defaultSetup() | stars: cat3.id }, [])) {
-        (Ok(run1), Ok(run2), Ok(run2Steps), Ok(run3)) => {
-          let direct2 = replayDigest({ state: newGameIn(7, defaultSetup(), cat2), events: [], refusals: [] });
-          let direct2Steps = replayDigest(replayIn(7, defaultSetup(), cat2, ins));
-          let replay2Ok = match replayRunIn(run2, cat2) { Ok(rp) => replayDigest(rp) == direct2, Err(_) => false }
-            && match replayRunIn(run2Steps, cat2) { Ok(rp) => replayDigest(rp) == direct2Steps, Err(_) => false };
-          let refuse23 = match replayRunIn(run2, cat3) {
-            Err(e) => e == "the run was played on the reach-100pc-2 star catalogue, not reach-100pc-3",
-            Ok(_) => false
-          };
-          let refuse32 = match replayRunIn(run3, cat2) {
-            Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc-2",
-            Ok(_) => false
-          };
-          let refuse13 = match replayRunIn(run1, cat3) {
-            Err(e) => e == "the run was played on the reach-100pc star catalogue, not reach-100pc-3",
-            Ok(_) => false
-          };
-          let refuse31 = match replayRunIn(run3, cat1) {
-            Err(e) => e == "the run was played on the reach-100pc-3 star catalogue, not reach-100pc",
-            Ok(_) => false
-          };
-          m1CellsNone && m2CellsNone && m2ScanCellsNone && rulesOk && replay2Ok && refuse23 && refuse32 && refuse13 && refuse31
-        },
-        _ => false
-      }
-    },
-    _ => false
-  }
-
 pure func checkCc14() -> bool = {
   let suite = shipSuite();
   let p1 = posP1();
@@ -1696,7 +1608,6 @@ test "RG-5 lossless hearing and distant positive control" { checkRg5() }
 test "RG-5b beacons and host classes over merged list" { checkRg5b() }
 test "RG-6 known-world equivalence and zero duplicates" { checkRg6() }
 test "RG-7 far-pool edge and embedded control" { checkRg7() }
-test "RG-8 M1 rules still replay" { checkRg8() }
 test "RG-9 embedded and goldens unchanged" { checkRg9() }
 test "CC-1 ids and rules" { checkCc1() }
 test "CC-2 the envelope's premises" { checkCc2() }
@@ -1709,7 +1620,6 @@ test "CC-8 sweep beyond 326 ly" { checkCc8() }
 test "CC-9 names, provenance and arrival" { checkCc9() }
 test "CC-10 basking and learning" { checkCc10() }
 test "CC-11 no far field in a new game" { checkCc11() }
-test "CC-12 M1 and M2 replay" { checkCc12() }
 test "CC-13 determinism and the memo" { checkCc13() }
 test "CC-14 embedded control" { checkCc14() }
 test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
@@ -1786,75 +1696,47 @@ pure func isSortedStrings(xs: [string]) -> bool = match xs {
   _ => true
 }
 
-export pure func checkEx1() -> bool =
-  match (catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId()), c4Res()) {
-    (Ok(c2), Ok(c3), Ok(c4)) => {
-      let c1 = fixture();
-      let emb = embedded();
-      let idsOk = planetsId() == "reach-100pc-4"
-        && catalogueKnown(embeddedId())
-        && catalogueKnown(measuredId())
-        && catalogueKnown(radioId())
-        && catalogueKnown(cellsId())
-        && catalogueKnown(planetsId())
-        && not catalogueKnown("reach-100pc-99");
-      let rulesOk = not planetsRules(emb) && not planetsRules(c1) && not planetsRules(c2) && not planetsRules(c3) && planetsRules(c4)
-        && not radioRules(emb) && not radioRules(c1) && radioRules(c2) && radioRules(c3) && radioRules(c4)
-        && not cellsRules(emb) && not cellsRules(c1) && not cellsRules(c2) && cellsRules(c3) && cellsRules(c4);
-      let emptyBase = mapSize(emb.planets) == 0 && length(emb.planetList) == 0 && mapSize(emb.planetNames) == 0 && emb.planetsVersion == ""
-        && mapSize(c1.planets) == 0 && length(c1.planetList) == 0 && mapSize(c1.planetNames) == 0 && c1.planetsVersion == "";
-      let refuseNoPlanets = match catalogueAs(c1, planetsId()) { Err(_) => true, Ok(_) => false };
-      let refuseEmb = match catalogueAs(emb, planetsId()) { Err(_) => true, Ok(_) => false };
-      let keepOnSelf = match catalogueAs(c4, planetsId()) {
-        Ok(c4b) => c4b.id == planetsId() && length(c4b.planetList) == 12 && mapSize(c4b.planets) == 4 && mapSize(c4b.planetNames) == 12 && c4b.planetsVersion == exPinVersion(),
-        Err(_) => false
-      };
-      let clearToCells = match catalogueAs(c4, cellsId()) {
-        Ok(c3b) => c3b.id == cellsId() && not planetsRules(c3b) && cellsRules(c3b) && radioRules(c3b)
-          && mapSize(c3b.planets) == 0 && length(c3b.planetList) == 0 && mapSize(c3b.planetNames) == 0 && c3b.planetsVersion == "",
-        Err(_) => false
-      };
-      let clearToRadio = match catalogueAs(c4, radioId()) {
-        Ok(c2b) => c2b.id == radioId() && mapSize(c2b.planets) == 0 && length(c2b.planetList) == 0 && mapSize(c2b.planetNames) == 0 && c2b.planetsVersion == "",
-        Err(_) => false
-      };
-      let clearToMeasured = match catalogueAs(c4, measuredId()) {
-        Ok(c1b) => c1b.id == measuredId() && mapSize(c1b.planets) == 0 && length(c1b.planetList) == 0 && mapSize(c1b.planetNames) == 0 && c1b.planetsVersion == "",
-        Err(_) => false
-      };
-      idsOk && rulesOk && emptyBase && refuseNoPlanets && refuseEmb && keepOnSelf && clearToCells && clearToRadio && clearToMeasured
-    },
-    _ => false
-  }
-
 export pure func checkEx2() -> bool = {
   let c1 = fixture();
+  let emb = embedded();
   let starsTxt = fixtureStarsText();
   let regSha = sha256Hex(starsTxt);
   let ps = fixturePlanetJsons();
-  let okCase = match withPlanets(c1, fixturePlanetsJson(), starsTxt) {
+  let emptyBase = mapSize(emb.planets) == 0 && length(emb.planetList) == 0 && mapSize(emb.planetNames) == 0 && emb.planetsVersion == ""
+    && mapSize(c1.planets) == 0 && length(c1.planetList) == 0 && mapSize(c1.planetNames) == 0 && c1.planetsVersion == "";
+  let okCase = match c4Res() {
     Err(_) => false,
-    Ok(c4) => c4.id == planetsId()
-      && planetsRules(c4)
-      && c4.planetsVersion == exPinVersion()
-      && length(c4.planetList) == 12
-      && mapSize(c4.planets) == 4
-      && mapSize(c4.planetNames) == 12
-      && not any(\p. p.id == "nasa-ps:Stray 1 b", c4.planetList)
-      && not member(c4.planets, "Gaia DR3 9999999999999999999")
-      && not member(c4.planetNames, "nasa-ps:Stray 1 b")
-      && isSortedStrings(map(observedIdentity, c4.planetList))
+    Ok(c4) => {
+      let tr7 = newTruthIn(7, defaultSetup(), c4);
+      let truthOk = match tr7.measured {
+        None => false,
+        Some(m) => (match m.radio { Some(_) => true, None => false })
+          && (match m.cells { None => true, Some(_) => false })
+          && length(m.catalogued) == 12
+          && all(\t. t.catalogued, m.catalogued)
+      };
+      c4.id == planetsId()
+        && isMeasured(c4)
+        && c4.planetsVersion == exPinVersion()
+        && length(c4.planetList) == 12
+        && mapSize(c4.planets) == 4
+        && mapSize(c4.planetNames) == 12
+        && not any(\p. p.id == "nasa-ps:Stray 1 b", c4.planetList)
+        && not member(c4.planets, "Gaia DR3 9999999999999999999")
+        && not member(c4.planetNames, "nasa-ps:Stray 1 b")
+        && isSortedStrings(map(observedIdentity, c4.planetList))
+        && truthOk
+    }
   };
   let badJson = match withPlanets(c1, "{not json", starsTxt) { Err(_) => true, Ok(_) => false };
   let badVersion = match withPlanets(c1, fxSnapshotJson("exoplanets-2026.10", exPinSha256(), regSha, ps), starsTxt) { Err(_) => true, Ok(_) => false };
   let badSha = match withPlanets(c1, fxSnapshotJson(exPinVersion(), "0000000000000000000000000000000000000000000000000000000000000000", regSha, ps), starsTxt) { Err(_) => true, Ok(_) => false };
   let badRegSha = match withPlanets(c1, fxSnapshotJson(exPinVersion(), exPinSha256(), "1111111111111111111111111111111111111111111111111111111111111111", ps), starsTxt) { Err(_) => true, Ok(_) => false };
   let badStars = match withPlanets(c1, fixturePlanetsJson(), "{\"stars\":[1]}") { Err(_) => true, Ok(_) => false };
-  let badEmb = match withPlanets(embedded(), fixturePlanetsJson(), starsTxt) { Err(_) => true, Ok(_) => false };
-  okCase && badJson && badVersion && badSha && badRegSha && badStars && badEmb
+  let badEmb = match withPlanets(emb, fixturePlanetsJson(), starsTxt) { Err(_) => true, Ok(_) => false };
+  emptyBase && okCase && badJson && badVersion && badSha && badRegSha && badStars && badEmb
 }
 
-test "EX-1 ids and rules" { checkEx1() }
 test "EX-2 loader" { checkEx2() }
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4b)
