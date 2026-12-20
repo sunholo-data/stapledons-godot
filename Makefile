@@ -488,12 +488,25 @@ areas-stage:       ## M4.2: stage assets/areas/<area>/ into areas_bundle/<area>/
 	  cp "$$f" "areas_bundle/$$a/$$(basename $$f).bin"; done; done
 	@echo "areas-stage: staged $$(ls areas_bundle | tr '\n' ' ')($$(du -sh areas_bundle | cut -f1))"
 
+# D-232 B (Mark, attended 2026-12-19): main's nightly (tools/rig_check.sh) runs make test with LOOP_SUITES=off.
+# The loop-lab suites leave it: mk/loop.mk and mk/loop-tui.mk are not read (their test, strict, parity and
+# ci-fast hooks with them), and make sim's package test runs every *_test.ail under sim/ except sim/loop/, found
+# the way --package finds them. Any other caller (ci-fast, make test by hand, release CI, play/loop-lab) leaves
+# LOOP_SUITES unset and runs everything; the loop nightly on play/loop-lab (D-218) runs the loop suites.
+LOOP_SUITES ?= on
+SIM_TEST_ARGS = $(if $(filter off,$(LOOP_SUITES)),$(or $(shell cd sim && find . -name '*_test.ail' ! -path './loop/*' | sed 's|^\./||' | LC_ALL=C sort),--no-test-files-found),--package .)
 sim:               ## AILANG sim over the NDJSON bridge vs closed-form kinematics; M3.6: + the black-hole HUD sentinels and the Sgr A* demo aboard the ship (bh-hud-test)
 	@# test --package type-checks every module since v0.54.13; check --package stays for its STRICT_FALLBACK_001 (empty-Ok) gate
 	$(AILANG) check --package sim
-	cd sim && $(AILANG) test --package .
+	cd sim && $(AILANG) test $(SIM_TEST_ARGS)
 	@$(MAKE) --no-print-directory sim-bridge AILANG=$(AILANG) GODOT=$(GODOT)
 	@$(MAKE) --no-print-directory bh-hud-test AILANG=$(AILANG) GODOT=$(GODOT)
+.PHONY: nightly-trim-guard
+nightly-trim-guard: ## D-232 B: main's nightly (make test LOOP_SUITES=off) has no loop-* target and make sim no sim/loop/ test (with controls)
+	@NTG_MAKE=$(MAKE) sh tools/nightly_trim_guard.sh
+ifeq ($(LOOP_SUITES),off)
+test: nightly-trim-guard
+endif
 
 # make sim's Godot step (row 7x): passes only on its counted summary line, no SCRIPT ERROR, inside 900 s.
 # SIM_BRIDGE_SCRIPT and SIM_BRIDGE_LOG are the drill's hooks (tools/test_script_gate.sh --godot feeds it a
@@ -1634,6 +1647,8 @@ include mk/epic-voyage.mk
 include mk/contact-network.mk
 include mk/spire-prologue.mk
 include mk/endgame-generations.mk
+ifneq ($(LOOP_SUITES),off)
 include mk/loop-tui.mk
 include mk/loop.mk
+endif
 include mk/loop-agent.mk
