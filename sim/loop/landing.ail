@@ -35,11 +35,6 @@ import std/string (formatFixed)
 
 -- ------------------------------------------------------------------ M2: constants, floor, ceiling, at-rest
 
--- The contact rules version a new game plays (Setup.contactRules, header "contact_rules").
--- Runs recorded before M2 omit the field, decode as 0, and replay unchanged with m_eff fixed at
--- 1 kg and no landing/m_eff changes permitted.
-export pure func contactRulesNow() -> int = 1
-
 -- Canon baseline effective mass (D-69): 1 kg until lowered by a future discovery.
 export pure func defaultMeffKg() -> float = 1.0
 
@@ -132,10 +127,9 @@ export pure func altitudeDensityKgM3(alt: string, rhoGround: float, meffKg: floa
   else if alt == "float" then (if inMassDomain(meffKg) && inRadiusDomain(radiusM) then floatDensity(meffKg, radiusM) else 0.0)
   else 0.0
 
--- Enforce the at-rest rule (D-203 (2), AC4) and rules versioning (AC17).
-export pure func checkAtRestForMeff(contactRules: int, phase: string, altitude: string) -> Result[bool, string] =
-  if contactRules < 1 then Err("effective mass changes are disabled in runs recorded before contact_rules")
-  else if phase == "ended" then Err("cannot change effective mass: the run has ended")
+-- Enforce the at-rest rule (D-203 (2), AC4).
+export pure func checkAtRestForMeff(phase: string, altitude: string) -> Result[bool, string] =
+  if phase == "ended" then Err("cannot change effective mass: the run has ended")
   else if phase == "in_flight" then Err("cannot change effective mass in flight: m_eff changes only at rest in the local frame (D-203)")
   else if phase != "docked" then Err("cannot change effective mass while ${phase}: m_eff changes only at rest in the local frame (D-203)")
   else if not isValidAltitude(altitude) then Err("cannot change effective mass: unknown altitude ${altitude}")
@@ -143,8 +137,8 @@ export pure func checkAtRestForMeff(contactRules: int, phase: string, altitude: 
   else Ok(true)
 
 -- Full M2 validation for changing m_eff:
-export pure func validateMeffChange(contactRules: int, phase: string, altitude: string, contentsKg: float, rhoLocal: float, radiusM: float, targetKg: float) -> Result[float, string] =
-  match checkAtRestForMeff(contactRules, phase, altitude) {
+export pure func validateMeffChange(phase: string, altitude: string, contentsKg: float, rhoLocal: float, radiusM: float, targetKg: float) -> Result[float, string] =
+  match checkAtRestForMeff(phase, altitude) {
     Err(e) => Err(e),
     Ok(_) =>
       if targetKg != targetKg || contentsKg != contentsKg || rhoLocal != rhoLocal || radiusM != radiusM then Err("effective mass inputs must be finite")
@@ -160,9 +154,8 @@ export pure func validateMeffChange(contactRules: int, phase: string, altitude: 
   }
 
 -- Minimal M2 altitude validation.
-export pure func validateAltitudeAt(contactRules: int, phase: string, alt: string) -> Result[string, string] =
-  if contactRules < 1 then Err("altitude changes are disabled in runs recorded before contact_rules")
-  else if phase == "ended" then Err("cannot change altitude: the run has ended")
+export pure func validateAltitudeAt(phase: string, alt: string) -> Result[string, string] =
+  if phase == "ended" then Err("cannot change altitude: the run has ended")
   else if phase == "in_flight" then Err("cannot change altitude in flight")
   else validateAltitude(alt)
 
@@ -380,9 +373,8 @@ export type AltitudeTransition = {
 -- Validate a single-step transition across orbit1000 <-> orbit400 <-> float <-> ground.
 -- Direct orbit <-> ground jumps are refused (must pass through float).
 -- Below the float (float <-> ground), driveMassKg is ALWAYS 0.0 (AC5).
-export pure func validateAltitudeTransition(contactRules: int, phase: string, fromAlt: string, toAlt: string, atmo: AtmoParams, meffKg: float) -> Result[AltitudeTransition, string] =
-  if contactRules < 1 then Err("altitude transitions are disabled in runs recorded before contact_rules")
-  else if phase == "ended" then Err("cannot change altitude: the run has ended")
+export pure func validateAltitudeTransition(phase: string, fromAlt: string, toAlt: string, atmo: AtmoParams, meffKg: float) -> Result[AltitudeTransition, string] =
+  if phase == "ended" then Err("cannot change altitude: the run has ended")
   else if phase != "docked" then Err("cannot change altitude while ${phase}: must be docked at rest")
   else if not isValidAltitude(fromAlt) then Err("unknown current altitude: ${fromAlt}")
   else if not isValidAltitude(toAlt) then Err("unknown target altitude: ${toAlt}")

@@ -1407,9 +1407,9 @@ export pure func step(s: GameState, a: Action) -> Result[(GameState, [Event]), R
 
 -- ------------------------------------------------------------------ landing & m_eff (R3-LOOP-LANDING-CONTACT M2)
 
--- Enforce the at-rest rule (D-203 (2)), 1 kg floor (D-69), ceiling (c) (D-207), and contact_rules
--- versioning (AC4, AC17). No player key mutates m_eff or altitude in M2; M3 wires the landing/lift
--- cards on top of these kernel transitions.
+-- Enforce the at-rest rule (D-203 (2)), 1 kg floor (D-69), and ceiling (c) (D-207; AC4).
+-- No player key mutates m_eff or altitude in M2; M3 wires the landing/lift cards on top of these
+-- kernel transitions.
 export pure func setMeffAtRest(s: GameState, targetKg: float, rhoGround: float) -> Result[GameState, Refusal] =
   match checkMeffChange(s, targetKg, rhoGround) {
     Ok(m) => Ok({ s | meffKg: m }),
@@ -1417,7 +1417,7 @@ export pure func setMeffAtRest(s: GameState, targetKg: float, rhoGround: float) 
   }
 
 export pure func setAltitude(s: GameState, alt: string) -> Result[GameState, Refusal] =
-  match validateAltitudeAt(s.setup.contactRules, meffPhase(s.phase), alt) {
+  match validateAltitudeAt(meffPhase(s.phase), alt) {
     Ok(a) => Ok({ s | altitude: a }),
     Err(reason) => Err({ key: "altitude", reason: reason })
   }
@@ -1433,7 +1433,7 @@ export pure func recordContact(s: GameState, rec: ContactRecord) -> GameState =
 
 -- Step one altitude transition (orbit1000 <-> orbit400 <-> float <-> ground), emitting §6 ActEvidence.
 export pure func stepAltitude(s: GameState, toAlt: string, atmo: AtmoParams) -> Result[(GameState, [Event]), Refusal] =
-  match validateAltitudeTransition(s.setup.contactRules, meffPhase(s.phase), s.altitude, toAlt, atmo, s.meffKg) {
+  match validateAltitudeTransition(meffPhase(s.phase), s.altitude, toAlt, atmo, s.meffKg) {
     Err(reason) => Err({ key: "altitude", reason: reason }),
     Ok(tr) => {
       if tr.driveMassKg > s.ledger.freeMassKg
@@ -1476,8 +1476,7 @@ export pure func landAt(
   crushHeightM: float,
   onWater: bool
 ) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "L", reason: "landing is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot land while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot land while ${meffPhase(s.phase)}: must be docked at rest" })
   else if s.altitude != "orbit1000" && s.altitude != "orbit400" && s.altitude != "float" then
     Err({ key: "L", reason: "cannot land from ${s.altitude}: must be in orbit or at float" })
   else {
@@ -1535,8 +1534,7 @@ export pure func landAt(
 
 -- Lift off from ground/water to float (0 kg drive mass, m_eff -> 1 kg) and optionally climb to orbit (OB-232).
 export pure func liftOffFrom(s: GameState, atmo: AtmoParams, toAlt: string) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "L", reason: "lift-off is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot lift off while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot lift off while ${meffPhase(s.phase)}: must be docked at rest" })
   else if s.altitude != "ground" then Err({ key: "L", reason: "not landed on surface or water" })
   else if toAlt != "float" && toAlt != "orbit400" && toAlt != "orbit1000" then Err({ key: "L", reason: "invalid lift-off target altitude: ${toAlt}" })
   else {
@@ -1567,8 +1565,7 @@ export pure func liftOffFrom(s: GameState, atmo: AtmoParams, toAlt: string) -> R
 
 -- Light-only signalling at rest (§3.2, M4): rejects sound, touch, and matter.
 export pure func signalAtRest(s: GameState, contentKind: string, volume: float, radioPowerW: float, radioBand: string) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "signal", reason: "signalling is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "signal", reason: "cannot signal while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "signal", reason: "cannot signal while ${meffPhase(s.phase)}: must be docked at rest" })
   else if not isLightOnlyChannel(contentKind) then Err({ key: "signal", reason: "only light crosses the bubble wall (images, math, archive, radio); ${contentKind} is blocked" })
   else {
     let seq = s.steps + 1;

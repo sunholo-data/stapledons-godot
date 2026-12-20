@@ -1201,7 +1201,7 @@ export pure func meffPhase(p: Phase) -> string =
   }
 
 export pure func meffAtRestAllowed(s: GameState) -> Result[bool, Refusal] =
-  match checkAtRestForMeff(s.setup.contactRules, meffPhase(s.phase), s.altitude) {
+  match checkAtRestForMeff(meffPhase(s.phase), s.altitude) {
     Ok(ok) => Ok(ok),
     Err(reason) => Err({ key: "meff", reason: reason })
   }
@@ -1213,7 +1213,7 @@ export pure func localMeffCeilingKg(s: GameState, rhoGround: float) -> float =
 
 export pure func checkMeffChange(s: GameState, targetKg: float, rhoGround: float) -> Result[float, Refusal] = {
   let rhoLocal = altitudeDensityKgM3(s.altitude, rhoGround, s.meffKg, s.params.bubbleRadiusM);
-  match validateMeffChange(s.setup.contactRules, meffPhase(s.phase), s.altitude, shipContentsKg(s.ledger.freeMassKg, startMassKg()), rhoLocal, s.params.bubbleRadiusM, targetKg) {
+  match validateMeffChange(meffPhase(s.phase), s.altitude, shipContentsKg(s.ledger.freeMassKg, startMassKg()), rhoLocal, s.params.bubbleRadiusM, targetKg) {
     Ok(m) => Ok(m),
     Err(reason) => Err({ key: "meff", reason: reason })
   }
