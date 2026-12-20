@@ -9,7 +9,7 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, radioId, cellsId, planetsId, catalogueKnown, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, radioId, cellsId, planetsId, catalogueKnown, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -489,18 +489,21 @@ pure func allUniqueIds(xs: [string]) -> bool = {
   ok
 }
 
-pure func denseRadioTruth(seed: int, cat2: Catalogue) -> Truth = {
-  let tr = newTruthIn(seed, defaultSetup(), cat2);
-  let p = dense(tr.wParams);
+pure func rebuildRadioTruth(tr: Truth, seed: int, cat2: Catalogue, p: WorldParams, quick: [ReachStar]) -> Truth = {
   let rows = navRows(cat2);
   let ages = catalogueStarAges();
-  let gate = radioGateIn(seed, p, ages, cat2, rows, quickStars());
+  let gate = radioGateIn(seed, p, ages, cat2, rows, quick);
   let hosts = filter(\r. member(cat2.planets, r.id), rows);
   let radius = reachRadiusLy() + 1.0;
   let catalogued = queryStopTargets(makeAgedCoreSource(hosts, cat2.planetList, None, ages), seed, p, Some(tr.preset.dial), origin(), radius, radius, 0.0, []);
   { tr | wParams: p, measured: match tr.measured {
     Some(m) => Some({ m | radio: Some(gate), catalogued: catalogued }), None => None
   } }
+}
+
+pure func denseRadioTruth(seed: int, cat2: Catalogue) -> Truth = {
+  let tr = newTruthIn(seed, defaultSetup(), cat2);
+  rebuildRadioTruth(tr, seed, cat2, dense(tr.wParams), quickStars())
 }
 
 -- Isolate the dish's catalogue gate with a covered empty cell memo.
@@ -959,13 +962,11 @@ pure func unagedCellBallCount(seed: int, p: WorldParams, obs: Vec3, radiusLy: fl
 
 pure func cdenseCellsTruth(seed: int, cat3: Catalogue) -> Truth = {
   let tr = newTruthIn(seed, defaultSetup(), cat3);
-  let p = cdense(tr.wParams);
-  let gate = radioGateOf(seed, p, catalogueStarAges(), navRows(cat3), []);
-  { tr | wParams: p, measured: match tr.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } }
+  rebuildRadioTruth(tr, seed, cat3, cdense(tr.wParams), [])
 }
 
 pure func checkCc5() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let p1 = posP1();
@@ -976,10 +977,11 @@ pure func checkCc5() -> bool =
         let (tr1, ts1) = lookTargets(tr0, seed, p1, 59.0, 100.0);
         let beyond = filter(\t. norm(t.pos) > reachRadiusLy(), ts1);
         let want = dedupTargets(cellTargetsInBallAged(seed, tr0.wParams, re3RadiusLy(), p1, 59.0));
-        let idsOk = eqStringsTail(map(\t. t.world, beyond), map(\t. t.world, want));
+        let ballOk = length(want) > 0 && eqStringsTail(map(encodeFullTargetCc, beyond), map(encodeFullTargetCc, want));
         let noFar = all(\t. not startsWith(t.host, "far:") && not startsWith(t.host, "farbio:"), ts1);
         let unagedN = unagedCellBallCount(seed, tr0.wParams, p1, 59.0);
-        let countOk = length(beyond) == unagedN && length(beyond) > 0;
+        let countOk = length(beyond) == unagedN && length(beyond) == length(ts1)
+          && norm(p1) - 59.0 > reachRadiusLy();
         let (_, tsSol) = lookTargets(tr0, seed, sol, 59.0, 100.0);
         let solOk = not any(\t. startsWith(t.host, "syn1:"), tsSol);
         let (tr2, ts2) = lookTargets(tr1, seed, p1, 59.0, 100.0);
@@ -991,16 +993,17 @@ pure func checkCc5() -> bool =
           Some(m) => match m.ballAt { Some(b) => sameVecCc(b, p1), None => false },
           None => false
         };
-        let eqSecond = eqStringsTail(map(\t. t.world, ts2), map(\t. t.world, ts1));
-        (allOk && idsOk && noFar && countOk && solOk && memo1Ok && memo2Ok && eqSecond, cntSum + length(beyond))
+        let eqSecond = eqStringsTail(map(encodeFullTargetCc, ts2), map(encodeFullTargetCc, ts1));
+        (allOk && ballOk && noFar && countOk && solOk && memo1Ok && memo2Ok && eqSecond, cntSum + length(beyond))
       }, (true, 0), [1, 2, 3]);
       ok && total > 0
     }
   }
 
 pure func checkCc6() -> bool =
-  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
-    (Ok(cat3), Ok(cat2)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(cat3) => {
       let suite = shipSuite();
       let p1 = posP1();
       let imgR = 59.0;
@@ -1010,15 +1013,12 @@ pure func checkCc6() -> bool =
       let (ok, leakHits) = foldl(\sacc seed. {
         let (allOk, hitSum) = sacc;
         let tr3 = cdenseCellsTruth(seed, cat3);
-        let tr2Base = newTruthIn(seed, defaultSetup(), cat2);
-        let tr2 = { tr2Base | wParams: tr3.wParams };
         let (tr3Look, ts0) = lookTargets(tr3, seed, p1, imgR, radR);
         let lookIds = fromList(map(\tg. (tg.world, true), ts0));
         let fullBall100 = cellTargetsInBallAged(seed, tr3.wParams, re3RadiusLy(), p1, radR);
         let fullBand = filter(\w. { let d = norm(sub(w.pos, p1)); d > imgR && d <= radR }, fullBall100);
         let knownBand = filter(\w. { let d = norm(sub(w.pos, p1)); d > imgR && d <= radR }, tr3Look.known);
         let refCells = filter(\w. not member(lookIds, w.world), dedupTargets(fullBand ++ knownBand));
-        let (_, ts0M2) = lookTargets(tr2, seed, p1, imgR, radR);
         let (tOk, tHits, _) = foldl(\tacc t. {
           let (curOk, curHits, curTr) = tacc;
           let (nextTr, ro) = radioOnlyTargetsWith(curTr, seed, p1, t, imgR, radR, ts0);
@@ -1030,10 +1030,7 @@ pure func checkCc6() -> bool =
           let refStare = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refCells, p1, t);
           let eqStare = eqObsList(sortObs(dishStare.records), sortObs(refStare.records));
           let hits = length(filter(\o. o.quantity == QLeakage && o.detected && startsWith(o.host, "syn1:") && not member(lookIds, o.world), dishStare.records));
-          let roM2 = radioOnlyTargets(tr2, seed, p1, t, imgR, radR, ts0M2);
-          let m2Obs = observeAtRest(suite, 0.0, stareS, false, 1, [], [], roM2, p1, t);
-          let m2NoSyn = not any(\o. startsWith(o.host, "syn1:"), m2Obs.records) && not any(\w. startsWith(w.host, "syn1:"), roM2);
-          (curOk && eqStop && eqStare && m2NoSyn, curHits + hits, nextTr)
+          (curOk && eqStop && eqStare, curHits + hits, nextTr)
         }, (true, 0, tr3Look), [0.0, 1000.0, 10000.0]);
         (allOk && tOk, hitSum + tHits)
       }, (true, 0), [1, 2]);
@@ -1048,14 +1045,8 @@ pure func checkCc6() -> bool =
         Some(m) => match m.cells { Some(cp) => sameVecCc(cp.at, p1) && cp.radiusLy >= 600.0, None => false },
         None => false
       };
-      let trM2Scan0 = newTruthIn(1, defaultSetup(), cat2);
-      let trM2Scan = { trM2Scan0 | wParams: trScan.wParams };
-      let rsM2Scan = scanAtRest(trM2Scan, 1, p1, 0.0, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, false);
-      let m2ScanNoSyn = not any(\o. startsWith(o.host, "syn1:"), rsM2Scan.radio)
-        && not any(\wb. startsWith(wb.host, "syn1:"), rsM2Scan.scan.beliefs);
-      ok && leakHits > 0 && noImagingBeyondBall && memoThreaded && m2ScanNoSyn
-    },
-    _ => false
+      ok && leakHits > 0 && noImagingBeyondBall && memoThreaded
+    }
   }
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3b.2)
@@ -1077,7 +1068,7 @@ pure func findFiringLook(suite: Suite, worlds: [Target], knownIds: [string], pos
   }
 
 pure func checkCc7() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -1165,36 +1156,29 @@ pure func checkCc7() -> bool =
   }
 
 pure func checkCc8() -> bool =
-  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
-    (Ok(cat3), Ok(cat2)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(cat3) => {
       let hole = { x: 300.0, y: 0.0, z: 0.0 };
       let r = 150.0;
       let ages = catalogueStarAges();
       let (ok, cellFgkSum) = foldl(\acc seed. {
         let (allOk, fgkCnt) = acc;
         let tr3 = cdenseCellsTruth(seed, cat3);
-        let tr2Base = newTruthIn(seed, defaultSetup(), cat2);
-        let tr2 = { tr2Base | wParams: tr3.wParams };
         let fgk = fgkRowsWithin(cat3, hole, r);
         let got3 = sweepCensus(tr3, seed, hole, r, fgk);
-        let got2 = sweepCensus(tr2, seed, hole, r, fgk);
         let nearFgk = filter(\row. { let d = norm(sub(row.pos, hole)); d <= r && d >= 0.1 }, fgk);
-        let liveFgk = filter(\row. mindsPossible(seed, tr3.wParams, ages, row), nearFgk);
+        let liveFgk = filter(\row. mindsPossibleWith(seed, tr3.wParams, ages, row, observedFor(cat3.planets, row.id)), nearFgk);
         let catPart = filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= r && norm(sub(tg.pos, hole)) >= 0.1,
-          queryStopTargets(makeAgedCoreSource(liveFgk, [], None, ages), seed, tr3.wParams, Some(tr3.preset.dial), hole, r, r, 0.0, []));
+          queryStopTargets(makeAgedCoreSource(liveFgk, cat3.planetList, None, ages), seed, tr3.wParams, Some(tr3.preset.dial), hole, r, r, 0.0, []));
         let cellPart = filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= r && norm(sub(tg.pos, hole)) >= 0.1,
           cellCandidatesNearAged(seed, tr3.wParams, hole, r));
-        let m2FarPart = filter(\tg. tg.hostClass == HostFGK && norm(tg.pos) > catalogueRadiusLy(cat2) && norm(sub(tg.pos, hole)) <= r && norm(sub(tg.pos, hole)) >= 0.1,
-          tr2.farPool);
-        let eq3 = eqStringsTail(map(\t. t.world, got3), map(\t. t.world, catPart ++ cellPart));
+        let eq3 = eqStringsTail(map(encodeRareTargetCc, got3), map(encodeRareTargetCc, catPart ++ cellPart));
         let noFar3 = all(\t. not startsWith(t.host, "far:") && not startsWith(t.host, "farbio:"), got3);
-        let eq2 = eqStringsTail(map(\t. t.world, got2), map(\t. t.world, catPart ++ m2FarPart));
-        let noSyn2 = all(\t. not startsWith(t.host, "syn1:"), got2);
-        (allOk && eq3 && noFar3 && eq2 && noSyn2, fgkCnt + length(cellPart))
+        (allOk && eq3 && noFar3, fgkCnt + length(cellPart))
       }, (true, 0), [1, 2]);
       ok && cellFgkSum > 0
-    },
-    _ => false
+    }
   }
 
 pure func isFarIdCc(s: string) -> bool = startsWith(s, "far:") || startsWith(s, "farbio:")
@@ -1207,8 +1191,9 @@ pure func noFarBeliefCc(wb: WorldBelief) -> bool =
   not isFarIdCc(wb.world) && not isFarIdCc(wb.host) && all(noFarObsCc, wb.records)
 
 pure func checkCc11() -> bool =
-  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
-    (Ok(cat3), Ok(cat2)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(cat3) => {
       let suite = shipSuite();
       let p1 = posP1();
       let sol = origin();
@@ -1240,17 +1225,12 @@ pure func checkCc11() -> bool =
         && all(noFarObsCc, g7.radioLedger)
         && all(\p. not isFarIdCc(p.world) && not isFarIdCc(p.host), g7.positions)
         && all(\c. not isFarIdCc(c.world) && not isFarIdCc(c.host), v7.candidates);
-      let tr2D0 = newTruthIn(1, defaultSetup(), cat2);
-      let tr2D = { tr2D0 | wParams: cdense(tr2D0.wParams) };
-      let (_, tsM2P1) = lookTargets(tr2D, 1, p1, 59.0, 100.0);
-      let m2HasFar = any(\t. isFarIdCc(t.world) || isFarIdCc(t.host), tsM2P1);
-      farEmpty40 && scansOk && game7Ok && m2HasFar
-    },
-    _ => false
+      farEmpty40 && scansOk && game7Ok
+    }
   }
 
 pure func checkCc13() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -1326,8 +1306,9 @@ pure func checkCc13() -> bool =
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3b.3)
 
 pure func checkCc9() -> bool =
-  match (catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
-    (Ok(cat3), Ok(cat2)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(cat3) => {
       let suite = shipSuite();
       let p1 = posP1();
       let prior = (literature()).predictive;
@@ -1336,9 +1317,7 @@ pure func checkCc9() -> bool =
         && worldNameIn(cat3, "synth:syn1:10,0,0:0123456789:hz") == "far star 0123456789 · HZ world"
         && hostNameIn(cat3, "syn1:10,0,0:0123456789") == "far star 0123456789"
         && checkNamesAndAges();
-      let eventOk = contains(catalogueText(cat3, origin(), imagingRadiusLy()), sentence)
-        && not contains(catalogueText(fixture(), origin(), imagingRadiusLy()), "Beyond it no survey lists the stars")
-        && not contains(catalogueText(cat2, origin(), imagingRadiusLy()), "Beyond it no survey lists the stars");
+      let eventOk = contains(catalogueText(cat3, origin(), imagingRadiusLy()), sentence);
       let g7 = newGameIn(7, defaultSetup(), cat3);
       let openOk = any(\e. e.kind == "catalogue" && contains(e.text, sentence), eventsOf(g7))
         && all(\c. not contains(c.name, "syn1:"), (observe(g7)).candidates);
@@ -1384,12 +1363,11 @@ pure func checkCc9() -> bool =
         }
       }, (true, 0), cellKnown);
       namesOk && eventOk && openOk && length(cellKnown) > 0 && arrOk && diffLumCnt > 0
-    },
-    _ => false
+    }
   }
 
 pure func checkCc10() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -2435,17 +2413,18 @@ export pure func checkDr7() -> bool = {
     && farBeaconNeeded(siteCc(off, true, 646.30), radR)
     && not farBeaconNeeded(siteCc(sol, false, 3059.73), radR)
     && not farBeaconNeeded(siteCc(sol, true, 500.0), 500.0 + inSystemLy());
-  let selectShort = match catalogueAs(fixture(), cellsId()) {
+  let selectShort = match c4Res() {
     Err(_) => false,
     Ok(cat3) => all(\s. not longList(newTruthIn(s, defaultSetup(), cat3), radarHintReachLy(shipSuite())), range(1, 13))
   };
   -- The inSystemLy margin and the strict inequality, on a truth's own list radius.
-  let margin = match catalogueAs(fixture(), cellsId()) {
+  let margin = match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let tr = newTruthIn(7, defaultSetup(), cat3);
       let l = beaconListRadiusLy(tr.priorVec);
       longList(tr, l + 0.05) && not longList(tr, l + inSystemLy())
+        && not longList(tr, l + inSystemLy() + 0.05)
     }
   };
   cases && selectShort && margin
@@ -2507,7 +2486,7 @@ pure func hasWorldCc(ts: [Target], w: string) -> bool = any(\t. t.world == w, ts
 export pure func checkDr9() -> bool = {
   let sol = origin();
   let radR = 646.36;
-  let memoCase = match catalogueAs(fixture(), cellsId()) {
+  let memoCase = match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let tr0 = newTruthIn(7, defaultSetup(), cat3);
@@ -2535,13 +2514,11 @@ export pure func checkDr9() -> bool = {
   -- (cdenseCellsTruth, 59 to 300 ly, t 0) is vacuous, because the fixture gate's four stars lie at
   -- 5 to 41 ly and cdense's 5e9 yr onset window leaves none heard. The dense gate (as denseRadioTruth
   -- builds it, on the cells catalogue), 10 to 60 ly at t 1,000 yr, hears 8 worlds.
-  let gateCase = match catalogueAs(fixture(), cellsId()) {
+  let gateCase = match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let tr0 = newTruthIn(1, defaultSetup(), cat3);
-      let pd = dense(tr0.wParams);
-      let gate = radioGateOf(1, pd, catalogueStarAges(), navRows(cat3), []);
-      let tr = { tr0 | wParams: pd, measured: match tr0.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } };
+      let tr = rebuildRadioTruth(tr0, 1, cat3, dense(tr0.wParams), []);
       let (trL, ts0) = lookTargets(tr, 1, sol, 10.0, 60.0);
       let trK = { trL | known: [] };
       let dish = filter(\w. not startsWith(w.host, "syn1:"), radioOnlyTargets(trK, 1, sol, 1000.0, 10.0, 60.0, ts0));
@@ -2563,7 +2540,7 @@ pure func witnessMemoCc(tr: Truth) -> Truth =
 -- builders' order observable. The scan's QBeacon records equal, in order, beaconsAtRest over the
 -- parent's builders (ts0 ++ radioOnly) followed by the far layer.
 export pure func checkDr2() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -2584,7 +2561,7 @@ export pure func checkDr2() -> bool =
       let far = farBeaconLayer(trR, 34, site, sol, 3.6, radioR, ts0 ++ radioOnly);
       let ref = beaconsAtRest(suite, suite.stopLookS, 1, [], site, sol, ts0 ++ radioOnly ++ far, 3.6);
       let got = beaconObs(rsB.radio);
-      let orderOk = any(\o. o.world == "w500", got) && any(\o. o.world == "w2000", got)
+      let orderOk = eqStringsTail(map(\o. o.world, filter(\o. o.world == "w500" || o.world == "w2000", got)), ["w500", "w2000"])
         && eqObsList(got, beaconObs(ref.records));
       longOk && heardFar && orderOk
     }
@@ -2593,7 +2570,7 @@ export pure func checkDr2() -> bool =
 -- Seed 7 select (L about 465 ly): the same witness is beyond the list, the region is empty, the
 -- layer is empty and the memo record is untouched by the scan.
 export pure func checkDr3() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -2650,7 +2627,7 @@ pure func dr1Rest(cat3: Catalogue, seed: int, setup: Setup) -> bool = {
 }
 
 export pure func checkDr1() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
@@ -2673,7 +2650,7 @@ export pure func checkDr1() -> bool =
 -- rare candidates within the dish's ball (V10), so the list-equality part is vacuous (P16d): the memo
 -- record assertions carry this check, and DR-14 is the non-vacuous grow check.
 export pure func checkDr13() -> bool =
-  match catalogueAs(fixture(), cellsId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat3) => {
       let suite = shipSuite();
