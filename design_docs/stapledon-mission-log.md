@@ -7,53 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 176 — 2026-12-15 — Nightly triage, no build: main's nightly now runs out of its 9,000 s bound since loop-lab #546 (`bridge-monitors-test` stopped mid-run, 13 closure names never completed, the loop lab's own `loop-test`/`loop-tui-test` among them); filed as row 7cd, asked as D-196; D-189's re-record list amended for main's D-189 to D-195; judge Sonnet 84 PASS [ADMIN]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved. Main's nightly coverage is the thing at stake: until D-196 is answered, a busy night stops at 9,000 s and checks nothing after that point.
-- **Pick:** the new nightly red, ahead of row 7cc (iteration 175's banked Next). #392 on `a8542e25` (2026-12-15T00:00:33Z) lists 16 red against 15 on `5fddc6c5` (2026-12-14T00:44:52Z), and its rig-check line reads "make test ran over 9000s" where every earlier night read "make test failed (rc 2; bound 9000s)". Gate 1's rule: a red night is fixed forward or triaged first (CLAUDE.md), and iteration 157 set the precedent of putting it ahead of the queue head. Clause map: no routable row moves clause 4.
-- **Preflight / observation:**
-  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire attempt 1. #547 (5 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451` on #523, already reported). Weekly sweep already ran this week (iteration 174).
-  - Inbox: the controlplane Go-cache notice (55 GB, up from 53 GB); nothing on `stapledon_godot`/`mission-stapledon`. Nothing outranks the queue.
-  - Main and CI: origin/main `631bbc31` at Gate 1 (`mission-base.sh record gate1` → `631bbc31…@2026-12-15T00:48:51Z`), fast tier success (`checks=1`). Since iteration 175, main gained the loop-lab merge #546 (`78db8e55`) and ledger rows D-189 to D-195; the queue text on main is unchanged.
-  - Records: the newest log is on PR #532's branch (iteration 175); this record stacks there. No died-mid-flight trace: the driver log shows iteration 175 complete at 19:47:54; the side clones hold no unpushed commits.
-  - Skill: followed the resolved symlink copy (AILANG main checkout). It differs from `origin/dev` in `SKILL.md`, `gate-2-pick.md`, `gate-3-route.md`, `gate-4-record.md` and `gate-5-retro.md` (the other eight resource files match); driver pin `742e731f3`, drift 98.
-- **Measured** (the run's log and its `profile.tsv`/`load.tsv`/`closure.txt` in the Studio's rig-check folder; a clean clone at `631bbc31` with the pinned v1.0.0-rc.5):
-  - The run was cut at the bound: profile span 8,994.6 s, `load.tsv` 21:30:27Z–00:00:06Z. The 16th red, `bridge-monitors-test`, is the target that was running when the bound fired (`gmake: *** [mk/earth-link.mk:165: bridge-monitors-test] Terminated: 15`), not a test failure.
-  - 16 names in the `test` closure have no recipe line in `profile.tsv`; the judge showed three of them (`m5-test`, `ship-demo-smoke`, `voyage-events-test`) are recipe-less aggregates whose prerequisites all ran, so 13 never completed, including `loop-test`, `loop-replay-test`, `loop-tui-test`, `loop-firewall`, `ship-waypoints-test` and `strategy-dock-test`.
-  - `make sim` runs `cd sim && $(AILANG) test --package .`, which now includes #546's 18 `sim/loop/` files. Its test line took 1,708.4 s wall and 3,754.8 s CPU; the `sim` target 2,006.7 s, against 1,498.0 s (`5fddc6c5`) and 1,499.5 s (`4a2a3afe`) in the #392 reports. Night totals before: 8,044.3 s, 7,508.3 s, 7,634.5 s.
-  - The four new test modules on rc.5 at load ~15: `loop_test` 22 tests 113 s, `session_test` 6 tests 33 s, `screens_test` 11 tests 6 s, `draw_test` 11 tests 1 s (153 s, all pass). The judge, at load 22–25: `session_test` 81 s and 91 s, `screens_test` 16 s.
-  - `loop-test` (`mk/loop.mk:13`) repeats `ailang check --package sim` and `ailang test loop/loop_test.ail`, both already in `make sim`.
-  - Host load during the night: mean 24.19, max 60.80 over 300 samples (iteration 135 measured +377 s on `sim` from load alone). Whether a quiet night still fits under 9,000 s is not measured.
-- **Disposition:** no build. The bound is Mark's (`RIG_TEST_S` in `tools/rig_check.sh`, D-126 C 7,200 s, then D-177 A 9,000 s, row 7bc), and the loop-lab files are attended (D-186 and CLAUDE.md "Game loop first" on main). Filed row 7cd and asked D-196: **A** the loop raises the bound to 10,800 s (a 00:30 start could then run to 03:30, 30 min further into the AILANG eval window than D-178 A accepted); **B** the loop-lab session trims the night (e.g. `loop-test` stops repeating `make sim`); **C** no change. Recommendation A, with B as the lasting fix; default C.
-- **Ledger:** main's D-189 to D-195 each read `verdict=fleet`, flip = creation (D-189 `a3ad3fdf`, D-190 `979049db`, D-191 `11b7255b`, D-192 `a8542e25`, D-193 `795d4a71`, D-194 `44afbc83`, D-195 `631bbc31`): attended loop-lab rulings written by the rig's identity, so not acted on (gate 0 (b)); none changes this pick. Main's D-189 now collides with this branch's open D-189, so D-189's re-record request names five ids (D-185 to D-189) and says D-197 onward is free on both (D-196 is this branch's new ask). `mission_decisions.sh --check`: valid, 183 rows.
-- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground; it re-derived C1–C9 from the raw artifacts and wrote `eval_MISSION-ITER-176_record_sonnet.json`. **84 PASS, 0 blocking**, agrees with the no-build disposition, the pick over 7cc and the D-189 amendment. Notes, all applied: F1 the never-started count (16 → 13 completed-or-not); F2 D-196 option A should name D-178's eval window (the judge's 06:15 example is outside that window; the record uses the 00:30 start instead); F3 the module timings are load-15 lower bounds; F4 keep "not measured" beside the recommendation. C4's two comparator totals were not re-derivable by the judge from local artifacts; they come from the #392 report tables.
-- **Routing evidence**
-
-  base=631bbc312f1d67818bd9958f9d10740c211d3e11@2026-12-15T00:48:51Z (Gate 1 `record gate1`). No work branch; record on PR #532's branch from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty (as configured). Resolver output: designer `recipe claude:claude-opus-5-5 declared:provider-pin` (not spawned: no design doc); planner `agent-tool opus fail-closed:no-doc` (not spawned: no build); executor `recipe codex:gpt-6.2-sol declared:provider-pin` (not spawned: no build); evaluator `agent-tool sonnet declared:alias-pin` (spawned).
-
-  The operator's standing request asks for the Agent tool for every role the routing table specifies and makes the evaluator REQUIRED. A no-build triage specifies no designer, planner or executor; the evaluator ran through the Agent tool as the resolver said. No role failed to spawn; no fallback was used; no lane was recorded dead.
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Evaluator `sonnet` (Agent tool): 57,218 tok, 17 tool uses, 311 s; subscription.
-  - Metered total: **$0 of $5**.
-- **CI:** no code change. The record commit goes to draft PR #532's branch (fast tier runs there).
-- **Ruled out:**
-  - Treating `bridge-monitors-test` as a regression: it was killed by the overall bound mid-run, not failed.
-  - Raising the bound or editing `mk/loop.mk`/`Makefile` this fire: the bound is Mark's ruling, the loop-lab files are attended.
-  - Row 7cc this fire: outranked by the nightly; it stays the next headless candidate.
-  - Attributing the whole +509 s on `sim` to #546: the four modules measure 153 s at load 15 and more under load; the rest is unattributed between load and the other `sim/loop/` modules.
-- **Retro:**
-  1. The nightly's "N red" count mixes failures with targets the bound killed. A `Terminated: 15` line names it, but only in the log; the #392 summary lists it as an ordinary red. Worth a separate label in the nightly report (the rig-check tooling is the loop's own, row 7bc's file); noted here, not filed, since D-196 decides whether that file changes at all.
-  2. "No recipe line in `profile.tsv`" is not "never started" for recipe-less aggregates; the judge caught it (F1). Count leaf targets only, or check each aggregate's prerequisites.
-  3. The record branch (#532) has not merged since iteration 158; main now carries eleven attended ledger rows the branch does not, five of them on ids the branch has open. Asked again in D-189.
-  4. Harness share over the last 20 log headlines (157–176, with 173 an orphan credited in 174): 0/20 HARNESS. Bar-moving check: no routable row moves clause 4, so no drift alarm.
-- **Record:**
-  - Charter: STATUS 176 added; STATUS 172 moved to the end of the status archive; row 7cd filed; D-196 added; D-189's re-record list amended; CURRENT GOAL names iteration 176.
-  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
-- **Next:** D-196 decides the nightly bound; with A, the loop raises it next fire. Otherwise row 7cc (a)/(b) (W16-2 test hardening on #544) is the next headless candidate, unless something outranks it; W16-3 M3 stays held on D-189 (default B), W16-4/W16-5 on D-188.
-  - Mark: D-196 (new); D-189 (re-record list amended); D-188; D-187, D-186, D-185, D-180 to D-184 unchanged.
-
 ## 177 — 2026-12-15 — W16-2 M5 BUILT (draft PR #544, plan `682dd265`, code `a937c27d`): the F9 upload wrapper kills the CLI's process group while the leader is still an unreaped zombie, normal-result rows run under a 10 s alarm, the suite fails loudly when the exporter cannot load; judge Sonnet 90 PASS; a pre-existing 1-in-1,000 spurious exit 125 from the `setpgrp` race measured and filed as row 7ce [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved: M5 hardens W16-2 (AC4 robustness, test strength). Wave 16: W16-1 built (M1–M4); W16-2 built (M1–M5); W16-3 M1–M2 built, M3 held on D-189.
@@ -1239,3 +1192,64 @@ Append-only. One entry per iteration, newest at the bottom.
   - LL-21 M2 part 2: S3 (sweepCards, `sweepStepD196`, OR-13), S4a (holeHunt, counselRules, societyRules), S4b (contactRules), S5a/S5b (the `Setup` type to 11 fields, CONTRACT.md, OR-11 wired into play-quick and ci-loop), per `loop-one-rule-set-m2-sprint.md`; then M3 (`destRank`, the old catalogue ids).
   - LL-18 follow-ups; LL-9 and LL-8 follow-ups, WM6, LL-7b; then LL-19, LL-20, LL-10, LL-22, LL-23.
   - Mark: nothing to decide. Current games are unchanged; what is gone is the radiator project (`u`), which D-197 had already removed from current games.
+
+## 196 — 2026-12-20 — LL-21 M2 LANDED (S3, S4a, S4b in PR #566 → `756c2694`; S5a, S5b in PR #567 → `07284c80`, CI green): the last five kernel switches fold (sweepCards, holeHunt, counselRules, societyRules, contactRules), `Setup` shrinks from 22 to 11 fields, and `make loop-one-rule` (OR-11) guards play-quick and CI against a folded switch coming back. Fingerprint `a529491958e80445` and every golden unchanged. Executor agy Neon (all six runs), judge Sonnet 92 PASS and 94 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; nothing routable moves it); clause 5 ongoing. LL-21 M2 is complete; the narrowed AC-7 search went 131 → 0 this fire (193 at `3de0522d`).
+- **Pick:** no allowlisted directive on #547 (37 comments, whole read; no watermark file, DEGRADED whole read) or #523. Inbox: two fleet `harness-resolved` replies (signatures `soft-deny:agy-executor-read_file` and `soft-deny:agy-executor-write_file`, fixed in ailang #2850 `546751490`: the agy recipe now lints directives and prepends a boundary preamble); no queue row carried those tickets, both acknowledged. 195's Next was LL-21 M2 part 2; `play/loop-lab` unmoved at `f5f4309d`, no PR or clone held S3–S5 work. Plan and design from 194/195 (quorum artifact from 194), so no designer, planner or quorum run.
+- **Attended rulings found on main, not yet reflected on this branch:** main's D-230 (= this branch's D-188, answer C), D-231 (= D-189, answer B), D-232 (= D-199, answer B) and D-233 (queue H5, H7, H15 as LL-23), all attended 2026-12-19 (`mission_ledger_provenance.sh` on main: verdict `attended` for all four; flips `432c33e1`, `7d979cd1`, `7c562289`, `2b6eed52`). Iteration 195's base already contained them and its dashboard still listed D-188, D-189 and D-199 as asks: a miss, now corrected. This branch's rows stay OPEN (the loop may not resolve rows) but are no longer asked; rows 7cd, W16-3, W16-4 and W16-5 are tagged with the rulings. Row 7cd (D-232 B: the loop-lab suites leave main's nightly) flipped to routable; Gate 2 rule (d) makes it the pick, but it was found after this fire's pick, so it is next fire's pick.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797753280-70495` attempt 1. Step 6a rc 0, control 4:5, 0 crash notices, 1 old transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). Weekly sweep not due (Sunday; the Monday rotation has not happened since 195).
+  - Skill: `SKILL.md` and 12 of 13 resources identical between origin/dev and the resolved symlink; `gate-3-route.md` differs in the resolved copy (the ailang main checkout); the pin's copy equals origin/dev and was followed.
+  - Main `2b6eed52` (1/1 success); `play/loop-lab` `f5f4309d` (3/3 success). Load 4–9 all fire.
+  - Baseline at `f5f4309d` (pinned v1.0.0): P I X B G W C H J rc 0; AC-7 narrowed 131.
+- **Build** (executor `agy:gemini-4-neon-high`, recipe, `agy-role`, probe `success:true`; google bucket 40 % of the week, pace line 75.4 %; directives linted rc 0 with the #2850 helper and the boundary preamble; workspace `../stapledons-godot-iter196` with the pinned runtime copied inside it):
+  - Run D (S3, 9.3 min, 50 turns): `success:true`; source edits, `sweepOnlyGeneral` guard and its red-first proof, P I B G W X Y green; C, H, J and the VM drill legs **UNINFORMATIVE UNDER SANDBOX**: the workspace's `runtime/cache/registry` held older package versions and agy's HOME hides `~/.ailang/cache`. Controller fix: copied the ten locked packages into the workspace cache (`make loop-hunt-test` green with an empty HOME). Commit `f840e18e`.
+  - Run E (S4a, 16.2 min, 91 turns): first D's VM drills (OR-13 route and pause suppression, captainCards; all killed), then S4a with the `society` guard; all gates green, five drills killed. Commit `a83e9871`.
+  - Run F (S4b, 9.6 min): all gates green; both meffAtRestOnly legs killed. Commit `aabcd89b`.
+  - Run G (S5a, 9.4 min): docs and comments only; pause drill killed. Commit `dfa0f8df`.
+  - Run H (S5b, 12.0 min): `noLegacyBranches`, the 11-field Setup, CONTRACT.md table, changelog, `make loop-one-rule` in play-quick and ci-loop; Z, raw, N, M, L, R, J green; OR-11 (both legs) and recordsCanonicalOnly (both legs) killed. Commit `8bba5035`.
+- **Controller gates** (pinned v1.0.0, outside any sandbox, in `../stapledons-godot-iter196-verify`, one set per commit, logs `/tmp/i196/ctl_<slice>_<sha>/`): P I X Y Zs B G W C H J K S T Q TUI SOL ARCH rc 0 at `f840e18e`, `a83e9871`, `aabcd89b`, `dfa0f8df`, `8bba5035`; at `8bba5035` also Z, N, R, RAW and `loop-views-test` (lateAdopt ok). `play-quick` 482, 484, 475, 428, 449 s; 118 named checks at S3, 117 from S4a on (`holeHuntReplays` merged into `watchRest`). `loop-chart-test` 62/62 every commit. The verify clone's `loop-rules-bump` reported "skipped (no origin/play/loop-lab)" because its origin is the local work clone; CI runs the guard against GitHub.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`; Agent tool, `model=sonnet`, foreground, own clone `../stapledons-godot-iter196-judge`; one session, resumed by name for round 2.
+  - Round 1 at `aabcd89b` (S3–S4b): **92/100 PASS**, 0 blocking, 0 important, 3 nits (positive controls grep different identifiers and match comments; the new guards not yet in a make target, which S5b does; counselHeed checks `heedLife` rather than the full G1 step). Re-ran five drills, all killed. During its background suites it briefly appended and reverted a line in `step.ail` and `society.ail`; the controller's own gates in a separate clone do not depend on its suite verdicts.
+  - Round 2 at `8bba5035` (S5a–S5b): **94/100 PASS**, 2 nits (the `noLegacyBranches` controls do not prove the field regex itself; `loop-one-rule` also runs the three earlier guards, by design). Spot-checked four CONTRACT.md claims against the code; three drills killed. **Round-1 nit 3 withdrawn**: the plan prescribes `heedLife` on the same Life because time advances before heed.
+  - Reports: `.ailang/state/evaluations/eval_R3-LOOP-ONE-RULE-SET-M2-P2_round_{1,2}_sonnet.json`. Judge-independence: cross-vendor (Anthropic judge, Google builder).
+- **Publish / merge:** both under D-211/D-218, no screen moves (goldens identical), so nothing waits for Mark's look. #566: head `aabcd89b`, CI 3/3 success (fast tier 18 min, rest of ci-loop 30 min, loop-test 32 min), base `f5f4309d` unmoved, merge commit `--match-head-commit`, never `--auto` → `756c2694`. #567 (stacked on `aabcd89b`): head `8bba5035`, CI 3/3 success (fast tier 12 min, rest of ci-loop 30 min, loop-test 27 min), → `07284c80`. Patches, commit messages, PR bodies and the PR comment secret-scanned (21 values, 0 hits, control ok); no closing keywords.
+- **Routing evidence**
+
+  base=2b6eed523ba8b2d8a65632df31d307e8d1cdc4f7 (`mission-base.sh record gate1` at 2026-12-20T07:55:52Z). Work in `../stapledons-godot-iter196` on `mission/stapledon-iter196-ll21m2b` (from `play/loop-lab` `f5f4309d`) → #566, then `mission/stapledon-iter196-ll21m2c` (from `aabcd89b`) → #567. Record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Resolver output this fire:
+  - designer: not spawned (approved design, no new or revised doc)
+  - planner: not spawned (195's plan covers S3–S5b)
+  - executor `recipe agy:gemini-4-neon-high declared:provider-pin` — six runs, all `success:true`, no fallback
+  - evaluator `agent-tool sonnet declared:alias-pin` — two rounds, one session
+
+  The operator's standing request asked for every role through the routing table, the evaluator REQUIRED. The executor ran through its provider recipe and the evaluator through the Agent tool; the designer and planner were not needed (no new doc or plan). No role failed to spawn.
+
+  Per-role cost:
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `agy:gemini-4-neon-high`: D 334,154, E 436,229, F 532,236, G 338,231, H 356,841 = 1,997,691 tok; cost_usd 3.25 + 4.79 + 3.68 + 3.13 + 3.52 = 18.37 list-price equivalent (subscription, bucket google; not metered).
+  - Evaluator Agent `sonnet` (99,532 + 120,537 = 220,069 tok; bucket anthropic).
+  - Metered total: **$0 of $5**.
+- **CI:** #566 head `aabcd89b`: 3/3 success. Gate 3b on merge `756c2694` (SHA-pinned push-run poll, 60-minute cap): **completed success** (3/3: fast tier 13 min, rest of ci-loop 33 min, loop-test 38 min); S3–S4b have LANDED. #567 head `8bba5035`: 3/3 success (fast tier 12 min, rest of ci-loop 30 min, loop-test 27 min); merge `07284c80`: **completed success** (3/3: fast tier 13 min, rest of ci-loop 23 min, loop-test 36 min; SHA-pinned push-run poll, 60-minute cap); S5a and S5b have LANDED.
+- **Ruled out:**
+  - Stopping after S4b: load was 4–9, `play-quick` ran in about 8 minutes, and agy finished each slice in 9–16 minutes, so S5a and S5b fitted with their own judge round.
+  - Re-prompting agy after run D's sandbox block: the slice was complete; the gap was the controller's (an unprovisioned package cache), so the next run carried D's VM drills.
+  - Re-recording a golden or re-pinning the fingerprint: nothing moved (OR-12).
+  - Resolving this branch's D-188, D-189 and D-199 by hand: the loop may not resolve rows; main's attended rows are the answer, cited instead.
+  - Local `make loop-test`, `make loop-parity`, `loop-real-chart`, `loop-chart-parity`, `make test`, `make golden`: D-218 and the merge rules (CI runs the loop suites; parity is nightly).
+- **Retro:**
+  1. Lanes: agy Neon finished all six runs this fire (after three fires without a finished run). The difference was the #2850 lint and preamble, a workspace holding everything the run needs (runtime and package cache), and keeping `play-quick` out of the executor's 30-minute budget. The routing FLAG from 195 is answered by data: six of six.
+  2. Instrument (controller): the copied runtime carried a stale package cache; one slice's VM gates were uninformative until the controller copied the locked packages. Next time, provision `runtime/cache/registry` from `sim/ailang.lock` before the first run.
+  3. Ledger: main's attended rulings D-230–D-233 sat unreflected on this branch for one fire. No skill edit: the fix is a habit for this mission's controller. At Gate 0, compare main's RESOLVED rows against this branch's OPEN rows; main's question text carries a "Record branch's D-n" marker, so one grep does it.
+  4. Judge: cross-vendor, two rounds, no fix rounds needed; it withdrew a nit when shown the plan text. One concurrent-mutation slip (editing files while its suites ran) noted.
+  5. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
+- **Record:**
+  - Charter (#532 branch): STATUS 196; STATUS 193 moved to the status archive; CURRENT GOAL names iteration 196; rows 7cd, W16-3, W16-4 and W16-5 tagged with main's attended D-232, D-231 and D-230. No new ask.
+  - On #532: this entry (the oldest live entry moved to the archive to keep 20), the two evaluation JSONs, the dashboard and the index.
+- **Next:**
+  - Row 7cd (D-232 B): trim main's nightly; the loop-lab suites (make test's loop targets, `sim/loop/` inside `make sim`) leave it, since the loop nightly on `play/loop-lab` (D-218) already runs them; the 9,000 s bound (D-177) stays. Headless; on `main`.
+  - LL-21 M3 (`destRank`, the old catalogue ids: a kernel bump and a re-pin, per the design).
+  - LL-23 (D-233: H5, H7, H15; H7's card line waits for Mark's look before play); LL-18 follow-ups; LL-9 and LL-8 follow-ups, WM6, LL-7b; then LL-19, LL-20, LL-10, LL-22.
+  - Mark: nothing to decide. Current games are unchanged.

@@ -1,0 +1,34 @@
+{
+ "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+ "round": 1,
+ "evaluator": "sonnet",
+ "commits_judged": ["f840e18e", "a83e9871", "aabcd89b"],
+ "score": 92,
+ "verdict": "PASS",
+ "findings": [
+  {"severity": "nit", "file": "tools/loop_one_rule.sh", "line": 68, "summary": "sweepOnlyGeneral and society positive controls name identifiers other than the forbidden ones, and match comments too", "evidence": "Controls (sweepRun, lensSweepWith; scalarAt, societySupportAt) prove the file is present and non-empty, not that the forbidden-name regex fires. I planted '-- sweptNow' in step.ail and '-- effectiveSigma' in society.ail and both guards failed (rc 1), and a misspelled control also failed, so there is no vacuous pass today. A reader who deletes a control would not be caught."},
+  {"severity": "nit", "file": "tools/loop_one_rule.sh", "line": 1, "summary": "New guards sweepOnlyGeneral and society are not yet wired into any make target", "evidence": "git grep shows no mk/ reference. The plan defers wiring to S5b (H), so this is expected, but until then the guards only run when invoked by hand."},
+  {"severity": "nit", "file": "sim/loop/counsel_test.ail", "line": 195, "summary": "counselHeed's independent trust and population check runs on heedLife(s.life,...), not on the full G1 step", "evidence": "The plan asks for this because time advances before heed and would confound the comparison. The check does cover trust +/-2 clamped, applyBind departments at 40 per mille, and apprentice mapped to shipborn. The real step is covered only by the 'counsel' event assertion."}
+ ],
+ "checks_run": [
+  {"command": "git diff 3de0522d..aabcd89b -- sim/loop/types.ail kernelVersion/rulesFingerprint; tests/ fixtures diff", "rc": 0, "result": "kernelVersion loop-kernel-0.2.0 and fingerprint a529491958e80445 byte-identical to 3de0522d; no tests/ fixture changes; types.ail diff vs f5f4309d is comment-only"},
+  {"command": "make loop-canon-golden", "rc": 0, "result": "ok (743 transcript lines, 7 run lines identical)"},
+  {"command": "make loop-hunt-test", "rc": 0, "result": "ok (14 named checks)"},
+  {"command": "make loop-counsel-test", "rc": 0, "result": "counsel-ok, counselVersioned removed, counselHeed ok"},
+  {"command": "make loop-society-test", "rc": 0, "result": "ok (strict VM)"},
+  {"command": "make loop-landing-test", "rc": 0, "result": "7 passed, contactVersioned removed, meffAtRestOnly ok"},
+  {"command": "make loop-firewall", "rc": 0, "result": "PASS, 63 controls caught"},
+  {"command": "ailang run --bytecode --strict-bytecode --package-dir sim --entry loopVm --args-json 0 sim/loop/loop_test.ail", "rc": 0, "result": "loop-ok (sweepOnlyGeneral, captainCards, holeSurvey and the rest all ok)"},
+  {"command": "sh tools/loop_one_rule.sh {sweepOnlyGeneral,society,noBuildProject,fingerprintStable}", "rc": 0, "result": "all ok; negative controls (planted sweptNow, planted effectiveSigma, misspelled control) all fail rc 1"},
+  {"command": "git grep sweepCards|holeHunt|counselRules|societyRules|contactRules|sweepStepD196|effectiveSigma|useFactions|*RulesNow|sweptNow in sim mk tools", "rc": 0, "result": "only the Setup fields (types.ail), record.ail differingFields, the recordsCanonicalOnly test and the source-guard patterns remain, all deferred to S5b. No readers, no dead branches."},
+  {"command": "make play-quick", "rc": null, "result": "not run; loopVm, counselVm and the type checks were run individually instead"}
+ ],
+ "drills": [
+  {"mutation": "heed.ail counselBefore: always None (live G1 advice removed)", "check": "counselHeed (and counselTwinTruth)", "killed": true, "evidence": "make loop-counsel-test printed counselTwinTruth BAD, counselHeed BAD, counsel-BAD (/tmp/i196/judge/drill_heed1.txt)"},
+  {"mutation": "heed.ail heedLife: taken advisors' trust does not move", "check": "counselHeed independent trust check", "killed": true, "evidence": "counselHeed BAD, counsel-BAD (drill_heed2.txt)"},
+  {"mutation": "step.ail pauseSweep: plain Council(d) without the stop option", "check": "sweepOnlyGeneral (m2Drill)", "killed": true, "evidence": "sweepOnlyGeneral FAIL; baseline ok (drill_or13_pause.txt)"},
+  {"mutation": "step.ail baseState: ageing forced false", "check": "captainCards (m2Drill)", "killed": true, "evidence": "captainCards FAIL (drill_captain.txt)"},
+  {"mutation": "landing.ail validateMeffChange: Err for a docked phase", "check": "meffAtRestOnly (also meffCeiling)", "killed": true, "evidence": "meffCeiling FAIL, meffAtRestOnly FAIL, landing-FAIL (drill_meff.txt)"}
+ ],
+ "notes": "Production folds are complete and behaviour-preserving. The sweep path now has one route (sweepRun), with the lensSweep import, sweptNow and sweepStepD196 gone. Contact version arguments are removed from all four validators and the three step guards. counselRulesNow, societyRules selectors and effectiveSigma are gone. Ageing is now setup.life, which is identical to the old sweepCards && life for the canon default. Deleted checks (contactVersioned, counselVersioned, societyRulesVersioning, holeHuntReplays, the old/keptOld comparisons, the sweepCards false halves) pinned old-rule behaviour. Current-behaviour witnesses were moved: the H1 replay into watchRest, the default mass and orbit and canonical W replay into meffAtRestOnly, the moving-hole assertion into the live G2 pause. Expected values are derived (the trust +/-2 clamp, the applyBind binding), not copied from output. The one unrecoverable loss is the old holeSurvey 'lived' leg, which sweepOnlyGeneral covers (pause, resume, continue cost (1-done)*full). I briefly appended and reverted a line in step.ail and society.ail while the suites were running in the background to test the guards. All suites passed, and git status in the clone is clean (0 changes). Mutation drills for watchRest, society-in-source, meffAtRestOnly leg 2 and counselHeed beyond the two legs run were not repeated, and the executor's evidence for them was not independently verified."
+}

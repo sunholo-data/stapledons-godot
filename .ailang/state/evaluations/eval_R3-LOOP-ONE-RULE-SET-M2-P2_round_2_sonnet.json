@@ -1,0 +1,32 @@
+{
+ "sprint_id": "R3-LOOP-ONE-RULE-SET-M2",
+ "round": 2,
+ "evaluator": "sonnet",
+ "commits_judged": ["dfa0f8df", "8bba5035"],
+ "score": 94,
+ "verdict": "PASS",
+ "findings": [
+  {"severity": "nit", "file": "tools/loop_one_rule.sh", "line": 119, "summary": "noLegacyBranches positive controls prove the grep can see testDilemmaAt and setup.opening, not the forbidden-field regex", "evidence": "The forbidden-field regex is shown live only by planting: appending '-- x.setup.holeHunt' to step.ail made make loop-one-rule fail with the hit. The controls themselves are real: a fully misspelled testDilemmaAt control fails rc 1. A half-misspelled control still passed through the second alternative, so the control is redundant by design rather than vacuous."},
+  {"severity": "nit", "file": "mk/loop.mk", "line": 29, "summary": "loop-one-rule also runs the X/Y/Zs sub-guards inside noLegacyBranches", "evidence": "This is the plan's intent, since Z runs X, Y and Zs. It means the CI target does more than the name suggests. It is read-only, does not call fingerprintStable or the base comparison, and is wired into both play-quick and ci-loop."}
+ ],
+ "checks_run": [
+  {"command": "git diff aabcd89b dfa0f8df -- '*.ail' (non-comment +/- lines)", "rc": 0, "result": "empty: S5a touched only comments and docs (CONTRACT.md, types.ail, life.ail comments)"},
+  {"command": "CONTRACT.md spot-checks against step.ail", "rc": 0, "result": "Confirmed in code: stopOption label 'Stop the sweep here (N% swept)'; id stop_sweep:<key>; pauseSweep appends it last; pausedSweepOf reads it back; Setup.stars set by newGameIn (cat.id); 300 K radiatorK with a reserved hotRadiatorsAt None; the ageing rule from round 1 (setup.life)"},
+  {"command": "Setup type field order", "rc": 0, "result": "setupId, universe, earthClockYears, endAge, maxCandidates, testDilemmaAt, life, destRank, opening, difficulty, stars: 11 fields in the plan's order"},
+  {"command": "kernelVersion/rulesFingerprint and tests/ diff vs 3de0522d", "rc": 0, "result": "loop-kernel-0.2.0 and a529491958e80445 unchanged; no tests/ changes"},
+  {"command": "plan Z search (narrowed)", "rc": 0, "result": "0 lines; controls present; raw search without the loop-far- exclusion returns exactly the seven mk/loop-chart.mk loop-far-beacons lines"},
+  {"command": "make loop-canon-golden", "rc": 0, "result": "ok (743 lines, 7 run lines identical)"},
+  {"command": "make loop-replay-test", "rc": 0, "result": "replay-ok seeds 7 and 11"},
+  {"command": "make loop-firewall", "rc": 0, "result": "PASS, 63 controls caught"},
+  {"command": "make loop-one-rule", "rc": 0, "result": "noBuildProject, sweepOnlyGeneral, society, noLegacyBranches all ok"},
+  {"command": "ailang run ... --entry loopVm sim/loop/loop_test.ail", "rc": 0, "result": "loop-ok"},
+  {"command": "mk/loop.mk wiring review", "rc": 0, "result": "play-quick and ci-loop depend on loop-one-rule (noLegacyBranches only); neither fingerprintStable nor a raw base comparison runs in CI"},
+  {"command": "make play-quick", "rc": null, "result": "not run; loopVm was run directly and loop-rules-bump is read-only"}
+ ],
+ "drills": [
+  {"mutation": "plant '-- x.setup.holeHunt' in step.ail", "check": "make loop-one-rule (noLegacyBranches)", "killed": true, "evidence": "FAIL noLegacyBranches found folded setup fields or readers: sim/loop/step.ail:1665 (/tmp/i196/judge/drill_or11.txt)"},
+  {"mutation": "scratch checker with the testDilemmaAt control misspelled in both alternatives", "check": "noLegacyBranches positive control", "killed": true, "evidence": "FAIL positive control failed: not found (rc 1)"},
+  {"mutation": "record.ail differingFields: drop the life difference", "check": "recordsCanonicalOnly (m2Drill)", "killed": true, "evidence": "recordsCanonicalOnly FAIL; restored file gives ok (drill_rco.txt); git diff clean afterwards"}
+ ],
+ "notes": "S5a is documentation only and its CONTRACT claims match the running kernel. S5b is atomic and clean: record.ail, the Setup type, defaultSetup, holeSetupOf and recordsCanonicalOnly lost exactly the removed fields, and the quiet-hook life case, the endAge and the remaining rejections stay. The sub-guards switched from exit 0 to return 0 so noLegacyBranches can compose them, with no change in standalone behaviour. Round-1 nit 3 (counselHeed checks heedLife, not the full G1 step) is WITHDRAWN: the plan's S4a text says time advances before heed, so comparing the whole G1 step to pre-trip trust confounds crew changes, and prescribes heedLife on the same Life. I could not run the plan's G/H drills beyond the three above, and did not run the executor's rows on pause-in-S5a or 'Reinsert beacons'."
+}

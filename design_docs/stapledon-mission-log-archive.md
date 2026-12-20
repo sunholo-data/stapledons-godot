@@ -7724,3 +7724,50 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
   - On #532: the two evaluation JSONs, this log entry, the dashboard and the index.
 - **Next:** D-189 decides W16-3 M3/M4; D-188 (record-branch id) decides W16-4/W16-5. With both unanswered and the nightly rows waiting on D-183/D-184/D-187, the next fires have little routable headless work beyond row 7cc and 7bz (b)/(c); the loop takes 7cc (a)/(b) next only if nothing outranks it.
   - Mark: D-189 (and re-record main's D-185 to D-188 under new ids); D-188; D-187, D-186, D-185, D-180 to D-184 unchanged.
+
+## 176 — 2026-12-15 — Nightly triage, no build: main's nightly now runs out of its 9,000 s bound since loop-lab #546 (`bridge-monitors-test` stopped mid-run, 13 closure names never completed, the loop lab's own `loop-test`/`loop-tui-test` among them); filed as row 7cd, asked as D-196; D-189's re-record list amended for main's D-189 to D-195; judge Sonnet 84 PASS [ADMIN]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved. Main's nightly coverage is the thing at stake: until D-196 is answered, a busy night stops at 9,000 s and checks nothing after that point.
+- **Pick:** the new nightly red, ahead of row 7cc (iteration 175's banked Next). #392 on `a8542e25` (2026-12-15T00:00:33Z) lists 16 red against 15 on `5fddc6c5` (2026-12-14T00:44:52Z), and its rig-check line reads "make test ran over 9000s" where every earlier night read "make test failed (rc 2; bound 9000s)". Gate 1's rule: a red night is fixed forward or triaged first (CLAUDE.md), and iteration 157 set the precedent of putting it ahead of the queue head. Clause map: no routable row moves clause 4.
+- **Preflight / observation:**
+  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire attempt 1. #547 (5 comments) and #523 (34) read whole (no watermark files): 0 allowlisted directives. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451` on #523, already reported). Weekly sweep already ran this week (iteration 174).
+  - Inbox: the controlplane Go-cache notice (55 GB, up from 53 GB); nothing on `stapledon_godot`/`mission-stapledon`. Nothing outranks the queue.
+  - Main and CI: origin/main `631bbc31` at Gate 1 (`mission-base.sh record gate1` → `631bbc31…@2026-12-15T00:48:51Z`), fast tier success (`checks=1`). Since iteration 175, main gained the loop-lab merge #546 (`78db8e55`) and ledger rows D-189 to D-195; the queue text on main is unchanged.
+  - Records: the newest log is on PR #532's branch (iteration 175); this record stacks there. No died-mid-flight trace: the driver log shows iteration 175 complete at 19:47:54; the side clones hold no unpushed commits.
+  - Skill: followed the resolved symlink copy (AILANG main checkout). It differs from `origin/dev` in `SKILL.md`, `gate-2-pick.md`, `gate-3-route.md`, `gate-4-record.md` and `gate-5-retro.md` (the other eight resource files match); driver pin `742e731f3`, drift 98.
+- **Measured** (the run's log and its `profile.tsv`/`load.tsv`/`closure.txt` in the Studio's rig-check folder; a clean clone at `631bbc31` with the pinned v1.0.0-rc.5):
+  - The run was cut at the bound: profile span 8,994.6 s, `load.tsv` 21:30:27Z–00:00:06Z. The 16th red, `bridge-monitors-test`, is the target that was running when the bound fired (`gmake: *** [mk/earth-link.mk:165: bridge-monitors-test] Terminated: 15`), not a test failure.
+  - 16 names in the `test` closure have no recipe line in `profile.tsv`; the judge showed three of them (`m5-test`, `ship-demo-smoke`, `voyage-events-test`) are recipe-less aggregates whose prerequisites all ran, so 13 never completed, including `loop-test`, `loop-replay-test`, `loop-tui-test`, `loop-firewall`, `ship-waypoints-test` and `strategy-dock-test`.
+  - `make sim` runs `cd sim && $(AILANG) test --package .`, which now includes #546's 18 `sim/loop/` files. Its test line took 1,708.4 s wall and 3,754.8 s CPU; the `sim` target 2,006.7 s, against 1,498.0 s (`5fddc6c5`) and 1,499.5 s (`4a2a3afe`) in the #392 reports. Night totals before: 8,044.3 s, 7,508.3 s, 7,634.5 s.
+  - The four new test modules on rc.5 at load ~15: `loop_test` 22 tests 113 s, `session_test` 6 tests 33 s, `screens_test` 11 tests 6 s, `draw_test` 11 tests 1 s (153 s, all pass). The judge, at load 22–25: `session_test` 81 s and 91 s, `screens_test` 16 s.
+  - `loop-test` (`mk/loop.mk:13`) repeats `ailang check --package sim` and `ailang test loop/loop_test.ail`, both already in `make sim`.
+  - Host load during the night: mean 24.19, max 60.80 over 300 samples (iteration 135 measured +377 s on `sim` from load alone). Whether a quiet night still fits under 9,000 s is not measured.
+- **Disposition:** no build. The bound is Mark's (`RIG_TEST_S` in `tools/rig_check.sh`, D-126 C 7,200 s, then D-177 A 9,000 s, row 7bc), and the loop-lab files are attended (D-186 and CLAUDE.md "Game loop first" on main). Filed row 7cd and asked D-196: **A** the loop raises the bound to 10,800 s (a 00:30 start could then run to 03:30, 30 min further into the AILANG eval window than D-178 A accepted); **B** the loop-lab session trims the night (e.g. `loop-test` stops repeating `make sim`); **C** no change. Recommendation A, with B as the lasting fix; default C.
+- **Ledger:** main's D-189 to D-195 each read `verdict=fleet`, flip = creation (D-189 `a3ad3fdf`, D-190 `979049db`, D-191 `11b7255b`, D-192 `a8542e25`, D-193 `795d4a71`, D-194 `44afbc83`, D-195 `631bbc31`): attended loop-lab rulings written by the rig's identity, so not acted on (gate 0 (b)); none changes this pick. Main's D-189 now collides with this branch's open D-189, so D-189's re-record request names five ids (D-185 to D-189) and says D-197 onward is free on both (D-196 is this branch's new ask). `mission_decisions.sh --check`: valid, 183 rows.
+- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground; it re-derived C1–C9 from the raw artifacts and wrote `eval_MISSION-ITER-176_record_sonnet.json`. **84 PASS, 0 blocking**, agrees with the no-build disposition, the pick over 7cc and the D-189 amendment. Notes, all applied: F1 the never-started count (16 → 13 completed-or-not); F2 D-196 option A should name D-178's eval window (the judge's 06:15 example is outside that window; the record uses the 00:30 start instead); F3 the module timings are load-15 lower bounds; F4 keep "not measured" beside the recommendation. C4's two comparator totals were not re-derivable by the judge from local artifacts; they come from the #392 report tables.
+- **Routing evidence**
+
+  base=631bbc312f1d67818bd9958f9d10740c211d3e11@2026-12-15T00:48:51Z (Gate 1 `record gate1`). No work branch; record on PR #532's branch from `../stapledons-godot-iter158`.
+
+  Driver routing note: empty (as configured). Resolver output: designer `recipe claude:claude-opus-5-5 declared:provider-pin` (not spawned: no design doc); planner `agent-tool opus fail-closed:no-doc` (not spawned: no build); executor `recipe codex:gpt-6.2-sol declared:provider-pin` (not spawned: no build); evaluator `agent-tool sonnet declared:alias-pin` (spawned).
+
+  The operator's standing request asks for the Agent tool for every role the routing table specifies and makes the evaluator REQUIRED. A no-build triage specifies no designer, planner or executor; the evaluator ran through the Agent tool as the resolver said. No role failed to spawn; no fallback was used; no lane was recorded dead.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Evaluator `sonnet` (Agent tool): 57,218 tok, 17 tool uses, 311 s; subscription.
+  - Metered total: **$0 of $5**.
+- **CI:** no code change. The record commit goes to draft PR #532's branch (fast tier runs there).
+- **Ruled out:**
+  - Treating `bridge-monitors-test` as a regression: it was killed by the overall bound mid-run, not failed.
+  - Raising the bound or editing `mk/loop.mk`/`Makefile` this fire: the bound is Mark's ruling, the loop-lab files are attended.
+  - Row 7cc this fire: outranked by the nightly; it stays the next headless candidate.
+  - Attributing the whole +509 s on `sim` to #546: the four modules measure 153 s at load 15 and more under load; the rest is unattributed between load and the other `sim/loop/` modules.
+- **Retro:**
+  1. The nightly's "N red" count mixes failures with targets the bound killed. A `Terminated: 15` line names it, but only in the log; the #392 summary lists it as an ordinary red. Worth a separate label in the nightly report (the rig-check tooling is the loop's own, row 7bc's file); noted here, not filed, since D-196 decides whether that file changes at all.
+  2. "No recipe line in `profile.tsv`" is not "never started" for recipe-less aggregates; the judge caught it (F1). Count leaf targets only, or check each aggregate's prerequisites.
+  3. The record branch (#532) has not merged since iteration 158; main now carries eleven attended ledger rows the branch does not, five of them on ids the branch has open. Asked again in D-189.
+  4. Harness share over the last 20 log headlines (157–176, with 173 an orphan credited in 174): 0/20 HARNESS. Bar-moving check: no routable row moves clause 4, so no drift alarm.
+- **Record:**
+  - Charter: STATUS 176 added; STATUS 172 moved to the end of the status archive; row 7cd filed; D-196 added; D-189's re-record list amended; CURRENT GOAL names iteration 176.
+  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
+- **Next:** D-196 decides the nightly bound; with A, the loop raises it next fire. Otherwise row 7cc (a)/(b) (W16-2 test hardening on #544) is the next headless candidate, unless something outranks it; W16-3 M3 stays held on D-189 (default B), W16-4/W16-5 on D-188.
+  - Mark: D-196 (new); D-189 (re-record list amended); D-188; D-187, D-186, D-185, D-180 to D-184 unchanged.
