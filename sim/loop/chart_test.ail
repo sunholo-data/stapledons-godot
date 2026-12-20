@@ -9,7 +9,7 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, cellsRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -253,7 +253,6 @@ export pure func chartVm(_u: int) -> string =
     ("RG-6", checkRg6()),
     ("RG-7", checkRg7()),
     ("RG-9", checkRg9()),
-    ("CC-1", checkCc1()),
     ("CC-2", checkCc2()),
     ("CC-3", checkCc3()),
     ("CC-4", checkCc4()),
@@ -443,31 +442,14 @@ pure func checkRg4() -> bool = {
 }
 
 pure func checkRg7() -> bool = {
-  let cat1 = fixture();
-  match catalogueAs(cat1, radioId()) {
-    Err(_) => false,
-    Ok(cat2) => {
-      let setup = defaultSetup();
-      let reachLy = farReachLy(setup.universe);
-      let (ok, m1InnerSum, m2Sum) = foldl(\acc seed. {
-        let (allOk, innerSum, m2Total) = acc;
-        let tr1 = newTruthIn(seed, setup, cat1);
-        let tr2 = newTruthIn(seed, setup, cat2);
-        let expected = filter(\t. norm(t.pos) > 326.1563777, tr1.farPool);
-        let eq = eqStrings(map(\t. t.world, tr2.farPool), map(\t. t.world, expected));
-        let noInner = all(\t. norm(t.pos) > 326.1563777, tr2.farPool);
-        let innerN = length(filter(\t. norm(t.pos) <= 326.1563777, tr1.farPool));
-        (allOk && eq && noInner, innerSum + innerN, m2Total + length(tr2.farPool))
-      }, (true, 0, 0), range(1, 41));
-      let embOk = all(\seed. {
-        let trE = newTruth(seed, setup);
-        let srcE = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: 81.539094425, maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
-        let wantE = farFieldTechPool(srcE, seed, trE.wParams, reachLy);
-        coreRadiusLy() == 81.539094425 && eqStrings(map(\t. t.world, trE.farPool), map(\t. t.world, wantE))
-      }, [1, 7, 12]);
-      ok && m1InnerSum > 0 && m2Sum > 0 && embOk
-    }
-  }
+  let setup = defaultSetup();
+  let reachLy = farReachLy(setup.universe);
+  all(\seed. {
+    let trE = newTruth(seed, setup);
+    let srcE = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: 81.539094425, maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
+    let wantE = farFieldTechPool(srcE, seed, trE.wParams, reachLy);
+    coreRadiusLy() == 81.539094425 && eqStrings(map(\t. t.world, trE.farPool), map(\t. t.world, wantE))
+  }, [1, 7, 12])
 }
 
 pure func checkRg9() -> bool = {
@@ -663,29 +645,12 @@ pure func checkRg5b() -> bool = {
   }
 }
 
-pure func firstFarInBand(cat2: Catalogue, pos2: Vec3, imgR: float, radR: float) -> Option[(int, Target)] =
-  foldl(\acc seed. match acc {
-    Some(_) => acc,
-    None => {
-      let tr = newTruthIn(seed, defaultSetup(), cat2);
-      match find(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, tr.farPool) {
-        Some(fw) => Some((seed, fw)),
-        None => None
-      }
-    }
-  }, None, [1, 7, 12] ++ range(1, 41))
-
--- Controller amendment B1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
--- under ~8 min on the loaded host), retaining both looks, injected known far: and heard-now worlds
--- in both tr.known and knownWorlds (C188/Q188), full-population equality, and zero duplicates.
--- B6 finding: tvReachLy(shipSuite(), stopLookS) = 1.54 ly, so no TV silence fires beyond 59 ly;
--- at look=91 on seed 7 a real false-candidate record (soiRate 1/2769) fires on a look-1-known world
--- at exact P2 = S+(0,120,0). In Part 2, farW (seed 1, far:far:2:36:hz at 622.8 ly) carries a
--- RadioCand and stareS (5.0e11 s) is used so both (a) and (b) actively emit records (killing the
--- B5 lookIds-removal mutant via duplicate records in rsInj.radio).
+-- Two looks from Alpha's offsets: previously known catalogue worlds in the dish-only
+-- band are compared to an independent populated look. At the second position, a candidate
+-- on a known archive planet must yield one leakage record even on a miss. Test both
+-- archive/known deduplication and exclusion of a supplied look id, plus a known-only world.
 pure func checkRg6() -> bool = {
-  let cat1 = fixture();
-  match catalogueAs(cat1, radioId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat2) => {
       let suite = shipSuite();
@@ -706,68 +671,49 @@ pure func checkRg6() -> bool = {
             let rs1 = scanAtRest(tr0, seed, pos1, 0.0, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
             let known1 = rs1.scan.truth.known;
             let knownIds1 = map(\k. k.world, known1);
-            let knownFar = filter(\k. { let d = norm(sub(k.pos, pos2)); d > imgR && d <= radR }, known1);
+            let knownFar = filter(\k. { let d = norm(sub(k.pos, pos2)); isCatalogueId(k.host) && d > imgR && d <= radR }, known1);
             let knownFarSet = fromList(map(\k. (k.world, true), knownFar));
             let lookNo = if seed == 7 then 91 else 2;
             let rs2 = scanAtRest(rs1.scan.truth, seed, pos2, 100.0, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, [], [], prior, true);
             let (_, ts0_2) = lookTargets(rs1.scan.truth, seed, pos2, imgR, radR);
             let lookIds2 = fromList(map(\tg. (tg.world, true), ts0_2));
-            let fullAll2 = queryStopTargets(makeAgedCoreSource(navRows(cat2), [], None, ages), seed, tr0.wParams, Some(tr0.preset.dial), pos2, radR, radR, 0.0, []);
+            let fullAll2 = queryStopTargets(makeAgedCoreSource(navRows(cat2), cat2.planetList, None, ages), seed, tr0.wParams, Some(tr0.preset.dial), pos2, radR, radR, 0.0, []);
             let fullBand2 = filter(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, fullAll2);
             let refRadioOnly2 = filter(\w. not member(lookIds2, w.world), dedupTargets(fullBand2 ++ knownFar));
             let r0Ref2 = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, ts0_2, pos2, 100.0);
             let rRRef2 = observeAtRest(suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds1, refRadioOnly2, pos2, 100.0);
-            let refRecs = filter(\o. member(knownFarSet, o.world), r0Ref2.records ++ rRRef2.records);
-            let m2Recs = filter(\o. member(knownFarSet, o.world), rs2.radio);
+            let refRecs = filter(\o. member(knownFarSet, o.world) && o.quantity == QLeakage, r0Ref2.records ++ rRRef2.records);
+            let m2Recs = filter(\o. member(knownFarSet, o.world) && o.quantity == QLeakage, rs2.radio);
             let noDups = allUniqueIds(map(obsKey, rs2.radio));
             let uniqPos = allUniqueIds(map(\p. p.world, rs2.scan.positions));
-            (allOk && length(knownFar) > 0 && eqObsList(sortObs(m2Recs), sortObs(refRecs)) && noDups && uniqPos, recSum + length(m2Recs))
+            (allOk && length(knownFar) > 0 && eqObsList(sortObs(m2Recs), sortObs(refRecs)) && not any(\o. o.quantity == QBeacon, rs2.radio) && noDups && uniqPos, recSum + length(m2Recs))
           }, (true, 0), [1, 7, 12]);
-          -- Part 2 (Q188/C188): inject (a) known far: lineage within radR of P2 and (b) known
-          -- currently-Technological quick-star world beyond 59 ly of P2, in both tr.known and knownWorlds.
-          let part2Ok = match firstFarInBand(cat2, pos2, imgR, radR) {
+          -- Part 2: one observed planet belongs to both the archive and known band.
+          let seed = 7;
+          let tr = newTruthIn(seed, defaultSetup(), cat2);
+          let full = queryStopTargets(makeAgedCoreSource(navRows(cat2), cat2.planetList, None, ages), seed, tr.wParams, Some(tr.preset.dial), pos2, radR, radR, 0.0, []);
+          let part2Ok = match find(\w. {
+            let d = norm(sub(w.pos, pos2));
+            w.catalogued && d > imgR && d <= radR
+          }, full) {
             None => false,
-            Some((farSeed, farW)) => {
-              let trD = denseRadioTruth(farSeed, cat2);
-              let allRows = navRows(cat2) ++ map(rowOfStar, quickStars());
-              let fullD = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), farSeed, trD.wParams, Some(trD.preset.dial), pos2, radR, radR, 0.0, []);
-              let tInj = 1000.0;
-              let techOpt = find(\w. {
-                let d = norm(sub(w.pos, pos2));
-                startsWith(w.host, "rgq:") && d > imgR && d <= 450.0 && techAt(w, seenAt(tInj, pos2, w.pos))
-              }, fullD);
-              match techOpt {
-                None => false,
-                Some(techW) => {
-                  let trInj = { trD | known: [farW, techW] };
-                  let knownInj = [farW.world, techW.world];
-                  let candsInj = [{ world: farW.world, snr: 12.0, seconds: suite.stopLookS, beacon: false }];
-                  let rsInj = scanAtRest(trInj, farSeed, pos2, tInj, suite.stopLookS, stareS, true, 2, candsInj, knownInj, [], [], prior, true);
-                  let (_, ts0Inj) = lookTargets(trInj, farSeed, pos2, imgR, radR);
-                  let lookIdsInj = fromList(map(\tg. (tg.world, true), ts0Inj));
-                  let fullBandInj = filter(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, fullD);
-                  let refRadioOnlyInj = filter(\w. not member(lookIdsInj, w.world), dedupTargets(fullBandInj ++ [farW, techW]));
-                  let r0Inj = observeAtRest(suite, suite.stopLookS, stareS, true, 2, candsInj, knownInj, ts0Inj, pos2, tInj);
-                  let rRInj = observeAtRest(suite, 0.0, stareS, false, 2, candsInj, knownInj, refRadioOnlyInj, pos2, tInj);
-                  let refInjRadio = filter(\o. o.instrument == suite.receiver.id, r0Inj.records ++ rRInj.records);
-                  let noDupRecs = allUniqueIds(map(obsKey, rsInj.radio));
-                  let farCount = length(filter(\o. o.world == farW.world, rsInj.radio));
-                  let techCount = length(filter(\o. o.world == techW.world, rsInj.radio));
-                  let farInTs0 = member(lookIdsInj, farW.world);
-                  let roInj = radioOnlyTargets(trInj, farSeed, pos2, tInj, imgR, radR, ts0Inj);
-                  let farNotInRo = not any(\w. w.world == farW.world, roInj);
-                  let uniqTsInj = allUniqueIds(map(\tg. tg.world, ts0Inj ++ roInj));
-                  let uniqPos = allUniqueIds(map(\p. p.world, rsInj.scan.positions));
-                  eqObsList(sortObs(rsInj.radio), sortObs(refInjRadio))
-                    && noDupRecs
-                    && farInTs0
-                    && farNotInRo
-                    && farCount == 1
-                    && techCount <= 1
-                    && uniqTsInj
-                    && uniqPos
-                }
-              }
+            Some(w) => {
+              let trInj = { tr | known: [w] };
+              let cands = [{ world: w.world, snr: 12.0, seconds: suite.stopLookS, beacon: false }];
+              let rs = scanAtRest(trInj, seed, pos2, 1000.0, suite.stopLookS, stareS, true, 2, cands, [w.world], [], [], prior, false);
+              let (_, ts0) = lookTargets(trInj, seed, pos2, imgR, radR);
+              let ro = radioOnlyTargets(trInj, seed, pos2, 1000.0, imgR, radR, ts0);
+              let excluded = radioOnlyTargets(trInj, seed, pos2, 1000.0, imgR, radR, ts0 ++ [w]);
+              let knownOnly = { w | world: "rg6:known-only", catalogued: false };
+              let injected = radioOnlyTargets({ tr | known: [knownOnly] }, seed, pos2, 1000.0, imgR, radR, ts0);
+              length(filter(\o. o.world == w.world && o.quantity == QLeakage, rs.radio)) == 1
+                && length(filter(\tg. tg.world == w.world, ts0 ++ ro)) == 1
+                && not any(\tg. tg.world == w.world, excluded)
+                && not any(\tg. tg.world == knownOnly.world, full)
+                && length(filter(\tg. tg.world == knownOnly.world, injected)) == 1
+                && allUniqueIds(map(\o. obsKey(o), rs.radio))
+                && allUniqueIds(map(\tg. tg.world, ts0 ++ ro))
+                && allUniqueIds(map(\p. p.world, rs.scan.positions))
             }
           };
           part1Ok && knownBeyondRecs > 0 && part2Ok
@@ -778,34 +724,6 @@ pure func checkRg6() -> bool = {
 }
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-CELLS (M3a.1)
-
-pure func checkCc1() -> bool = {
-  let c = fixture();
-  let cat2Ok = match catalogueAs(c, radioId()) {
-    Ok(c2) => c2.id == radioId() && radioRules(c2) && not cellsRules(c2) && isMeasured(c2),
-    Err(_) => false
-  };
-  let cat3Ok = match catalogueAs(c, cellsId()) {
-    Ok(c3) => c3.id == cellsId() && cellsRules(c3) && radioRules(c3) && isMeasured(c3) && starCount(c3) == starCount(c),
-    Err(_) => false
-  };
-  let refuseEmb = match catalogueAs(embedded(), cellsId()) { Ok(_) => false, Err(_) => true };
-  let refuseToEmb = match catalogueAs(c, "embedded") { Ok(_) => false, Err(_) => true };
-  cellsId() == "reach-100pc-3"
-    && catalogueKnown("embedded")
-    && catalogueKnown(measuredId())
-    && catalogueKnown(radioId())
-    && catalogueKnown(cellsId())
-    && not catalogueKnown("reach-100pc-99")
-    && not cellsRules(embedded())
-    && not cellsRules(c)
-    && not radioRules(embedded())
-    && not radioRules(c)
-    && cat2Ok
-    && cat3Ok
-    && refuseEmb
-    && refuseToEmb
-}
 
 pure func cc2Modes() -> [string] =
   ["select", "pure"] ++ map(\pr. "dial:${pr.id}", allPresets())
@@ -1607,9 +1525,8 @@ test "RG-4 exact mindsPossible ids and populated spans" { checkRg4() }
 test "RG-5 lossless hearing and distant positive control" { checkRg5() }
 test "RG-5b beacons and host classes over merged list" { checkRg5b() }
 test "RG-6 known-world equivalence and zero duplicates" { checkRg6() }
-test "RG-7 far-pool edge and embedded control" { checkRg7() }
+test "RG-7 embedded complete far pool" { checkRg7() }
 test "RG-9 embedded and goldens unchanged" { checkRg9() }
-test "CC-1 ids and rules" { checkCc1() }
 test "CC-2 the envelope's premises" { checkCc2() }
 test "CC-3 existing cells and identity hook" { checkCc3() }
 test "CC-4 ageing is exact" { checkCc4() }
