@@ -1,0 +1,415 @@
+module stapledons/sim/loop/world_card_test
+
+-- W2 (D-235, LL-25) strict-VM tests:
+--   1. Orbit at Sol is ALWAYS pictured with Sun and Earth.
+--   2. Orbit on arrival has both labelled layers: "when we were there (Earth year N)" and
+--      "what the light says now".
+--   3. Chart card defaults to Model view, switches cleanly via Tern carousel to True views, and
+--      falls back to nearest corpus picture labelled "a similar world (model)".
+--   4. Airy pattern SVG angular-size check: Earth at 10 ly is ~498x (~500x) below diffraction limit.
+--   5. Solar gravitational lens coarse resolved SVG uses sunholo/observe/imaging pixel counts.
+--   6. Evidence panel SVGs contain ZERO unmeasured channels (spectrum, light curve, colour swatch).
+--   7. Voyage view (`V`) SVG route map + ship/Earth/light time ribbon + leg cards as TSP nodes.
+--   8. D-68 twin-truth / firewall test proving Model view reads ONLY View fields.
+--   9. SVG determinism and base64 data-URI encoding.
+
+import stapledons/sim/loop/types (
+  View, CandidateView, FindView, FoundView, HindsightView, WorldLookView,
+  VoyageView, StopView, LookView, LegView, BeliefView, LensedView, defaultSetup, canonSetup
+)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/picture (
+  CorpusEntry, canonical, keyOf, modelCorpusConds, solPairOf,
+  similarModelLabel, visitedThenLabel, visitedNowLabel, visitedLayersOf,
+  orbitPicturesOf, worldModelOfCandidate, modelSelectionForCandidate
+)
+import stapledons/sim/loop/viewbank (LightCurveRecord, LightCurveSlice, lensImagePixelsFor, shipApertureM)
+import stapledons/sim/loop/world_card_svg (
+  airyAngularMetrics, airyPatternSvg, sglCoarseSvg, solPairSvg,
+  spectrumSvg, lightCurveSvg, swatchSvg, starHexColour,
+  voyageRouteSvg, voyageTimeRibbonSvg, svgDataUri, svgBlobKey
+)
+import stapledons/sim/loop/world_card (
+  WorldCardData, CarouselSlide, worldCardForOrbit, worldCardForOrbitSimple,
+  worldCardForCandidate, worldCardForFind, worldCardAt,
+  worldCardCarouselNode, worldCardEvidenceNodes, worldCardNodes,
+  voyageLegCards, voyageScreenNodes
+)
+import std/json (encode, getString)
+import std/list (map, all, length, any, filter)
+import std/math (round, floatToInt)
+import std/option (Option, Some, None)
+import std/string (contains, join, startsWith, formatFixed)
+
+pure func verdict(rs: [(string, bool)]) -> string =
+  join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs) ++
+    [if all(\r. match r { (_, ok) => ok }, rs) then "world-card-ok" else "world-card-FAIL"])
+
+pure func sampleLook(world: string, name: string, state: string, o2: bool, ch4: bool, red: bool) -> WorldLookView = {
+  world: world,
+  name: name,
+  host: "TauCeti",
+  starTeffK: 5300.0,
+  starRadiusSun: 0.8,
+  starMassSun: 0.78,
+  starLuminositySun: 0.52,
+  starAgeGyr: Some(5.8),
+  orbitAu: Some(0.72),
+  radiusEarth: Some(1.0),
+  periodDays: Some(260.0),
+  rocky: true,
+  insolationEarth: Some(1.0),
+  teqK: Some(255.0),
+  tidalLockGyr: Some(12.0),
+  state: state,
+  oxygen: o2,
+  methane: ch4,
+  redEdge: red,
+  source: "catalogued"
+}
+
+pure func sampleHindsight(world: string, name: string, tArrive: float, state: string, signals: [string]) -> HindsightView = {
+  world: world,
+  name: name,
+  tEmit: tArrive - 20.0,
+  tCommit: tArrive - 8.0,
+  tArrive: tArrive,
+  lightAgeAtCommit: 12.0,
+  totalStalenessYears: 20.0,
+  sure: "strong",
+  observedSignals: signals,
+  falsePositiveNotes: [],
+  beliefAtCommit: { p: [0.1, 0.2, 0.4, 0.1, 0.2, 0.0, 0.0, 0.0] },
+  predicted: "exact",
+  predictedAtArrival: Some({ p: [0.1, 0.2, 0.3, 0.1, 0.3, 0.0, 0.0, 0.0] }),
+  actualState: state,
+  actualLabel: "Complex life",
+  outcome: "matched",
+  outcomeTitle: "Living world found",
+  outcomeSummary: "Biosphere confirmed from orbit.",
+  look: Some(sampleLook(world, name, state, true, true, true)),
+  biosphere: None
+}
+
+pure func sampleCandidate(world: string, name: string, kind: string, distLy: float, signals: [string], lensed: [LensedView]) -> CandidateView = {
+  index: 2,
+  world: world,
+  host: "TauCeti",
+  name: name,
+  kind: kind,
+  sure: "strong",
+  snr: 42.0,
+  distanceLy: distLy,
+  lightAgeYears: distLy,
+  signals: signals,
+  beliefNow: { p: [0.1, 0.2, 0.4, 0.1, 0.2, 0.0, 0.0, 0.0] },
+  livingNow: 0.7,
+  techNow: 0.2,
+  ageNote: "",
+  profiles: [],
+  lensed: lensed
+}
+
+pure func sampleFind(world: string, name: string, hostClass: string, kind: string, distLy: float, signals: [string], found: Option[FoundView]) -> FindView = {
+  world: world,
+  host: "TauCeti",
+  name: name,
+  kind: kind,
+  sure: "strong",
+  hostClass: hostClass,
+  via: "imaged",
+  signals: signals,
+  distanceLy: distLy,
+  fromSolLy: distLy,
+  lightAgeYears: distLy,
+  livingNow: 0.65,
+  techNow: 0.1,
+  chart: 2,
+  found: found
+}
+
+pure func sampleCorpusFor(kind: string, hostClass: string, signals: [string]) -> [CorpusEntry] = {
+  let cs = modelCorpusConds(kind, hostClass, signals)
+  let canon = canonical(cs)
+  [{ key: keyOf(cs), canonical: canon, sha256: "deadbeef00000000deadbeef00000000deadbeef00000000deadbeef00000000" }]
+}
+
+pure func sampleVoyage() -> VoyageView = {
+  stops: [
+    { kind: "start", world: "Sol", name: "Sol", x: 0.0, y: 0.0, z: 0.0, shipYears: 0.0, earthYears: 0.0, found: None },
+    { kind: "world", world: "TauCeti:hz", name: "Tau Ceti", x: 0.0 - 3.37, y: 0.41, z: 0.0 - 11.4, shipYears: 6.2, earthYears: 14.5, found: Some({ life: "found", minds: "none", label: "Complex", title: "Living ocean", earthYears: 14.5 }) },
+    { kind: "bound", world: "EpsEri:hz", name: "Epsilon Eridani", x: 0.0 - 6.75, y: 0.0 - 1.92, z: 0.0 - 7.81, shipYears: 11.4, earthYears: 27.0, found: None }
+  ],
+  sweeps: [],
+  looks: [
+    { world: "EpsEri:hz", name: "Epsilon Eridani", lens: "the Sun", lensAt: "Sol", snr: 1200.0, radio: false, shipYears: 0.2, earthYears: 0.2, placed: true, x: 0.0 - 6.75, y: 0.0 - 1.92, z: 0.0 - 7.81 }
+  ],
+  studyYears: 0.0,
+  finds: 4,
+  coverage: None
+}
+
+-- ------------------------------------------------------------------ 1. Orbit at Sol always pictured (Sun & Earth)
+
+export pure func checkOrbitAtSolPictured() -> bool = {
+  let v = observe(newGame(7, defaultSetup()))
+  let pair = solPairOf(v)
+  let orbState = orbitPicturesOf(v, [])
+  let card = worldCardForOrbitSimple(v, [])
+  let svg = card.modelSlide.svg
+  length(pair) == 2 &&
+  orbState.kind == "sol" &&
+  length(orbState.pictures) == 2 &&
+  card.isOrbit &&
+  card.location == "sol" &&
+  card.activeMode == "model" &&
+  contains(svg, "data-body=\"sun\"") &&
+  contains(svg, "data-body=\"earth\"") &&
+  contains(svg, "Sun &amp; Earth") &&
+  length(card.slides) >= 2
+}
+
+-- ------------------------------------------------------------------ 2. Orbit on arrival has both visited layers
+
+export pure func checkOrbitArrivalTwoLayers() -> bool = {
+  let base = observe(newGame(7, defaultSetup()))
+  let wd = "TauCeti:hz"
+  let cand = sampleCandidate(wd, "Tau Ceti e", "bio", 11.9, ["o2_ch4", "red_edge"], [])
+  let hind = sampleHindsight(wd, "Tau Ceti e", 142.0, "complex", ["o2_ch4", "red_edge"])
+  let v = { base |
+    ship: { base.ship | at: wd, atName: "Tau Ceti e", distanceFromSolLy: 11.9 },
+    clocks: { base.clocks | earthYears: 145.0, shipYears: 8.5 },
+    candidates: [cand],
+    hindsight: Some(hind)
+  }
+  let corpus = sampleCorpusFor("bio", "", ["o2_ch4", "red_edge"])
+  let layers = visitedLayersOf(v, wd, corpus)
+  let card = worldCardForOrbitSimple(v, corpus)
+  let nodes = worldCardNodes(card, 0)
+  let nodesJson = join(",", map(encode, nodes))
+  length(layers) == 2 &&
+  card.hasTwoLayers &&
+  length(card.layers) == 2 &&
+  any(\l. l.label == visitedThenLabel(142.0), layers) &&
+  any(\l. l.label == visitedNowLabel(), layers) &&
+  any(\s. s.instrument == "orbital_photo", card.trueSlides) &&
+  any(\s. s.instrument == "telescope_10m", card.trueSlides) &&
+  contains(nodesJson, "when we were there (Earth year 142)") &&
+  contains(nodesJson, "what the light says now") &&
+  length(nodes) == 2
+}
+
+-- ------------------------------------------------------------------ 3. Chart card Model/True carousel + similar fallback
+
+export pure func checkChartCardModelAndTrueCarousel() -> bool = {
+  let base = observe(newGame(7, defaultSetup()))
+  let wd = "TauCeti:hz"
+  let lensLook = { earthYears: 2.0, lens: "the Sun", at: "Sol", snr: 850.0, radio: false }
+  let cand = sampleCandidate(wd, "Tau Ceti e", "bio", 10.0, ["o2_ch4", "red_edge"], [lensLook])
+  let v = { base | candidates: [cand], finds: [sampleFind(wd, "Tau Ceti e", "FGK", "bio", 10.0, ["o2_ch4", "red_edge"], None)] }
+  let corpus = sampleCorpusFor("bio", "FGK", ["o2_ch4", "red_edge"])
+  let card = worldCardForCandidate(v, cand, corpus, [])
+  let car0 = worldCardCarouselNode(card, 0)
+  let car1 = worldCardCarouselNode(card, 1)
+  let j0 = encode(car0)
+  let j1 = encode(car1)
+  card.activeMode == "model" &&
+  card.label == similarModelLabel() &&
+  card.modelSlide.label == similarModelLabel() &&
+  length(card.trueSlides) == 2 &&
+  length(card.slides) == 3 &&
+  getString(car0, "k") == Some("carousel") &&
+  contains(j0, "\"active\":\"model\"") &&
+  contains(j1, "\"active\":\"true-scope\"") &&
+  contains(j0, "true-lens") &&
+  (match card.modelSlide.corpusKey { Some(_) => true, None => false })
+}
+
+-- ------------------------------------------------------------------ 4. Airy pattern SVG angular-size check (~500x at 10 ly)
+
+export pure func checkAiryDiffraction10Ly() -> bool = {
+  let m = airyAngularMetrics(10.0, "FGK", true)
+  let hex = starHexColour(5772.0)
+  let svg = airyPatternSvg("Test Earth", m, hex, "#60a5fa", true, 360, 240)
+  let mHex = starHexColour(3200.0)
+  let mSvg = airyPatternSvg("Red Dwarf World", airyAngularMetrics(10.0, "M", true), mHex, "#fb923c", false, 360, 240)
+  -- At 10 ly: disc = 0.0278 mas, 1.22 lambda/D = 13.840 mas, ratio = 497.6x (~500x!)
+  m.diffractionRatio >= 490.0 &&
+  m.diffractionRatio <= 505.0 &&
+  m.discMas >= 0.026 && m.discMas <= 0.030 &&
+  m.airyFirstNullMas >= 13.8 && m.airyFirstNullMas <= 13.9 &&
+  m.clearsCoronagraph &&
+  contains(svg, "data-kind=\"airy\"") &&
+  contains(svg, "data-role=\"companion\"") &&
+  contains(svg, "498× below limit") &&
+  contains(svg, hex) &&
+  not (contains(mSvg, "data-role=\"companion\"")) &&
+  contains(mSvg, mHex)
+}
+
+-- ------------------------------------------------------------------ 5. SGL coarse resolved SVG (sunholo/observe/imaging)
+
+export pure func checkSglCoarseResolvedSvg() -> bool = {
+  let px4 = lensImagePixelsFor(4.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0)
+  let px20 = lensImagePixelsFor(20.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0)
+  let px100 = lensImagePixelsFor(100.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0)
+  let svg100 = sglCoarseSvg("Far World", 100.0, px100, false, ["o2", "red_edge"], "far:hz", "#ffffff", 360, 240)
+  px4 == 1054 &&
+  px20 == 361 &&
+  px100 == 122 &&
+  contains(svg100, "data-kind=\"sgl\"") &&
+  contains(svg100, "data-earned-px=\"122\"") &&
+  contains(svg100, "PROCESSED") &&
+  contains(svg100, "data-cell=")
+}
+
+-- ------------------------------------------------------------------ 6. Evidence SVGs contain ZERO unmeasured channels
+
+export pure func checkEvidenceSvgsNoUnmeasuredChannels() -> bool = {
+  let specEmpty = spectrumSvg([], 360, 96)
+  let specO2 = spectrumSvg(["o2"], 360, 96)
+  let specMix = spectrumSvg(["o2_ch4", "red_edge"], 360, 96)
+  let lcEmpty = lightCurveSvg([], false, 24.0, 360, 96)
+  let lc3 = lightCurveSvg([
+    { albedo: 0.22, err: 0.03 },
+    { albedo: 0.35, err: 0.02 },
+    { albedo: 0.19, err: 0.04 }
+  ], false, 26.4, 360, 96)
+  let swOff = swatchSvg("#ffffff", "Sun", false, 220, 44)
+  let swOn = swatchSvg("#ffd0a8", "M-early", true, 220, 44)
+  -- Empty spectrum: zero channels
+  (not (contains(specEmpty, "data-channel="))) &&
+  contains(specEmpty, "no spectral bands measured") &&
+  -- O2 only: ONLY o2, zero unmeasured channels
+  contains(specO2, "data-channel=\"o2\"") &&
+  (not (contains(specO2, "data-channel=\"ch4\""))) &&
+  (not (contains(specO2, "data-channel=\"red_edge\""))) &&
+  (not (contains(specO2, "data-channel=\"cf4\""))) &&
+  (not (contains(specO2, "data-channel=\"cfc11\""))) &&
+  (not (contains(specO2, "data-channel=\"night_lights\""))) &&
+  (not (contains(specO2, "data-channel=\"leakage\""))) &&
+  (not (contains(specO2, "data-channel=\"beacon\""))) &&
+  -- O2+CH4+red_edge: those 3 only
+  contains(specMix, "data-channel=\"o2\"") &&
+  contains(specMix, "data-channel=\"ch4\"") &&
+  contains(specMix, "data-channel=\"red_edge\"") &&
+  (not (contains(specMix, "data-channel=\"cf4\""))) &&
+  (not (contains(specMix, "data-channel=\"leakage\""))) &&
+  -- Light curve: 0 vs exact 3 slices
+  (not (contains(lcEmpty, "data-slice="))) &&
+  contains(lcEmpty, "no light curve measured") &&
+  contains(lc3, "data-slice=\"0\"") &&
+  contains(lc3, "data-slice=\"1\"") &&
+  contains(lc3, "data-slice=\"2\"") &&
+  (not (contains(lc3, "data-slice=\"3\""))) &&
+  -- Swatch measured flag
+  contains(swOff, "data-measured=\"false\"") &&
+  contains(swOff, "colour unmeasured") &&
+  contains(swOn, "data-measured=\"true\"") &&
+  contains(swOn, "#ffd0a8")
+}
+
+-- ------------------------------------------------------------------ 7. Voyage view (V) SVG route map + time ribbon + leg cards
+
+export pure func checkVoyageSvgRouteAndRibbon() -> bool = {
+  let base = observe(newGame(7, defaultSetup()))
+  let vg = sampleVoyage()
+  let leg = { index: 1, from: "Sol", to: "TauCeti:hz", toName: "Tau Ceti", profile: "standard_cruise", shipYears: 6.2, earthYears: 14.5, massKg: 1200.0, departShipYears: 0.0, departEarthYears: 0.0, arrived: true }
+  let v = { base |
+    clocks: { base.clocks | shipYears: 8.1, earthYears: 19.0, newestLightYears: 12.0, newestLightAgeYears: 7.0 },
+    ship: { base.ship | x: 0.0 - 4.8, y: 0.0 - 0.6 },
+    legs: [leg],
+    voyage: Some(vg)
+  }
+  let routeSvg = voyageRouteSvg(vg, v.ship.x, v.ship.y, 480, 260)
+  let ribbonSvg = voyageTimeRibbonSvg(v.clocks, vg, 480, 108)
+  let legs = voyageLegCards(v)
+  let nodes = voyageScreenNodes(v)
+  contains(routeSvg, "data-kind=\"voyage-route\"") &&
+  contains(routeSvg, "data-stop=\"0\"") &&
+  contains(routeSvg, "data-stop=\"1\"") &&
+  contains(routeSvg, "data-stop=\"2\"") &&
+  contains(routeSvg, "data-leg=\"0\"") &&
+  contains(routeSvg, "data-look=\"0\"") &&
+  contains(routeSvg, "data-role=\"ship\"") &&
+  contains(ribbonSvg, "data-kind=\"time-ribbon\"") &&
+  contains(ribbonSvg, "data-track=\"ship\"") &&
+  contains(ribbonSvg, "data-track=\"earth\"") &&
+  contains(ribbonSvg, "data-track=\"light\"") &&
+  length(legs) == 1 &&
+  length(nodes) == 2
+}
+
+-- ------------------------------------------------------------------ 8. D-68 twin-truth firewall test for Model view
+
+export pure func checkD68TwinTruthModelFirewall() -> bool = {
+  -- Two completely different universes (seeds 7 vs 42, select vs pure) and completely different
+  -- hindsight / arrival state injected on the View, holding the SAME observable CandidateView.
+  -- Model view MUST be byte-identical across both, proving it reads ONLY observable View fields.
+  let v1 = observe(newGame(7, defaultSetup()))
+  let v2 = observe(newGame(42, { defaultSetup() | universe: "pure" }))
+  let wd = "EpsIndi:hz"
+  let cand = sampleCandidate(wd, "Epsilon Indi b", "bio", 11.9, ["o2", "red_edge"], [])
+  let findRow = sampleFind(wd, "Epsilon Indi b", "FGK", "bio", 11.9, ["o2", "red_edge"], None)
+  let vA = { v1 |
+    candidates: [cand],
+    finds: [findRow],
+    hindsight: Some(sampleHindsight(wd, "Epsilon Indi b", 20.0, "sterile", ["o2"]))
+  }
+  let vB = { v2 |
+    candidates: [cand],
+    finds: [findRow],
+    hindsight: Some(sampleHindsight(wd, "Epsilon Indi b", 20.0, "technological", ["o2", "cf4", "night_lights"]))
+  }
+  let corpus = sampleCorpusFor("bio", "FGK", ["o2", "red_edge"])
+  let mA = modelSelectionForCandidate(vA, cand, corpus)
+  let mB = modelSelectionForCandidate(vB, cand, corpus)
+  let cA = worldCardForCandidate(vA, cand, corpus, [])
+  let cB = worldCardForCandidate(vB, cand, corpus, [])
+  let candChanged = { cand | signals: ["o2_ch4", "cf4", "night_lights"] }
+  let cC = worldCardForCandidate(vA, candChanged, corpus, [])
+  -- Model slide, key, SVG, caption, label, and evidence MUST be byte-identical!
+  mA == mB &&
+  cA.modelSlide == cB.modelSlide &&
+  cA.evidence == cB.evidence &&
+  cA.label == cB.label &&
+  -- Verify a change to an observable View field (signals) DOES change the Model key & SVG.
+  cA.modelSlide.svgBlobKey != cC.modelSlide.svgBlobKey &&
+  cA.evidence.spectrumSvg != cC.evidence.spectrumSvg
+}
+
+-- ------------------------------------------------------------------ 9. Determinism & data-URI
+
+export pure func checkSvgDeterminismAndDataUri() -> bool = {
+  let s1 = solPairSvg(360, 240)
+  let s2 = solPairSvg(360, 240)
+  let uri = svgDataUri(s1)
+  s1 == s2 &&
+  svgBlobKey(s1) == svgBlobKey(s2) &&
+  startsWith(uri, "data:image/svg+xml;base64,")
+}
+
+-- ------------------------------------------------------------------ suite & VM entry
+
+test "orbit at Sol always pictured (Sun & Earth)" { checkOrbitAtSolPictured() }
+test "orbit on arrival has both visited layers" { checkOrbitArrivalTwoLayers() }
+test "chart card Model/True carousel and similar fallback" { checkChartCardModelAndTrueCarousel() }
+test "Airy SVG angular-size check (~500x at 10 ly)" { checkAiryDiffraction10Ly() }
+test "SGL coarse resolved SVG (observe/imaging)" { checkSglCoarseResolvedSvg() }
+test "evidence SVGs contain zero unmeasured channels" { checkEvidenceSvgsNoUnmeasuredChannels() }
+test "voyage SVG route map, time ribbon, and leg cards" { checkVoyageSvgRouteAndRibbon() }
+test "D-68 twin-truth Model view firewall" { checkD68TwinTruthModelFirewall() }
+test "SVG determinism and base64 data URI" { checkSvgDeterminismAndDataUri() }
+
+export pure func worldCardVm(_x: int) -> string = verdict([
+  ("orbitAtSolPictured", checkOrbitAtSolPictured()),
+  ("orbitArrivalTwoLayers", checkOrbitArrivalTwoLayers()),
+  ("chartCardModelAndTrueCarousel", checkChartCardModelAndTrueCarousel()),
+  ("airyDiffraction10Ly", checkAiryDiffraction10Ly()),
+  ("sglCoarseResolvedSvg", checkSglCoarseResolvedSvg()),
+  ("evidenceSvgsNoUnmeasuredChannels", checkEvidenceSvgsNoUnmeasuredChannels()),
+  ("voyageSvgRouteAndRibbon", checkVoyageSvgRouteAndRibbon()),
+  ("d68TwinTruthModelFirewall", checkD68TwinTruthModelFirewall()),
+  ("svgDeterminismAndDataUri", checkSvgDeterminismAndDataUri())
+])
