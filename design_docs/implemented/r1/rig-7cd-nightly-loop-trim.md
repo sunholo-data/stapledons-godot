@@ -1,6 +1,6 @@
 # Row 7cd: trim main's nightly of the loop-lab suites (D-232, answer B)
 
-**Status:** Planned, revision 1 (mission iteration 197, 2026-12-20). Designed at `69e6166a` (origin/main). Revision 1 gates the guard's `test:` hook on `LOOP_SUITES=off`, so an unset `make test` (including play's after a merge of main) never runs it, and re-verifies a complete prototype (see §Quorum log).
+**Status:** Implemented (mission iteration 197, 2026-12-20; PR #569; design revision 2). Designed at `69e6166a` (origin/main). Revision 1 gates the guard's `test:` hook on `LOOP_SUITES=off`, so an unset `make test` (including play's after a merge of main) never runs it, and re-verifies a complete prototype (see §Quorum log).
 **Release:** r1. **Milestone:** none (merge tooling; charter row 7cd).
 **Priority:** P1. Since loop-lab #546 the nightly `rig/full` has twice come within a few minutes of its 9,000 s bound and once been cut at it (8,994.6 s on `a8542e25`, host load mean 24). Every target after the cut goes unrun.
 **Implements:** ledger [D-232](../../stapledon-mission.md) answer **B**, verbatim: *"trim the night: the loop-lab suites leave main's nightly (make test's loop targets and sim/loop/ inside make sim), because the loop nightly on play/loop-lab (D-218) already runs them; the 9,000 s limit (D-177) stays."* (Mark, attended 2026-12-19). Charter row 7cd (record branch `mission/stapledon-iter158`).
