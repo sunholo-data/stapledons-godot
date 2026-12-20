@@ -65,7 +65,7 @@ export type Card = { id: string, title: string, brief: string, speaker: string, 
 -- When a card was last raised, for its cooldown.
 export type Seen = { id: string, year: int }
 
--- The whole life of the ship. on: false for a run recorded before L2 (no people, no cards).
+-- The whole life of the ship. on: true in play; false is an unrecorded quiet-crew test hook (no people, no cards).
 export type Life = {
   on: bool,
   pop: Population,
@@ -621,7 +621,7 @@ export pure func successorName(l: Life, who: string) -> string =
   else if who == "vote" then "whoever the ship's vote chooses"
   else match featuredBy(l, who) { Some(f) => "${f.name}, the ${f.role}", None => "the ${who}" }
 
--- The ending's words for who follows the captain (empty when no successor was named, or before D-209).
+-- The ending's words for who follows the captain (empty when no successor was named).
 export pure func successorLine(l: Life) -> string =
   if l.successor == "" then "" else if l.successor == "whoever the ship's vote chooses" then " The ship votes for the next captain, as the captain asked."
   else " The captain named a successor: ${l.successor}."
@@ -764,7 +764,7 @@ pure func deaths(l: Life, ctx: Ctx, year: int) -> (Life, [Note]) =
   } else acc }, (l, []), l.featured)
 
 -- One year: the weeks' drift, the population's year, the mass growth takes, the featured crew's
--- deaths, then mutiny or a card. A run without life (recorded before L2) never changes.
+-- deaths, then mutiny or a card. A quiet-crew test game (on false) never changes.
 export pure func yearTick(l: Life, ctx: Ctx, year: int) -> Tick =
   if not l.on || l.ended || year <= l.pop.year then { life: l, notes: [], massKg: 0.0, card: None, mutiny: false }
   else {
