@@ -165,7 +165,7 @@ pure func crewOf(s: GameState) -> CrewView = {
     cohorts: if l.on then map(cohortOf, l.pop.cohorts) else [],
     faces: map(\f. { role: f.role, name: f.name, department: f.department, age: ageOf(f, s.tau), emotion: emotionOf(l.pop, f.department, f.trust), trust: f.trust, generation: f.generation }, l.featured),
     heir: heirRole(l),
-    counsel: if l.on then s.setup.counselRules else 0
+    counsel: if l.on then 1 else 0
   }
 }
 
@@ -376,11 +376,11 @@ export pure func voyageOf(s: GameState, finds: int) -> VoyageView = {
     looks: map(\l. lookOf(s, pos, l), s.lensLooks),
     studyYears: s.lessons.microbial + s.lessons.complex + s.lessons.remnant,
     finds: finds,
-    coverage: if s.setup.holeHunt then Some(coverageOf(s)) else None
+    coverage: Some(coverageOf(s))
   }
 }
 
--- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH, Setup.holeHunt)
+-- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH)
 
 pure func foundHoleView(s: GameState, f: FoundHole) -> FoundHoleView = {
   let (nearLy, farLy) = distanceRangeLy(f, s.pos);
@@ -436,18 +436,17 @@ pure func coverageOf(s: GameState) -> CoverageView = {
 
 -- The watch card's numbers (D-21), from the legal watch actions (so a card offers exactly what the
 -- key does) and the ship's own forecast for each (hunt.forecastFor): never the truth (D-68).
-pure func huntOf(s: GameState) -> Option[HuntView] =
-  if not s.setup.holeHunt then None else {
-    let h = s.knowledge.hunt;
-    let opts = flatMap(\a. flatMap(\pr. if pr.key == a.key then {
-        let left = watchLeft(s, pr);
-        let f = forecastFor(h, s.pos, left);
-        [{ key: pr.key, years: pr.years, left: left, shipYears: a.cost.shipYears, earthYears: a.cost.earthYears, massKg: a.cost.massKg,
-           lo: f.lo, hi: f.hi, chanceLo: f.chanceLo, chanceHi: f.chanceHi, depthLy: f.depthLy }]
-      } else [], watchPresets()), filter(\a. a.kind == "holewatch", legal(s)));
-    Some({ atName: s.atName, baseYears: baselineAt(h, s.pos), radiiLy: forecastRadiiLy(), densityLo: densityLowPc3(), densityHi: densityHighPc3(),
-      options: opts, records: length(h.records), open: length(filter(\c. not c.confirmed, candidatesOf(h))), found: map(\f. foundHoleView(s, f), h.found) })
-  }
+pure func huntOf(s: GameState) -> Option[HuntView] = {
+  let h = s.knowledge.hunt;
+  let opts = flatMap(\a. flatMap(\pr. if pr.key == a.key then {
+      let left = watchLeft(s, pr);
+      let f = forecastFor(h, s.pos, left);
+      [{ key: pr.key, years: pr.years, left: left, shipYears: a.cost.shipYears, earthYears: a.cost.earthYears, massKg: a.cost.massKg,
+         lo: f.lo, hi: f.hi, chanceLo: f.chanceLo, chanceHi: f.chanceHi, depthLy: f.depthLy }]
+    } else [], watchPresets()), filter(\a. a.kind == "holewatch", legal(s)));
+  Some({ atName: s.atName, baseYears: baselineAt(h, s.pos), radiiLy: forecastRadiiLy(), densityLo: densityLowPc3(), densityHi: densityHighPc3(),
+    options: opts, records: length(h.records), open: length(filter(\c. not c.confirmed, candidatesOf(h))), found: map(\f. foundHoleView(s, f), h.found) })
+}
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7)
 
@@ -650,8 +649,7 @@ pure func voyageJ(vg: VoyageView) -> Json =
     kv("study_years", jnum(vg.studyYears)), kv("finds", jint(vg.finds))] ++
     (match vg.coverage { Some(c) => [kv("coverage", coverageJ(c))], None => [] }))
 
--- Setup.holeHunt (R3-LOOP-SEARCH): the coverage, the watch card's numbers and the found holes, written
--- only in a game that has them, so a View of a run recorded before it encodes as it did.
+-- The hunt (R3-LOOP-SEARCH): the coverage, the watch card's numbers and the found holes.
 pure func foundHoleJ(f: FoundHoleView) -> Json =
   jo([kv("id", js(f.id)), kv("name", js(f.name)), kv("x", jnum(f.x)), kv("y", jnum(f.y)), kv("z", jnum(f.z)), kv("distance_ly", jnum(f.distanceLy)),
     kv("mass_sun", jnum(f.massSun)), kv("mass_err", jnum(f.massErr)), kv("band", js(f.band)), kv("records", jint(f.records)), kv("located", jb(f.located)), kv("reached", jb(f.reached)),

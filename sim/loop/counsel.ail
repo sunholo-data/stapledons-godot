@@ -51,9 +51,6 @@ import std/math (floatToInt, intToFloat, floor)
 
 -- ------------------------------------------------------------------ the rules
 
--- The counsel rules a new game plays (Setup.counselRules, the run header's "counsel").
-export pure func counselRulesNow() -> int = 1
-
 -- A card the crew counsel on. kind: "decision" (a crew card or the ship's own decision), "survey"
 -- (how long to stay at an arrival), "departure" (the plan to commit: y, or another burn to the same
 -- world), "destination" (one destination's burns), "sweep" (the hole's sweep presets), "deep" (a

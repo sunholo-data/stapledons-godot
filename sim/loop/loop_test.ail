@@ -49,7 +49,7 @@ import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, 
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
   pictureLine, pictureOfLine, picturesWanted, pictureSubject)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
-import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
+import stapledons/sim/evidence (toWorldsBelief, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
 import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed, sweepPlanOf, sweepPresets)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
@@ -1923,17 +1923,15 @@ pure func checkDeepSurvey(seed: int) -> bool {
 
 test "deepSurvey: G tours every chart world through the Sun's lens; its card shows the stops and totals; taken, the costs bind and every world is lensed" { checkDeepSurvey(7) && checkDeepSurvey(10) }
 
--- At the hole the deep survey is the blind sweep (D-196, Mark: "a black hole is the galaxy's
+-- At the hole the deep survey is the blind sweep (D-196, D-209, Mark: "a black hole is the galaxy's
 -- observatory"): G1 to G3 sweep every FGK star the catalogue holds within 300 or 1,000 ly at 0.01 or
 -- 0.005 c, the card lists every preset's costs, the radio is not read. Taken without crew life, G1's
--- costs bind exactly, the ship stays with the hole, the sweep is recorded done, G1 is offered no
--- more and every world it kept shows a technosignature candidate. With the crew's life on, the 1,000
--- ly sweep raises a card part-way: the sweep stops there, its share is recorded, and G2 later costs
--- only the rest.
+-- costs bind exactly, the ship stays with the hole, the sweep is recorded done with start and done
+-- events, G1 is offered no more and every world it kept shows a detected non-planet, non-radio sign.
 pure func checkHoleSurvey(seed: int) -> bool {
-  let (q1, _) = driveSettled(newGame(seed, { holeSetup("standard") | sweepCards: false }), ["1s", "y"]);
+  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
   let gs = filter(\a. a.kind == "deepsurvey", legal(q1));
-  let quiet = match find(\a. a.key == "G1", gs) {
+  match find(\a. a.key == "G1", gs) {
     None => false,
     Some(a) => match stepKey(q1, a.key) {
       Err(_) => false,
@@ -1944,23 +1942,11 @@ pure func checkHoleSurvey(seed: int) -> bool {
         && absFloat(q1.ledger.freeMassKg - q2.ledger.freeMassKg - a.cost.massKg) < 0.000001
         && norm(sub(q2.pos, holeAt(24000.0, q2.t))) < 0.000000001 && (match q2.sweeps { [w] => w.lensAt == holeId() && w.radiusLy == 300.0 && w.done == 1.0, _ => false })
         && not any(\x. x.key == "G1", legal(q2)) && any(\x. x.key == "G2", legal(q2))
-        && length(filter(\e. e.kind == "deep_survey", evs)) == 2
-        && all(\pp. any(\b. b.world == pp.world && technoStatus(b.records) == "candidate", q2.beliefs), drop(length(q1.positions), q2.positions))
+        && any(\e. e.kind == "sweep" && e.title == a.label && contains(e.text, "46036 stars within 300 ly"), evs)
+        && any(\e. e.kind == "sweep" && e.title == "The sweep is done", evs)
+        && all(\pp. any(\b. b.world == pp.world && any(isSignRec, b.records), q2.beliefs), drop(length(q1.positions), q2.positions))
     }
-  };
-  let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true, sweepCards: false }), ["1s", "y"]);
-  let full = match find(\a. a.key == "G2", legal(l1)) { Some(a) => a.cost.shipYears, None => 0.0 };
-  let lived = match stepKey(l1, "G2") {
-    Err(_) => false,
-    Ok((l2, _)) => {
-      let council = match l2.phase { Council(_) => true, _ => false };
-      let done = foldl(\m w. if w.done > m then w.done else m, 0.0, l2.sweeps);
-      let (l3, _) = settle(l2, [], 20);
-      council && done > 0.0 && done < 1.0 && norm(sub(l2.pos, holeAt(24000.0, l2.t))) < 0.000000001
-        && (match find(\a. a.key == "G2", legal(l3)) { Some(g) => near(g.cost.shipYears, (1.0 - done) * full, 0.001), None => false })
-    }
-  };
-  quiet && lived
+  }
 }
 
 -- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
@@ -2094,34 +2080,32 @@ pure func checkSweepNulls(seed: int) -> bool {
 test "sweepNulls (D-200, D-201): a sweep teaches the galaxy estimate from counted signs, nulls and makers with faded gases" { checkSweepNulls(7) }
 
 -- D-209 (Mark, 2026-12-17): the hole's sweep is a general scan, a crew card pauses it, and the
--- captain ages on cards. Without crew life G1 runs to the end and keeps every world the D-196 sweep
--- kept and more (life as well as makers), each showing a sign (a detected record that is not the
--- planet); its record's checked stars and kept worlds teach the estimate, which moves. With life,
--- G2 pauses at the first card: the card ends with "Stop the sweep here", a "sweep" event says how far
--- it went and what it found by kind, and answering the card resumes it (further done, fewer years
--- left). Every living world read is counted by its signs (at least the living worlds charted). Taking the stop option instead leaves the card waiting without it; once answered the ship
--- is docked and G2 is offered as "Continue the sweep (… left, … y)" at the cost of the rest.
+-- captain ages on cards. Without crew life G1 runs to the end and keeps every world showing a sign
+-- (life as well as makers: a detected record that is not the planet or radio); its record's checked
+-- stars and kept worlds teach the estimate, which moves. With life, G2 pauses at the first card
+-- while staying on the moving hole: the card ends with "Stop the sweep here", a "sweep" event says
+-- how far it went and what it found by kind, and answering the card resumes it (further done, fewer
+-- years left). Every living world read is counted by its signs (at least the living worlds charted).
+-- Taking the stop option instead leaves the card waiting without it; once answered the ship is
+-- docked and G2 is offered as "Continue the sweep (… left, … y)" at the cost of the rest.
 pure func isSignRec(o: Observation) -> bool = o.detected && o.quantity != QPlanet && o.instrument != (dShipSuite()).receiver.id
 
 pure func sweepDoneOf(s: GameState) -> float = foldl(\m w. if w.done > m then w.done else m, 0.0, s.sweeps)
 
-pure func checkSweepGeneral(seed: int) -> bool {
+pure func checkSweepOnlyGeneral(seed: int) -> bool {
   let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
-  let old = { q1 | setup: { q1.setup | sweepCards: false } };
-  let quiet = match (stepKey(q1, "G1"), stepKey(old, "G1")) {
-    (Ok((n1, evs)), Ok((o1, _))) => {
+  let quiet = match stepKey(q1, "G1") {
+    Ok((n1, evs)) => {
       let kept = drop(length(q1.positions), n1.positions);
-      let keptOld = drop(length(q1.positions), o1.positions);
       all(\pp. any(\b. b.world == pp.world && any(isSignRec, b.records), n1.beliefs), kept)
-        && all(\pp. any(\x. x.world == pp.world, kept), keptOld) && length(kept) >= length(keptOld)
         && (match n1.sweeps { [w] => w.done == 1.0 && all(\pp. any(\x. x == pp.world, w.found), kept) && all(\x. any(\pp. pp.world == x, n1.positions), w.found)
           && foldl(\acc x. match x { (_, n) => acc + n }, 0.0, w.signs) >= intToFloat(length(filter(\pp. not any(\o. o.world == pp.world && o.detected && isTechnoQ(o.quantity), n1.radioLedger), kept))), _ => false })
         && any(\e. e.kind == "sweep" && e.title == "The sweep is done" && contains(e.text, "of the sky swept: minds "), evs)
         && (match n1.phase { Council(_) => false, _ => true })
     },
-    _ => false
+    Err(_) => false
   };
-  let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true }), ["1s", "y"]);
+  let (l1, _) = driveSettled(newGame(seed, canonSetup("standard")), ["1s", "y"]);
   let full = match find(\a. a.key == "G2", legal(l1)) { Some(a) => a.cost.shipYears, None => 0.0 };
   let paused = match stepKey(l1, "G2") {
     Err(_) => false,
@@ -2145,6 +2129,7 @@ pure func checkSweepGeneral(seed: int) -> bool {
         Err(_) => false
       };
       (match l2.phase { Council(d) => (match pausedSweepOf(d) { Some(pr) => pr.key == "G2", None => false }), _ => false }) && d2 > 0.0 && d2 < 1.0 && lastIsStop
+        && norm(sub(l2.pos, holeAt(24000.0, l2.t))) < 0.000000001
         && any(\e. e.kind == "sweep" && startsWith(e.title, "Sweep paused · ") && contains(e.text, "of the sky swept: minds "), evs2)
         && resumed && stopped
     }
@@ -2152,13 +2137,13 @@ pure func checkSweepGeneral(seed: int) -> bool {
   quiet && paused
 }
 
-test "sweepGeneral (D-209): the hole's sweep keeps every world showing a sign; a crew card pauses it, answering resumes it, the card's last option stops it and G continues it" { checkSweepGeneral(7) }
+test "sweepOnlyGeneral (OR-13, D-209): the hole's sweep keeps every world showing a sign; a crew card pauses it, answering resumes it, the card's last option stops it and G continues it" { checkSweepOnlyGeneral(7) }
 
 -- D-209: the captain's years raise crew cards (Design ages): a milestone at 50, 70 and 90, the
 -- successor from 60 (again 20 years on if no one is named), health from 75 every 8 years. Every option
 -- says what it does (no "changes nothing now"); building the captain's care spends free mass and
 -- says so; naming a successor is kept and the ending says who; training an apprentice sours only
--- navigation's and engineering's founders (D-213). Runs recorded before D-209 have none.
+-- navigation's and engineering's founders (D-213). Ageing is on when crew life is on and off for quiet crews.
 pure func checkCaptainCards(seed: int) -> bool {
   let l = newLifeWith(seed, true, true, 30.0);
   let seenAt = \lv id y. { lv | seen: filter(\x. x.id != id, lv.seen) ++ [{ id: id, year: y }] };
@@ -2180,11 +2165,11 @@ pure func checkCaptainCards(seed: int) -> bool {
     && all(\c. all(\o. not any(\b. b == "changes nothing now", badgesFor(named, ctx, c, o)), c.options), captainCatalogue())
     && any(\o. o.effect.massKgDelta == 0.0 - 400.0 && any(\b. b == "400 kg of free mass", o.badges), d.options)
     && soured != [] && all(\b. startsWith(b, "navigation ") || startsWith(b, "engineering "), soured)
-    && idAt(newLife(seed, true), 20) == ""
-    && not (newGame(seed, { defaultSetup() | sweepCards: false })).life.ageing && (newGame(seed, defaultSetup())).life.ageing
+    && (newGame(seed, defaultSetup())).life.ageing && (newGame(seed, canonSetup("standard"))).life.ageing
+    && not (newGame(seed, quietSetup())).life.ageing && not (newGame(seed, holeSetup("standard"))).life.ageing
 }
 
-test "captainCards (D-209): the captain's ages raise milestone, successor and health cards, each option bound and shown; a named successor is in the ending; old runs have none" { checkCaptainCards(7) }
+test "captainCards (D-209): the captain's ages raise milestone, successor and health cards, each option bound and shown; a named successor is in the ending; ageing follows crew life" { checkCaptainCards(7) }
 
 -- D-201 (Mark, 2026-12-16; loop-lab §1.6 departure 19): every universe of the ship's literature
 -- reads the long-lived gas row faded under its own prior on the time since the end (observe 0.8.0
@@ -2224,7 +2209,7 @@ pure func checkShortLivedGas() -> bool = {
 
 test "shortLivedGas (D-200): CFC-11 is weighed by its own row; with CF4 it reads as makers now, CF4 alone as possibly a remnant" { checkShortLivedGas() }
 
-test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through the dark lens; taken, the costs bind and finds are candidates; a crew card stops the sweep part-way and G costs the rest" { checkHoleSurvey(7) }
+test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through the dark lens; taken, the costs bind, sweep events fire and every kept world shows a sign" { checkHoleSurvey(7) }
 
 -- ------------------------------------------------------------------ §1.7: the rogue black hole
 
@@ -2866,7 +2851,7 @@ export pure func loopVm(_u: int) -> string {
     ("chartFinds", checkChartFinds(7) && checkChartFinds(11)),
     ("destRank", checkDestRank(7) && checkDestRank(11)),
     ("sweepNulls", checkSweepNulls(7)),
-    ("sweepGeneral", checkSweepGeneral(7)),
+    ("sweepOnlyGeneral", checkSweepOnlyGeneral(7)),
     ("captainCards", checkCaptainCards(7)),
     ("gasFade", checkGasFade()),
     ("shortLivedGas", checkShortLivedGas()),

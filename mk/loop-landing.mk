@@ -1,7 +1,7 @@
-# R3-LOOP-LANDING-CONTACT M2/M3/M4 (design_docs/planned/r3/loop-landing-contact.md; AC4-AC7, AC12-AC13, AC17):
+# R3-LOOP-LANDING-CONTACT M2/M3/M4 (design_docs/planned/r3/loop-landing-contact.md; AC4-AC7, AC12-AC13):
 # m_eff floor/ceiling (HB-150, D-69, D-207), at-rest rule (D-203), altitude validation, landing ladder,
 # lift-off without drive below float, D-21 landing card, resting physics (socket/wind/crush/water),
-# ActEvidence v2 + reachAt + contact records, and contact_rules versioning/replay on the strict VM.
+# ActEvidence v2 + reachAt + contact records, and canonical contact replay on the strict VM.
 
 .PHONY: loop-landing-test
 

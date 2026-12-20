@@ -7,7 +7,7 @@ module stapledons/sim/loop/landing_test
 -- contact rules and replay. Run via `make loop-landing-test` (strict bytecode VM).
 
 import stapledons/sim/loop/landing (
-  contactRulesNow, defaultMeffKg, meffFloorKg, contentsMassKg, ceilingDisplacementFactor,
+  defaultMeffKg, meffFloorKg, contentsMassKg, ceilingDisplacementFactor,
   defaultBubbleRadiusM, earthSeaLevelDensity, allAltitudes, defaultAltitude,
   isValidAltitude, isRestAltitude, isRestPhase, validateAltitude, shipContentsKg,
   touchdownMassKg, meffCeilingWith, meffCeilingKg, altitudeDensityKgM3,
@@ -81,36 +81,36 @@ export pure func checkMeffCeiling() -> bool = {
     && near(floatRho150, floatDensity(150000.0, r), 1.0e-12)
     && near(floatCeil150, 300000.0, 1.0e-3)
     && orbitRho == 0.0 && orbit400Rho == 0.0
-    && isOk(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 1.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.99))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0 - 5.0))
-    && isOk(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.1))
-    && isOk(validateMeffChange(1, "docked", "orbit1000", spentContents, 0.0, r, 170000.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", spentContents, 0.0, r, 170000.1))
-    && isOk(validateMeffChange(1, "docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil))
-    && isErr(validateMeffChange(1, "docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil + 1.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, nan))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, posInf))
-    && isErr(validateMeffChange(1, "docked", "ground", contentsMassKg(), 0.0 - 0.1, r, 10.0))
-    && isErr(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, 0.0, 10.0))
-    && contains(errText(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 0.5)), "floor")
-    && contains(errText(validateMeffChange(1, "docked", "orbit1000", contentsMassKg(), 0.0, r, 250000.0)), "ceiling")
+    && isOk(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 1.0))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 0.99))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 0.0 - 5.0))
+    && isOk(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.0))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 200000.1))
+    && isOk(validateMeffChange("docked", "orbit1000", spentContents, 0.0, r, 170000.0))
+    && isErr(validateMeffChange("docked", "orbit1000", spentContents, 0.0, r, 170000.1))
+    && isOk(validateMeffChange("docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil))
+    && isErr(validateMeffChange("docked", "ground", contentsMassKg(), earthSeaLevelDensity(), r, earthCeil + 1.0))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, nan))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, posInf))
+    && isErr(validateMeffChange("docked", "ground", contentsMassKg(), 0.0 - 0.1, r, 10.0))
+    && isErr(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, 0.0, 10.0))
+    && contains(errText(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 0.5)), "floor")
+    && contains(errText(validateMeffChange("docked", "orbit1000", contentsMassKg(), 0.0, r, 250000.0)), "ceiling")
 }
 
 pure func checkAtRestPure() -> bool =
-  isOk(checkAtRestForMeff(1, "docked", "orbit1000"))
-    && isOk(checkAtRestForMeff(1, "docked", "orbit400"))
-    && isOk(checkAtRestForMeff(1, "docked", "float"))
-    && isOk(checkAtRestForMeff(1, "docked", "ground"))
-    && contains(errText(checkAtRestForMeff(1, "in_flight", "orbit1000")), "in flight")
-    && contains(errText(checkAtRestForMeff(1, "docked", "descending")), "mid-descent")
-    && contains(errText(checkAtRestForMeff(1, "planned", "orbit1000")), "planned")
-    && contains(errText(checkAtRestForMeff(1, "survey", "orbit1000")), "survey")
-    && contains(errText(checkAtRestForMeff(1, "council", "orbit1000")), "council")
-    && contains(errText(checkAtRestForMeff(1, "ended", "orbit1000")), "ended")
-    && contains(errText(checkAtRestForMeff(1, "docked", "stratosphere")), "unknown altitude")
+  isOk(checkAtRestForMeff("docked", "orbit1000"))
+    && isOk(checkAtRestForMeff("docked", "orbit400"))
+    && isOk(checkAtRestForMeff("docked", "float"))
+    && isOk(checkAtRestForMeff("docked", "ground"))
+    && contains(errText(checkAtRestForMeff("in_flight", "orbit1000")), "in flight")
+    && contains(errText(checkAtRestForMeff("docked", "descending")), "mid-descent")
+    && contains(errText(checkAtRestForMeff("planned", "orbit1000")), "planned")
+    && contains(errText(checkAtRestForMeff("survey", "orbit1000")), "survey")
+    && contains(errText(checkAtRestForMeff("council", "orbit1000")), "council")
+    && contains(errText(checkAtRestForMeff("ended", "orbit1000")), "ended")
+    && contains(errText(checkAtRestForMeff("docked", "stratosphere")), "unknown altitude")
 
 pure func checkInFlightRefused(s0: GameState, planned: GameState) -> bool =
   match planned.phase {
@@ -130,8 +130,8 @@ pure func checkAltitudeSetters(s0: GameState, ended: GameState) -> bool =
     && isErr(setAltitude(ended, "ground"))
     && isOk(validateAltitude("float"))
     && isErr(validateAltitude("low_orbit"))
-    && isOk(validateAltitudeAt(1, "docked", "ground"))
-    && isErr(validateAltitudeAt(1, "in_flight", "ground"))
+    && isOk(validateAltitudeAt("docked", "ground"))
+    && isErr(validateAltitudeAt("in_flight", "ground"))
 
 pure func checkCeilingsByAltitude(s0: GameState, earthCeil: float) -> bool = {
   let ground = { s0 | altitude: "ground" };
@@ -152,15 +152,43 @@ pure func checkCeilingsByAltitude(s0: GameState, earthCeil: float) -> bool = {
 }
 
 export pure func checkMeffAtRestOnly(seed: int) -> bool = {
-  let s0 = newGame(seed, defaultSetup());
+  let base = defaultSetup();
+  let s0 = newGame(seed, base);
+  let c0 = newGame(seed, canonSetup("standard"));
   let earthCeil = meffCeilingKg(earthSeaLevelDensity(), s0.params.bubbleRadiusM);
   let planned = match stepKey(s0, "1s") { Ok((s, _)) => s, Err(_) => s0 };
   let ended = match stepKey(s0, "e") { Ok((s, _)) => s, Err(_) => s0 };
   let descending = { s0 | altitude: "descending" };
   let survey = { s0 | phase: Survey(surveyDilemma("test")) };
   let council = { s0 | phase: Council(surveyDilemma("test")) };
+  let defaultsOk = near(s0.meffKg, defaultMeffKg(), 1.0e-9)
+    && near(s0.meffKg, 1.0, 1.0e-9)
+    && s0.altitude == defaultAltitude()
+    && s0.altitude == "orbit1000"
+    && near(c0.meffKg, defaultMeffKg(), 1.0e-9)
+    && c0.altitude == defaultAltitude();
+  let ins = [input("W")];
+  let directReplay = replay(seed, base, ins);
+  let replayOk = length(directReplay.refusals) == 0
+    && near(directReplay.state.meffKg, 1.0, 1.0e-9)
+    && directReplay.state.altitude == "orbit1000"
+    && (match runFor(seed, base, ins) {
+      Err(_) => false,
+      Ok(run) => match decodeRun(encodeRun(run)) {
+        Err(_) => false,
+        Ok(r) => match replayRun(r) {
+          Ok(rp) => length(rp.refusals) == 0
+            && replayDigest(rp) == replayDigest(directReplay)
+            && near(rp.state.meffKg, 1.0, 1.0e-9)
+            && rp.state.altitude == "orbit1000",
+          Err(_) => false
+        }
+      }
+    });
   let dockedOk = match setMeffAtRest(s0, 5000.0, 0.0) { Ok(s1) => near(s1.meffKg, 5000.0, 1.0e-6), Err(_) => false };
-  checkAtRestPure()
+  defaultsOk
+    && replayOk
+    && checkAtRestPure()
     && checkInFlightRefused(s0, planned)
     && dockedOk
     && checkCeilingsByAltitude(s0, earthCeil)
@@ -172,37 +200,6 @@ export pure func checkMeffAtRestOnly(seed: int) -> bool = {
     && checkAltitudeSetters(s0, ended)
     && isOk(checkMeffChange(s0, 100.0, 0.0))
     && meffPhase(s0.phase) == "docked"
-}
-
-export pure func checkContactVersioned(seed: int) -> bool = {
-  let newS = defaultSetup();
-  let oldS = { defaultSetup() | contactRules: 0 };
-  let canonS = canonSetup("standard");
-  let newGameS = newGame(seed, newS);
-  let oldGameS = newGame(seed, oldS);
-  let ins = [input("W")];
-  let newReplay = replay(seed, newS, ins);
-  let oldReplay = replay(seed, oldS, ins);
-  let rulesOk = newS.contactRules == contactRulesNow()
-    && canonS.contactRules == contactRulesNow();
-  let stateOk = near(newGameS.meffKg, defaultMeffKg(), 1.0e-9)
-    && newGameS.altitude == defaultAltitude()
-    && near(oldGameS.meffKg, 1.0, 1.0e-9)
-    && oldGameS.altitude == "orbit1000"
-    && contains(refText(setMeffAtRest(oldGameS, 10.0, 0.0)), "contact_rules")
-    && contains(refText(setAltitude(oldGameS, "ground")), "contact_rules");
-  let replayOk = length(newReplay.refusals) == 0 && length(oldReplay.refusals) == 0
-    && (match runFor(seed, newS, ins) {
-      Err(_) => false,
-      Ok(run) => match decodeRun(encodeRun(run)) {
-        Err(_) => false,
-        Ok(r) => match replayRun(r) {
-          Ok(rp) => replayDigest(rp) == replayDigest(newReplay) && near(rp.state.meffKg, 1.0, 1.0e-9) && rp.state.altitude == "orbit1000",
-          Err(_) => false
-        }
-      }
-    });
-  rulesOk && stateOk && replayOk
 }
 
 -- ------------------------------------------------------------------ M3 checks (AC5, AC6, AC7)
@@ -230,15 +227,15 @@ export pure func checkLandingLadder(seed: int) -> bool = {
   let venus = alienAtmo("Venus-like", 65.0, 737.0, 0.9, 0.044, false);
   let s0 = newGame(seed, defaultSetup());
   let transOk =
-    isOk(validateAltitudeTransition(1, "docked", "orbit1000", "orbit400", earth, 1.0))
-    && isOk(validateAltitudeTransition(1, "docked", "orbit400", "float", earth, 1.0))
-    && (match validateAltitudeTransition(1, "docked", "float", "ground", earth, 1.0) {
+    isOk(validateAltitudeTransition("docked", "orbit1000", "orbit400", earth, 1.0))
+    && isOk(validateAltitudeTransition("docked", "orbit400", "float", earth, 1.0))
+    && (match validateAltitudeTransition("docked", "float", "ground", earth, 1.0) {
       Ok(tr) => tr.driveMassKg == 0.0 && tr.steps == 23 && near(tr.durationS, 13800.0, 1.0),
       Err(_) => false
     })
-    && isErr(validateAltitudeTransition(1, "docked", "orbit1000", "ground", earth, 1.0))
-    && isErr(validateAltitudeTransition(1, "docked", "float", "ground", airless, 1.0))
-    && isErr(validateAltitudeTransition(1, "docked", "float", "ground", venus, 1.0));
+    && isErr(validateAltitudeTransition("docked", "orbit1000", "ground", earth, 1.0))
+    && isErr(validateAltitudeTransition("docked", "float", "ground", airless, 1.0))
+    && isErr(validateAltitudeTransition("docked", "float", "ground", venus, 1.0));
   let stepSeqOk = match landAt(s0, earth, 0, "heartland", 1.5, 1.0, "canopy", 20.0, false) {
     Ok((s1, evs)) =>
       s1.altitude == "ground"
@@ -293,7 +290,7 @@ export pure func checkLiftNoBeam(seed: int) -> bool = {
   let tClimb = liftOffTimeS(hf, r, earth.gravityMs2);
   let climbBurn = climbFromFloatBurn(earth, 1.0);
   let s0 = newGame(seed, defaultSetup());
-  let transOk = match validateAltitudeTransition(1, "docked", "ground", "float", earth, 1.5 * touchdownMassKg(earth.rhoGroundKgM3, r)) {
+  let transOk = match validateAltitudeTransition("docked", "ground", "float", earth, 1.5 * touchdownMassKg(earth.rhoGroundKgM3, r)) {
     Ok(tr) => tr.driveMassKg == 0.0 && near(tr.newMeffKg, 1.0, 1.0e-9) && near(tr.durationS / 60.0, 48.3, 0.5),
     Err(_) => false
   };
@@ -323,7 +320,7 @@ export pure func checkLiftNoBeam(seed: int) -> bool = {
         && (match liftOffFrom(onSea, earth, "orbit1000") {
           Ok((in1000, _)) => {
             let expectedKg = climbBurn.massKg + orbitTransferMassKg(earth, hf, 1000000.0, 1.0);
-            let transMatch = match validateAltitudeTransition(1, "docked", "float", "orbit1000", earth, 1.0) {
+            let transMatch = match validateAltitudeTransition("docked", "float", "orbit1000", earth, 1.0) {
               Ok(tr) => near(tr.driveMassKg, expectedKg, 1.0e-12),
               Err(_) => false
             };
@@ -493,7 +490,6 @@ pure func verdict(rs: [(string, bool)]) -> string =
 export pure func landingVm(_u: int) -> string = verdict([
   ("meffCeiling", checkMeffCeiling()),
   ("meffAtRestOnly", checkMeffAtRestOnly(7)),
-  ("contactVersioned", checkContactVersioned(7)),
   ("landingLadder", checkLandingLadder(7)),
   ("liftNoBeam", checkLiftNoBeam(7)),
   ("landingCardBound", checkLandingCardBound(7)),
@@ -502,8 +498,7 @@ export pure func landingVm(_u: int) -> string = verdict([
 ])
 
 test "meffCeiling (AC4, HB-150): 1 kg floor, M_true space ceiling, 2*rho*V ground ceiling, float doubling, domain guards" { checkMeffCeiling() }
-test "meffAtRestOnly (AC4, D-203): m_eff changes only while docked and not mid-descent; refusals carry reasons" { checkMeffAtRestOnly(7) }
-test "contactVersioned (AC17): contact rules, state guards and current recording replay" { checkContactVersioned(7) }
+test "meffAtRestOnly (AC4, D-203): defaults, canonical W replay, m_eff changes only while docked and not mid-descent; refusals carry reasons" { checkMeffAtRestOnly(7) }
 test "landingLadder (AC5): touchdown > 5,131 t, 23 ladder steps, 5.11 m/s touchdown, 251 s bob, transitions" { checkLandingLadder(7) }
 test "liftNoBeam (AC5): 36.2 m/s lift-off, ~48 min climb, 0 kg drive mass below float, OB-232 orbit climb" { checkLiftNoBeam(7) }
 test "landingCardBound (AC6): D-21 landing card binds all §2.6 fields and mass == OB-230 + OB-232" { checkLandingCardBound(7) }

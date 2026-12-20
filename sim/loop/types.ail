@@ -593,10 +593,10 @@ export type StopView = { kind: string, world: string, name: string, x: float, y:
 export type SweepView = { lensAt: string, x: float, y: float, z: float, radiusLy: float, done: float, stars: float, kept: int, living: float, shipYears: float, earthYears: float }
 export type LookView = { world: string, name: string, lens: string, lensAt: string, snr: float, radio: bool, shipYears: float, earthYears: float, placed: bool, x: float, y: float, z: float }
 -- coverage (R3-LOOP-SEARCH H6, §A4): where the ship has swept and how deep it has watched, from its
--- records only (D-68); None in a game without Setup.holeHunt.
+-- records only (D-68).
 export type VoyageView = { stops: [StopView], sweeps: [SweepView], looks: [LookView], studyYears: float, finds: int, coverage: Option[CoverageView] }
 
--- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH, Setup.holeHunt)
+-- ------------------------------------------------------------------ the hunt (R3-LOOP-SEARCH)
 
 -- A found lone hole as the ship knows it (hunt.FoundHole): where the light places it, or where the ship
 -- saw it (located) or weighed it (reached); the mass with its error at two standard deviations (0 once
@@ -663,8 +663,8 @@ export type CohortView = { id: string, department: string, shipborn: bool, headc
 -- people's mood lets through now (the policy's rate times the calm share times the trusting share,
 -- crew_core 0.7.0 birthOdds; Mark 2026-12-14: births follow the mood of the people).
 -- heir: who the captain named to follow them (D-209), as a role: a featured role id, "apprentice"
--- (a ship-born apprentice), "vote", or "" (no one yet). counsel: the counsel rules this game plays
--- (Setup.counselRules, D-217): 0, no counsel; 1, the crew counsel on decision cards (counsel.ail).
+-- (a ship-born apprentice), "vote", or "" (no one yet). counsel: 1 when the crew is aboard (the crew
+-- counsel on decision cards, counsel.ail, D-217), 0 otherwise.
 export type CrewView = {
   on: bool,
   total: int,
@@ -995,7 +995,7 @@ export type TechView = {
 -- destRank: how this game's chart ranks its destinations (Setup.destRank): "interest" (new games)
 -- or "kind" (a run recorded before the interest order). Clients show the chances the order reads.
 -- voyage: the voyage so far (VoyageView).
--- hunt: the watch card's numbers and the found holes (HuntView) when Setup.holeHunt; None before it.
+-- hunt: the watch card's numbers and the found holes (HuntView).
 export type View = {
   kernel: string,
   setupId: string,

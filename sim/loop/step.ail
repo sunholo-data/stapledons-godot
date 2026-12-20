@@ -32,7 +32,7 @@ import stapledons/sim/loop/heed (counselBefore, heedLife)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy, uninhabitableWorlds)
 import stapledons/sim/reach (imagingRadiusLy)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases, watchPassages, locateLoneHole)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases, watchPassages, locateLoneHole)
 import stapledons/sim/loop/hunt (Hunt, Watch, WatchPreset, FoundHole, watchPresetOf, startWatch, watchedPart, endWatch, confirmAt, reachedAt, locatedAt, foundById, openWatch, massBand)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnAllWith, SweepEvidence, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
@@ -95,7 +95,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   radioCands: [],
   looks: 0,
   knowledge: { literature() | uninhabitable: fromList(map(\w. (w, true), uninhabitableWorlds(cat))) },
-  life: newLifeWith(seed, setup.life, setup.sweepCards && setup.life, loopParams().startAge),
+  life: newLifeWith(seed, setup.life, setup.life, loopParams().startAge),
   hotRadiatorsAt: None,
   baskedKg: 0.0,
   spoken: None,
@@ -171,11 +171,9 @@ pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
 -- universes learn from every fair census world on the chart and every arrival (knowledge.learn),
 -- and every belief is then rebuilt from its records under them (a world's own records left out
 -- of the prior they update).
--- A sweep's record after this part (D-200): the stars checked and the worlds kept so far.
--- s0: the state the part began in (a new sweep records where and when it began; a continued one keeps it).
-pure func sweptNow(s0: GameState, ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone = sweptWith(s0, ws, at, r, to, checked, 0.0, found, [])
-
--- D-209: with the living worlds' signs counted too (added to what earlier parts counted).
+-- A sweep's record after this part (D-200, D-209): the stars checked, the living worlds' signs
+-- counted (added to earlier parts) and the worlds kept so far. s0 is the state the part began in
+-- (a new sweep records where and when it began; a continued one keeps it).
 pure func sweptWith(s0: GameState, ws: [SweepDone], at: string, r: float, to: float, checked: float, lifeChecked: float, found: [string], signs: [(string, int)]) -> SweepDone =
   match find(\w. w.lensAt == at && w.radiusLy == r, ws) {
     Some(w) => { w | done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found), signs: addSigns(w.signs, signs),
@@ -199,24 +197,19 @@ pure func sweepEvidenceOf(s: GameState, w: SweepDone) -> SweepEvidence = {
   let wider = flatMap(\x. if x.lensAt == w.lensAt && x.radiusLy > w.radiusLy then x.found else [], s.sweeps);
   let own = filter(\f. not any(\x. x == f, wider), w.found);
   let left = if w.done > 0.0 then 1.0 - widerDone(s.sweeps, w) / w.done else 0.0;
-  if s.setup.sweepCards then {
-    -- D-209: the finds weighed by their own records are those showing makers; every living world is
-    -- in `signs` (kept on the chart or not). A star whose life the sweep could read (lifeChecked) and
-    -- that showed nothing is a null for every sign (signNulls); a star beyond, for makers' gases only.
-    let ownSet = fromList(map(\x. (x, true), own));
-    let mine = filter(\wb. member(ownSet, wb.world), s.beliefs);
-    let makers = filter(\wb. any(\o. o.detected && isTechnoQ(o.quantity), wb.records), mine);
-    let lifeAll = w.lifeChecked >= w.checked;
-    let edge = catalogueRadiusLy(s.stars);
-    let inside = length(filter(\wb. lifeAll || any(\p. p.world == wb.world && norm(p.pos) <= edge, s.positions), makers));
-    let signNulls = (w.lifeChecked - intToFloat(inside) - signsTotal(w.signs)) * left;
-    let nulls = (w.checked - w.lifeChecked - intToFloat(length(makers) - inside)) * left;
-    { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, signNulls: if signNulls > 0.0 then signNulls else 0.0,
-      finds: makers, general: true, signs: map(\x. match x { (k, n) => (k, n * left) }, w.signs), kept: own }
-  } else {
-    let nulls = (w.checked - intToFloat(length(w.found))) * left;
-    { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, signNulls: 0.0, finds: filter(\wb. any(\x. x == wb.world, own), s.beliefs), general: false, signs: [], kept: [] }
-  }
+  -- D-209: the finds weighed by their own records are those showing makers; every living world is
+  -- in `signs` (kept on the chart or not). A star whose life the sweep could read (lifeChecked) and
+  -- that showed nothing is a null for every sign (signNulls); a star beyond, for makers' gases only.
+  let ownSet = fromList(map(\x. (x, true), own));
+  let mine = filter(\wb. member(ownSet, wb.world), s.beliefs);
+  let makers = filter(\wb. any(\o. o.detected && isTechnoQ(o.quantity), wb.records), mine);
+  let lifeAll = w.lifeChecked >= w.checked;
+  let edge = catalogueRadiusLy(s.stars);
+  let inside = length(filter(\wb. lifeAll || any(\p. p.world == wb.world && norm(p.pos) <= edge, s.positions), makers));
+  let signNulls = (w.lifeChecked - intToFloat(inside) - signsTotal(w.signs)) * left;
+  let nulls = (w.checked - w.lifeChecked - intToFloat(length(makers) - inside)) * left;
+  { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, signNulls: if signNulls > 0.0 then signNulls else 0.0,
+    finds: makers, general: true, signs: map(\x. match x { (k, n) => (k, n * left) }, w.signs), kept: own }
 }
 
 pure func sweepEvidence(s: GameState) -> [SweepEvidence] =
@@ -1045,48 +1038,24 @@ pure func surveyStep(s: GameState, a: Action) -> (GameState, [Event]) =
     }
   }
 
--- The hole's blind sweep (D-196; actions.sweepPlanOf): the ship hovers on the focal line of every
--- FGK star the catalogue holds within the preset's radius, hopping between them at the preset's
+-- The hole's blind sweep (D-196, D-209; actions.sweepPlanOf): the ship hovers on the focal line of
+-- every FGK star the catalogue holds within the preset's radius, hopping between them at the preset's
 -- speed. The whole sweep runs as one rest over its ship time (the crew's years, Earth's news, the
 -- limits); Earth's clock then takes its extra coordinate time; the free mass pays the hops and the
--- hovering. A crew card stops it part-way: the fraction flown is the fraction swept (in longitude,
--- truth.sweepAt), its mass is charged pro rata, and G later sweeps the rest. What it reads joins the
--- beliefs, the chart (positions) and the ledger (truth.lensSweep).
+-- hovering. A crew card pauses it part-way: the fraction flown is the fraction swept (in longitude,
+-- truth.sweepAt), its mass is charged pro rata, and answering the card resumes it or stops it there.
+-- What it reads joins the beliefs, the chart (positions) and the ledger (truth.lensSweepWith).
 pure func sweepStep(s: GameState, a: Action) -> (GameState, [Event]) =
   match find(\pr. pr.key == a.key, sweepPresets()) {
     None => (s, []),
-    Some(pr) => if s.setup.sweepCards then sweepRun(s, pr, a.label, false) else sweepStepD196(s, pr, a)
+    Some(pr) => sweepRun(s, pr, a.label, false)
   }
-
--- The sweep as played before D-209 (Setup.sweepCards false): gases only, a card stops it.
-pure func sweepStepD196(s: GameState, pr: SweepPreset, a: Action) -> (GameState, [Event]) = {
-      let p = sweepPlanOf(s, pr);
-      let le = eventNow(s, "deep_survey", a.label, "${thousandsWords(p.stars.fgk)} stars within ${formatFixed(pr.radiusLy, 0)} ly, round the sky in longitude.");
-      let (s1, revs, over) = advanceRest(s, p.cost.shipYears);
-      let flown = if p.cost.shipYears > 0.0 then nonNegY(s1.tau - s.tau) / p.cost.shipYears else 1.0;
-      let share = if flown > 1.0 then 1.0 else flown;
-      let from = p.done;
-      let to = p.done + (1.0 - p.done) * share;
-      let extra = share * nonNegY(p.cost.earthYears - p.cost.shipYears);
-      let s1t = { s1 | t: s1.t + extra, pos: restPos(s, s1.t + extra), ledger: { s1.ledger | freeMassKg: s1.ledger.freeMassKg - share * p.cost.massKg } };
-      let sw = lensSweep(s1t.truth, s.seed, s.pos, s.t, s1t.t - s.t, pr.radiusLy, from, to, darkLensRate(p.dl), lensSettleYears() * julianYearS(),
-        s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] });
-      let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
-        radioLedger: s1t.radioLedger ++ sw.techno,
-        sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [sweptNow(s, s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), map(\pp. pp.world, sw.positions))] });
-      let found = length(sw.positions);
-      let what = "${formatFixed(100.0 * (to - from), 0)} % of the sky swept. ";
-      let text = if found == 0 then "${what}No star's light showed industrial gases." else "${what}${show(found)} ${if found == 1 then "world shows" else "worlds show"} industrial gases: candidates on the chart.";
-      if over then (s2, [le] ++ revs)
-      else if s2.t >= s.setup.earthClockYears then { let (s3, e3) = endWith(s2, "earth_clock"); (s3, [le] ++ revs ++ e3) }
-      else { let s3 = refreshOptions(s2); (s3, [le] ++ revs ++ [eventNow(s3, "deep_survey", if to >= 1.0 then "The sweep is done" else "The sweep stops", text)]) }
-}
 
 -- ------------------------------------------------------------------ the sweep under D-209
 
 -- Mark, 2026-12-17 (D-209): "yes it shoudl be a general scan, but obviously minds are primary goal.
--- and crew cards I guess we shoudl go back to the list, but have a way to abort". Under
--- Setup.sweepCards the sweep keeps every world whose light shows a sign it reads (truth.lensSweepWith,
+-- and crew cards I guess we shoudl go back to the list, but have a way to abort". The sweep keeps
+-- every world whose light shows a sign it reads (truth.lensSweepWith,
 -- general), its events are kind "sweep" and say how far it has gone and what it found by kind, its
 -- yearly marks count down, and a crew card pauses it: the card gets one more option, "Stop the sweep
 -- here" (stopSweepId), and answering the card any other way resumes the sweep for the share left at
@@ -1427,7 +1396,7 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
 
 -- D-217 (OQ-H10, heed.ail): a key on a search card weighed against the crew's counsel there, as the
 -- captain saw it before the step; the people move after it, and a "counsel" event says whose was
--- taken. Nothing when the game plays no counsel (Setup.counselRules 0) or the key is on no search card.
+-- taken. Nothing when no crew is aboard or the key is on no search card.
 pure func heeded(s: GameState, key: string, s2: GameState) -> (GameState, [Event]) = match counselBefore(s, key) {
   None => (s2, []),
   Some(c) => { let h = heedLife(s2.life, c, key); ({ s2 | life: h.life }, [eventNow(s, "counsel", h.title, h.text)]) }
@@ -1438,9 +1407,9 @@ export pure func step(s: GameState, a: Action) -> Result[(GameState, [Event]), R
 
 -- ------------------------------------------------------------------ landing & m_eff (R3-LOOP-LANDING-CONTACT M2)
 
--- Enforce the at-rest rule (D-203 (2)), 1 kg floor (D-69), ceiling (c) (D-207), and contact_rules
--- versioning (AC4, AC17). No player key mutates m_eff or altitude in M2; M3 wires the landing/lift
--- cards on top of these kernel transitions.
+-- Enforce the at-rest rule (D-203 (2)), 1 kg floor (D-69), and ceiling (c) (D-207; AC4).
+-- No player key mutates m_eff or altitude in M2; M3 wires the landing/lift cards on top of these
+-- kernel transitions.
 export pure func setMeffAtRest(s: GameState, targetKg: float, rhoGround: float) -> Result[GameState, Refusal] =
   match checkMeffChange(s, targetKg, rhoGround) {
     Ok(m) => Ok({ s | meffKg: m }),
@@ -1448,7 +1417,7 @@ export pure func setMeffAtRest(s: GameState, targetKg: float, rhoGround: float) 
   }
 
 export pure func setAltitude(s: GameState, alt: string) -> Result[GameState, Refusal] =
-  match validateAltitudeAt(s.setup.contactRules, meffPhase(s.phase), alt) {
+  match validateAltitudeAt(meffPhase(s.phase), alt) {
     Ok(a) => Ok({ s | altitude: a }),
     Err(reason) => Err({ key: "altitude", reason: reason })
   }
@@ -1464,7 +1433,7 @@ export pure func recordContact(s: GameState, rec: ContactRecord) -> GameState =
 
 -- Step one altitude transition (orbit1000 <-> orbit400 <-> float <-> ground), emitting §6 ActEvidence.
 export pure func stepAltitude(s: GameState, toAlt: string, atmo: AtmoParams) -> Result[(GameState, [Event]), Refusal] =
-  match validateAltitudeTransition(s.setup.contactRules, meffPhase(s.phase), s.altitude, toAlt, atmo, s.meffKg) {
+  match validateAltitudeTransition(meffPhase(s.phase), s.altitude, toAlt, atmo, s.meffKg) {
     Err(reason) => Err({ key: "altitude", reason: reason }),
     Ok(tr) => {
       if tr.driveMassKg > s.ledger.freeMassKg
@@ -1507,8 +1476,7 @@ export pure func landAt(
   crushHeightM: float,
   onWater: bool
 ) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "L", reason: "landing is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot land while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot land while ${meffPhase(s.phase)}: must be docked at rest" })
   else if s.altitude != "orbit1000" && s.altitude != "orbit400" && s.altitude != "float" then
     Err({ key: "L", reason: "cannot land from ${s.altitude}: must be in orbit or at float" })
   else {
@@ -1566,8 +1534,7 @@ export pure func landAt(
 
 -- Lift off from ground/water to float (0 kg drive mass, m_eff -> 1 kg) and optionally climb to orbit (OB-232).
 export pure func liftOffFrom(s: GameState, atmo: AtmoParams, toAlt: string) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "L", reason: "lift-off is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot lift off while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "L", reason: "cannot lift off while ${meffPhase(s.phase)}: must be docked at rest" })
   else if s.altitude != "ground" then Err({ key: "L", reason: "not landed on surface or water" })
   else if toAlt != "float" && toAlt != "orbit400" && toAlt != "orbit1000" then Err({ key: "L", reason: "invalid lift-off target altitude: ${toAlt}" })
   else {
@@ -1598,8 +1565,7 @@ export pure func liftOffFrom(s: GameState, atmo: AtmoParams, toAlt: string) -> R
 
 -- Light-only signalling at rest (§3.2, M4): rejects sound, touch, and matter.
 export pure func signalAtRest(s: GameState, contentKind: string, volume: float, radioPowerW: float, radioBand: string) -> Result[(GameState, [Event]), Refusal] =
-  if s.setup.contactRules < 1 then Err({ key: "signal", reason: "signalling is disabled in runs recorded before contact_rules" })
-  else if meffPhase(s.phase) != "docked" then Err({ key: "signal", reason: "cannot signal while ${meffPhase(s.phase)}: must be docked at rest" })
+  if meffPhase(s.phase) != "docked" then Err({ key: "signal", reason: "cannot signal while ${meffPhase(s.phase)}: must be docked at rest" })
   else if not isLightOnlyChannel(contentKind) then Err({ key: "signal", reason: "only light crosses the bubble wall (images, math, archive, radio); ${contentKind} is blocked" })
   else {
     let seq = s.steps + 1;

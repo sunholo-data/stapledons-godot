@@ -211,7 +211,7 @@ play-quick: loop-rules-bump ## D-186: the under-a-minute check before a change r
 # D-217 (R3-LOOP-SEARCH H9, H13): the crew's counsel, its named checks on the strict VM (also in
 # play-quick) and what the crew say on the first cards from Sol and the search cards at the hole.
 .PHONY: loop-counsel-test loop-counsel
-loop-counsel-test: ## D-217: the crew's counsel (legal picks, the guard, trust bands, twin truths, heed, versioning, the words) on the strict VM
+loop-counsel-test: ## D-217: the crew's counsel (legal picks, the guard, trust bands, twin truths, heed, the words) on the strict VM
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry counselVm --args-json 0 sim/loop/counsel_test.ail); echo "$$out"; test "$$(echo "$$out" | tail -1)" = "counsel-ok"
 loop-counsel: ## D-217: what the crew say on the first cards from Sol and the search cards at the hole (SEED=7; a finding, not a gate)
 	@$(LOOP_RUN) --bytecode --entry counselDemo --args-json $(or $(SEED),7) sim/loop/counsel_test.ail
