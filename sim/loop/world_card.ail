@@ -133,13 +133,25 @@ pure func planetTintFromSignals(signals: [string], starHex: string) -> string =
   else if any(\s. s == "red_edge", signals) then (if toLower(starHex) == "#ffffff" then "#4ade80" else "#fb923c")
   else "#cbd5e1"
 
+-- Look up the *lens* star's hostClass from View.finds when a non-Sol, non-hole star served as the
+-- gravitational lens. Never confuses the target world's hostClass with the lens star's class!
+pure func lensHostClassFor(v: View, lastLook: LensedView) -> string = {
+  let atL = toLower(lastLook.at)
+  let lensL = toLower(lastLook.lens)
+  if atL == "sol" || lensL == "the sun" || lensL == "sol" then "FGK"
+  else match find(\f. toLower(f.host) == atL, v.finds) {
+    Some(f) => f.hostClass,
+    None => "FGK"
+  }
+}
+
 pure func lensSlideFor(
+  v: View,
   name: string,
   world: string,
   distanceLy: float,
   signals: [string],
   starHex: string,
-  hostClass: string,
   lensed: [LensedView]
 ) -> [CarouselSlide] =
   match lensed {
@@ -147,10 +159,11 @@ pure func lensSlideFor(
     _ => {
       let lastLook = foldl(\acc l. l, match lensed { x :: _ => x, [] => { earthYears: 0.0, lens: "the Sun", at: "Sol", snr: 0.0, radio: false } }, lensed)
       let dark = lastLook.at == "hole" || lastLook.radio
-      let focalAu = if dark then 603.9 else if toLower(hostClass) == "m" then 120.8 else 603.9
-      let massSun = if dark then 10.0 else if toLower(hostClass) == "m" then 0.2 else 1.0
-      let radSun = if dark then 0.0 else if toLower(hostClass) == "m" then 0.2 else 1.0
-      let teff = if dark then 0.0 else if toLower(hostClass) == "m" then 3100.0 else 5772.0
+      let lensIsM = (not dark) && toLower(lensHostClassFor(v, lastLook)) == "m"
+      let focalAu = if dark then 603.9 else if lensIsM then 120.8 else 603.9
+      let massSun = if dark then 10.0 else if lensIsM then 0.2 else 1.0
+      let radSun = if dark then 0.0 else if lensIsM then 0.2 else 1.0
+      let teff = if dark then 0.0 else if lensIsM then 3100.0 else 5772.0
       let earnedPx = lensImagePixelsFor(if distanceLy > 0.0 then distanceLy else 10.0, focalAu, shipApertureM(), 90.0, 5.0, dark, massSun, radSun, teff)
       let svg = sglCoarseSvg(name, if distanceLy > 0.0 then distanceLy else 10.0, earnedPx, dark, signals, world, starHex, 360, 240)
       [makeSlide(
@@ -214,7 +227,7 @@ pure func trueSlidesForWorld(
     "disc ${formatFixed(ang.discMas, 3)} mas vs 1.22λ/D ${f2(ang.airyFirstNullMas)} mas",
     None
   )
-  let sglSlides = lensSlideFor(name, world, distanceLy, signals, starHex, hostClass, lensed)
+  let sglSlides = lensSlideFor(v, name, world, distanceLy, signals, starHex, lensed)
   let orbSlides = orbitalPhotoSlideFor(v, world, name, starHex, layers)
   [airySlide] ++ sglSlides ++ orbSlides
 }
@@ -365,7 +378,17 @@ export pure func worldCardForOrbit(
     let mLabel = match nowLayer { Some(l) => l.sourceLabel, None => similarModelLabel() }
     let mCap = match nowLayer { Some(l) => l.caption, None => nm }
     let mKey = match nowLayer { Some(l) => (match l.corpusEntry { Some(e) => Some(e.key), None => None }), None => None }
-    let mSvg = modelDiscSvg(nm, sigs, "bio", starHex, mLabel, wd, 360, 240)
+    let visitedKind = match find(\c. c.world == wd, v.candidates) {
+      Some(c) => c.kind,
+      None => match find(\f. f.world == wd, v.finds) {
+        Some(f) => f.kind,
+        None =>
+          if any(\s. s == "cf4" || s == "cfc11" || s == "night_lights" || s == "leakage" || s == "beacon", sigs) then "techno"
+          else if any(\s. s == "o2" || s == "o2_ch4" || s == "red_edge", sigs) then "bio"
+          else "hz"
+      }
+    }
+    let mSvg = modelDiscSvg(nm, sigs, visitedKind, starHex, mLabel, wd, 360, 240)
     let mSlide = makeSlide("model", "model", "model", "what the light says now", mLabel, mSvg, mCap, mKey)
     let dist = match find(\c. c.world == wd, v.candidates) { Some(c) => c.distanceLy, None => v.ship.distanceFromSolLy }
     let ang = airyAngularMetrics(if dist > 0.0 then dist else 10.0, hc, true)

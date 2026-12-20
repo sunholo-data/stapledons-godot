@@ -232,19 +232,21 @@ export pure func checkAiryDiffraction10Ly() -> bool = {
   let m = airyAngularMetrics(10.0, "FGK", true)
   let hex = starHexColour(5772.0)
   let svg = airyPatternSvg("Test Earth", m, hex, "#60a5fa", true, 360, 240)
+  let mM = airyAngularMetrics(10.0, "M", true)
   let mHex = starHexColour(3200.0)
-  let mSvg = airyPatternSvg("Red Dwarf World", airyAngularMetrics(10.0, "M", true), mHex, "#fb923c", false, 360, 240)
+  let mSvg = airyPatternSvg("Red Dwarf World", mM, mHex, "#fb923c", true, 360, 240)
   -- At 10 ly: disc = 0.0278 mas, 1.22 lambda/D = 13.840 mas, ratio = 497.6x (~500x!)
   m.diffractionRatio >= 490.0 &&
   m.diffractionRatio <= 505.0 &&
   m.discMas >= 0.026 && m.discMas <= 0.030 &&
   m.airyFirstNullMas >= 13.8 && m.airyFirstNullMas <= 13.9 &&
   m.clearsCoronagraph &&
+  (not (mM.clearsCoronagraph)) &&
   contains(svg, "data-kind=\"airy\"") &&
   contains(svg, "data-role=\"companion\"") &&
   contains(svg, "498× below limit") &&
   contains(svg, hex) &&
-  not (contains(mSvg, "data-role=\"companion\"")) &&
+  (not (contains(mSvg, "data-role=\"companion\""))) &&
   contains(mSvg, mHex)
 }
 
@@ -390,6 +392,35 @@ export pure func checkSvgDeterminismAndDataUri() -> bool = {
   startsWith(uri, "data:image/svg+xml;base64,")
 }
 
+-- ------------------------------------------------------------------ 10. Regression: lens star vs target hostClass & visited hz kind
+
+export pure func checkLensStarAndVisitedHzKind() -> bool = {
+  let base = observe(newGame(7, defaultSetup()))
+  let wd = "Proxima:hz"
+  let sunLook = { earthYears: 3.0, lens: "the Sun", at: "Sol", snr: 1200.0, radio: false }
+  let cand = sampleCandidate(wd, "Proxima b", "hz", 10.0, [], [sunLook])
+  let v = { base |
+    ship: { base.ship | at: wd, atName: "Proxima b", distanceFromSolLy: 10.0 },
+    clocks: { base.clocks | earthYears: 20.0, shipYears: 5.0 },
+    candidates: [cand],
+    finds: [sampleFind(wd, "Proxima b", "M", "hz", 10.0, [], None)],
+    hindsight: Some(sampleHindsight(wd, "Proxima b", 18.0, "sterile", []))
+  }
+  let sunPx10 = lensImagePixelsFor(10.0, 603.9, shipApertureM(), 90.0, 5.0, false, 1.0, 1.0, 5772.0)
+  let mPx10 = lensImagePixelsFor(10.0, 120.8, shipApertureM(), 90.0, 5.0, false, 0.2, 0.2, 3100.0)
+  let chartCard = worldCardForCandidate(v, cand, [], [])
+  let orbCard = worldCardForOrbitSimple(v, [])
+  let lensSvgs = filter(\s. s.instrument == "sgl", chartCard.trueSlides)
+  let hasSunPx = any(\s. contains(s.svg, "data-earned-px=\"${show(sunPx10)}\""), lensSvgs)
+  let notMPx = (not (any(\s. contains(s.svg, "data-earned-px=\"${show(mPx10)}\""), lensSvgs)))
+  -- Visited sterile "hz" world with no O2 uses grey (#475569), NOT hardcoded "bio" blue (#2563eb)
+  sunPx10 > mPx10 &&
+  hasSunPx &&
+  notMPx &&
+  contains(orbCard.modelSlide.svg, "fill=\"#475569\"") &&
+  (not (contains(orbCard.modelSlide.svg, "fill=\"#2563eb\"")))
+}
+
 -- ------------------------------------------------------------------ suite & VM entry
 
 test "orbit at Sol always pictured (Sun & Earth)" { checkOrbitAtSolPictured() }
@@ -401,6 +432,7 @@ test "evidence SVGs contain zero unmeasured channels" { checkEvidenceSvgsNoUnmea
 test "voyage SVG route map, time ribbon, and leg cards" { checkVoyageSvgRouteAndRibbon() }
 test "D-68 twin-truth Model view firewall" { checkD68TwinTruthModelFirewall() }
 test "SVG determinism and base64 data URI" { checkSvgDeterminismAndDataUri() }
+test "Sun lens on M-dwarf target & visited hz kind" { checkLensStarAndVisitedHzKind() }
 
 export pure func worldCardVm(_x: int) -> string = verdict([
   ("orbitAtSolPictured", checkOrbitAtSolPictured()),
@@ -411,5 +443,6 @@ export pure func worldCardVm(_x: int) -> string = verdict([
   ("evidenceSvgsNoUnmeasuredChannels", checkEvidenceSvgsNoUnmeasuredChannels()),
   ("voyageSvgRouteAndRibbon", checkVoyageSvgRouteAndRibbon()),
   ("d68TwinTruthModelFirewall", checkD68TwinTruthModelFirewall()),
-  ("svgDeterminismAndDataUri", checkSvgDeterminismAndDataUri())
+  ("svgDeterminismAndDataUri", checkSvgDeterminismAndDataUri()),
+  ("lensStarAndVisitedHzKind", checkLensStarAndVisitedHzKind())
 ])
