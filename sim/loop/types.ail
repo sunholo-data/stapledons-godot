@@ -27,16 +27,13 @@ export pure func rulesFingerprint() -> string = "a529491958e80445"
 
 -- What newGame needs besides the seed. Pure data: the kernel reads no file. The shell
 -- (sim/tools/loop_play.ail) resolves a canonical setup and applies the chosen universe and catalogue.
--- Header compatibility descriptions below are historical (before LL-21, D-224).
 --   setupId        recorded in the run header; names this setup ("sol", "test-dilemma", "canon-<difficulty>")
 --   universe       how the universe is drawn (design loop-lab.md §1 "Universe modes"):
 --                  "select"  (default) honest 1-in-N anthropic selection: draws from the
 --                            literature's priors until one meets the design's setting
 --                            (sim/universe.ail stapledon3000LySetting);
 --                  "pure"    the first draw from the priors, unselected (hardcore);
---                  "dial:<preset>"  a preset dial (sim/data/presets), the kernel's universe
---                            before the modes; runs recorded without a universe replay as
---                            "dial:stapledon".
+--                  "dial:<preset>"  a preset dial (sim/data/presets).
 --                  The mode is the player's choice. The universe it draws (its parameters,
 --                  its draw number and its 1-in-N luck) is HIDDEN truth: never in a View
 --                  before the run's end, where the chronicle reveals it.
@@ -45,91 +42,24 @@ export pure func rulesFingerprint() -> string = "a529491958e80445"
 --   maxCandidates  how many destinations the chart offers (keys 1..n)
 --   testDilemmaAt  for tests: a seeded test dilemma at this fraction of the first leg's
 --                  proper time (None in play)
---   life           L2: the people aboard live through the voyage (sim/loop/life.ail). A run
---                  recorded before L2 has no life in its header and replays without it
---   beacons        §1.6: beacons aimed at living stars are heard where the ship listens
---                  (evidence.beaconsAtRest). A run recorded before them has no beacons in its
---                  header and replays without them, as it was played
---   hotRadiators   §1.4: the `u` project (20 kg of free mass made into 1,000 K radiators) is
---                  offered. D-197 (Mark, 2026-12-15: "keep the physics, always"; "if radiators are
---                  now essentially worthless, we remove"): at the physics price (2.9 kg/m², NASA
---                  TM-4555) 1 % of the wall is 3.6 t and repays in about 173,000 years of rest, so
---                  new games have none (false; the header says "no_hot_radiators"). A run recorded
---                  before D-197 has no such field in its header and replays with the project
---   surveyRules    D-200 (Mark, 2026-12-16): 1, every short leg (a lens look's trip, a survey's legs,
---                  the way back) is priced at physics, m_eff 2 atanh(beta) at the speed that flies it
---                  in 30 days (no slower than 0.01 c), not at the conserve-mass profile's 0.9 c floor,
---                  and a sweep's absences teach the galaxy estimate. A run recorded before D-200 has
---                  no "survey_rules" in its header (0) and replays with the D-196 prices, as played.
---                  2 (D-201, Mark, 2026-12-16): also, an ended world's long-lived gas (CF4) fades
---                  with the time since its end in the galaxy estimate's weighing (observe 0.8.0
---                  GasFade; loop-lab §1.6 departure 19). A run recorded with "survey_rules":1
---                  replays with the constant row, as played
---   hopSpeeds      D-201 (Mark, 2026-12-16): true, the captain picks the speed of a short hop on its
---                  card (a lens look, a star's deep survey): fast, Design (the D-200 rule, the default)
---                  or slow, each priced at physics (actions.hopSpeeds). A run recorded before D-201 has
---                  no "hop_speeds" in its header (false) and is offered the Design speed only, as played.
---                  Its own field, not a survey_rules version, so it moves apart from the observe rules
---   chartFinds     loop-real-chart M5 (D-200; Mark, 2026-12-17): true, the captain may put any find on
---                  the chart (key `@<world id>`, kind `chart`; no clock moves), where it is priced as a
---                  destination like the chart's own (step.chartStep). A run recorded before it has no
---                  "chart_finds" in its header (false) and is offered no such key, as played
+--   life           L2: the people aboard live through the voyage (sim/loop/life.ail); true in
+--                  canonical setups, false only as an unrecorded quiet-crew test hook
 --   destRank       Mark, 2026-12-17 ("sort the list of destinations be interesting? obviously chances
 --                  of minds etc top"): how the chart ranks the worlds it offers as keys 1..n.
---                  "interest2" (D-214, new games since; header "dest_rank":"interest2"): interestBeforeIn,
---                  the minds odds in factor-of-two bands, nearest first within a band, named stars first
---                  within a 5-ly step. "interest" (games begun before D-214): interestBefore, a heard
---                  technosignature first, then the ship's chance of minds now, then of life now, then
---                  nearest. "kind": minds, life, the habitable zone, each nearest first, the order every
---                  run recorded before it has (no "dest_rank" in its header) and replays with, as played
---   sweepCards     D-209 (Mark, 2026-12-17): true, the hole's sweep is a general scan (it reads life
---                  as well as makers: makers' worlds and the living worlds within 100 ly go on the
---                  chart, every living world is counted, all teach the estimate), a crew card
---                  pauses it (answering resumes it; the card offers to stop it there), its progress
---                  is shown, and the captain's ageing raises crew cards (life.captainCard). A run
---                  recorded before D-209 has no "sweep_cards" in its header (false) and replays with
---                  the D-196 sweep (gases only, stopped by a card) and no ageing cards, as played
---   voyageView     Mark, 2026-12-17 ("when we visit a planet and see its reality, does the star chart etc
---                  update so we know e.g minds % go to 0 when we know there isn't - and we get an icon
---                  saying we visited? I guess we need a way to track the ships route over time"): true,
---                  a world the ship arrived at shows what the arrival found (FindView.found: life,
---                  minds, a visited mark) instead of the light's estimate, the interest order puts a
---                  world where minds were found first and one where none were seen after every
---                  unvisited world (Interest.visit), and the chart has a voyage lens (View.voyage: the
---                  route, the sweeps and the lens looks). A run recorded before it has no
---                  "voyage_view" in its header (false) and replays with none of it, as played
---   holeHunt       R3-LOOP-SEARCH (D-217, Mark, 2026-12-18): true, the ship may watch the sky for lone black
---                  holes at rest (keys H1, H5, H10; hunt.ail), the hidden truth holds the literature's
---                  population of them (truth.loneHolesWithin), a found hole is a destination and, once
---                  reached, a sweep site (G1-G3 with its own mass, its own sweeps), and the voyage lens
---                  shows the coverage (VoyageView.coverage). A run recorded before it has no "hole_hunt"
---                  in its header (false) and replays with none of it, as played
---   counselRules   D-217 (Mark, 2026-12-18; loop-search-and-advisors §B2-§B3): 1, the featured crew
---                  give counsel on decision cards (sim/loop/counsel.ail: each picks a legal key by
---                  their agenda, from the ship's records only), and on a search card (a lens look, a
---                  deep survey or sweep, a card that paused a sweep), where it shows unasked, taking
---                  or passing over an advisor's pick lifts or sours their department at a third of a
---                  card's rates (OQ-H10; sim/loop/heed.ail). A run recorded before it has no "counsel"
---                  in its header (0) and replays with no counsel, as played
---   societyRules   R3-LOOP-WORLD-MINDS WM1 (D-206, D-208, D-198; sim/loop/society.ail): 0 (header
---                  "society_rules" absent), D-198 scalar support alone; 1, Friedkin-Johnsen
---                  societies. Default stays 0 in WM1 until WM2 wires societies into step.ail, so
---                  existing headers and replays remain byte-identical
---   contactRules   R3-LOOP-LANDING-CONTACT M2 (D-203, D-207; sim/loop/landing.ail): 1, the ship
---                  tracks m_eff (1 kg default) and altitude (orbit1000 default), enforcing the
---                  at-rest rule and ceiling (c). A run recorded before it has no "contact_rules" in
---                  its header (0) and replays with m_eff fixed at 1 kg and no changes allowed
+--                  "interest2" (D-214, every canonical setup): interestBeforeIn, the minds odds in
+--                  factor-of-two bands, nearest first within a band, named stars first within a
+--                  5-ly step. "interest" (interestBefore) and "kind" (minds, life, habitable zone,
+--                  each nearest first) remain for unrecorded fixtures until M3
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
---                  the start before it: the ship waits at Sol and Earth has 100,000 years
+--                  the Sol start: the ship waits at Sol and Earth has 100,000 years
 --   difficulty     with the hole: "standard" | "hard" | "harshest", N = 24,000 | 16,000 | 10,000
 --                  Earth years (D-195); "" at Sol
 --   stars          the ship's star catalogue (loop-real-chart M1, sim/loop/catalogue.ail): "embedded",
---                  the 32 rows of sim/loop/stars.ail (every run recorded before the real chart, and
---                  the pure tests), or "reach-100pc", the measured tier the galaxy map uses (stars.json
---                  and the 100 pc registry), handed to step.newGameIn by the FS entry. newGameIn sets
---                  it from the catalogue it is given; a header without it replays on the embedded rows
+--                  the 32 rows of sim/loop/stars.ail (the pure tests and fast developer start), or
+--                  a measured tier handed to step.newGameIn by the FS entry (e.g. "reach-100pc-4").
+--                  newGameIn sets it from the catalogue it is given
 --
 -- The setup ids a run header names (record.setupFor): "sol" is the Sol start; "canon-standard",
 -- "canon-hard" and "canon-harshest" are canon's opening at each difficulty (make play's default is
