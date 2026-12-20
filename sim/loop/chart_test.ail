@@ -1,15 +1,15 @@
 module stapledons/sim/loop/chart_test
 
--- Loop real chart M1 (design_docs/planned/r3/loop-real-chart.md): named checks of the ship's star
+-- Loop real chart (design_docs/planned/r3/loop-real-chart.md): named checks of the ship's star
 -- catalogue on a fixture, pure, so they run on the strict VM and the interpreter (make
 -- loop-chart-test; chartVm byte for byte in make loop-chart-parity). The fixture is a measured
--- catalogue with no registry: the 29 embedded stars under their catalogue ids (stars.catalogueIds),
--- so the measured path (truth's core, catalogue names, the header flag, replay on a catalogue) is
--- played without a file. The real files are make loop-real-chart's (FS). A test module, not a
+-- catalogue with no registry: 29 embedded stars under their catalogue ids (stars.catalogueIds),
+-- with the pinned planet snapshot attached in c4Res. The 32-star embedded sky provides its own
+-- control. The real files are make loop-real-chart's (FS). A test module, not a
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, measuredId, radioId, cellsId, planetsId, catalogueKnown, radioRules, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, radioId, cellsId, planetsId, catalogueKnown, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, catalogueRadiusLy, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -70,21 +70,26 @@ pure func isCatalogueId(id: string) -> bool = any(\p. match p { (_, c) => c == i
 
 pure func eventsOf(s: GameState) -> [Event] = s.logRev
 
--- The opening on the fixture: the setup says reach-100pc, the ship tells what its catalogue holds,
--- and every world on the chart is a catalogue star's or the far field's, named readably.
-pure func checkOpening(seed: int) -> bool {
-  let s = newGameIn(seed, defaultSetup(), fixture());
-  let v = observe(s);
-  let cands = v.candidates;
-  s.setup.stars == "reach-100pc"
-    && any(\e. e.kind == "catalogue" && contains(e.text, "29 stars"), eventsOf(s))
-    && length(cands) > 0
-    && all(\c. isCatalogueId(c.host) || startsWith(c.host, "far"), cands)
-    && all(\c. not contains(c.name, "Gaia DR3") && not contains(c.name, "CNS5"), filter(\c. isCatalogueId(c.host), cands))
+-- The measured opening names its 29 stars and offers readable catalogue or cell worlds.
+pure func checkOpening(seed: int) -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(c4) => {
+    let s = newGameIn(seed, defaultSetup(), c4);
+    let cands = (observe(s)).candidates;
+    s.setup.stars == "reach-100pc-4"
+      && starCount(c4) == 29
+      && any(\e. e.kind == "catalogue" && contains(e.text, "29 stars"), eventsOf(s))
+      && length(cands) > 0
+      && all(\c. isCatalogueId(c.host) || (match cellStarLookup(seed, s.truth.wParams, c.host, re3RadiusLy()) {
+        Some(_) => true, None => false
+      }), cands)
+      && all(\c. not isFarIdCc(c.host) && not isFarIdCc(c.world)
+        && not contains(c.name, "Gaia DR3") && not contains(c.name, "CNS5")
+        && not contains(c.name, "syn1:") && not contains(c.name, "nasa-ps:") && not contains(c.name, "fixture:"), cands)
+  }
 }
 
--- The embedded catalogue is the kernel before the real chart: newGame is newGameIn on it, its
--- header explicitly names embedded, and replays on it.
+-- The 32-star embedded control: newGame is newGameIn on it, with an explicit embedded header.
 pure func checkEmbeddedUnchanged(seed: int) -> bool {
   let a = newGame(seed, defaultSetup());
   let b = newGameIn(seed, defaultSetup(), embedded());
@@ -102,27 +107,26 @@ pure func checkEmbeddedUnchanged(seed: int) -> bool {
 -- events), and is refused on the embedded stars rather than replayed on the wrong ones.
 pure func keysFor() -> [string] = ["1s", "y"]
 
-pure func checkReplayOnCatalogue(seed: int) -> bool {
-  let cat = fixture();
+pure func checkReplayOnCatalogue(seed: int) -> bool = match c4Res() { Err(_) => false, Ok(cat) => {
   let s0 = newGameIn(seed, defaultSetup(), cat);
   let ins = map(input, keysFor());
   let direct = replayIn(seed, s0.setup, cat, ins);
   match (runFor(seed, s0.setup, ins), headerLine(seed, s0.setup)) {
     (Ok(run), Ok(header)) => {
       let text = encodeRun(run);
-      contains(header, "\"stars\":\"reach-100pc\"")
-        && contains(text, "\"stars\":\"reach-100pc\"")
+      contains(header, "\"stars\":\"reach-100pc-4\"")
+        && contains(text, "\"stars\":\"reach-100pc-4\"")
         && length(direct.refusals) == 0
         && (match decodeRun(text) {
           Err(_) => false,
-          Ok(r) => r.stars == "reach-100pc"
+          Ok(r) => r.stars == "reach-100pc-4"
             && (match replayRunIn(r, cat) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
-            && (match replayRun(r) { Ok(_) => false, Err(_) => true })
+            && (match replayRun(r) { Ok(_) => false, Err(msg) => msg == "the run was played on the reach-100pc-4 star catalogue, not embedded" })
         })
     },
     _ => false
   }
-}
+} }
 
 -- Names: names.json's where it has one, else the embedded row's, else the id; ages follow the
 -- embedded rows to their catalogue ids.
@@ -336,55 +340,33 @@ pure func eqSpans(xs: [(float, float)], ys: [(float, float)]) -> bool = match (x
   _ => false
 }
 
-pure func checkRg1() -> bool = {
-  let c = fixture();
-  let asRadio = match catalogueAs(c, radioId()) {
-    Ok(c2) => c2.id == radioId() && radioRules(c2) && isMeasured(c2) && starCount(c2) == starCount(c),
-    Err(_) => false
-  };
-  let asMeasured = match catalogueAs(c, measuredId()) {
-    Ok(c1) => c1.id == measuredId() && not radioRules(c1) && isMeasured(c1),
-    Err(_) => false
-  };
-  let refuseEmb = match catalogueAs(c, "embedded") { Ok(_) => false, Err(_) => true };
-  let refuseFromEmb = match catalogueAs(embedded(), radioId()) { Ok(_) => false, Err(_) => true };
-  measuredId() == "reach-100pc"
-    && radioId() == "reach-100pc-2"
-    && catalogueKnown("embedded")
-    && catalogueKnown(measuredId())
-    && catalogueKnown(radioId())
-    && not catalogueKnown("reach-100pc-99")
-    && not radioRules(embedded())
-    && not radioRules(c)
-    && asRadio
-    && asMeasured
-    && refuseEmb
-    && refuseFromEmb
+pure func checkRg1() -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(c4) => catalogueKnown(embeddedId()) && catalogueKnown(planetsId())
+    && isMeasured(c4) && not isMeasured(embedded())
     && reachRadiusLy() == 326.1563777
 }
 
-pure func checkRg2() -> bool = {
-  let c = fixture();
-  let exact = navRows(c);
+pure func checkRg2() -> bool = match c4Res() { Err(_) => false, Ok(c4) => {
+  let exact = map(rowOfStar, fixtureStars());
   let quick = quickStars();
   let ages = catalogueStarAges();
   all(\seed. {
-    let tr = newTruthIn(seed, defaultSetup(), c);
+    let tr = newTruthIn(seed, defaultSetup(), c4);
     let gNoMinds = radioGateOf(seed, { tr.wParams | fMinds: 0.0 }, ages, exact, quick);
     let gNoLife = radioGateOf(seed, { tr.wParams | fLife: 0.0 }, ages, exact, quick);
     length(gNoMinds.stars) == 0 && length(gNoLife.stars) == 0
   }, range(1, 13))
-}
+} }
 
-pure func checkRg3() -> bool = {
-  let c = fixture();
-  let exact = navRows(c);
+pure func checkRg3() -> bool = match c4Res() { Err(_) => false, Ok(c4) => {
+  let exact = map(rowOfStar, fixtureStars());
   let quick = quickStars();
   let allStars = fixtureStars() ++ quick;
   let ages = catalogueStarAges();
   let (ok, c1Pass) = foldl(\acc seed. {
     let (allOk, passSum) = acc;
-    let p = dense((newTruthIn(seed, defaultSetup(), c)).wParams);
+    let p = dense((newTruthIn(seed, defaultSetup(), c4)).wParams);
     let g = radioGateOf(seed, p, ages, exact, quick);
     let gateIds = fromList(map(\gs. (gs.row.id, true), g.stars));
     let noGiant = not member(gateIds, "rgq:giant");
@@ -408,7 +390,7 @@ pure func checkRg3() -> bool = {
     (allOk && noGiant && spansOk && starsOk, passSum + seedC1Pass)
   }, (true, 0), range(1, 13));
   ok && c1Pass > 0
-}
+} }
 
 pure func checkRg4For(seed: int, p: WorldParams, exact: [StarRow], quick: [ReachStar], allRows: [StarRow]) -> (bool, int) = {
   let ages = catalogueStarAges();
@@ -426,20 +408,19 @@ pure func checkRg4For(seed: int, p: WorldParams, exact: [StarRow], quick: [Reach
 
 -- Controller amendment A1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
 -- under ~8 min on the loaded host), retaining own-universe, dense() and non-empty dense control.
-pure func checkRg4() -> bool = {
-  let c = fixture();
-  let exact = navRows(c);
+pure func checkRg4() -> bool = match c4Res() { Err(_) => false, Ok(c4) => {
+  let exact = map(rowOfStar, fixtureStars());
   let quick = quickStars();
   let allRows = exact ++ map(rowOfStar, quick);
   let (ok, denseTotal) = foldl(\acc seed. {
     let (allOk, dSum) = acc;
-    let tr = newTruthIn(seed, defaultSetup(), c);
+    let tr = newTruthIn(seed, defaultSetup(), c4);
     let (ownOk, _) = checkRg4For(seed, tr.wParams, exact, quick, allRows);
     let (dOk, dN) = checkRg4For(seed, dense(tr.wParams), exact, quick, allRows);
     (allOk && ownOk && dOk, dSum + dN)
   }, (true, 0), [1, 7, 12]);
   ok && denseTotal > 0
-}
+} }
 
 pure func checkRg7() -> bool = {
   let setup = defaultSetup();
@@ -511,23 +492,36 @@ pure func allUniqueIds(xs: [string]) -> bool = {
 pure func denseRadioTruth(seed: int, cat2: Catalogue) -> Truth = {
   let tr = newTruthIn(seed, defaultSetup(), cat2);
   let p = dense(tr.wParams);
-  let gate = radioGateOf(seed, p, catalogueStarAges(), navRows(cat2), quickStars());
-  { tr | wParams: p, measured: match tr.measured { Some(m) => Some({ m | radio: Some(gate) }), None => None } }
+  let rows = navRows(cat2);
+  let ages = catalogueStarAges();
+  let gate = radioGateIn(seed, p, ages, cat2, rows, quickStars());
+  let hosts = filter(\r. member(cat2.planets, r.id), rows);
+  let radius = reachRadiusLy() + 1.0;
+  let catalogued = queryStopTargets(makeAgedCoreSource(hosts, cat2.planetList, None, ages), seed, p, Some(tr.preset.dial), origin(), radius, radius, 0.0, []);
+  { tr | wParams: p, measured: match tr.measured {
+    Some(m) => Some({ m | radio: Some(gate), catalogued: catalogued }), None => None
+  } }
 }
+
+-- Isolate the dish's catalogue gate with a covered empty cell memo.
+pure func coveredRadioTruth(tr: Truth, pos: Vec3, radR: float) -> Truth =
+  match tr.measured {
+    Some(m) => withCellsMemoCc(tr, Some({ at: pos, radiusLy: radR, pool: [] }), m.catalogued),
+    None => tr
+  }
 
 pure func techAt(tg: Target, tEm: float) -> bool =
   match tg.history.mind { Some(m) => tEm >= m.techT && tEm < m.endT, None => false }
 
 -- Controller amendment B1: seeds {1, 7, 12} (reduced from 1-12 to keep make loop-chart-test
 -- under ~8 min on the loaded host), retaining all three times {0, 1000, 10000}, full-population
--- equality, positive distant QLeakage control, M1 negative control, and unique builder world ids.
+-- equality, positive distant catalogue and quick-star QLeakage controls, and unique builder world ids.
 -- B6 finding: tvReachLy(shipSuite(), stopLookS) = 1.54 ly and radarCrossingChance(stopLookS) = 6.79e-6,
 -- so 30-day stopLookS yields 0 distant hits across all 12 seeds x 3 times. We check exact equality at
 -- stopLookS and also run a long radio stare (5.0e11 s, same radR = 646.36 ly, radarCrossP = 0.73) for
 -- the positive distant QLeakage control (and B5 imgR-vs-radR mutation kill).
 pure func checkRg5() -> bool = {
-  let cat1 = fixture();
-  match catalogueAs(cat1, radioId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat2) => {
       let suite = shipSuite();
@@ -538,18 +532,16 @@ pure func checkRg5() -> bool = {
       let posP = { x: 150.0, y: 0.0, z: 0.0 };
       let allRows = navRows(cat2) ++ map(rowOfStar, quickStars());
       let ages = catalogueStarAges();
-      let (ok, distantHits) = foldl(\sacc seed. {
-        let (allOk, hitSum) = sacc;
-        let trM2 = denseRadioTruth(seed, cat2);
-        let trM1Base = newTruthIn(seed, defaultSetup(), cat1);
-        let trM1 = { trM1Base | wParams: trM2.wParams };
-        let fullAll = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), posP, radR, radR, 0.0, []);
+      let (ok, distantHits, quickHits) = foldl(\sacc seed. {
+        let (allOk, hitSum, quickSum) = sacc;
+        let trM2 = coveredRadioTruth(denseRadioTruth(seed, cat2), posP, radR);
+        let fullAll = queryStopTargets(makeAgedCoreSource(allRows, cat2.planetList, None, ages), seed, trM2.wParams, Some(trM2.preset.dial), posP, radR, radR, 0.0, []);
         let fullBand = filter(\w. { let d = norm(sub(w.pos, posP)); d > imgR && d <= radR }, fullAll);
         let (_, ts0) = lookTargets(trM2, seed, posP, imgR, radR);
         let lookIds = fromList(map(\tg. (tg.world, true), ts0));
         let refRadioOnly = filter(\w. not member(lookIds, w.world), dedupTargets(fullBand));
         foldl(\tacc t. {
-          let (tok, hsum) = tacc;
+          let (tok, hsum, qsum) = tacc;
           -- Check at stopLookS (design default)
           let rsStop = scanAtRest(trM2, seed, posP, t, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
           let r0Stop = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts0, posP, t);
@@ -564,27 +556,22 @@ pure func checkRg5() -> bool = {
           let m2Dish = filter(\o. not member(lookIds, o.world), rsM2.radio);
           let eqFull = eqObsList(sortObs(rsM2.radio), sortObs(refRadio));
           let eqDish = eqObsList(sortObs(m2Dish), sortObs(rRRef.records));
-          let hits = length(filter(\o. o.quantity == QLeakage && o.detected && not startsWith(o.host, "far:") && not startsWith(o.host, "farbio:"), m2Dish));
-          let rsM1 = scanAtRest(trM1, seed, posP, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
-          let m1Neg = all(\o. startsWith(o.host, "far:") || startsWith(o.host, "farbio:"), rsM1.radio);
+          let hits = length(filter(\o. o.quantity == QLeakage && o.detected && isCatalogueId(o.host), m2Dish));
+          let quick = length(filter(\o. o.quantity == QLeakage && o.detected && startsWith(o.host, "rgq:"), m2Dish));
           let uniqTs = allUniqueIds(map(\tg. tg.world, ts0 ++ radioOnlyTargets(trM2, seed, posP, t, imgR, radR, ts0)));
           let uniqPos = allUniqueIds(map(\p. p.world, rsM2.scan.positions));
-          (tok && eqStop && eqFull && eqDish && m1Neg && uniqTs && uniqPos, hsum + hits)
-        }, (allOk, hitSum), [0.0, 1000.0, 10000.0])
-      }, (true, 0), [1, 7, 12]);
-      ok && distantHits > 0
+          (tok && eqStop && eqFull && eqDish && uniqTs && uniqPos, hsum + hits, qsum + quick)
+        }, (allOk, hitSum, quickSum), [0.0, 1000.0, 10000.0])
+      }, (true, 0, 0), [1, 7, 12]);
+      ok && distantHits > 0 && quickHits > 0
     }
   }
 }
 
--- RG-5b (Q188): beacons and host classes over the merged list (seeds {1, 7, 12} per B1).
--- Uses both stopLookS and stareS (5.0e11 s, same radR = 646.36 ly) so quick-star radioOnly worlds
--- are detected and verified in beliefs, hostClass, scan.truth.known (once) and scan.positions (once).
--- Note: over seeds {1, 7, 12} none of the 17 radioOnly worlds has hasBeacon=true (prevalence 0.1),
--- recorded per RG-5b; QBeacon equality against the full-population reference runs and passes.
+-- RG-5b (Q188): beacons and host classes over the merged short list at a living site.
+-- Detected dish worlds must occur once in beliefs' targets, known worlds and positions.
 pure func checkRg5b() -> bool = {
-  let cat1 = fixture();
-  match catalogueAs(cat1, radioId()) {
+  match c4Res() {
     Err(_) => false,
     Ok(cat2) => {
       let suite = shipSuite();
@@ -596,13 +583,14 @@ pure func checkRg5b() -> bool = {
       let ages = catalogueStarAges();
       let (ok, radioDetTotal) = foldl(\sacc seed. {
         let (allOk, detSum) = sacc;
-        let trM2 = denseRadioTruth(seed, cat2);
-        let navPop = queryStopTargets(makeAgedCoreSource(navRows(cat2), [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), origin(), 100.0, 100.0, 0.0, []);
-        match find(\tg. norm(tg.pos) >= 0.1 && (beaconSiteAt(trM2, tg.pos, 0.0, [tg])).living, navPop) {
+        let trD = denseRadioTruth(seed, cat2);
+        let navPop = queryStopTargets(makeAgedCoreSource(navRows(cat2), cat2.planetList, None, ages), seed, trD.wParams, Some(trD.preset.dial), origin(), 100.0, 100.0, 0.0, []);
+        match find(\tg. norm(tg.pos) >= 0.1 && (beaconSiteAt(trD, tg.pos, 0.0, [tg])).living, navPop) {
           None => (false, detSum),
           Some(siteTg) => {
             let sPos = siteTg.pos;
-            let fullAll = queryStopTargets(makeAgedCoreSource(allRows, [], None, ages), seed, trM2.wParams, Some(trM2.preset.dial), sPos, radR, radR, 0.0, []);
+            let trM2 = coveredRadioTruth(trD, sPos, radR);
+            let fullAll = queryStopTargets(makeAgedCoreSource(allRows, cat2.planetList, None, ages), seed, trM2.wParams, Some(trM2.preset.dial), sPos, radR, radR, 0.0, []);
             let fullBand = filter(\w. { let d = norm(sub(w.pos, sPos)); d > imgR && d <= radR }, fullAll);
             let (_, ts0) = lookTargets(trM2, seed, sPos, imgR, radR);
             let lookIds = fromList(map(\tg. (tg.world, true), ts0));
@@ -611,16 +599,13 @@ pure func checkRg5b() -> bool = {
             foldl(\tacc t. {
               let (tok, dsum) = tacc;
               let site = beaconSiteAt(trM2, sPos, t, ts0);
-              let buildersRef = if site.living
-                then tsAllRef ++ filter(\f. norm(sub(f.pos, site.star)) <= site.listRadiusLy && not any(\x. x.world == f.world, tsAllRef), trM2.farPool)
-                else tsAllRef;
               let rsM2 = scanAtRest(trM2, seed, sPos, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
               let r0Ref = observeAtRest(suite, suite.stopLookS, stareS, true, 1, [], [], ts0, sPos, t);
               let rRRef = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refRadioOnly, sPos, t);
-              let bRef = beaconsAtRest(suite, stareS, 1, [], site, sPos, buildersRef, t);
+              let bRef = beaconsAtRest(suite, stareS, 1, [], site, sPos, tsAllRef, t);
               let m2Beacons = filter(\o. o.quantity == QBeacon, rsM2.radio);
               let eqBeacons = eqObsList(sortObs(m2Beacons), sortObs(bRef.records));
-              let refBeliefs = worldCandidates(prior, targetHostClasses(buildersRef), r0Ref.records ++ rRRef.records ++ bRef.records);
+              let refBeliefs = worldCandidates(prior, targetHostClasses(tsAllRef), r0Ref.records ++ rRRef.records ++ bRef.records);
               let eqBs = eqBeliefList(sortBeliefs(rsM2.scan.beliefs), sortBeliefs(refBeliefs));
               let radioOnlySet = fromList(map(\tg. (tg.world, true), refRadioOnly));
               let detRadioWorlds = filter(\tg. any(\o. o.world == tg.world && o.detected, rsM2.radio), refRadioOnly);
@@ -635,7 +620,7 @@ pure func checkRg5b() -> bool = {
               }, detRadioWorlds);
               let hasAnyRec = all(\o. if member(radioOnlySet, o.world) && o.detected
                 then any(\wb. wb.world == o.world, rsM2.scan.beliefs) else true, rsM2.radio);
-              (tok && site.living && eqBeacons && eqBs && hostKnownPosOk && hasAnyRec, dsum + length(detRadioWorlds))
+              (tok && site.living && not longList(trM2, radR) && eqBeacons && eqBs && hostKnownPosOk && hasAnyRec, dsum + length(detRadioWorlds))
             }, (allOk, detSum), [0.0, 1000.0, 10000.0])
           }
         }
@@ -1512,13 +1497,13 @@ pure func checkCc14() -> bool = {
   checkEmbeddedUnchanged(7) && measNone && stillNone && noSyn
 }
 
-test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
-test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
+test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) && checkOpening(11) }
+test "the 32-star embedded catalogue is explicit and unchanged" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
 test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
 test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }
 test "the hole's sweep on a catalogue builds only stars whose worlds can hold minds, and its card counts the catalogue's FGK stars" { checkSweepGate() }
-test "RG-1 ids and the edge" { checkRg1() }
+test "RG-1 current catalogue ids and the edge" { checkRg1() }
 test "RG-2 no minds means no gate entries" { checkRg2() }
 test "RG-3 hand-computed dense gate and spans" { checkRg3() }
 test "RG-4 exact mindsPossible ids and populated spans" { checkRg4() }
