@@ -9,7 +9,7 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, radioId, cellsId, planetsId, catalogueKnown, catalogueAs, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, planetsId, catalogueKnown, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -53,8 +53,8 @@ import stapledons/sim/loop/scope (Target as ScopeTarget, scopeTarget, scopeJson,
 import stapledons/sim/data/detect (referenceTelescope, assumedGeomAlbedo)
 import stapledons/sim/loop/tui (initialUi, frame)
 import stapledons/sim/loop/screens (Bridge, Plans, Chart, profileNamed)
-import stapledons/sim/loop/session (startIn, feed, frameNow)
-import pkg/sunholo/terminal_ui/events (Input as TuiInput, Character as TuiChar, NoInput as TuiNoInput)
+import stapledons/sim/loop/session (startIn, feed)
+import pkg/sunholo/terminal_ui/events (Input as TuiInput, Character as TuiChar)
 import std/math (absFloat)
 
 -- The fixture: each embedded row with a catalogue star, under the catalogue id.
@@ -130,27 +130,33 @@ pure func checkReplayOnCatalogue(seed: int) -> bool = match c4Res() { Err(_) => 
 
 -- Names: names.json's where it has one, else the embedded row's, else the id; ages follow the
 -- embedded rows to their catalogue ids.
-pure func checkNamesAndAges() -> bool {
-  let cat = fixture();
-  worldNameIn(cat, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
-    && worldNameIn(cat, "synth:Gaia DR3 4472832130942575872:sag13-0") == "Barnard's Star · world 1"
-    && worldNameIn(embedded(), "synth:AlphaCenA:hz") == "Alpha Centauri A · HZ world"
-    && starNameIn(cat, "Gaia DR3 1") == "Gaia DR3 1"
-    && hostNameIn(cat, "Sol") == "the Sun"
-    && show(starAgeEstimate("CNS5:3627")) == show(AgeNormal(5.3e9, 3.0e8, 3.0e8))
-    && loopIdOrSelf("Gaia DR3 5853498713190525696") == "Proxima"
-    && length(catalogueIds()) == 29
-    && length(catalogueStarAges()) == 23
-    && starCount(cat) == 29 && isMeasured(cat) && not isMeasured(embedded())
+pure func checkNamesAndAges() -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(cat) => {
+    worldNameIn(cat, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
+      && worldNameIn(cat, "synth:Gaia DR3 4472832130942575872:sag13-0") == "Barnard's Star · world 1"
+      && worldNameIn(embedded(), "synth:AlphaCenA:hz") == "Alpha Centauri A · HZ world"
+      && starNameIn(cat, "Gaia DR3 1") == "Gaia DR3 1"
+      && hostNameIn(cat, "Sol") == "the Sun"
+      && show(starAgeEstimate("CNS5:3627")) == show(AgeNormal(5.3e9, 3.0e8, 3.0e8))
+      && loopIdOrSelf("Gaia DR3 5853498713190525696") == "Proxima"
+      && length(catalogueIds()) == 29
+      && length(catalogueStarAges()) == 23
+      && starCount(cat) == 29 && isMeasured(cat) && not isMeasured(embedded())
+  }
 }
 
 -- The truth's stars are the catalogue's: every world the opening look drew about a catalogue
 -- star is keyed by the catalogue id, never an embedded row id, and it drew them from Sol.
-pure func checkTruthStars(seed: int) -> bool {
-  let s = newGameIn(seed, defaultSetup(), fixture());
-  match s.truth.measured {
-    None => false,
-    Some(m) => length(m.ball) > 0 && all(\t. isCatalogueId(t.host), m.ball) && (match m.ballAt { Some(_) => true, None => false })
+pure func checkTruthStars(seed: int) -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(cat) => {
+    let s = newGameIn(seed, defaultSetup(), cat);
+    match s.truth.measured {
+      None => false,
+      Some(m) => length(m.ball) > 0 && isMeasured(m.cat) && all(\t. isCatalogueId(t.host), m.ball)
+        && (match m.ballAt { Some(at) => sameVecCc(at, origin()), None => false })
+    }
   }
 }
 
@@ -158,22 +164,24 @@ pure func checkTruthStars(seed: int) -> bool {
 -- (lab_source.mindsPossible) passes exactly the FGK stars a full population gives a world with
 -- minds, seeds 1 to 12; the card counts the catalogue's FGK stars once the rows are held, and the
 -- disc model's only beyond the catalogue's edge; an embedded game holds no rows.
-pure func checkSweepGate() -> bool = {
-  let cat = fixture();
-  let rows = fgkRowsWithin(cat, origin(), 400.0);
-  let ages = catalogueStarAges();
-  let exact = all(\seed. {
-    let tr = newTruthIn(seed, defaultSetup(), cat);
-    let full = queryStopTargets(makeAgedCoreSource(rows, [], None, ages), seed, tr.wParams, Some(zeroDial()), origin(), 400.0, 400.0, 0.0, []);
-    all(\r. mindsPossible(seed, tr.wParams, ages, r) == any(\t. t.host == r.id && (match t.history.mind { Some(_) => true, None => false }), full), rows)
-  }, range(1, 13));
-  let s0 = newGameIn(7, defaultSetup(), cat);
-  let held = { s0 | fgkRows: Some(rows) };
-  let near = sweepStars(held, 81.0);
-  let wide = sweepStars(held, 1000.0);
-  exact && length(rows) > 0 && near.measured == near.fgk && near.fgk == intToFloat(length(filter(\r. norm(r.pos) <= 81.0, rows)))
-    && wide.measured == intToFloat(length(rows)) && wide.fgk > wide.measured
-    && (match (newGame(7, defaultSetup())).fgkRows { None => true, Some(_) => false })
+pure func checkSweepGate() -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(cat) => {
+    let rows = fgkRowsWithin(cat, origin(), 400.0);
+    let ages = catalogueStarAges();
+    let exact = all(\seed. {
+      let tr = newTruthIn(seed, defaultSetup(), cat);
+      let full = queryStopTargets(makeAgedCoreSource(rows, cat.planetList, None, ages), seed, tr.wParams, Some(tr.preset.dial), origin(), 400.0, 400.0, 0.0, []);
+      all(\r. mindsPossibleWith(seed, tr.wParams, ages, r, observedFor(cat.planets, r.id)) == any(\t. t.host == r.id && (match t.history.mind { Some(_) => true, None => false }), full), rows)
+    }, range(1, 13));
+    let s0 = newGameIn(7, defaultSetup(), cat);
+    let held = { s0 | fgkRows: Some(rows) };
+    let near = sweepStars(held, 81.0);
+    let wide = sweepStars(held, 1000.0);
+    exact && length(rows) > 0 && near.measured == near.fgk && near.fgk == intToFloat(length(filter(\r. norm(r.pos) <= 81.0, rows)))
+      && wide.measured == intToFloat(length(rows)) && wide.fgk > wide.measured
+      && (match (newGame(7, defaultSetup())).fgkRows { None => true, Some(_) => false })
+  }
 }
 
 -- ------------------------------------------------------------------ the telescope view (view bank rung 2)
@@ -199,40 +207,44 @@ pure func barnardHz(signals: [string], via: string) -> ScopeTarget = target("syn
 -- (Barnard's Star's is inside the edge, Alpha Centauri A's far outside); the records win when the
 -- telescope read a spectrum; a drawn world's separation is not in the records. The Earth twin's disc
 -- at 5.96 ly is 0.0467 mas (the doc's 0.0695 at 4 ly); no caption claims an S/N per feature.
-pure func checkScopeSeparation() -> bool {
-  let cat = fixture();
-  let b = separationOf(cat, barnardHz(["planet"], "imaged"));
-  let a = separationOf(cat, target("synth:CNS5:3627:hz", "CNS5:3627", 4.37, "FGK", ["planet"], "imaged"));
-  let proved = separationOf(cat, barnardHz(["planet", "o2"], "imaged"));
-  let lensedO2 = separationOf(cat, barnardHz(["planet", "o2"], "lensed"));
-  let drawn = separationOf(cat, target("synth:Gaia DR3 4472832130942575872:sag13-0", "Gaia DR3 4472832130942575872", 5.96, "M", [], "imaged"));
-  b.basis == "hz" && b.clears == Some(false) && (match b.mas { Some(m) => m > 0.0 && m < iwaMas(), None => false })
-    && a.basis == "hz" && a.clears == Some(true) && (match a.mas { Some(m) => m > 500.0, None => false })
-    && proved.basis == "records" && proved.clears == Some(true) && proved.mas == None
-    && lensedO2.basis == "hz" && lensedO2.clears == Some(false)
-    && drawn.basis == "none" && drawn.clears == None
-    && (match contrastOf(a) { Some(k) => k > 0.0 && k < 0.000000001, None => false }) && contrastOf(proved) == None
-    && near(discMas(barnardHz([], "imaged")), 0.04666, 0.00005)
-    && contains(captionOf(barnardHz([], "imaged"), b), "too close to its star to separate")
-    && contains(captionOf(barnardHz([], "imaged"), drawn), "not in the records")
-    && not contains(captionOf(barnardHz([], "imaged"), b), "S/N")
-    && length(filter(\f. f.seen, featuresOf(barnardHz(["o2_ch4", "red_edge", "cf4"], "lensed")))) == 4
+pure func checkScopeSeparation() -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(cat) => {
+    let b = separationOf(cat, barnardHz(["planet"], "imaged"));
+    let a = separationOf(cat, target("synth:CNS5:3627:hz", "CNS5:3627", 4.37, "FGK", ["planet"], "imaged"));
+    let proved = separationOf(cat, barnardHz(["planet", "o2"], "imaged"));
+    let lensedO2 = separationOf(cat, barnardHz(["planet", "o2"], "lensed"));
+    let drawn = separationOf(cat, target("synth:Gaia DR3 4472832130942575872:sag13-0", "Gaia DR3 4472832130942575872", 5.96, "M", [], "imaged"));
+    b.basis == "hz" && b.clears == Some(false) && (match b.mas { Some(m) => m > 0.0 && m < iwaMas(), None => false })
+      && a.basis == "hz" && a.clears == Some(true) && (match a.mas { Some(m) => m > 500.0, None => false })
+      && proved.basis == "records" && proved.clears == Some(true) && proved.mas == None
+      && lensedO2.basis == "hz" && lensedO2.clears == Some(false)
+      && drawn.basis == "none" && drawn.clears == None
+      && (match contrastOf(a) { Some(k) => k > 0.0 && k < 0.000000001, None => false }) && contrastOf(proved) == None
+      && near(discMas(barnardHz([], "imaged")), 0.04666, 0.00005)
+      && contains(captionOf(barnardHz([], "imaged"), b), "too close to its star to separate")
+      && contains(captionOf(barnardHz([], "imaged"), drawn), "not in the records")
+      && not contains(captionOf(barnardHz([], "imaged"), b), "S/N")
+      && length(filter(\f. f.seen, featuresOf(barnardHz(["o2_ch4", "red_edge", "cf4"], "lensed")))) == 4
+  }
 }
 
 -- What is in focus: a star picked on Plans (its card) or the Chart; nothing on the Bridge (the page
 -- shows where the ship is docked: rung 0).
-pure func checkScopeFocus(seed: int) -> bool {
-  let cat = fixture();
-  let v = observe(newGameIn(seed, defaultSetup(), cat));
-  match v.candidates {
-    [] => false,
-    c :: _ => {
-      let u = { initialUi() | screen: Plans, selected: c.index };
-      (match scopeTarget(u, v) { Some(t) => t.world == c.world, None => false })
-        && (match scopeTarget({ u | screen: Chart }, v) { Some(t) => t.world == c.world, None => false })
-        && (match scopeTarget({ u | screen: Bridge }, v) { Some(_) => false, None => true })
-        && contains(viewMessage(cat, u, v), "\"kind\":\"view\",\"rung\":2")
-        && viewMessage(cat, { u | screen: Bridge }, v) == "{\"v\":1,\"kind\":\"view\",\"rung\":0}"
+pure func checkScopeFocus(seed: int) -> bool = match c4Res() {
+  Err(_) => false,
+  Ok(cat) => {
+    let v = observe(newGameIn(seed, defaultSetup(), cat));
+    match v.candidates {
+      [] => false,
+      c :: _ => {
+        let u = { initialUi() | screen: Plans, selected: c.index };
+        (match scopeTarget(u, v) { Some(t) => t.world == c.world, None => false })
+          && (match scopeTarget({ u | screen: Chart }, v) { Some(t) => t.world == c.world, None => false })
+          && (match scopeTarget({ u | screen: Bridge }, v) { Some(_) => false, None => true })
+          && contains(viewMessage(cat, u, v), "\"kind\":\"view\",\"rung\":2")
+          && viewMessage(cat, { u | screen: Bridge }, v) == "{\"v\":1,\"kind\":\"view\",\"rung\":0}"
+      }
     }
   }
 }
@@ -284,7 +296,6 @@ export pure func chartVm(_u: int) -> string =
     ("EX-7", checkEx7()),
     ("EX-8-prior", checkEx8Prior()),
     ("EX-15-parsers", checkEx15Parsers()),
-    ("EX-3-game", checkEx3Game()),
     ("EX-9-opening", checkEx9Opening()),
     ("EX-11", checkEx11()),
     ("DR-6a", checkDr6a()),
@@ -1629,35 +1640,32 @@ pure func sameStarRow(a: StarRow, b: StarRow) -> bool =
 export pure func checkEx3Rows() -> bool =
   match c4Res() {
     Err(_) => false,
-    Ok(c4) => match catalogueAs(c4, cellsId()) {
-      Err(_) => false,
-      Ok(c3) => {
-        let c1 = fixture();
-        let fs = fixtureStars();
-        let fixEq = all(\s. sameStarRow(rowOfStarIn(c1, s), rowOfStar(s))
-          && match rowIn(c1, s.id) { Some(r) => sameStarRow(r, rowOfStar(s)), None => false }, fs);
-        let c3Eq = all(\s. sameStarRow(rowOfStarIn(c3, s), rowOfStar(s))
-          && match rowIn(c3, s.id) { Some(r) => sameStarRow(r, rowOfStar(s)), None => false }, fs);
-        let uninEmpty = length(uninhabitableWorlds(c1)) == 0
-          && length(uninhabitableWorlds(c3)) == 0
-          && length(uninhabitableWorlds(embedded())) == 0;
-        let teeId = "Gaia DR3 35227046884571776";
-        let teeArchive = match starOf(c4, teeId) {
-          None => false,
-          Some(s) => {
-            let r0 = rowOfStar(s);
-            let r4 = rowOfStarIn(c4, s);
-            let navOk = match find(\r. r.id == teeId, navRows(c4)) { Some(nr) => sameStarRow(nr, r4), None => false };
-            let rowInOk = match rowIn(c4, teeId) { Some(ir) => sameStarRow(ir, r4), None => false };
-            let (rad4, mass4) = radiusMassIn(c4, teeId, false);
-            r4.teff == 3034.0 && r4.teff != r0.teff && r4.rSun == 0.12 && r4.mSun == 0.097
-              && teffIn(c4, teeId, false) == 3034.0 && rad4 == 0.12 && mass4 == 0.097
-              && teffIn(c1, teeId, false) == r0.teff
-              && navOk && rowInOk
-          }
-        };
-        fixEq && c3Eq && uninEmpty && teeArchive
-      }
+    Ok(c4) => {
+      let fs = fixtureStars();
+      let nonHosts = filter(\s. not member(c4.planets, s.id), fs);
+      let nav = navRows(c4);
+      let nonHostEq = length(fs) == 29 && length(nav) == 29 && length(nonHosts) == 25
+        && all(\s. {
+          let ref = rowOfStar(s);
+          sameStarRow(rowOfStarIn(c4, s), ref)
+            && (match rowIn(c4, s.id) { Some(r) => sameStarRow(r, ref), None => false })
+            && (match find(\r. r.id == s.id, nav) { Some(r) => sameStarRow(r, ref), None => false })
+        }, nonHosts);
+      let teeId = "Gaia DR3 35227046884571776";
+      let teeArchive = match starOf(c4, teeId) {
+        None => false,
+        Some(s) => {
+          let r0 = rowOfStar(s);
+          let r4 = rowOfStarIn(c4, s);
+          let navOk = match find(\r. r.id == teeId, navRows(c4)) { Some(nr) => sameStarRow(nr, r4), None => false };
+          let rowInOk = match rowIn(c4, teeId) { Some(ir) => sameStarRow(ir, r4), None => false };
+          let (rad4, mass4) = radiusMassIn(c4, teeId, false);
+          r4.teff == 3034.0 && r4.teff != r0.teff && r4.rSun == 0.12 && r4.mSun == 0.097
+            && teffIn(c4, teeId, false) == 3034.0 && rad4 == 0.12 && mass4 == 0.097
+            && navOk && rowInOk
+        }
+      };
+      nonHostEq && length(uninhabitableWorlds(embedded())) == 0 && teeArchive
     }
   }
 
@@ -1686,7 +1694,6 @@ export pure func checkEx9Names() -> bool =
   match c4Res() {
     Err(_) => false,
     Ok(c4) => {
-      let c1 = fixture();
       let exactNames = worldNameIn(c4, "proxima-b") == "Proxima Centauri b"
         && worldNameIn(c4, "trappist-1e") == "TRAPPIST-1 e"
         && worldNameIn(c4, "nasa-ps:Teegarden's Star b") == "Teegarden's Star b"
@@ -1694,7 +1701,6 @@ export pure func checkEx9Names() -> bool =
       let allPlanetsNamed = length(c4.planetList) == 12
         && all(\p. { let n = worldNameIn(c4, p.id); n == p.name && n != p.id && not contains(n, "nasa-ps:") }, c4.planetList);
       let synthUnchanged = worldNameIn(c4, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
-        && worldNameIn(c1, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
         && worldNameIn(embedded(), "synth:AlphaCenA:hz") == "Alpha Centauri A · HZ world";
       exactNames && allPlanetsNamed && synthUnchanged
     }
@@ -1716,7 +1722,7 @@ export pure func checkEx15Names() -> bool =
     }
   }
 
-test "EX-3 old rules unchanged (rows part)" { checkEx3Rows() }
+test "EX-3 current measured rows" { checkEx3Rows() }
 test "EX-8 what the ship knows (uninhabitableWorlds part)" { checkEx8Set() }
 test "EX-9 names (worldNameIn part)" { checkEx9Names() }
 test "EX-15 colon ids through every parser (names part)" { checkEx15Names() }
@@ -1761,14 +1767,13 @@ pure func planetFieldVal(p: ObservedPlanet, key: string) -> Option[float] =
   }
 
 export pure func checkEx4() -> bool =
-  match (c4Res(), catalogueAs(fixture(), cellsId())) {
-    (Ok(c4), Ok(c3)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
       let suite = shipSuite();
       let radR = radioRestReachLy(suite, suite.stopLookS);
       let tr4 = newTruthIn(7, defaultSetup(), c4);
-      let tr3 = newTruthIn(7, defaultSetup(), c3);
       let (_, ts4) = lookTargets(tr4, 7, origin(), imagingRadiusLy(), radR);
-      let (_, ts3) = lookTargets(tr3, 7, origin(), imagingRadiusLy(), radR);
       let proxId = "Gaia DR3 5853498713190525696";
       let trapId = "Gaia DR3 2635476908753563008";
       let teegId = "Gaia DR3 35227046884571776";
@@ -1785,26 +1790,24 @@ export pure func checkEx4() -> bool =
       let tauOk = eqStrings(tauIds, ["fixture:tauceti-hz"]);
       let noSynthAtHosts = length(atHosts) == 12
         && all(\t. t.catalogued && not startsWith(t.world, "synth:"), atHosts);
-      let aAuOk = all(\p. match find(\t. t.world == p.id, atHosts) {
-        Some(t) => eqOptFloatEx(t.aAu, planetFieldVal(p, "a_au")),
+      let orbitOk = all(\p. match find(\t. t.world == p.id, atHosts) {
+        Some(t) => eqOptFloatEx(t.aAu, planetFieldVal(p, "a_au"))
+          && eqOptFloatEx(t.periodD, planetFieldVal(p, "period_d")),
         None => false
       }, c4.planetList);
       let other4 = sortTargetsEx(filter(\t. isCatalogueId(t.host) && not member(c4.planets, t.host), ts4));
-      let other3 = sortTargetsEx(filter(\t. isCatalogueId(t.host) && not member(c4.planets, t.host), ts3));
-      let othersEq = length(other4) > 0 && eqTargetListEx(other4, other3);
-      proxOk && trapOk && teegOk && tauOk && noSynthAtHosts && aAuOk && othersEq
-    },
-    _ => false
+      let nonHostRows = map(rowOfStar, filter(\s. not member(c4.planets, s.id), fixtureStars()));
+      let imgR = imagingRadiusLy();
+      let full = queryStopTargets(makeAgedCoreSource(nonHostRows, c4.planetList, None, catalogueStarAges()), 7, tr4.wParams, Some(tr4.preset.dial), origin(), imgR, imgR, 0.0, []);
+      let othersEq = length(other4) > 0 && eqTargetListEx(other4, sortTargetsEx(full));
+      proxOk && trapOk && teegOk && tauOk && noSynthAtHosts && orbitOk && othersEq
+    }
   }
 
 export pure func checkEx5() -> bool =
-  match (c4Res(), catalogueAs(fixture(), radioId()), catalogueAs(fixture(), cellsId())) {
-    (Ok(c4), Ok(c2), Ok(c3)) => {
-      let c1 = fixture();
-      let oldEmpty = all(\cat. match (newTruthIn(7, defaultSetup(), cat)).measured {
-        Some(m) => length(m.catalogued) == 0,
-        None => false
-      }, [c1, c2, c3]);
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
       let refRows = map(\s. rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(c4.planets, s.id)), fixtureStars());
       let suite = shipSuite();
       let radR = radioRestReachLy(suite, suite.stopLookS);
@@ -1815,21 +1818,22 @@ export pure func checkEx5() -> bool =
           let (trLook, ball) = lookTargets(tr4, seed, origin(), imagingRadiusLy(), radR);
           let refAll = queryStopTargets(makeAgedCoreSource(refRows, c4.planetList, None, catalogueStarAges()), seed, tr4.wParams, Some(tr4.preset.dial), origin(), reachRadiusLy() + 1.0, reachRadiusLy() + 1.0, 0.0, []);
           let refPlanets = sortTargetsEx(filter(\t. member(c4.planets, t.host), refAll));
+          let refImage = filter(\t. norm(t.pos) <= imagingRadiusLy(), refPlanets);
           match trLook.measured {
             None => false,
             Some(m) => {
               let catSorted = sortTargetsEx(m.catalogued);
               let ballPlanets = sortTargetsEx(filter(\t. member(c4.planets, t.host), ball));
-              length(catSorted) == 12
+              length(catSorted) == 12 && length(refImage) == 12
+                && eqTargetListEx(ballPlanets, refImage)
                 && eqTargetListEx(ballPlanets, catSorted)
                 && eqTargetListEx(catSorted, refPlanets)
             }
           }
         }
       }, setups);
-      oldEmpty && casesOk
-    },
-    _ => false
+      casesOk
+    }
   }
 
 test "EX-4 measured hosts" { checkEx4() }
@@ -1844,11 +1848,10 @@ export pure func checkEx10() -> bool =
   match c4Res() {
     Err(_) => false,
     Ok(c4) => {
-      let c1 = fixture();
-      let rows = navRows(c1);
+      let rows = map(rowOfStar, fixtureStars());
       let ages = catalogueStarAges();
       let emptyEq = all(\seed. {
-        let p = (newTruthIn(seed, defaultSetup(), c1)).wParams;
+        let p = (newTruthIn(seed, defaultSetup(), c4)).wParams;
         let pd = cdense(p);
         all(\r.
           lifePossibleWith(seed, p, ages, r, []) == lifePossible(seed, p, ages, r)
@@ -2096,19 +2099,21 @@ pure func mkScopeTargetEx(world: string, host: string, name: string, sigs: [stri
 }
 
 export pure func checkEx8Prior() -> bool =
-  match (c4Res(), catalogueAs(fixture(), cellsId())) {
-    (Ok(c4), Ok(c3)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
       let k0 = literature();
       let litEmpty = mapSize(k0.uninhabitable) == 0;
       let s4 = newGameIn(7, defaultSetup(), c4);
-      let s3 = newGameIn(7, defaultSetup(), c3);
       let k4 = s4.knowledge;
-      let k3 = s3.knowledge;
       let trapHost = "Gaia DR3 2635476908753563008";
       let proxHost = "Gaia DR3 5853498713190525696";
-      let mapSizesOk = mapSize(k3.uninhabitable) == 0
-        && mapSize(k4.uninhabitable) == length(uninhabitableWorlds(c4))
-        && mapSize(k4.uninhabitable) > 0;
+      let exclusions = flatMap(\p. match starOf(c4, observedIdentity(p)) {
+        Some(host) => if habOf(rowOfStarIn(c4, host), p) == NotHabitable then [p.id] else [],
+        None => []
+      }, c4.planetList);
+      let mapSizesOk = length(exclusions) > 0 && mapSize(k4.uninhabitable) == length(exclusions)
+        && all(\id. member(k4.uninhabitable, id), exclusions);
       let predTrap = predictiveFor(k4, trapHost);
       let predProx = predictiveFor(k4, proxHost);
       let nonSterilePred = not eqFloats(predTrap, sterile()) && not eqFloats(predProx, sterile());
@@ -2130,13 +2135,12 @@ export pure func checkEx8Prior() -> bool =
         && all(\p. not fairWorld(censusBeliefEx(p.id, observedIdentity(p), HostM)), c4.planetList);
       let fairPosCtrl = fairWorld(censusBeliefEx("synth:CNS5:3627:hz", "CNS5:3627", HostFGK));
       let noneLearned = all(\l. not member(c4.planetNames, l.world), k4.learned);
-      let oldPriorOk = eqFloats(priorFor(k0, "synth:CNS5:3627:hz", "CNS5:3627"), predictiveFor(k0, "CNS5:3627"))
-        && eqFloats(priorFor(k3, "synth:unseen:hz", "CNS5:3627"), predictiveFor(k3, "CNS5:3627"))
-        && eqFloats(priorFor(k3, "synth:CNS5:3627:sag13-0", "CNS5:3627"), sterile());
+      let synthPriorOk = eqFloats(priorFor(k0, "synth:CNS5:3627:hz", "CNS5:3627"), predictiveFor(k0, "CNS5:3627"))
+        && eqFloats(priorFor(k4, "synth:unseen:hz", "CNS5:3627"), predictiveFor(k4, "CNS5:3627"))
+        && eqFloats(priorFor(k4, "synth:CNS5:3627:sag13-0", "CNS5:3627"), sterile());
       litEmpty && mapSizesOk && nonSterilePred && uninSterile && habPred && predAtUnin
-        && fairFalseAll && fairPosCtrl && noneLearned && oldPriorOk
-    },
-    _ => false
+        && fairFalseAll && fairPosCtrl && noneLearned && synthPriorOk
+    }
   }
 
 export pure func checkEx15Parsers() -> bool =
@@ -2199,55 +2203,30 @@ test "EX-15 colon ids through every parser (knowledge, scope, View parts)" { che
 
 -- ------------------------------------------------------------------ R3-LOOP-REAL-CHART-EXOPLANETS (M4e.2)
 
-export pure func checkEx3Game() -> bool =
+export pure func checkEx9Opening() -> bool =
   match c4Res() {
     Err(_) => false,
-    Ok(c4) => match (catalogueAs(c4, cellsId()), catalogueAs(fixture(), cellsId())) {
-      (Ok(c3From4), Ok(c3FromFix)) => {
-        let a0 = startIn(7, defaultSetup(), c3From4, "default");
-        let b0 = startIn(7, defaultSetup(), c3FromFix, "default");
-        let eq0 = encodeView(a0.v) == encodeView(b0.v) && frameNow(a0) == frameNow(b0);
-        let a1 = feed(a0, TuiInput(TuiChar("b")));
-        let b1 = feed(b0, TuiInput(TuiChar("b")));
-        let eq1 = encodeView(a1.v) == encodeView(b1.v) && frameNow(a1) == frameNow(b1);
-        let a2 = feed(a1, TuiInput(TuiChar("m")));
-        let b2 = feed(b1, TuiInput(TuiChar("m")));
-        let eq2 = encodeView(a2.v) == encodeView(b2.v) && frameNow(a2) == frameNow(b2);
-        let a3 = feed(feed(a2, TuiInput(TuiChar("1"))), TuiNoInput);
-        let b3 = feed(feed(b2, TuiInput(TuiChar("1"))), TuiNoInput);
-        let eq3 = encodeView(a3.v) == encodeView(b3.v) && frameNow(a3) == frameNow(b3);
-        eq0 && eq1 && eq2 && eq3
-      },
-      _ => false
-    }
-  }
-
-export pure func checkEx9Opening() -> bool =
-  match (c4Res(), catalogueAs(fixture(), cellsId()), catalogueAs(fixture(), radioId())) {
-    (Ok(c4), Ok(c3), Ok(c2)) => {
-      let c1 = fixture();
+    Ok(c4) => {
       let wantSentence = "It also holds the 12 planets astronomers have found around 4 of these stars (NASA Exoplanet Archive, November 2026).";
       let s4 = startIn(7, defaultSetup(), c4, "default");
-      let s3 = startIn(7, defaultSetup(), c3, "default");
-      let c4HasSentence = any(\e. e.kind == "catalogue" && contains(e.text, wantSentence), eventsOf(s4.st));
-      let c3NoSentence = any(\e. e.kind == "catalogue", eventsOf(s3.st))
-        && all(\e. not contains(e.text, "planets astronomers have found"), eventsOf(s3.st));
-      let oldTextsClean = all(\cat. not contains(catalogueText(cat, origin(), imagingRadiusLy()), "planets astronomers have found"), [c1, c2, c3]);
+      let c4HasSentence = length(c4.planetList) == 12 && mapSize(c4.planets) == 4
+        && any(\e. e.kind == "catalogue" && contains(e.text, wantSentence), eventsOf(s4.st));
       let p = profileNamed("default");
       let openFrame60 = frame(p, s4.ui, s4.v, 60, 30);
       let s4Chart = feed(s4, TuiInput(TuiChar("m")));
       let chartFrame60 = frame(p, s4Chart.ui, s4Chart.v, 60, 30);
       let s4Log = feed(s4, TuiInput(TuiChar("l")));
       let logFrame60 = frame(p, s4Log.ui, s4Log.v, 60, 30);
-      let clean60 = all(\txt. not contains(txt, "nasa-ps:") && not contains(txt, "synth:"), [openFrame60, chartFrame60, logFrame60]);
-      c4HasSentence && c3NoSentence && oldTextsClean && clean60
-    },
-    _ => false
+      let clean60 = all(\txt. not contains(txt, "nasa-ps:") && not contains(txt, "synth:")
+        && not contains(txt, "fixture:") && not contains(txt, "syn1:"), [openFrame60, chartFrame60, logFrame60]);
+      c4HasSentence && clean60
+    }
   }
 
 export pure func checkEx11() -> bool =
-  match (c4Res(), catalogueAs(fixture(), cellsId())) {
-    (Ok(c4), Ok(c3)) => {
+  match c4Res() {
+    Err(_) => false,
+    Ok(c4) => {
       let seed = 7;
       let s0 = newGameIn(seed, defaultSetup(), c4);
       let ins = map(input, keysFor());
@@ -2263,19 +2242,26 @@ export pure func checkEx11() -> bool =
             Ok(r) => r.stars == planetsId()
               && catalogueKnown(r.stars)
               && (match replayRunIn(r, c4) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
-              && (match replayRunIn(r, c3) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not reach-100pc-3", Ok(_) => false })
-              && (match replayRunIn(r, embedded()) { Err(_) => true, Ok(_) => false })
-              && (match replayRun(r) { Err(_) => true, Ok(_) => false })
+              && (match replayRunIn(r, embedded()) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not embedded", Ok(_) => false })
+              && (match replayRun(r) { Err(e) => e == "the run was played on the reach-100pc-4 star catalogue, not embedded", Ok(_) => false })
           };
-          hdrOk && replayOk
+          let reverseOk = match runFor(seed, defaultSetup(), ins) {
+            Err(_) => false,
+            Ok(embRun) => match decodeRun(encodeRun(embRun)) {
+              Err(_) => false,
+              Ok(r) => r.stars == embeddedId() && (match replayRunIn(r, c4) {
+                Err(e) => e == "the run was played on the embedded star catalogue, not reach-100pc-4",
+                Ok(_) => false
+              })
+            }
+          };
+          hdrOk && replayOk && reverseOk
         },
         _ => false
       }
-    },
-    _ => false
+    }
   }
 
-test "EX-3 old rules unchanged (game part)" { checkEx3Game() }
 test "EX-9 names (opening part)" { checkEx9Opening() }
 test "EX-11 replay" { checkEx11() }
 
