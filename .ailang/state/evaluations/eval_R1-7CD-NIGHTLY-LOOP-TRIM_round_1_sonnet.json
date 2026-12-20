@@ -1,0 +1,133 @@
+{
+ "sprint_id": "R1-7CD-NIGHTLY-LOOP-TRIM",
+ "round": 1,
+ "evaluator_model": "claude-sonnet-5-5",
+ "head_sha": "081607b8",
+ "score": 90,
+ "verdict": "PASS",
+ "blocking": [],
+ "important": [],
+ "nits": [
+  "tools/test_rig_nightly.sh hardcodes /Users/voightkampff/Library/Logs/... as default PLIST_LOG (read-only snapshot, absent file tolerated; override via RIG_NIGHTLY_PLIST_LOG)",
+  "A2 (trimmed sim list's package-test JSON vs full baseline) not complete at judging time; the guard proves list == find minus loop/, but not that per-file test runs equal --package discovery",
+  "make ci-fast with LOOP_SUITES=off also drops loop targets (0 of 8); harmless since only rig_check sets it, but it is a switch other callers could set"
+ ],
+ "drills": [
+  {
+   "mutation": "d1 include loop mk files unconditionally",
+   "command": "guard in scratch copy",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d2 SIM_TEST_ARGS always --package .",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d3 exclude path ./loopx/ instead of ./loop/",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d4 (unlisted) drop test: nightly-trim-guard hook",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d5 hook unconditional (breaks play make test)",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d6 (unlisted) overbroad exclusion of core_ism*",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d7 (unlisted) only loop-tui.mk gated",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "d8 filter on/off inverted",
+   "command": "guard",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "n1 launcher drops RIG_NIGHT_VARS",
+   "command": "sh tools/test_rig_nightly.sh mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "n2 launcher also sets var on --golden-only",
+   "command": "test_rig_nightly mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "n3 value LOOP_SUITES=on",
+   "command": "test_rig_nightly mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "n4 (unlisted) real gh call added",
+   "command": "test_rig_nightly mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "n5 (unlisted) extra -j4 in var",
+   "command": "test_rig_nightly mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "r1 profile-off site drops NIGHT_VARS",
+   "command": "sh tools/test_rig_check.sh mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "r2 NIGHT_VARS defaults to LOOP_SUITES=off (per-PR changed)",
+   "command": "test_rig_check mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "r3 (unlisted) golden make gets NIGHT_VARS",
+   "command": "test_rig_check mutant",
+   "rc": 1,
+   "killed": true
+  },
+  {
+   "mutation": "r4 (unlisted) extra -j2 at profiled site",
+   "command": "test_rig_check mutant",
+   "rc": 1,
+   "killed": true
+  }
+ ],
+ "commands_run": [
+  "sh tools/nightly_trim_guard.sh (rc 0)",
+  "sh tools/suite_profile.sh closure for test/ci-fast/strict/parity, off and unset, HEAD vs origin/main archive: unset closures byte-identical to main (same test, ci-fast, strict, parity); off: 0 loop-* targets, unset 8",
+  "make -n sim off vs unset: 95 files vs --package .; scratch-added sim/brand_test.ail and sim/zz/new_test.ail appear, sim/loop absent",
+  "sh tools/test_rig_nightly.sh (rc 0, 0.5 s); real plist log sha and rig-check dir unchanged before/after",
+  "test_rig_check.sh baseline 35 cases 0 failures (r0)",
+  "git archive origin/play/loop-lab + git merge-file with main-merge-base: 0 conflicts in Makefile, rig tools, CLAUDE.md; merged play closure of test and ci-fast identical to unmerged play, make sim identical, make -n test identical except timing noise lines"
+ ],
+ "not_checked": [
+  "A2: /tmp/i197_A2.rc absent, /tmp/i197_A2_new.json empty at judging time",
+  "real make test / nightly end to end, wall-time saving (sum of removed targets 347 s plus sim loop 116 s is design's claim, not re-measured)",
+  "play/loop-lab's loop nightly actually covering the loop suites (workflow not run)",
+  "per-PR rig_check without opt-in run for real (only via control r2 mutant kill)"
+ ]
+}
