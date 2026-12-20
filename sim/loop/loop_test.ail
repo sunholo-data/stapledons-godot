@@ -1245,15 +1245,10 @@ pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k
 
 pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
 
--- Setup.voyageView (Mark, 2026-12-17): after an arrival the world's find carries what arriving found,
--- from its own report (life, minds, the report's label and Earth year), the voyage's last stop is that
--- world with the same, after the opening's stop at Sol; a game without it (a run recorded before) has
--- neither, and its View's JSON names neither.
-pure func arrivedWith(seed: int, setup: Setup) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, setup, "default"), ["1py"])
-
+-- An arrival's find and the voyage's last stop carry the life, minds, label and Earth year
+-- from its own arrival report, after the opening's stop at Sol.
 pure func checkVoyageView(seed: int) -> bool = {
-  let on = observe((arrivedWith(seed, defaultSetup())).st)
-  let off = observe((arrivedWith(seed, { defaultSetup() | voyageView: false })).st)
+  let on = observe((arrivedAt(seed)).st)
   match (on.hindsight, on.voyage) {
     (Some(h), Some(vg)) => {
       let minds = if h.actualState == "pretech" || h.actualState == "technological" then "found" else if h.actualState == "remnant" || h.actualState == "ecocide" || h.actualState == "transcended" then "gone" else "none"
@@ -1265,13 +1260,12 @@ pure func checkVoyageView(seed: int) -> bool = {
         && (match lastStop { [st] => st.kind == "world" && st.world == h.world && st.earthYears == h.tArrive && ok(st.found), _ => false })
         && (match vg.stops { st :: _ => st.kind == "start" && st.world == "Sol" && st.earthYears == 0.0, [] => false })
         && length(filter(\f. match f.found { Some(_) => true, None => false }, on.finds)) == 1
-        && (match off.voyage { Some(_) => false, None => true }) && all(\f. match f.found { Some(_) => false, None => true }, off.finds)
-        && contains(encodeView(on), "\"voyage\":") && not contains(encodeView(off), "\"voyage\":") && not contains(encodeView(off), "\"found\":")
+        && contains(encodeView(on), "\"voyage\":") && contains(encodeView(on), "\"found\":")
     },
     _ => false
   }
 }
-test "voyageView: an arrival's find and the voyage's last stop carry what arriving found; a game without it has neither" { checkVoyageView(7) && checkVoyageView(11) }
+test "voyageView records what arriving found in the find and last stop" { checkVoyageView(7) && checkVoyageView(11) }
 
 -- An arrival at a living world reports its biosphere: a few plain lines, none wider than 48
 -- columns, each shown whole on the report from 48 to 160 columns; every trait labelled Known or
@@ -1818,12 +1812,30 @@ pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test
 
 pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
 
-pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, beacons: bool) -> (int, string, float) {
-  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, beacons);
-  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, beacons);
+pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, includeBeacons: bool) -> (int, string, float) {
+  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, includeBeacons);
+  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, includeBeacons);
   let mine = filter(\o. o.world == "beacon-test", a.radio ++ b.radio);
   let p = foldl(\m wb. if wb.world == "beacon-test" then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
   (length(filter(\c. c.world == "beacon-test" && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
+}
+
+-- The actual game receives and confirms the planted beacon on successive 30-day stares.
+pure func beaconStares(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let planted = { s0 | truth: { s0.truth | farPool: [beaconBuilder(beaconU(0))] } };
+  match stepKey(planted, "a") {
+    Err(_) => false,
+    Ok((s1, _)) => {
+      let mine1 = filter(\o. o.world == "beacon-test", s1.radioLedger);
+      evNarrowbandStatus(mine1) == "candidate"
+        && any(\c. c.world == "beacon-test" && c.beacon, s1.radioCands)
+        && (match stepKey(s1, "a") {
+          Err(_) => false,
+          Ok((s2, _)) => evNarrowbandStatus(filter(\o. o.world == "beacon-test", s2.radioLedger)) == "confirmed"
+        })
+    }
+  }
 }
 
 pure func checkBeaconAimedAtSol(seed: int) -> bool {
@@ -1836,7 +1848,7 @@ pure func checkBeaconAimedAtSol(seed: int) -> bool {
   let (nLens, _, _) = heardBeacons(tr, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
   let (nAbeam, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
   let l = beaconListRadiusLy(tr.priorVec);
-  n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
+  beaconStares(seed) && n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
     && shares >= 160 && shares <= 240 && evBeaconPrevalence() == 0.1
     && l > 100.0 && l < 1000000.0 && evBeaconHearChance((dShipSuite()).receiver, 100.0, stopLookS()) > 0.9999999
 }
@@ -2689,11 +2701,10 @@ test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf 
 
 -- ------------------------------------------------------------------ loop-real-chart M5: a find on the chart
 
--- A find off the chart goes on it with `@<world>` (Setup.chartFinds): no clock moves, nothing is
+-- A find off the chart goes on it with `@<world>`: no clock moves, nothing is
 -- spent, it is numbered after the chart's own and its burns are priced (its plan keys are legal);
 -- a second `@` of it changes nothing but its order, an unknown id is refused, the newest
--- chartedMax() stay; a replay of the file is the game, byte for
--- byte. A setup without it (every run before M5) offers no `@` and refuses one.
+-- chartedMax() stay; a replay of the file is the game, byte for byte.
 pure func offChart(s: GameState) -> [string] =
   map(\f. f.world, filter(\f. f.chart == 0 && f.via != "arrived" && f.distanceLy >= 0.5, (observe(s)).finds))
 
@@ -2710,7 +2721,6 @@ pure func checkChartFinds(seed: int) -> bool {
         let opt = find(\c. c.world == w, v1.candidates);
         let again = stepKey(s1, "@${w}");
         let six = foldl(\acc x. match acc { Ok((s, _)) => stepKey(s, "@${x}"), Err(e) => Err(e) }, Ok((s1, [])), take(7, rest));
-        let off = newGame(seed, { defaultSetup() | chartFinds: false });
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
@@ -2720,7 +2730,6 @@ pure func checkChartFinds(seed: int) -> bool {
           && (match again { Ok((s2, _)) => s2.charted == [w] && length((observe(s2)).candidates) == length(v1.candidates), Err(_) => false })
           && (match stepKey(s1, "@no-such-world") { Err(_) => true, Ok(_) => false })
           && (match six { Ok((s3, _)) => length(s3.charted) == 6 && not any(\x. x == w, s3.charted), Err(_) => length(rest) < 7 })
-          && not any(\a. a.key == "@", (observe(off)).actions) && (match stepKey(off, "@${w}") { Err(_) => true, Ok(_) => false })
           && (match (live, runFor(seed, s0.setup, map(input, ks))) {
             (Ok((sl, _)), Ok(run)) => match decodeRun(encodeRun(run)) {
               Ok(r) => (match replayRun(r) { Ok(rp) => length(rp.refusals) == 0 && show(rp.state) == show(sl), Err(_) => false }),

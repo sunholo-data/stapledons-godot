@@ -254,7 +254,7 @@ pure func observeWith(s: GameState, fs: [FindView]) -> View = {
   biology: biologyOf(s),
   hole: holeOf(s),
   finds: fs,
-  voyage: if s.setup.voyageView then Some(voyageOf(s, length(fs))) else None,
+  voyage: Some(voyageOf(s, length(fs))),
   hunt: huntOf(s)
 }
 
@@ -305,11 +305,11 @@ export pure func findsOf(s: GameState) -> [FindView] = {
   let lensed = flagged(map(\l. l.world, s.lensLooks));
   let visited = flagged(s.visited ++ map(\h. h.world, s.hindsights));
   let keys = M.fromList(if chartShown(s) then map(\o. (o.world, o.index), filter(\o. not noWorld(o), s.options)) else []);
-  let arrivals = M.fromList(if s.setup.voyageView then map(\h. (h.world, foundOf(h)), s.hindsights) else []);
+  let arrivals = M.fromList(map(\h. (h.world, foundOf(h)), s.hindsights));
   findOrder(s.setup.destRank, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, arrivals, wb), s.beliefs))
 }
 
--- ------------------------------------------------------------------ what arriving found (Setup.voyageView)
+-- ------------------------------------------------------------------ what arriving found
 
 -- From the arrival's own record (HindsightView.actualState: what close-range imaging and spectra
 -- showed in orbit), never more (D-68). Life: a living biosphere was seen (microbes, complex life,
@@ -327,7 +327,7 @@ pure func mindsSeen(state: string) -> string =
 pure func foundOf(h: HindsightView) -> FoundView =
   { life: if lifeSeen(h.actualState) then "found" else "none", minds: mindsSeen(h.actualState), label: h.actualLabel, title: h.outcomeTitle, earthYears: h.tArrive }
 
--- ------------------------------------------------------------------ the voyage so far (Setup.voyageView)
+-- ------------------------------------------------------------------ the voyage so far
 
 -- The route, the sweeps and the lens looks, from the ship's records only (D-68): its legs (LegView),
 -- its arrival reports (hindsights), the hole's record (where it is at a given Earth year), its sweeps
@@ -636,8 +636,7 @@ pure func findJ(f: FindView) -> Json =
     kv("light_age_years", jnum(f.lightAgeYears)), kv("living_now", jnum(f.livingNow)), kv("tech_now", jnum(f.techNow)), kv("chart", jint(f.chart))] ++
     (match f.found { Some(x) => [kv("found", foundJ(x))], None => [] }))
 
--- Setup.voyageView: what arriving found, and the voyage so far (written only when there is one, so a
--- View of a run recorded before it encodes as it did).
+-- What arriving found, and the voyage so far.
 pure func foundJ(x: FoundView) -> Json =
   jo([kv("life", js(x.life)), kv("minds", js(x.minds)), kv("label", js(x.label)), kv("title", js(x.title)), kv("earth_years", jnum(x.earthYears))])
 

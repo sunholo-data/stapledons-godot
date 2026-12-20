@@ -695,7 +695,7 @@ pure func findsDemo(p: Profile) -> [string] = {
 
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
--- ------------------------------------------------------------------ the voyage (Setup.voyageView)
+-- ------------------------------------------------------------------ the voyage
 
 -- Made up for layout, like every fixture here: canon's opening (the emergence, thrown to Sol), a leg
 -- to the hole and a 300-ly sweep from it stopped at 60 %, two lens looks, then a leg to a world where
@@ -732,32 +732,29 @@ pure func voyageView() -> View = {
 
 pure func voyageUi(w: int) -> Ui = (keys(initialUi(), voyageView(), ["V"])).ui
 
--- The voyage lens (Setup.voyageView): k cycles to it after the finds' lenses only when the View has a
--- voyage (a run recorded before it cycles as it did); V opens it from any panel and again goes back to
--- the destinations; V does nothing without one. The lens draws the summary, the map and every stop,
+-- The voyage lens follows the finds' lenses; V opens it from any panel and again goes back to
+-- the destinations. The lens draws the summary, the map and every stop,
 -- sweep and lens look with both clocks, within the width from 48 to 160 columns, and the map's stops
 -- are numbered as the table's.
 pure func checkVoyageLens() -> bool = {
   let v = voyageView()
-  let old = findsView()
   let lensesAfter = \vv n. (keys({ initialUi() | screen: Chart }, vv, take(n, ["k", "k", "k", "k", "k", "k"]))).ui.chart.lens
   let on = voyageUi(100)
   let text = frame(defaultProfile(), on, v, 160, 0)
-  allOf([chartLensesIn(old) == ["chart", "finds", "heard", "deep", "arrived"], chartLensesIn(v) == ["chart", "finds", "heard", "deep", "arrived", "voyage"],
-    lensesAfter(v, 5) == "voyage", lensesAfter(v, 6) == "chart", lensesAfter(old, 5) == "chart",
-    on.screen == Chart && on.chart.lens == "voyage", (keys(on, v, ["V"])).ui.chart.lens == "chart", (keys(initialUi(), old, ["V"])).ui.chart.lens == "chart",
-    (keys(initialUi(), old, ["V"])).ui.screen == Bridge,
+  allOf([chartLensesIn(v) == ["chart", "finds", "heard", "deep", "arrived", "voyage"],
+    lensesAfter(v, 5) == "voyage", lensesAfter(v, 6) == "chart",
+    on.screen == Chart && on.chart.lens == "voyage", (keys(on, v, ["V"])).ui.chart.lens == "chart",
     contains(text, "swept 60% of the sky to 300 ly from the hole · 2 lens looks · 1 world visited · 2.00 y studying life · 2,000 finds"),
     contains(text, "the rogue black hole: the emergence"), contains(text, "Sol: thrown home by the hole"), contains(text, "sweep to 300 ly"),
     contains(text, "46,036 stars read · 538 worlds kept · 1,234 living counted"), contains(text, "lens look: Barnard's Star · HZ world through the hole · S/N 12 · radio too"),
     contains(text, "too faint to read"), contains(text, "Microbes · life ✓ · minds none seen"), contains(text, "▶ now: at Gaia DR3"),
-    not contains(frame(defaultProfile(), { initialUi() | screen: Chart }, old, 100, 0), "voyage 4"), contains(frame(defaultProfile(), { initialUi() | screen: Chart }, v, 100, 0), "voyage 4"),
-    contains(frame(defaultProfile(), ui(Help), v, 100, 0), "[V] the voyage"), not contains(frame(defaultProfile(), ui(Help), old, 100, 0), "[V]")] ++
+    contains(frame(defaultProfile(), { initialUi() | screen: Chart }, v, 100, 0), "voyage 4"),
+    contains(frame(defaultProfile(), ui(Help), v, 100, 0), "[V] the voyage")] ++
     map(\w. widthsOk(frame(defaultProfile(), on, v, w, 0), w) && widthsOk(frame(defaultProfile(), on, v, w, 30), w), barWidths()))
 }
-test "voyageLens: k reaches the voyage only with one; V opens and closes it; the route, sweeps and looks with both clocks fit 48 to 160 columns" { checkVoyageLens() }
+test "voyageLens: k reaches the voyage; V opens and closes it; the route, sweeps and looks with both clocks fit 48 to 160 columns" { checkVoyageLens() }
 
--- What arriving found (Setup.voyageView): a visited world's row shows ◎ visited and what was found
+-- What arriving found: a visited world's row shows ◎ visited and what was found
 -- (✓ found · none seen · ◆ found · gone) in place of the light's odds; its picked lines show both,
 -- labelled; in the interest order a world where minds were found leads and one where none were seen
 -- follows every world not visited; the strip counts the visited; a View without it is unchanged.
@@ -779,7 +776,7 @@ pure func checkVisitedFinds() -> bool = {
 }
 test "visitedFinds: a visited world shows what arriving found, leads the interest order with minds and trails it without" { checkVisitedFinds() }
 
--- The voyage lens and a finds list with visited worlds at 60 and 100 columns (Setup.voyageView).
+-- The voyage lens and a finds list with visited worlds at 60 and 100 columns.
 pure func voyageDemo(p: Profile) -> [string] = {
   let v = voyageView()
   let u = (keys(initialUi(), v, ["k"])).ui

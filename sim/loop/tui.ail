@@ -239,7 +239,7 @@ pure func onFindsUi(u: Ui) -> bool = u.screen == Chart && findsLens(u.chart)
 
 pure func withQuery(u: Ui, q: ChartQuery) -> Outcome = stay({ u | chart: q, screen: Chart, digits: "", message: "" })
 
--- V (Setup.voyageView): the Chart's voyage lens from any panel; on it, back to the destinations.
+-- V: the Chart's voyage lens from any panel; on it, back to the destinations.
 -- The chart's own keys open the Chart on a finds lens (the first, every find, if the destinations
 -- were open), so each works from any panel: k the next lens (from another panel: the finds), K the
 -- order, F the kind, H the host star, D how far, / a search (with a search set, / clears it).

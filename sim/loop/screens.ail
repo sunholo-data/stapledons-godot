@@ -1225,9 +1225,9 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
     _ => [lensBar(u, v), []] ++ destinationsScreen(p, u, v, w, h)
   }
 
--- Setup.voyageView: the worlds the ship arrived at, on the destinations' plot at their distance now
+-- the worlds the ship arrived at, on the destinations' plot at their distance now
 -- (those within its scale), at 100 % where arriving found life and 0 % where it found none (◎, in the
--- minds' colour where minds were found). None in a run recorded before it.
+-- minds' colour where minds were found).
 pure func visitedPoints(v: View) -> [Point] =
   flatMap(\f. match f.found {
     Some(x) => [{ x: sqrt(f.distanceLy), y: if x.life == "found" then 1.0 else 0.0, key: "◎", tone: if x.minds == "found" then Warn else if x.life == "found" then Good else Dim }],
@@ -1276,8 +1276,7 @@ export pure func lensTitle(l: string) -> string = match l {
   "chart" => "destinations", "finds" => "every find", "heard" => "heard", "deep" => "lens & sweep", "arrived" => "arrived", "voyage" => "voyage", _ => l
 }
 
--- Setup.voyageView: the voyage lens follows the finds' lenses (View.voyage; none in a run recorded
--- before it, whose k cycles as it did).
+-- The voyage lens follows the finds' lenses when supplied by the View.
 export pure func voyageOn(v: View) -> bool = match v.voyage { Some(_) => true, None => false }
 
 export pure func chartLensesIn(v: View) -> [string] = if voyageOn(v) then chartLenses() ++ ["voyage"] else chartLenses()
@@ -1301,7 +1300,7 @@ export pure func onFinds(u: UiView) -> bool = u.screen == Chart && findsLens(u.c
 
 -- What the light shows of a find, as the chart's glyphs and colours say it (kindGlyph): minds (a
 -- technosignature), life (a biosignature), or a world in the habitable zone.
--- Where the ship arrived (Setup.voyageView), what arriving found: minds, life, or neither.
+-- Where the ship arrived, what arriving found: minds, life, or neither.
 export pure func findClass(f: FindView) -> string = match f.found {
   Some(x) => if x.minds == "found" then "minds" else if x.life == "found" then "life" else "hz",
   None => if f.kind == "techno" then "minds" else if f.kind == "bio" && f.livingNow > 0.0 then "life" else "hz"
@@ -1433,7 +1432,7 @@ pure func binStrip(fs: [FindView], w: int) -> [[Span]] = {
   map(\c. binRow(c, fs, xmax, cw), ["minds", "life", "hz"]) ++ (if length(visited) == 0 then [] else [visitedRow(visited, xmax, cw)]) ++ [axisRow(xmax, cw)]
 }
 
--- Setup.voyageView: a row for the worlds the ship arrived at (counted in their class's row too).
+-- a row for the worlds the ship arrived at (counted in their class's row too).
 pure func visitedRow(fs: [FindView], xmax: float, cw: int) -> [Span] = {
   let cols = groupBy(\f. colOf(f.distanceLy, xmax, cw), fs)
   [sp(Good, padText(" ◎ visit", 10))] ++ mergeSpans(map(\i. {
@@ -1462,7 +1461,7 @@ pure func findRow(sort: string, f: FindView, n: int, nw: int, on: bool, w: int) 
   [tx("  ")] ++ (match f.found { Some(_) => [sp(Good, if narrow(w) then "◎" else "◎ visited")], None => [viaSpan(f.via)] }) ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
 }
 
--- A find's chances (the light's, now), or, where the ship arrived (Setup.voyageView), what arriving
+-- A find's chances (the light's, now), or, where the ship arrived, what arriving
 -- found: life ✓ or none seen; minds found, gone (only their end was seen) or none seen.
 pure func lifeCell2(f: FindView, n: int) -> Span = match f.found {
   Some(x) => if x.life == "found" then sp(Good, padTextLeft("✓ found", n)) else sp(Dim, padTextLeft("none seen", n)),
@@ -1579,7 +1578,7 @@ pure func queryItems(q: ChartQuery) -> [HomeItem] =
    { key: "D", label: "within: ${bandWord(nextBand(q.band))}", short: if q.band == "all" then "within" else bandWord(q.band), group: "CHART", action: "" },
    { key: "/", label: if q.search == "" then "search a name or catalogue id" else "clear the search “${q.search}”", short: if q.search == "" then "search" else "clear “${q.search}”", group: "CHART", action: "" }]
 
--- ------------------------------------------------------------------ the voyage lens (Setup.voyageView)
+-- ------------------------------------------------------------------ the voyage lens
 
 -- Mark, 2026-12-17: "I guess we need a way to track the ships route over time to get an idea on what
 -- we have surveyed or not". The chart's last lens (k, or V from anywhere): a summary of what has been

@@ -90,7 +90,7 @@ export type Phase =
 -- "the hole"), the Earth year the look was done, the best S/N of the look's optical records (0: the
 -- lensed light was too faint to read), the lens's gain over the Sun's, and whether radio was
 -- focused too (a dark lens). It feeds the chart's "◉ lensed" and a repeat look's card (D-21).
--- shipYears: the ship's clock at the look, beside Earth's (the voyage lens, Setup.voyageView).
+-- shipYears: the ship's clock at the look, beside Earth's (the voyage lens).
 export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, shipYears: float, snr: float, gainRelSun: float, radio: bool }
 
 -- A blind sweep of the hole's catalogue stars (D-196): where (lensAt), how far out (radiusLy) and
@@ -148,7 +148,7 @@ export type GameState = {
   -- ship rests at the hole in a measured game (actions.refreshOptions): the hole's sweep visits
   -- them (truth.lensSweep) and its card counts them. None until then, and in an embedded game.
   fgkRows: Option[[StarRow]],
-  -- The finds the captain put on the chart (loop-real-chart M5; key `@<world>`, Setup.chartFinds),
+  -- The finds the captain put on the chart (loop-real-chart M5; key `@<world>`),
   -- oldest first, at most chartedMax(): each is a destination beside the chart's own while the ship
   -- may still go there (actions.refreshOptions). UI choices the run records; never the truth.
   charted: [string],

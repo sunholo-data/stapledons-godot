@@ -259,7 +259,7 @@ pure func uniqWorlds(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x
 
 pure func lookAround(s: GameState, imagingLookS: float, radioLookS: float, withImaging: bool) -> (GameState, [Event]) {
   let look = s.looks + 1;
-  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive, s.setup.beacons);
+  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive, true);
   let sc = rs.scan;
   let s1 = refreshOptions(relearn({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions),
     radioLedger: s.radioLedger ++ rs.radio, radioCands: s.radioCands ++ rs.newCands, looks: look }));
@@ -1248,7 +1248,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "holewatch" then Ok(match watchPresetOf(a.key) { Some(pr) => watchRun(s, pr, a.label, false), None => (s, []) })
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
--- loop-real-chart M5 (Setup.chartFinds): a find goes on the chart. No clock moves and nothing is
+-- loop-real-chart M5: a find goes on the chart. No clock moves and nothing is
 -- spent; the chart is priced again with it among the destinations (actions.refreshOptions), the
 -- newest chartedMax() kept. The world must be one the ship could go to (actions.chartable).
 pure func chartStep(s: GameState, world: string) -> Result[(GameState, [Event]), Refusal] =

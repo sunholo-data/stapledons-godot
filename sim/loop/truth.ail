@@ -739,7 +739,7 @@ export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, img
 }
 
 export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
-  cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], beacons: bool) -> RestScan {
+  cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], includeBeacons: bool) -> RestScan {
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
@@ -758,9 +758,9 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
   let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
   let tsAll = ts0 ++ radioOnly;
-  let far = if beacons && farBeaconNeeded(site, radioR) then farBeaconLayer(tr2, seed, site, pos, t, radioR, tsAll) else [];
-  let builders = (if beacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll) ++ far;
-  let b = if beacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
+  let far = if includeBeacons && farBeaconNeeded(site, radioR) then farBeaconLayer(tr2, seed, site, pos, t, radioR, tsAll) else [];
+  let builders = (if includeBeacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll) ++ far;
+  let b = if includeBeacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
   let ts = builders;
   let r = { records: r0.records ++ rR.records ++ b.records, newCands: r0.newCands ++ rR.newCands ++ b.newCands };
   let worlds = uniq(map(\o. o.world, r.records));

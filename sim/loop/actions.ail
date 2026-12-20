@@ -1118,8 +1118,6 @@ pure func chartAction() -> Action =
   { key: "@", kind: "chart", label: "Put a find on the chart", target: "", choice: "", cost: noCost(),
     reasons: ["moves no clock: the find becomes a destination, its burns priced like the chart's own", "the key is @ and the world's id; the newest ${show(chartedMax())} stay on the chart"] }
 
-pure func chartActions(s: GameState) -> [Action] = if s.setup.chartFinds then [chartAction()] else []
-
 pure func commitAction(sel: PlanSel) -> Action =
   { key: "y", kind: "commit", label: "Commit: ${sel.profile.label} to ${sel.option.name}", target: sel.option.world, choice: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile), reasons: ["final: nothing undoes a commit"] }
 
@@ -1135,8 +1133,8 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ chartActions(s),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ chartActions(s),
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ [chartAction()],
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ [chartAction()],
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],
