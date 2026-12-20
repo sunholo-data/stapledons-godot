@@ -104,11 +104,11 @@
         "minutes": 10,
         "loc": 57
       },
-      "status": "planned",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": "Keep executor evidence separate from controller qualification. No full package run in this milestone's executor work.",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-20",
+      "completed": "2026-12-20",
+      "notes": "Executor M1 GREEN (all executor gates passed outside any UNINFORMATIVE label). Base RED: sh tools/suite_profile.sh closure --make gmake -- test -> rc 1 (suite-profile: expected run, summary, targets, compare, gap, agree or report); make -n --no-print-directory sim LOOP_SUITES=off -> rc 0 (cd sim && ailang test --package .); Drill C on base Makefile -> rc 1 (lacks nightly-trim-guard, all 8 loop-* targets, --package). Defect proven in design M2.1/M2.2: on macOS /usr/bin/mktemp, bare mktemp -d ignores TMPDIR (TMPDIR=$D mktemp -d -> rc 1, Operation not permitted on /var/folders/...); fixed both scripts to use mktemp -d \"${TMPDIR:-/tmp}/<prefix>.XXXXXX\" matching existing tools/test_*.sh. GREEN: A1/A6 cmp vs 3622f4c7 IDENTICAL (test 458, ci-fast 48 [8 loop-*, 0 guard], strict 14, parity 14); night 451 (0 loop-*, 1 nightly-trim-guard; removed exact 8 loop targets, added nightly-trim-guard); sim retains ailang check --package sim. A3 x3 (make, sh, gmake -k -j2 LOOP_SUITES=off) -> rc 0, nightly-trim-guard: ok (451 targets in the nightly closure, no loop-*; make sim runs 95 test files, none under sim/loop/). Drills A4a-e all rc 1 with exact expected FAIL lines; clean guard rerun rc 0; sh -n ok; git diff --check ok. Controller-only deferred: profiled A3, A2, A6 CI.",
       "estimated_loc": 57
     },
     {
@@ -159,11 +159,11 @@
         "minutes": 18,
         "loc": 103
       },
-      "status": "planned",
+      "status": "in_progress",
       "passes": false,
-      "started": null,
+      "started": "2026-12-20",
       "completed": null,
-      "notes": "The controller qualifies the full harness because of real load sampling and long TMPDIR fallback. Keep A10 pending until the scheduled post-merge night. Controller owns CHANGELOG, moves and bookkeeping.",
+      "notes": "Executor M2 implemented and all in-sandbox checks GREEN; passes kept false solely because the plist log observation (/Users/voightkampff/Library/Logs/stapledon-rig-nightly.log) in tools/test_rig_nightly.sh is UNINFORMATIVE UNDER SANDBOX (outside workspace file boundary; skipped via RIG_NIGHTLY_PLIST_LOG=\"\" in sandbox runs; defaults to the plist path for controller runs). Base RED: Drill D (sh $D/focus.sh $D/base-check.sh) -> rc 1 (default-full: ok; all 8 night-* FAIL on -k test vs -k LOOP_SUITES=off test); Drill L (RIG_NIGHTLY_PLIST_LOG=\"\" sh tools/test_rig_nightly.sh $D/base-night.sh) -> rc 1 (rig-nightly control: FAIL test expected RIG_NIGHT_VARS=LOOP_SUITES=off (got RIG_NIGHT_VARS=<unset>)). GREEN: focused A5 (sh $D/focus.sh tools/rig_check.sh) -> rc 0 (9/9 : ok); standalone launcher (RIG_NIGHTLY_PLIST_LOG=\"\" sh tools/test_rig_nightly.sh) -> rc 0 (rig-nightly control: ok); make -n rig-check-control -> sh tools/test_rig_check.sh tools/rig_check.sh; grep -Fc -- '-k $NIGHT_VARS test' tools/rig_check.sh -> 4; TEST_S=${RIG_TEST_S:-9000} intact; A8 (make python-guard uid-guard) -> rc 0 (python-guard: ok (25 allowlisted, 0 awaiting AILANG port); uid-guard: ok (566 .uid files)). Drills: P (always.sh) -> rc 1 (default-full FAIL on -k LOOP_SUITES=off test); L2 (drop.sh) -> rc 1 (FAIL test expected RIG_NIGHT_VARS=LOOP_SUITES=off); G (leak.sh) -> rc 1 (FAIL golden expected RIG_NIGHT_VARS unset). Clean reruns + M1 regression x3 + sh -n (all 6 shell scripts) + git diff --check all rc 0. Controller-only deferred: unqualified sh tools/test_rig_nightly.sh (with plist-log observation), full A5 RED/GREEN (make rig-check-control), A7 merged play, final A8 after git add, A9, A10.",
       "estimated_loc": 103
     }
   ]

@@ -6,7 +6,7 @@
 # 1e (M1b): the profiled make is a gmake stub too, so the real gmake is never reached; the profiler cases are below.
 #   sh tools/test_rig_check.sh [path/to/rig_check.sh]
 set -eu
-unset RIG_TEST_S RIG_GOLDEN_S RIG_SETUP_S RIG_DL_S RIG_PROFILE RIG_TRACE SUITE_TOP_TARGET   # hermetic: a caller's watchdog or profile override must not reach the cases (iteration 52, M1b)
+unset RIG_TEST_S RIG_GOLDEN_S RIG_SETUP_S RIG_DL_S RIG_PROFILE RIG_TRACE RIG_NIGHT_VARS SUITE_TOP_TARGET   # hermetic: a caller's watchdog, profile or nightly override must not reach the cases (iteration 52, M1b, D-232 B)
 RIG=$(cd "$(dirname "${1:-tools/rig_check.sh}")" && pwd -P)/$(basename "${1:-tools/rig_check.sh}")
 TOOLS=$(cd "$(dirname "$0")" && pwd -P)   # the real instrument (suite_profile.sh, timed_recipe_shell.sh) the stub git clone copies
 # The temp base is the caller's TMPDIR only when the control's own paths still fit the 100-character budget: mktemp adds
@@ -197,7 +197,7 @@ prun() {
   no=0; if [ "$3" = none ]; then no=1; fi
   # The fallback cases carry a long version (the 140-character clamp); the others keep a short one, so the clamp drill
   # names the fallback cases only. $5=1 sets RIG_TRACE; PRUN_FAIL (if set) is the target the stub gmake fails.
-  case "$1" in profile-off|profile-absent|gmake-missing) v="AILANG v0.54.14 $long" ;; *) v="AILANG v0.54.14" ;; esac
+  case "$1" in profile-off|profile-absent|gmake-missing|night-profile-off|night-profile-absent|night-gmake-missing) v="AILANG v0.54.14 $long" ;; *) v="AILANG v0.54.14" ;; esac
   tr=0; if [ "${5:-0}" = 1 ]; then tr=1; fi
   ( if [ "$4" = 0 ]; then RIG_PROFILE=0; export RIG_PROFILE; fi
     if [ "$tr" = 1 ]; then RIG_TRACE=1; export RIG_TRACE; fi
@@ -261,6 +261,30 @@ test "$(cut -d' ' -f1 "$STUB_POSTS" | tr '\n' ' ')" = 'pending failure ' || why=
 grep -Eq '^failure [0-9]+ 01234567: make test failed \(rc 1; bound 9000s\); no failing target in the log' "$STUB_POSTS" || why="$why; no failure description"
 grep -q '^totals' "$pad"profile-red.log || why="$why; no summary totals in the log"
 preport profile-red
+# BEGIN D-232 cases
+RIG_NIGHT_VARS='LOOP_SUITES=off'; export RIG_NIGHT_VARS
+order night-golden-setup --golden none 0 'sky-assets -k LOOP_SUITES=off test deps starmap-assets planet-assets import golden' success 'make test \+ make golden green'
+order night-full-no-setup "" none 0 'sky-assets -k LOOP_SUITES=off test' success 'make test green'
+order night-test-hang "" hang:test 1 'sky-assets -k LOOP_SUITES=off test' failure '01234567: make test ran over 2s; no failing target in the log$' "" "" 'AILANG v0.54.14' 2
+prun night-profile-on gmake copy unset
+pcase night-profile-on 0 none 1 'make test green on the Studio in ' 'SHELL=[^ ]*timed_recipe_shell\.sh .*-k LOOP_SUITES=off test$'
+if [ -f "$pad"night-profile-on.profile/profile.tsv ] && grep -q '^totals' "$pad"night-profile-on.log; then :; else why="$why; no profile.tsv or summary in the log"; fi
+preport night-profile-on
+prun night-profile-off gmake copy 0
+pcase night-profile-off 0 profile-off 0 'make test green \(SERIAL FALLBACK: profile-off\) on the Studio in ' '^-k LOOP_SUITES=off test$'
+preport night-profile-off
+prun night-profile-absent gmake none unset
+pcase night-profile-absent 0 profile-absent 0 'make test green \(SERIAL FALLBACK: profile-absent\) on the Studio in ' '^-k LOOP_SUITES=off test$'
+preport night-profile-absent
+prun night-gmake-missing nogmake copy unset
+pcase night-gmake-missing 0 gmake-missing 0 'make test green \(SERIAL FALLBACK: gmake-missing\) on the Studio in ' 'SHELL=[^ ]*timed_recipe_shell\.sh SUITE_TARGET=\$@ -k LOOP_SUITES=off test$'
+if (PATH=$NOGMAKE; command -v gmake) >/dev/null 2>&1; then why="$why; gmake is on the PATH of this case"; fi
+preport night-gmake-missing
+prun night-profile-trace gmake copy unset 1
+pcase night-profile-trace 0 none 1 'make test green on the Studio in ' 'SHELL=[^ ]*timed_recipe_shell\.sh .*--trace -k LOOP_SUITES=off test$'
+preport night-profile-trace
+unset RIG_NIGHT_VARS
+# END D-232 cases
 # golden-keeps-profile: the nightly runs the full make test, then --golden-only, on the same commit and RIG_DIR. The golden
 # half must not delete the full half's <dir>.profile/ (the raw rows).
 prun golden-keeps-profile gmake copy unset
@@ -273,15 +297,16 @@ if [ -f "$pad"golden-keeps-profile.profile/profile.tsv ]; then :; else gk="$gk; 
 why=$gk; preport golden-keeps-profile
 # caller-poison: the whole control again under a caller's overrides; it must stay green (D-126, iteration 52). The profile
 # overrides (RIG_PROFILE, RIG_TRACE) and the profiler's top-target variable are caller values too.
-n=26
+n=34
 if [ -z "${RIG_CHECK_NESTED:-}" ]; then
-  n=27; nrc=0
+  n=35; nrc=0
   # The profiler sets TMPDIR to $out/tmp inside its long --out path (its rows sit beside the log).
   # The control must still run with a caller's TMPDIR of at least 110 characters (iteration 95).
   longtmp="$T/caller-tmp"; while [ ${#longtmp} -lt 110 ]; do longtmp="${longtmp}x"; done; mkdir "$longtmp"
-  RIG_CHECK_NESTED=1 MAKEFLAGS=k RIG_TEST_S=1234 RIG_GOLDEN_S=7 RIG_SETUP_S=9 RIG_DL_S=9 RIG_PROFILE=0 RIG_TRACE=1 SUITE_TOP_TARGET=poison TMPDIR="$longtmp" sh "$0" "$RIG" > "$T/nested.log" 2>&1 || nrc=$?
+  RIG_CHECK_NESTED=1 MAKEFLAGS=k RIG_TEST_S=1234 RIG_GOLDEN_S=7 RIG_SETUP_S=9 RIG_DL_S=9 RIG_PROFILE=0 RIG_TRACE=1 RIG_NIGHT_VARS=LOOP_SUITES=off SUITE_TOP_TARGET=poison TMPDIR="$longtmp" sh "$0" "$RIG" > "$T/nested.log" 2>&1 || nrc=$?
   nok=$(grep -c ': ok$' "$T/nested.log" || true)
-  if [ "$nrc" = 0 ] && [ "$nok" = 26 ]; then echo "rig-check control caller-poison: ok"; else echo "rig-check control caller-poison: FAIL (rc $nrc, $nok of 26 ok)"; fails=$((fails + 1)); fi
+  if [ "$nrc" = 0 ] && [ "$nok" = 34 ]; then echo "rig-check control caller-poison: ok"; else echo "rig-check control caller-poison: FAIL (rc $nrc, $nok of 34 ok)"; fails=$((fails + 1)); fi
+  if ! sh "$TOOLS/test_rig_nightly.sh"; then fails=$((fails + 1)); fi
 fi
 echo "rig-check control: $n cases, $fails failures"
 test "$fails" = 0
