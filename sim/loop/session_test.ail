@@ -17,7 +17,7 @@ import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoIn
 
 -- tests/fixtures/loop/tui_script.txt
 export pure func script() -> [string] =
-  ["b", "m", "1", "2", "12", "9", "9c", "p", "s", "nshort hop, the light is fresh", "y", "o", "2", "m", "h", "s", "l", "T", "f", "?", "y", "1", "t", "t", "W", "", "", "esc", "2", "b", "t", "e", "b", "l", "q"]
+  ["b", "m", "1", "2", "12", "9", "9c", "p", "s", "nshort hop, the light is fresh", "y", "o", "2", "m", "h", "s", "l", "L", "f", "?", "y", "1", "t", "t", "W", "", "", "esc", "2", "b", "t", "e", "b", "l", "q"]
 
 -- One typed line, as line mode feeds it: its keys, then the digit boundary.
 pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)
@@ -139,7 +139,21 @@ export pure func checkPictureRefusal() -> bool =
 
 test "D-193 a rejected key is answered at once, naming the provider" { checkPictureRefusal() }
 
+-- W1 item 2: browsing (tabs, lenses, filters, Log filters, rows, notes) before, during and after
+-- advancing produces byte-identical kernel inputs to a run with no browsing.
+pure func checkBrowseReplayIdentical() -> bool = {
+  let plain = foldl(feedLine, start(7, defaultSetup(), "default"), ["1s", "y", "1", "W", "hs", "y", "e"]);
+  let browsed = foldl(feedLine, start(7, defaultSetup(), "default"),
+    ["b", "o", "m", "k", "K", "F", "H", "D", "k", "k", "k", "k", "l", "L", "L", "f", "?", "1s", "b", "o", "m", "y",
+     "m", "k", "l", "L", "1", "W", "o", "f", "l", "L", "L", "m", "h", "s", "y", "e"]);
+  match (runText(plain), runText(browsed)) {
+    (Ok(rp), Ok(rb)) => rp == rb && plain.inputs == browsed.inputs,
+    _ => false
+  }
+}
+test "browsing while advancing produces byte-identical kernel inputs (W1 item 2)" { checkBrowseReplayIdentical() }
+
 export pure func sessionVm(n: int) -> string =
   if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries()
-    && checkAskLine() && checkLiveVoice() && checkVoiceWire() && checkPictureRefusal() then "session-ok" else "session-FAIL"
+    && checkAskLine() && checkLiveVoice() && checkVoiceWire() && checkPictureRefusal() && checkBrowseReplayIdentical() then "session-ok" else "session-FAIL"
 

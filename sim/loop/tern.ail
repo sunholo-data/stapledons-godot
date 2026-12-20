@@ -21,7 +21,10 @@ module stapledons/sim/loop/tern
 -- the same in the light and the dark appearance (Mark, 2026-12-20: the 256-colour pastels washed
 -- out on a light background).
 --
--- The document: one screen surface "sv" in the UI face. main holds the page (pg): the clocks as stat
+-- Known rough edges (W1 item 10): Orbit at Sol has no picture yet (W2); Help is still text;
+-- Tern uppercases key labels so `w` and `W` both read "W" (button text distinguishes "1 y" vs "10 y").
+-- Also note: `Talk` stays in ScreenId solely so untouched sim/loop/loop_test.ail keeps compiling (D-237
+-- hides it from tabScreens(), frees "T", and routes it to the merged Log).
 -- tiles, the panels as tabs, what was just said (the Archive or a crew member) as a message with a
 -- portrait, a decision as a card with its options as buttons, the picture of an arrival large, the
 -- chart's stars as a table whose rows pick the star (with meters for the chances), the crew's
@@ -32,7 +35,8 @@ module stapledons/sim/loop/tern
 import ./types (View, Action, ProfileView, CandidateView, DecisionView, OptionView, SpokenView, Clocks, ShipView, FaceView, CrewView, CohortView, HindsightView, CruiseView, FindView, StopView)
 import ./draw (Span, Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, years, kilograms, thousands, roundInt, fixed, chance, chanceShort)
 import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, Profile, HomeItem, barItems, barNav, shownScreen, screenName, screenKey, tabScreens, findsLens, groupIcon,
-  hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows, sortWord, kindWord2, bandWord)
+  hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows, sortWord, kindWord2, bandWord,
+  logFilters, logFilterWord, chartOpen)
 import std/json (Json, JObject, JArray, JBool, JString, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
 import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
@@ -93,7 +97,7 @@ test "a blob in chunks: mime on the first, m=1 on all but the last" {
 --   Resized   the pane's width in columns
 --   Hello     the hello reply (the pane's width in columns, 0 when it does not say)
 --   Tick      a quiet moment (the digit window and the polls count them)
-export type TernIn = Keys([KeyEvent]) | Act(string, string) | Pick(string, string) | Acked(int) | Resized(int) | Hello(int) | Tick | Other deriving (Eq)
+export type TernIn = Keys([KeyEvent]) | Act(string, string) | Pick(string, string) | Activate(string, string) | Acked(int) | Resized(int) | Hello(int) | Tick | Other deriving (Eq)
 
 export pure func parseInput(line: string) -> TernIn =
   if line == "t" then Tick
@@ -113,7 +117,8 @@ pure func eventOf(j: Json) -> TernIn = {
   if ev == "ack" then Acked(numOr(j, "s", 0))
   else if ev == "resize" then Resized(numOr(j, "cols", 0))
   else if ev == "action" then Act(strOr(j, "act"), strOr(j, "value"))
-  else if ev == "select" || ev == "activate" then Pick(strOr(j, "id"), strOr(j, "item"))
+  else if ev == "select" then Pick(strOr(j, "id"), strOr(j, "item"))
+  else if ev == "activate" then Activate(strOr(j, "id"), strOr(j, "item"))
   else Other
 }
 
@@ -191,13 +196,37 @@ pure func allDigits(w: string) -> bool = w != "" && foldl(\ok c. ok && (match st
 export pure func keysForAct(act: string, value: string) -> [KeyEvent] = if act == "key" then keysOfName(value) else []
 
 -- A row or tab picked: a panel's tab types its key; a star's row or dot its number (the way home h);
--- a find's row its number on the list; a chart lens's tab k as many times as it takes to reach it.
+-- a find's row its number on the list; a chart lens's tab jumps directly via lensTabKeys.
 export pure func keysForPick(id: string, item: string) -> [KeyEvent] =
   if id == "tabs" then keysOfName(item)
   else if id == "stars" || id == "plot.c" then (if item == "home" then [Input(Character("h"))] else if startsWith(item, "s") then keysOfName(substring(item, 1, strLength(item))) else [])
   else if id == "finds.t" then (if startsWith(item, "f") then keysOfName(substring(item, 1, strLength(item))) else [])
   else if id == "lenses" then (if startsWith(item, "k") then (match stringToInt(substring(item, 1, strLength(item))) { Some(n) => flatMap(\_. [Input(Character("k"))], rangeN(0, n)), None => [] }) else [])
   else []
+
+-- Double-clicking a row selects it and presses Enter (opening its world card / putting it on the chart).
+export pure func keysForActivate(id: string, item: string) -> [KeyEvent] =
+  match keysForPick(id, item) {
+    [] => [],
+    ks => if id == "finds.t" || id == "stars" || id == "plot.c" then ks ++ [Input(Accept)] else ks
+  }
+
+-- Compute the k presses needed to move from one chart lens to another in one atomic batch.
+export pure func lensTabKeys(ls: [string], cur: string, target: string) -> [KeyEvent] = {
+  let n = length(ls)
+  let at = foldl(\m il. match il { (i, l) => if l == cur then i else m }, 0, enumerate(ls))
+  let to = foldl(\m il. match il { (i, l) => if l == target then i else m }, at, enumerate(ls))
+  if n == 0 || to == at then [] else flatMap(\_. [Input(Character("k"))], rangeN(0, (to - at + n) % n))
+}
+
+-- Compute the L presses needed to move from one Log filter to another in one atomic batch.
+export pure func logFilterKeys(cur: string, target: string) -> [KeyEvent] = {
+  let fs = logFilters()
+  let n = length(fs)
+  let at = foldl(\m il. match il { (i, l) => if l == cur then i else m }, 0, enumerate(fs))
+  let to = foldl(\m il. match il { (i, l) => if l == target then i else m }, at, enumerate(fs))
+  if n == 0 || to == at then [] else flatMap(\_. [Input(Character("L"))], rangeN(0, (to - at + n) % n))
+}
 
 test "clicks as keys: a number, a number then a key, Enter, a tab, a star's row" {
   keysOfName("12") == [Input(Character("1")), Input(Character("2")), NoInput]
@@ -298,7 +327,7 @@ pure func screenKids(p: Profile, u: UiView, v: View, x: Extras, screen: ScreenId
   Orbit => orbitKids(p, u, v, x),
   Chart => chartKids(p, u, v, x),
   Crew => crewKids(u, v, x),
-  Talk => talkKids(u, v, x),
+  Talk => logKids(p, { u | chart: { u.chart | logFilter: "chats" } }, v, x),
   Log => logKids(p, u, v, x),
   Help => [textBlock("help", "", textSection("help", p, u, v, textW(x)))],
   Chronicle => chronicleKids(v, x)
@@ -487,18 +516,18 @@ pure func planNode(v: View) -> [Json] = if v.phase != "planned" then [] else mat
         tile("light on arrival", light, "old, the newest you will have seen", "")] ++ life))], []),
       textNode("commit.final", [span("Final. ", "warning"), span("Once the drive lights there is no turning back mid-flight, and Earth lives ${years(pl.cost.earthYears)} years without you.", "muted")]),
       node("commit.b", "row", [kv("gap", js("md")), kv("align", js("center")), kv("wrap", jb(true))],
-        [node("commit.y", "button", [kv("text", js("Commit to ${pl.name}")), kv("keys", ja([js("y")])), kv("variant", js("primary")), kv("grow", jint(1)), kv("actions", jo([kv("click", js("key=y"))]))], [])] ++
+        [node("commit.y", "button", [kv("text", js("Commit to ${pl.name} · y")), kv("keys", ja([js("y")])), kv("variant", js("primary")), kv("grow", jint(1)), kv("actions", jo([kv("click", js("key=y"))]))], [])] ++
         map(\ipr. match ipr { (i, pr) => keyButton("commit.o${show(i)}", "${profileShortW(pr.kind)} instead", burnKey(pr.kind), "quiet") }, enumerate(others)) ++
-        [keyButton("commit.x", "Back", "x", "quiet")])])]
+        [keyButton("commit.x", "Change burn", "x", "quiet")])])]
   },
   None => []
 }
 
--- Scroll the commit card into view when it first shows, or when the screen changes while it is up.
+-- Scroll the commit card or picked find card into view when it first shows or changes.
 export pure func revealOps(old: [Drawn], kids: [Json]) -> [Json] = {
   let nw = drawnOf(kids)
-  if not hasId(nw, "commit") then []
-  else if not hasId(old, "commit") || not sameAs(old, headOf(nw, "tabs")) then [ja([js("reveal"), js("commit"), js("start")])]
+  if hasId(nw, "commit") && (not hasId(old, "commit") || not sameAs(old, headOf(nw, "tabs"))) then [ja([js("reveal"), js("commit"), js("start")])]
+  else if hasId(nw, "find") && not sameAs(old, headOf(nw, "find")) then [ja([js("reveal"), js("find"), js("start")])]
   else []
 }
 pure func headOf(ds: [Drawn], id: string) -> Drawn = match find(\d. d.id == id, ds) { Some(d) => d, None => { id: id, text: "" } }
@@ -670,13 +699,28 @@ pure func chartKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
    else burnsNode(u, v) ++ counselNode(p, u, v, x) ++ plotNode(u, v) ++ starsNode(u, v))
 }
 
--- The lenses as tabs: a tab types k as many times as it takes to reach it from the lens open now.
+-- A voice still being fetched in the background (W1 item 1): shows the archived line first and
+-- tells the player the live line will swap in when it lands.
+export pure func pendingVoiceNode(speaker: string, name: string, emotion: string, text: string, x: Extras) -> Json =
+  node("said", "message", [kv("variant", js("bubble")), kv("author", js("${name}  ${faceEmoji(emotion)}")), kv("avatar", js("said.face")),
+      kv("time", js("archived line · live voice arriving…")), kv("motionKey", js("said"))],
+    [faceNode("said.face", x, speaker, name, emotion, "lg"), node("said.md", "md", [kv("text", js(text))], [])])
+
+-- Splice a pending archived voice card right after tabs (replacing any prior "said" node).
+export pure func withPendingVoice(kids: [Json], said: Json) -> [Json] = {
+  let clean = filter(\j. idOf(j) != "said", kids)
+  match clean {
+    hd :: tabs :: rest => hd :: tabs :: said :: rest,
+    _ => said :: clean
+  }
+}
+
+-- The lenses as tabs: stable lens ids so Tern never re-numbers tabs across clicks, jumping directly
+-- to the clicked lens in one atomic frame (no intermediate flash).
 pure func lensTabs(u: UiView, v: View) -> Json = {
   let ls = chartLensesIn(v)
-  let at = foldl(\m il. match il { (i, l) => if l == u.chart.lens then i else m }, 0, enumerate(ls))
-  let n = length(ls)
-  node("lenses", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js("k0")),
-    kv("items", ja(map(\il. match il { (i, l) => jo([kv("id", js("k${show((i - at + n) % n)}")), kv("label", js(lensTitle(l)))]) }, enumerate(ls))))], [])
+  node("lenses", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js(u.chart.lens)),
+    kv("items", ja(map(\l. jo([kv("id", js(l)), kv("label", js(lensTitle(l)))]), ls)))], [])
 }
 
 pure func counselNode(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
@@ -703,13 +747,15 @@ pure func starsNode(u: UiView, v: View) -> [Json] = {
   let live = v.phase == "docked" || v.phase == "planned"
   if length(cs) == 0 then [] else [card("stars.card", [span("Destinations", "strong")], if live then "click a star to pick it, then a burn" else "costs are recalculated after the survey", "", [
     node("stars", "table", [kv("selectable", jb(live)), kv("selected", js(rowId(u.selected))),
-      kv("cols", ja([col("n", "", "end", 5, 0, true), col("name", "Star", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("sure", "Signal", "start", 3, 0, false),
-        col("ly", "Distance", "end", 7, 0, true), col("age", "Light", "end", 4, 0, true), col("life", "Life now", "start", 8, 0, false), col("lifep", "", "end", 8, 0, true), col("minds", "Minds", "start", 8, 0, true)])),
+      kv("cols", ja([col("n", "#", "end", 5, 0, true), colT("name", "Star", "start", 9, 1, false, "end"), col("kind", "Seen", "start", 6, 0, false), col("sure", "Signal", "start", 3, 0, false),
+        col("ly", "Dist", "end", 7, 0, true), col("age", "Light", "end", 4, 0, true), col("life", "Life", "start", 9, 0, false), col("minds", "Minds", "end", 9, 0, true)])),
       kv("rows", ja(map(\c. starRow(c, u.selected), cs)))], [])])]
 }
 pure func rowId(sel: int) -> string = if sel == -1 then "home" else if sel > 0 then "s${show(sel)}" else ""
 pure func col(id: string, head: string, align: string, priority: int, grow: int, mono: bool) -> Json =
   jo([kv("id", js(id)), kv("head", js(head)), kv("align", js(align)), kv("priority", jint(priority)), kv("grow", jint(grow)), kv("mono", jb(mono))])
+pure func colT(id: string, head: string, align: string, priority: int, grow: int, mono: bool, trunc: string) -> Json =
+  jo([kv("id", js(id)), kv("head", js(head)), kv("align", js(align)), kv("priority", jint(priority)), kv("grow", jint(grow)), kv("mono", jb(mono)), kv("truncate", js(trunc))])
 pure func starRow(c: CandidateView, sel: int) -> Json = {
   let home = c.kind == "home"
   let id = if home then "home" else "s${show(c.index)}"
@@ -720,18 +766,22 @@ pure func starRow(c: CandidateView, sel: int) -> Json = {
     kv("sure", jo([kv("text", js(c.sure)), kv("dot", js(if c.sure == "strong" then "success" else if c.sure == "hint" then "warning" else "muted"))])),
     kv("ly", js("${fixed(c.distanceLy, 1)} ly")),
     kv("age", js("${years(c.lightAgeYears)} y")),
-    kv("life", if home then js("") else chanceCell(c.livingNow, "success")),
-    kv("lifep", if home then js("") else ja([span(chanceShort(c.livingNow), if c.livingNow >= 0.5 then "success" else "muted")])),
-    kv("minds", if home then js("") else ja([span(if c.techNow <= 0.0 then "—" else chanceShort(c.techNow), if c.techNow >= 0.0001 then "warning" else "muted")]))]))])
+    kv("life", if home then js("") else chanceMeterCell(c.livingNow, "success")),
+    kv("minds", if home then js("") else ja([span(chanceShort(c.techNow), if c.techNow >= 0.0001 then "warning" else "muted")]))]))])
 }
 -- A chance as a meter on a log scale (1 in a million at the left, certain at the right) with its words.
 pure func chanceCell(f: float, tone: string) -> Json =
   jo([kv("meter", jo([kv("value", jnum(logShare(f))), kv("tone", js(tone)), kv("title", js("${chance(f)} (log scale: 1 in a million to certain)"))]))])
+pure func chanceMeterCell(f: float, tone: string) -> Json =
+  jo([kv("meter", jo([kv("value", jnum(logShare(f))), kv("tone", js(tone)), kv("label", ja([span(chanceShort(f), if f >= 0.5 then tone else "muted")])), kv("title", js("${chance(f)} (log scale: 1 in a million to certain)"))]))])
 pure func logShare(f: float) -> float = if f <= 0.000001 then 0.0 else if f >= 1.0 then 1.0 else {
   let digits = foldl(\acc t. if f < t then acc + 1.0 else acc, 0.0, [0.1, 0.01, 0.001, 0.0001, 0.00001])
   1.0 - digits / 6.0
 }
-pure func kindShort(k: string) -> string = match k { "techno" => "minds?", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
+pure func kindShort(k: string) -> string = match k { "techno" => "signal heard", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
+pure func findKindLabel(f: FindView) -> string =
+  if f.kind == "techno" then (if any(\g. g == "leakage" || g == "beacon", f.signals) then "signal heard" else "makers' gas")
+  else kindShort(f.kind)
 pure func kindTone(k: string) -> string = match k { "techno" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
 
 -- The star picked: what its light says, then its burns side by side, each with what it costs in
@@ -766,57 +816,93 @@ pure func burnCard(live: bool, i: int, pr: ProfileView) -> Json = {
       kv("actions", jo([kv("click", js("key=${k}"))]))] ++ (if pr.affordable then [] else [kv("disabled", js("not enough mass"))]), [])]))
 }
 
--- Every find the ship holds, as the query shows them (k lens, K order, F kind, H host, D distance, /
--- search: the bar's buttons): a row picks the find (its number), its detail under the table.
+-- Every find the ship holds, as the query shows them: real Tern controls for order/kind/host/band/search,
+-- a picked find's world card pinned right above the table (click selects it, double-click or button
+-- opens it on the chart), and designed empty states per lens with the actions that fill them.
 pure func findsKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let l = u.chart.lens
+  let cid = "finds.${l}"
   let rows = chartRows(v, u.chart)
-  let pickedId = match pickedFind(v, u.chart) { Some((n, _)) => "f${show(n)}", None => "" }
-  let detail = textSection("find", p, u, v, textW(x))
-  if length(rows) == 0 && u.chart.search == "" && u.chart.kind == "all" && u.chart.host == "all" && u.chart.band == "all" then emptyLens(u, v) else
-  [card("finds", [span(lensTitle(u.chart.lens), "strong")], "${thousands(length(rows))} finds · click one, Enter opens its card", "", [
+  let picked = pickedFind(v, u.chart)
+  let pickedId = match picked { Some((n, _)) => "f${show(n)}", None => "" }
+  let activeCard = match picked { Some((n, f)) => [findCardNode(v, n, f)], None => [] }
+  let unfiltered = u.chart.search == "" && u.chart.kind == "all" && u.chart.host == "all" && u.chart.band == "all"
+  if length(rows) == 0 && unfiltered then emptyLens(cid, l, v) else
+  activeCard ++ [card(cid, [span(lensTitle(l), "strong")], "${thousands(length(rows))} finds · click a row for its card", "", [
     queryNode(u),
-    if length(rows) == 0 then node("finds.none", "empty", [kv("icon", js("search")), kv("title", js("Nothing matches")), kv("text", js("Widen the kind, the stars or the distance, or clear the search."))], []) else
-    node("finds.t", "table", [kv("selectable", jb(true)), kv("selected", js(pickedId)), kv("maxRows", jint(400)),
-      kv("cols", ja([col("n", "", "end", 9, 0, true), col("name", "World", "start", 9, 1, false), col("kind", "Seen", "start", 6, 0, false), col("via", "How", "start", 3, 0, false),
-        col("ly", "Distance", "end", 7, 0, true), col("life", "Life", "start", 8, 0, false), col("minds", "Minds", "end", 7, 0, true)])),
-      kv("rows", ja(map(\ifd. match ifd { (i, f) => findRow(i + 1, f) }, enumerate(take(400, rows)))))], [])])] ++
-  (if hasText(detail) then [textBlock("find", "The find picked", detail)] else [])
+    if length(rows) == 0 then node("${cid}.none", "empty", [kv("variant", js("inline")), kv("frame", jb(true)), kv("icon", js("search")), kv("title", js("Nothing matches")), kv("text", js("Widen the kind, stars or distance, or clear the search."))],
+      (if u.chart.search != "" then [keyButton("${cid}.clr", "Clear search", "/", "quiet")] else []) ++
+      [node("${cid}.rst", "button", [kv("text", js("Reset filters")), kv("variant", js("default")), kv("size", js("sm")), kv("actions", jo([kv("click", js("resetq"))]))], [])])
+    else node("finds.t", "table", [kv("selectable", jb(true)), kv("selected", js(pickedId)), kv("maxRows", jint(400)),
+      kv("cols", ja([col("n", "#", "end", 5, 0, true), colT("name", "World", "start", 9, 1, false, "end"), col("kind", "Seen", "start", 6, 0, false), col("via", "How", "start", 3, 0, false),
+        col("ly", "Dist", "end", 7, 0, true), col("life", "Life", "start", 9, 0, false), col("minds", "Minds", "end", 9, 0, true)])),
+      kv("rows", ja(map(\ifd. match ifd { (i, f) => findRow(i + 1, f) }, enumerate(take(400, rows)))))], [])])]
 }
--- The query as Tern controls (Mark, 2026-12-20: the keycap row was text in Tern): each button shows
--- what it is set to and types its key, as the text game's query line does.
+
+-- A find's card pinned right above the finds table when any row on every find / heard / lens & sweep /
+-- arrived is clicked, so clicking a find always shows that world's card immediately.
+pure func findCardNode(v: View, n: int, f: FindView) -> Json = {
+  let cls = findKindLabel(f)
+  let actBtn = if f.chart > 0 then [node("find.card", "button", [kv("text", js("Open star card · on chart as ${show(f.chart)}")), kv("keys", ja([js("Enter")])), kv("variant", js("primary")), kv("actions", jo([kv("click", js("key=Enter"))]))], [])]
+    else if f.via == "arrived" then [keyButton("find.log", "View stop in Log", "l", "default")]
+    else if chartOpen(v) then [node("find.open", "button", [kv("text", js("Put on chart")), kv("keys", ja([js("Enter")])), kv("variant", js("primary")), kv("actions", jo([kv("click", js("key=Enter"))]))], [])]
+    else []
+  let foundRow = match f.found {
+    Some(fv) => [node("find.arr", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))], [
+      badge("find.arr.b", "◎ visited", "success"),
+      textNode("find.arr.t", [span("${fv.label} · ${fv.title}", "strong"), span("  (Earth year ${thousands(roundInt(fv.earthYears))})", "muted")])])],
+    None => []
+  }
+  card("find", [span("${show(n)}  ", "dim mono"), span(f.name, "title")], "${fixed(f.distanceLy, 1)} ly · ${f.hostClass} star · light ${years(f.lightAgeYears)} y old · ${f.via}", kindTone(f.kind),
+    foundRow ++ [
+      node("find.m", "row", [kv("wrap", jb(true)), kv("gap", js("lg")), kv("align", js("center"))], [
+        badge("find.kind", cls, kindTone(f.kind)),
+        meterNode("find.life", logShare(f.livingNow), "success", "life ${chance(f.livingNow)}"),
+        meterNode("find.minds", logShare(f.techNow), "warning", "minds ${chance(f.techNow)}")])] ++
+    (if f.signals == [] then [] else [node("find.sig", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))],
+      map(\is. match is { (i, sg) => badge("find.sg${show(i)}", sg, "accent") }, enumerate(f.signals)))]) ++
+    (if actBtn == [] then [] else [node("find.acts", "row", [kv("gap", js("md")), kv("wrap", jb(true))], actBtn)]))
+}
+
+-- The query as real Tern controls (never text keycaps): each button shows its current setting.
 pure func queryNode(u: UiView) -> Json = {
   let q = u.chart
   node("finds.q", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))], [
-    keyButton("finds.qk", "order: ${sortWord(q.sort)}", "K", "default"),
-    keyButton("finds.qf", "kind: ${kindWord2(q.kind)}", "F", "default"),
-    keyButton("finds.qh", "stars: ${if q.host == "all" then "all" else q.host}", "H", "default"),
-    keyButton("finds.qd", "distance: ${bandWord(q.band)}", "D", "default"),
-    keyButton("finds.qs", if q.search == "" then "search" else "search: ${q.search}", "/", "quiet")])
+    keyButton("finds.qk", "Order: ${sortWord(q.sort)}", "K", "default"),
+    keyButton("finds.qf", "Kind: ${kindWord2(q.kind)}", "F", "default"),
+    keyButton("finds.qh", "Stars: ${if q.host == "all" then "all" else q.host}", "H", "default"),
+    keyButton("finds.qd", "Distance: ${bandWord(q.band)}", "D", "default"),
+    keyButton("finds.qs", if q.search == "" then "Search" else "Search: ${q.search}", "/", "quiet")])
 }
 
--- A lens with no finds yet: what would fill it, and the actions that would, where they are legal now.
-pure func emptyLens(u: UiView, v: View) -> [Json] = {
-  let l = u.chart.lens
-  let acts = filter(\a. a.kind == "deepsurvey" || a.kind == "holewatch", hereActions(v))
-  let (title, text) = if l == "deep" then ("No lens or sweep finds yet", "A lens look (g on a picked star) flies the ship onto a star's focal line and reads one world through the gravitational lens; a deep survey (G) sweeps many. What they keep is listed here.")
-    else if l == "heard" then ("Nothing heard yet", "A world shows here once the ship hears it by radio: listening (d, a) and waiting (w) keep the receivers on.")
-    else if l == "arrived" then ("No arrivals yet", "Each world the ship reaches shows here with what it found.")
-    else ("No finds yet", "The worlds the ship holds a belief about show here.")
-  [card("finds", [span(lensTitle(l), "strong")], "0 finds", "", [
-    node("finds.none", "empty", [kv("icon", js(if l == "heard" then "radio" else "telescope")), kv("title", js(title)), kv("text", js(text))], []),
-    node("finds.do", "row", [kv("gap", js("md")), kv("wrap", jb(true)), kv("justify", js("center"))],
-      map(\ia. match ia { (i, a) => keyButton("finds.do${show(i)}", a.label, actionKeyShown(a), if i == 0 then "primary" else "default") }, enumerate(if l == "deep" then acts else [])))])]
+-- A lens with no finds yet: valid Tern icon names, prose without raw keycaps, and the actions
+-- that fill it as children of the empty node.
+pure func emptyLens(cid: string, l: string, v: View) -> [Json] = {
+  let deepActs = filter(\a. a.kind == "deepsurvey" || a.kind == "holewatch", hereActions(v))
+  let listenActs = filter(\a. a.kind == "stare" || a.kind == "wait", hereActions(v))
+  let goDest = node("${cid}.dest", "button", [kv("text", js("Browse destinations")), kv("variant", js("default")), kv("actions", jo([kv("click", js("lens=chart"))]))], [])
+  let (icon, title, text, acts) =
+    if l == "deep" then ("sparkle", "No lens or sweep finds yet", "A lens look flies the ship onto a star's focal line to read one world; a deep survey sweeps many. What they keep appears here.",
+      map(\ia. match ia { (i, a) => keyButton("finds.do${show(i)}", a.label, actionKeyShown(a), if i == 0 then "primary" else "default") }, enumerate(deepActs)) ++ [goDest])
+    else if l == "heard" then ("broadcast", "Nothing heard yet", "A world appears here once the dish hears it by radio. Listen or wait with the receivers on.",
+      map(\ia. match ia { (i, a) => keyButton("finds.do${show(i)}", a.label, actionKeyShown(a), if i == 0 then "primary" else "default") }, enumerate(take(3, listenActs))))
+    else if l == "arrived" then ("rocket", "No arrivals yet", "Each world the ship reaches appears here with what arriving found.",
+      [node("${cid}.dest", "button", [kv("text", js("Browse destinations")), kv("variant", js("primary")), kv("actions", jo([kv("click", js("lens=chart"))]))], [])])
+    else ("compass", "No finds yet", "Worlds the ship holds a belief about appear here.",
+      map(\ia. match ia { (i, a) => keyButton("finds.do${show(i)}", a.label, actionKeyShown(a), if i == 0 then "primary" else "default") }, enumerate(take(3, listenActs))) ++ [goDest])
+  [card(cid, [span(lensTitle(l), "strong")], "0 finds", "", [
+    node("${cid}.empty", "empty", [kv("icon", js(icon)), kv("title", js(title)), kv("text", js(text))], acts)])]
 }
 
 pure func findRow(n: int, f: FindView) -> Json =
   jo([kv("id", js("f${show(n)}")), kv("cells", jo([
     kv("n", js(show(n))),
     kv("name", ja([span(f.name, "")] ++ (match f.found { Some(x) => [span("  ◎ ${x.label}", "success")], None => [] }))),
-    kv("kind", jo([kv("badge", jo([kv("text", js(kindShort(f.kind))), kv("tone", js(kindTone(f.kind)))]))])),
+    kv("kind", jo([kv("badge", jo([kv("text", js(findKindLabel(f))), kv("tone", js(kindTone(f.kind)))]))])),
     kv("via", js(f.via)),
     kv("ly", js("${fixed(f.distanceLy, 1)} ly")),
-    kv("life", chanceCell(f.livingNow, "success")),
-    kv("minds", ja([span(if f.techNow <= 0.0 then "—" else chanceShort(f.techNow), if f.techNow >= 0.0001 then "warning" else "muted")]))]))])
+    kv("life", chanceMeterCell(f.livingNow, "success")),
+    kv("minds", ja([span(chanceShort(f.techNow), if f.techNow >= 0.0001 then "warning" else "muted")]))]))])
 
 -- ------------------------------------------------------------------ Crew
 
@@ -882,12 +968,45 @@ pure func talkFace(id: string, x: Extras, t: TalkRec) -> Json =
   if t.side == "earth" then node(id, "avatar", [kv("text", js("⌂")), kv("seed", js("earth")), kv("size", js("md")), kv("status", js("warning")), kv("title", js("Earth"))], [])
   else faceNode(id, x, t.role, t.who, if t.emotion == "" then "neutral" else t.emotion, "md")
 
--- ------------------------------------------------------------------ Log
+-- ------------------------------------------------------------------ Log (D-237: Talk + Log merged)
 
--- The voyage record (D-234): every stop as a card that opens to what was found there (the last
--- arrival's whole report under it), the last stretch, then the ship's log with your notes in it.
-pure func logKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] =
-  stopsNode(v) ++ stretchNode(u) ++ [logTable(u, v)]
+-- One Log with filters All, Chats, Events, Stops and Notes (5 screens + Help; capital T freed).
+-- Never blank: opens seeded with the ship's stops ("emerged at the rogue black hole", "thrown to Sol")
+-- and Earth's first answer in Chats. End of voyage opens Log on Chronicle (shownScreen).
+pure func logFilterTabs(active: string) -> Json =
+  node("logf", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js(active)),
+    kv("items", ja(map(\f. jo([kv("id", js(f)), kv("label", js(logFilterWord(f)))]), logFilters())))], [])
+
+pure func logKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+  let f = if u.screen == Talk && u.chart.logFilter == "all" then "chats" else u.chart.logFilter
+  let head = [logFilterTabs(f)]
+  if f == "chats" then head ++ chatsKids(u, v, x)
+  else if f == "events" then head ++ stretchNode(u) ++ [eventsTable(v)]
+  else if f == "stops" then head ++ { let sn = stopsNode(v); if sn == [] then [node("stops.none", "empty", [kv("icon", js("compass")), kv("title", js("No stops yet")), kv("text", js("Stops appear here as the voyage unfolds."))], [])] else sn }
+  else if f == "notes" then head ++ [notesTable(u)]
+  else head ++ stopsNode(v) ++ (if length(u.talk) == 0 then [] else talkKids(u, v, x)) ++ stretchNode(u) ++ [logTable(u, v)]
+}
+
+pure func chatsKids(u: UiView, v: View, x: Extras) -> [Json] = {
+  let askActs = filter(\a. a.kind == "ask", v.actions)
+  let askBtn = map(\ia. match ia { (i, a) => keyButton("chat.ask${show(i)}", "Ask the Archive", actionKeyShown(a), "primary") }, enumerate(askActs))
+  if length(u.talk) == 0 then [node("talk.none", "empty", [kv("icon", js("message")), kv("title", js("No messages yet")),
+    kv("text", js("Ask the Archive; the crew speak when they raise a card, and Earth answers across the light-cone."))], askBtn)]
+  else [card("chats", [span("Chats", "strong")], "${show(length(u.talk))} ${if length(u.talk) == 1 then "message" else "messages"} · threads per correspondent", "",
+    talkKids(u, v, x) ++ (if askBtn == [] then [] else [node("chat.acts", "row", [kv("gap", js("md"))], askBtn)]))]
+}
+
+pure func eventsTable(v: View) -> Json =
+  card("events", [span("Events", "strong")], "newest last", "", [
+    node("events.t", "table", [kv("cols", ja([col("s", "Ship y", "end", 9, 0, true), col("e", "Earth y", "end", 8, 0, true), col("w", "What", "start", 9, 1, false)])),
+      kv("rows", ja(map(\ie. match ie { (i, e) => jo([kv("id", js("ev${show(i)}")), kv("cells", jo([kv("s", js(years(e.shipYears))), kv("e", js(thousands(roundInt(e.earthYears)))), kv("w", eventSpans(e.kind, e.title, e.text))]))]) }, enumerate(v.recent))))], [])])
+
+pure func notesTable(u: UiView) -> Json =
+  if length(u.notes) == 0 then card("notes", [span("Notes", "strong")], "0 notes", "", [
+    node("notes.none", "empty", [kv("icon", js("note")), kv("title", js("No notes yet")), kv("text", js("Notes go into the run file and never change the game."))], [keyButton("notes.add", "Write a note", "n", "default")])])
+  else card("notes", [span("Notes", "strong")], "${show(length(u.notes))} ${if length(u.notes) == 1 then "note" else "notes"}", "", [
+    node("notes.t", "table", [kv("cols", ja([col("s", "Ship y", "end", 9, 0, true), col("e", "Earth y", "end", 8, 0, true), col("w", "Note", "start", 9, 1, false)])),
+      kv("rows", ja(map(\ix. match ix { (i, n) => jo([kv("id", js("nt${show(i)}")), kv("cells", jo([kv("s", js(years(n.shipYears))), kv("e", js(thousands(roundInt(n.earthYears)))), kv("w", ja([span("✎ ${n.text}", "accent")]))]))]) }, enumerate(u.notes))))], [])])
 
 pure func stopsNode(v: View) -> [Json] = match v.voyage {
   None => [],
@@ -958,6 +1077,9 @@ pure func endingWords(k: string) -> string = match k { "captain_died" => "The ca
 
 -- ------------------------------------------------------------------ frames: only what changed
 
+-- Helper for chunked ribbon playback in loop_play (avoids ribbonRows/Event name collisions).
+export pure func ribbonShipYears(u: UiView) -> [float] = map(\r. r.ship, ribbonRows(u.ribbon))
+
 -- A block's id and its JSON text: what the last frame drew.
 export type Drawn = { id: string, text: string }
 
@@ -992,10 +1114,9 @@ export pure func diffOps(parent: string, old: [Drawn], kids: [Json]) -> [Json] =
 }
 pure func zipKids(js0: [Json], ds: [Drawn]) -> [(Json, Drawn)] = match (js0, ds) { (j :: jr, d :: dr) => (j, d) :: zipKids(jr, dr), _ => [] }
 
--- While the game works (Mark, 2026-12-20: "when things are 'working' we should grey out the buttons so
--- we don't try to click it again"): every button off with the reason as its tooltip, no row or tab
--- takes a click, and a banner with what it is doing. The frame after, the page is drawn as usual and
--- the diff turns them back on. Keys typed meanwhile wait in Tern's input, as in the text game.
+-- While the game works (W1 item 2: reading stays live while the game advances): grey out ONLY
+-- game-mutating actions (commit, burn, scan, decide, skip, ask) and show a progress spinner/banner.
+-- Tabs, lenses, Log filters, rows, cards, Log and voyage view all stay usable.
 export pure func busyKids(busy: string, kids: [Json]) -> [Json] =
   if busy == "" then kids else
   [node("busy", "row", [kv("gap", js("md")), kv("align", js("center"))], [node("busy.p", "progress", [kv("label", ja([span("${busy}…", "")]))], [])])] ++ map(\j. offAll(j, busy), kids)
@@ -1005,18 +1126,38 @@ export pure func busyBar(busy: string, kids: [Json]) -> [Json] = if busy == "" t
 pure func offAll(j: Json, why: string) -> Json = match j {
   JObject(kvs) => {
     let k = match getString(j, "k") { Some(x) => x, None => "" }
-    JObject(map(\e. if e.key == "p" then { key: "p", value: offProps(k, e.value, why) }
+    let id = match getString(j, "id") { Some(x) => x, None => "" }
+    JObject(map(\e. if e.key == "p" then { key: "p", value: offProps(id, k, e.value, why) }
       else if e.key == "c" then { key: "c", value: match e.value { JArray(xs) => JArray(map(\x. offAll(x, why), xs)), other => other } }
       else e, kvs))
   },
   other => other
 }
 
-pure func offProps(k: string, p: Json, why: string) -> Json = match p {
+pure func isMutatingClick(p: Json) -> bool = match p {
+  JObject(kvs) => match find(\e. e.key == "actions", kvs) {
+    Some(a) => match getString(a.value, "click") {
+      Some(cl) => if startsWith(cl, "key=") then isMutatingKey(substring(cl, 4, strLength(cl))) else false,
+      None => false
+    },
+    None => false
+  },
+  _ => false
+}
+
+pure func isMutatingKey(k: string) -> bool =
+  k == "y" || k == "x" || k == "w" || k == "W" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || k == "v" ||
+  k == "c" || k == "s" || k == "p" || k == "g" || k == "G" || k == "G1" || k == "G2" || k == "G3" || k == "Gf" || k == "Gs" ||
+  k == "O" || k == "H1" || k == "H5" || k == "H10"
+
+pure func isMutatingId(id: string) -> bool =
+  startsWith(id, "commit.") || startsWith(id, "burn") || startsWith(id, "lens.") || startsWith(id, "dec.") ||
+  startsWith(id, "act") || startsWith(id, "finds.do") || startsWith(id, "chat.ask") || id == "find.open"
+
+pure func offProps(id: string, k: string, p: Json, why: string) -> Json = match p {
   JObject(kvs) =>
-    if k == "button" then JObject(filter(\e. e.key != "disabled" && e.key != "actions", kvs) ++ [{ key: "disabled", value: JString("working: ${why}") }])
-    else if k == "table" then JObject(filter(\e. e.key != "selectable", kvs) ++ [{ key: "selectable", value: JBool(false) }])
-    else if k == "chart" || k == "tabs" then JObject(kvs ++ [{ key: "disabled", value: JBool(true) }])
+    if k == "button" && (isMutatingId(id) || isMutatingClick(p))
+      then JObject(filter(\e. e.key != "disabled" && e.key != "actions", kvs) ++ [{ key: "disabled", value: JString("working: ${why}") }])
     else p,
   other => other
 }

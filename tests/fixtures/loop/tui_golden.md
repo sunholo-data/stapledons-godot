@@ -7,7 +7,7 @@ loop-kernel-0.2.0 · setup sol · screen profile default · 100 columns
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -42,7 +42,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -77,7 +77,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -112,7 +112,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -162,7 +162,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -212,7 +212,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -262,7 +262,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -312,7 +312,7 @@ reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -361,7 +361,7 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
@@ -410,13 +410,14 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by conserve: y commits (final), x cancels              seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Alpha Centauri A · world 2 by conserve ─────────────────────┐                            
 │ crew ages 2.07 y  Earth 4.79 y  3 kg                                 │                            
 │ light 9.11 y old on arrival  life there 0%                           │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -464,13 +465,14 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by push: y commits (final), x cancels                  seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Alpha Centauri A · world 2 by push ─────────────────────────┐                            
 │ crew ages 0.03 y  Earth 4.32 y  43 kg                                │                            
 │ light 8.64 y old on arrival  life there 0%                           │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -518,13 +520,14 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Alpha Centauri A · world 2 by cruise ───────────────────────┐                            
 │ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
 │ light 8.69 y old on arrival  life there 0%                           │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -572,13 +575,14 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Alpha Centauri A · world 2 by cruise ───────────────────────┐                            
 │ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
 │ light 8.69 y old on arrival  life there 0%                           │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -627,8 +631,10 @@ reason card [9] ○ Alpha Centauri A · world 2 · habitable zone · strong · 4
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
  ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the voyage  1 leg · every stop, what arriving found under it                                        
  ○ set out from Sol · ship 0.00 · Earth 0                                                           
  ◎ Alpha Centauri A · world 2 · ship 0.62 · Earth 4                                                 
@@ -652,6 +658,11 @@ the voyage  1 leg · every stop, what arriving found under it
         (Earth years)                                                                               
       the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2         
          ⚠ abiotic O2: CO2 photolysis                                                               
+                                                                                                    
+the conversation  1 exchange, newest last                                                           
+                                                                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
 the last stretch  9 rows                                                                            
  ship 0.00 → 0.62 y  Earth 0.00 → 4.36 y  age 30.0 → 30.6                                           
@@ -702,7 +713,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
  ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 arrived at Alpha Centauri A · world 2 · 4.3 ly from Sol                                             
                                                                                                     
@@ -751,7 +762,7 @@ leave  the burns open after the survey, their costs recalculated
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
  ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 arrived at Alpha Centauri A · world 2 · 4.3 ly from Sol                                             
                                                                                                     
@@ -800,8 +811,10 @@ leave  the burns open after the survey, their costs recalculated
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the voyage  1 leg · every stop, what arriving found under it                                        
  ○ set out from Sol · ship 0.00 · Earth 0                                                           
  ◎ Alpha Centauri A · world 2 · ship 0.62 · Earth 4                                                 
@@ -825,6 +838,11 @@ the voyage  1 leg · every stop, what arriving found under it
         (Earth years)                                                                               
       the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2         
          ⚠ abiotic O2: CO2 photolysis                                                               
+                                                                                                    
+the conversation  1 exchange, newest last                                                           
+                                                                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
 the last stretch  2 rows                                                                            
  ship 0.62 → 0.70 y  Earth 4.36 → 4.45 y  age 30.6 → 30.7                                           
@@ -867,7 +885,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 1 legs flown                                                                                        
 while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13                                 
@@ -902,7 +920,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
                                                                                                     
@@ -937,7 +955,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
                                                                                                     
@@ -978,12 +996,13 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Sol by cruise ──────────────────────────────────────────────┐                            
 │ crew ages 0.62 y  Earth 4.36 y  7 kg                                 │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -1024,8 +1043,10 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the voyage  1 leg · every stop, what arriving found under it                                        
  ○ set out from Sol · ship 0.00 · Earth 0                                                           
  ◎ Alpha Centauri A · world 2 · ship 0.62 · Earth 4                                                 
@@ -1049,6 +1070,11 @@ the voyage  1 leg · every stop, what arriving found under it
         (Earth years)                                                                               
       the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2         
          ⚠ abiotic O2: CO2 photolysis                                                               
+                                                                                                    
+the conversation  1 exchange, newest last                                                           
+                                                                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
 the last stretch  2 rows                                                                            
  ship 0.62 → 0.70 y  Earth 4.36 → 4.45 y  age 30.6 → 30.7                                           
@@ -1087,19 +1113,21 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
  ✉ ASK     [v] Archive                              ←→ k V C Esc n q                                
 ```
 
-## 22 · key `T`
+## 22 · key `L`
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L]  All ▸Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the conversation  1 exchange, newest last                                                           
                                                                                                     
   ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
      “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
-▣ portrait: each speaker's face beside their words                                                  
+▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
@@ -1113,7 +1141,7 @@ the conversation  1 exchange, newest last
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the people aboard  990 aboard · 0 born · 0 died · 0 born aboard · oldest 59                         
    births: hold (the birth council sets it) · 0 kg of drive mass turned into people (70 kg each     
@@ -1153,7 +1181,7 @@ departments
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 open now   the action bar's keys, in full                                                           
    [y] commit: final, nothing undoes it  GO                                                         
@@ -1181,8 +1209,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
   any panel                                                                                         
    [b] bridge: the ship  [o] orbit: where the ship is, its report and what it can do there  [m]     
      chart: where to go, the burns and the plan                                                     
-   [f] crew  [T] talk: the Archive's, the crew's and Earth's words  [l] log: the voyage, the time   
-     that passed row by row, your notes                                                             
+   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters)                             
    the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
      card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   
@@ -1235,66 +1262,20 @@ colours
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 48.0 t free │ in flight              
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the voyage  2 legs · every stop, what arriving found under it                                       
- ○ set out from Sol · ship 0.00 · Earth 0                                                           
- ◎ Alpha Centauri A · world 2 · ship 0.62 · Earth 4                                                 
-      cruise · 0.62 ship y · 4.36 Earth y · 7 kg                                                    
-      ◉ Sterile · Sterile world, as the noise allowed                                               
-      ◉ Sterile · Sterile world, as the noise allowed                                               
-      A barren world, consistent with the unresolved remote readings. No biological or engineering  
-        efficiencies can be drawn from it.                                                          
+ [L]  All ▸Chats  Events  Stops  Notes                                                              
                                                                                                     
-                    light said         predicted          there                                     
-      sterile       ████████ 100%      ████████ 100%      ◉                                         
-      microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      technological ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
+the conversation  2 exchanges, newest last                                                          
                                                                                                     
-      hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36    
-        (Earth years)                                                                               
-      the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2         
-         ⚠ abiotic O2: CO2 photolysis                                                               
- ▶ bound for Sol · ship 1.31 · Earth 9                                                              
-      cruise · 0.62 ship y · 4.36 Earth y · 7 kg                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
-the last stretch  5 rows                                                                            
- ship 0.70 → 1.00 y  Earth 4.45 → 6.59 y  age 30.7 → 31.0                                           
- ship y │  Earth y │  age │ light │ what happened                                                   
-   0.70 │     4.45 │ 30.7 │  0.13 │ ▶ Committed: Standard Cruise to Sol                             
-   0.78 │     5.04 │ 30.8 │  1.30 │ ✉ sent 1.30: market day (seasons)                               
-   0.86 │     5.63 │ 30.9 │  2.48 │ ✉ sent 2.48: the aurora (seasons)                               
-   0.95 │     6.22 │ 30.9 │  3.65 │ ✉ sent 3.65: a telescope's first light (years)                  
-   1.00 │     6.59 │ 31.0 │  4.39 │ ! Drive Watch High-Gamma Fatigue  ·  ★ the captain turns 31     
+  (^_^) Omar Aziz: Drive Watch High-Gamma Fatigue   · bound for Sol · ship 1.00 · Earth 7           
+     “Extended relativistic transit under heavy interstellar dust flux is wearing down the          
+       drive-watch technicians. Reaction times on dust-deflector balancing are drifting unless watch
+       rotations ease.”                                                                             
                                                                                                     
-the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
-   0.00 │       0 │ ✎ short hop, the light is fresh                                                 
-   0.58 │    4.14 │ ✉ sent 0.04: a total eclipse (launch)                                           
-   0.62 │    4.36 │ ◎ Arrival at Alpha Centauri A · world 2  The drive cools. The ship is there.    
-   0.62 │    4.36 │ ◐ Sterile world, as the noise allowed  A barren world, consistent with the      
-     unresolved remote readings. No biological or engineering efficiencies can be drawn from it.    
-   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2.    
-     Hold station to survey it with every instrument, or keep the departure window open.            
-   0.62 │    4.36 │ ⌕ Orbital Survey (30d)  Hold station for thirty ship-days to refine spectrometer
-     baselines and cross-check Archive models.                                                      
-   0.70 │    4.45 │ ✉ sent 0.13: the hottest summer yet (launch)                                    
-   0.70 │    4.45 │ ◌ The instruments finish their look  What the light shows is on the chart.      
-   0.70 │    4.45 │ Plan: Standard Cruise to Sol  Not yet committed.                                
-   0.70 │    4.45 │ ▶ Committed: Standard Cruise to Sol  The course is sent home. Nothing undoes it.
-   0.78 │    5.04 │ Under way  The ship keeps its course.                                           
-   0.78 │    5.04 │ ✉ sent 1.30: market day (seasons)                                               
-   0.86 │    5.63 │ Under way  The ship keeps its course.                                           
-   0.86 │    5.63 │ ✉ sent 2.48: the aurora (seasons)                                               
-   0.95 │    6.22 │ Under way  The ship keeps its course.                                           
-   0.95 │    6.22 │ ✉ sent 3.65: a telescope's first light (years)                                  
-   1.00 │    6.59 │ ! Drive Watch High-Gamma Fatigue  Extended relativistic transit under heavy     
-     interstellar dust flux is wearing down the drive-watch technicians. Reaction times on          
-     dust-deflector balancing are drifting unless watch rotations ease.                             
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
@@ -1307,7 +1288,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 48.0 t free │ in flight              
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · █████▉░░░░░░ 0.30 of 0.62 ship y                                        
 decision Drive Watch High-Gamma Fatigue                                                             
@@ -1351,69 +1332,29 @@ radiator 300 K
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the voyage  2 legs · every stop, what arriving found under it                                       
- ○ set out from Sol · ship 0.00 · Earth 0                                                           
- ◎ Alpha Centauri A · world 2 · ship 0.62 · Earth 4                                                 
-      cruise · 0.62 ship y · 4.36 Earth y · 7 kg                                                    
-      ◉ Sterile · Sterile world, as the noise allowed                                               
-      ◉ Sterile · Sterile world, as the noise allowed                                               
-      A barren world, consistent with the unresolved remote readings. No biological or engineering  
-        efficiencies can be drawn from it.                                                          
+ [L]  All ▸Chats  Events  Stops  Notes                                                              
                                                                                                     
-                    light said         predicted          there                                     
-      sterile       ████████ 100%      ████████ 100%      ◉                                         
-      microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      technological ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
-      ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                         
+the conversation  5 exchanges, newest last                                                          
                                                                                                     
-      hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36    
-        (Earth years)                                                                               
-      the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2         
-         ⚠ abiotic O2: CO2 photolysis                                                               
- ⌂ Sol · ship 1.31 · Earth 9                                                                        
-      cruise · 0.62 ship y · 4.36 Earth y · 7 kg                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
-the last stretch  7 rows                                                                            
- ship 1.00 → 1.31 y  Earth 6.59 → 8.81 y  age 31.0 → 31.3                                           
- ship y │  Earth y │  age │ light │ what happened                                                   
-   1.00 │     6.59 │ 31.0 │  4.39 │ ↳ Rotate Watch Into Parkland Rest  ·  ❝ Omar Aziz: “Then that is
-                                              how it will be. I will pass it on.”                   
-   1.03 │     6.81 │ 31.0 │  4.83 │ ✉ sent 4.83: a march in the capital (years)                     
-   1.11 │     7.40 │ 31.1 │  6.00 │ ✉ sent 6.00: a new medicine (years)                             
-   1.20 │     7.99 │ 31.2 │  7.18 │ ✉ sent 7.18: a family reunion (years)                           
-   1.28 │     8.58 │ 31.3 │  8.35 │ ✉ sent 8.35: a telescope's first light (years)                  
-   1.31 │     8.79 │ 31.3 │  8.77 │ ✉ Earth answers (sent 8.77)                                     
-   1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
+  (^_^) Omar Aziz: Drive Watch High-Gamma Fatigue   · bound for Sol · ship 1.00 · Earth 7           
+     “Extended relativistic transit under heavy interstellar dust flux is wearing down the          
+       drive-watch technicians. Reaction times on dust-deflector balancing are drifting unless watch
+       rotations ease.”                                                                             
                                                                                                     
-the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
-   0.00 │       0 │ ✎ short hop, the light is fresh                                                 
-   0.95 │    6.22 │ Under way  The ship keeps its course.                                           
-   0.95 │    6.22 │ ✉ sent 3.65: a telescope's first light (years)                                  
-   1.00 │    6.59 │ ! Drive Watch High-Gamma Fatigue  Extended relativistic transit under heavy     
-     interstellar dust flux is wearing down the drive-watch technicians. Reaction times on          
-     dust-deflector balancing are drifting unless watch rotations ease.                             
-   1.00 │    6.59 │ ↳ Rotate Watch Into Parkland Rest  +Crew Health · Restores focus quickly; trims 
-     workshop tempo                                                                                 
-   1.00 │    6.59 │ ❝ Omar Aziz: “Then that is how it will be. I will pass it on.”  Then that is how
-     it will be. I will pass it on.                                                                 
-   1.03 │    6.81 │ Under way  The ship keeps its course.                                           
-   1.03 │    6.81 │ ✉ sent 4.83: a march in the capital (years)                                     
-   1.11 │    7.40 │ Under way  The ship keeps its course.                                           
-   1.11 │    7.40 │ ✉ sent 6.00: a new medicine (years)                                             
-   1.20 │    7.99 │ Under way  The ship keeps its course.                                           
-   1.20 │    7.99 │ ✉ sent 7.18: a family reunion (years)                                           
-   1.28 │    8.58 │ Under way  The ship keeps its course.                                           
-   1.28 │    8.58 │ ✉ sent 8.35: a telescope's first light (years)                                  
-   1.31 │    8.79 │ ✉ Earth answers (sent 8.77)  Earth heard the course; its answer reaches the     
-     ship.                                                                                          
-   1.31 │    8.81 │ ◎ Arrival at Sol  The ship is home at Sol.                                      
-   1.31 │    8.81 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+  ▸ You: to Omar Aziz   · bound for Sol · ship 1.00 · Earth 7                                       
+     Rotate Watch Into Parkland Rest                                                                
+                                                                                                    
+  (-_-) Omar Aziz   · bound for Sol · ship 1.00 · Earth 7                                           
+     “Then that is how it will be. I will pass it on.”                                              
+                                                                                                    
+  ⌂ Earth: Earth answers   · bound for Sol · ship 1.31 · Earth 9                                    
+     “Earth heard the course; its answer reaches the ship.”                                         
+                                                                                                    
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star                    ◉ LOOK    [1-12 g] lens  [G] survey                       
@@ -1427,7 +1368,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
@@ -1467,7 +1408,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
@@ -1508,7 +1449,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
@@ -1549,7 +1490,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 2.00 y · Earth 8.81 → 9.50 y · age 31.3 → 32.0                
 2 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                     
@@ -1570,7 +1511,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 2.00 y · Earth 8.81 → 9.50 y · age 31.3 → 32.0                
 2 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                     
@@ -1594,7 +1535,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 2 legs flown                                                                                        
 decision The Birth Council                                                                          
@@ -1646,7 +1587,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 2 legs flown                                                                                        
 decision The Birth Council                                                                          
@@ -1698,7 +1639,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept
 ```text
  ▶ UNDER WAY to Sol                                                     STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ in flight              
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 2.00 → 2.00 y · Earth 9.50 → 9.50 y · age 32.0 → 32.0                
 1 row: a row a ship month, a year on long legs and waits · watch tick year (t)                      
@@ -1720,7 +1661,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
      “Fair enough. We will see how the deck takes it.”                                              
@@ -1760,7 +1701,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
      “Fair enough. We will see how the deck takes it.”                                              
@@ -1801,7 +1742,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Chronicle  ? Help                          
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Chronicle  ? Help                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1837,7 +1778,7 @@ which universe this was
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Chronicle  ? Help                          
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Chronicle  ? Help                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1873,7 +1814,7 @@ which universe this was
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Chronicle  ? Help                          
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Chronicle  ? Help                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1909,7 +1850,7 @@ which universe this was
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Chronicle  ? Help                          
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Chronicle  ? Help                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1945,7 +1886,7 @@ which universe this was
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Chronicle  ? Help                          
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Chronicle  ? Help                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        

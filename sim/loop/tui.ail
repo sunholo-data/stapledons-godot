@@ -13,7 +13,7 @@ import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault)
 import ./advice (counselHere)
 import ./screens (ScreenId, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, NoteRec, TalkRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
-  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand)
+  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand, nextLogFilter)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -78,19 +78,19 @@ pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
 pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
 
--- D-234: six screens and Help. Talk is T (Mark proposed t; t stays the watch tick, which recorded runs
--- press). The keys r, i and j of the folded screens do nothing now (D-224: no aliases).
+-- D-237: five screens and Help (Talk merged into Log with filters All, Chats, Events, Stops, Notes;
+-- capital T is freed; t stays the watch tick, which recorded runs press).
 pure func screenFor(k: string) -> Option[ScreenId] = match k {
-  "b" => Some(Bridge), "o" => Some(Orbit), "m" => Some(Chart), "f" => Some(Crew), "T" => Some(Talk), "l" => Some(Log), "?" => Some(Help),
+  "b" => Some(Bridge), "o" => Some(Orbit), "m" => Some(Chart), "f" => Some(Crew), "l" => Some(Log), "?" => Some(Help),
   _ => None
 }
 
 pure func nextScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Orbit, Orbit => Chart, Chart => Crew, Crew => Talk, Talk => Log, Log => Help, Help => Bridge, Chronicle => Help
+  Bridge => Orbit, Orbit => Chart, Chart => Crew, Crew => Log, Talk => Help, Log => Help, Help => Bridge, Chronicle => Help
 }
 
 pure func prevScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Help, Orbit => Bridge, Chart => Orbit, Crew => Chart, Talk => Crew, Log => Talk, Help => Log, Chronicle => Talk
+  Bridge => Help, Orbit => Bridge, Chart => Orbit, Crew => Chart, Talk => Crew, Log => Crew, Help => Log, Chronicle => Crew
 }
 
 -- The Chart on its destinations (D-234: Plans folded in): a star picked, a burn, a plan, a find put on
@@ -324,6 +324,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else if isQueryKey(k) then onQueryKey(u, v, k)
   else if k == "V" && voyageOn(v) then withQuery(u, { u.chart | lens: if u.screen == Chart && u.chart.lens == "voyage" then "chart" else "voyage" })
+  else if k == "L" then stay({ u | screen: Log, chart: { u.chart | logFilter: if u.screen == Log then nextLogFilter(u.chart.logFilter) else "chats" }, digits: "", message: "" })
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
@@ -426,7 +427,7 @@ export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui 
     then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Log, watching: true }
     else { moved | ribbon: events, shown: 0, screen: Log, watching: false })
   else if kind == "chart" then { toDest(base) | selected: lookedAt(v, u.chart.find), lens: "", lensWorld: "", message: "on the chart: c s p plan a burn, g a lens look; k goes back to the finds" }
-  else if kind == "ask" then { base | screen: Talk, lens: "", lensWorld: "" }
+  else if kind == "ask" then { base | screen: Log, chart: { base.chart | logFilter: "chats" }, lens: "", lensWorld: "" }
   else if v.phase == "planned" then { toDest(base) | lens: "", lensWorld: "" }
   else { base | lens: "", lensWorld: "" }
 }
@@ -537,5 +538,6 @@ pure func talkRecOf(before: View, after: View, e: TalkEv) -> [TalkRec] = {
     None => []
   })
   else if e.kind == "reply" then [talkRec("earth", "Earth", "", "", e.title, e.text, place, e)]
+  else if e.kind == "arrival" && startsWith(e.text, "Earth: ") then [talkRec("earth", "Earth", "", "", e.title, e.text, place, e)]
   else []
 }

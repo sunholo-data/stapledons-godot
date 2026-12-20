@@ -1,7 +1,7 @@
 === bridge docked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -31,7 +31,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 === orbit docked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 orbiting Sol · 0.0 ly from Sol                                                                      
                                                                                                     
@@ -47,7 +47,7 @@ leave  m Chart: pick a star (its number), then a burn: c conserve · s cruise ·
 === chart, star 2 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
@@ -84,7 +84,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 === chart, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
@@ -120,7 +120,7 @@ reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 1
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
 ┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
@@ -154,13 +154,14 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 === chart planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
 │ crew ages 5.95 y  Earth 14.3 y  7,770 kg                             │                            
 │ light 26.2 y old on arrival  life there 55%                          │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -187,8 +188,10 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 === log, the last stretch
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 legs flown                                                                                          
    none yet                                                                                         
                                                                                                     
@@ -220,7 +223,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 === orbit, the arrival + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 arrived at Tau Ceti e · 11.9 ly from Sol                                                            
                                                                                                     
@@ -262,7 +265,7 @@ leave  the burns open after the survey, their costs recalculated
 === chart + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
@@ -291,8 +294,10 @@ chance of life now                  where next, after the survey       ly  light
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 legs flown                                                                                          
   1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
                                                                                                     
@@ -323,20 +328,22 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 === talk
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L]  All ▸Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the conversation                                                                                    
                                                                                                     
    nobody has spoken yet: v asks the Archive; the crew speak when they raise a card; Earth answers  
      each course it hears                                                                           
-▣ portrait: each speaker's face beside their words                                                  
+▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
  ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === help
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 open now   the action bar's keys, in full                                                           
    [1-12] pick a star  GO                                                                           
@@ -352,8 +359,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
   any panel                                                                                         
    [b] bridge: the ship  [o] orbit: where the ship is, its report and what it can do there  [m]     
      chart: where to go, the burns and the plan                                                     
-   [f] crew  [T] talk: the Archive's, the crew's and Earth's words  [l] log: the voyage, the time   
-     that passed row by row, your notes                                                             
+   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters)                             
    the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
      card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   
@@ -395,7 +401,7 @@ colours
 === crew
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
    births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
@@ -423,7 +429,7 @@ departments
 === bridge, a crew card
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
 decision Commons Exchange & Water-Shift Dispute                                                     
@@ -462,7 +468,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 === crew, a crew card
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 decision Commons Exchange & Water-Shift Dispute                                                     
    (°_°) Niamh Muller, the engineer                                                                 
@@ -505,7 +511,7 @@ departments
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Chronicle  ? Help                                    
+ b Bridge  o Orbit  m Chart  f Crew  l Chronicle  ? Help                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The ship came home to Sol.                                                                          
@@ -533,7 +539,7 @@ which universe this was
 === log when the voyage is over
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Chronicle  ? Help                                    
+ b Bridge  o Orbit  m Chart  f Crew  l Chronicle  ? Help                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The ship came home to Sol.                                                                          
@@ -561,7 +567,7 @@ which universe this was
 === chart, a lens look's card with its speeds (D-201)
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
@@ -628,10 +634,10 @@ COUNSEL · who backs what
  ship 4.20 y · captain 34.2 of 100              
  Earth 4,210 of 100,000 y │ 20.0 t free         
  0.0 ly from Sol                                
- b Bridge  o Orbit  m Chart  f Crew  T Talk     
- l Log  ? Help                                  
+ b Bridge o Orbit m Chart f Crew l Log ? Help   
 ────────────────────────────────────────────────
   ↑ more above: PgUp                            
+                                                
  ◆ minds  ··1·11131122234543334334635864        
  ● life   ·12255565666789+++9+++++++++++        
  ○ HZ     ·3++++++++++++++++++++++++++++        
@@ -658,7 +664,7 @@ COUNSEL · who backs what
  ■ DOCKED at Sol: choose where next                  seed 7 
  ship 4.20 y · captain 34.2 of 100                          
  Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol   
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help  
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help          
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
  [K] by most interesting  [F] all kinds  [H] all stars  [D] 
@@ -688,7 +694,7 @@ COUNSEL · who backs what
 === finds 100×36, nearest first
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                          
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                       
  [K] by kind  [F] all kinds  [H] all stars  [D] all  [/] search   2,000 of 2,000                    
@@ -725,7 +731,7 @@ COUNSEL · who backs what
 === finds 160, M stars matching “h3”, a find on the chart picked (its card beside)
  ■ DOCKED at Sol: choose where next                                                                                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol                                                                   
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                                                                                                      
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                                                                                   
  [K] by most interesting  [F] all kinds  [H] M stars  [D] all  [/] “h3”   39 of 2,000                                                                           
@@ -790,7 +796,7 @@ COUNSEL · who backs what
  ■ DOCKED at Sol: choose where next                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free     
  0.0 ly from Sol                                                                
- b Bridge  o Orbit  m Chart  f Crew  T Talk  l Log  ? Help                      
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                              
 ────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                            
  1494 ○ Gliese 425 b                   139.2    164.2       12%  1 in 40k  ·    
@@ -815,7 +821,7 @@ COUNSEL · who backs what
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge o Orbit m Chart V Voy f Crew T Talk l Log ? Help  
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens &    
    sweep 321  arrived 3 ▸voyage 4                           
@@ -871,7 +877,7 @@ top-down; the route at true scale, the reach with Sol at the
 === voyage lens 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3 ▸voyage 4             
                                                                                                     
@@ -913,7 +919,7 @@ route · 20 ly across           reach · √ ly from Sol
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge o Orbit m Chart V Voy f Crew T Talk l Log ? Help  
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
  ● life   1·121243444444355565786788798+9++9++++9+++        
@@ -943,7 +949,7 @@ route · 20 ly across           reach · √ ly from Sol
 === destinations with visited worlds on the plot (◎), 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3  voyage 4             
                                                                                                     
@@ -974,7 +980,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge o Orbit m Chart V Voy f Crew T Talk l Log ? Help  
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
  1996 ○ Gaia DR3 509251264 · HZ worl   78.5        0%  ·    
@@ -1004,7 +1010,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 === finds with visited worlds 100×40, on the page of the docked world (page 69)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                                                
  1993 ○ Gaia DR3 59752741 · HZ world              204.6    245.6       11%        0%  ◉             

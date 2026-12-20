@@ -6,15 +6,13 @@ module stapledons/sim/loop/screens
 -- (types.ail) and the drawing kit (draw.ail): no truth, no state, no step (D-68; make
 -- loop-firewall, tools/loop_firewall.sh, checks this file's imports and names).
 --
--- Screens, each one key away (gate 7; D-234, Mark 2026-12-20: "consolidate the screens a bit, too
--- much info still"): b Bridge (the ship: clocks, mass, the crew's mood, alerts, what is due), o Orbit
--- (where the ship is: the picture, the arrival report, every action for this node; in flight the leg
--- and where it is bound), m Chart (where to go; the old Plans folded in: the picked row opens its burn
--- card with the costs), f Crew (faces, moods, trust, a crew card waiting), T Talk (the conversation:
--- the Archive's answers, the crew's words and Earth's answers, newest last, each with its place and
--- years), l Log (the voyage record: the old Timeline and Hindsight folded in, each stop with what was
--- found under it; the Chronicle once the voyage is over), ? Help. Notes has no screen: n writes one
--- and it lands in the Log. Talk is T, not t: t stays the watch tick, which recorded runs press.
+-- Screens, each one key away (gate 7; D-234/D-237, Mark 2026-12-20): b Bridge (the ship: clocks,
+-- mass, the crew's mood, alerts, what is due), o Orbit (where the ship is: the picture, the arrival
+-- report, every action for this node; in flight the leg and where it is bound), m Chart (where to go;
+-- the old Plans folded in: the picked row opens its burn card with the costs), f Crew (faces, moods,
+-- trust, a crew card waiting), l Log (D-237: Talk and Log merged into one feed with filters All,
+-- Chats, Events, Stops, Notes; capital T is freed; the Chronicle once the voyage is over), ? Help.
+-- Notes has no screen: n writes one and it lands in the Log.
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, VoyageView, StopView, SweepView, LookView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
@@ -75,9 +73,17 @@ export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: 
 --   band    "all" | "20" | "59" | "100" (within so many light-years) | "far" (beyond 100)
 --   search  part of a name or a catalogue id ("" none); typing: the search is being typed
 --   find    the world picked on a finds lens ("" none)
-export type ChartQuery = { lens: string, sort: string, kind: string, host: string, band: string, search: string, find: string, typing: bool } deriving (Eq)
+export type ChartQuery = { lens: string, sort: string, kind: string, host: string, band: string, search: string, find: string, typing: bool, logFilter: string } deriving (Eq)
 
-export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "interest", kind: "all", host: "all", band: "all", search: "", find: "", typing: false }
+export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "interest", kind: "all", host: "all", band: "all", search: "", find: "", typing: false, logFilter: "all" }
+
+-- D-237: Log filters (All, Chats, Events, Stops, Notes), stored on ChartQuery so external UiView
+-- test literals keep compiling via defaultQuery().
+export pure func logFilters() -> [string] = ["all", "chats", "events", "stops", "notes"]
+export pure func logFilterWord(f: string) -> string = match f {
+  "chats" => "Chats", "events" => "Events", "stops" => "Stops", "notes" => "Notes", _ => "All"
+}
+export pure func nextLogFilter(f: string) -> string = nextOf(logFilters(), f)
 
 -- The query a game opens on: the finds in the order its chart ranks destinations (Setup.destRank).
 export pure func queryFor(destRank: string) -> ChartQuery = if isInterestRank(destRank) then defaultQuery() else { defaultQuery() | sort: "kind" }
@@ -93,13 +99,14 @@ export pure func profileNamed(name: string) -> Profile = match name {
   _ => defaultProfile()
 }
 
-export pure func allScreens() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle]
+export pure func allScreens() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Log, Help, Chronicle]
 
--- The panels in tab order (the Chronicle stands in for the Log once the voyage is over).
-export pure func tabScreens() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Talk, Log, Help]
+-- D-237: five screens and Help (Talk merged into Log; capital T is freed). The Chronicle stands in
+-- for the Log once the voyage is over.
+export pure func tabScreens() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Log, Help]
 
 export pure func screenKey(s: ScreenId) -> string = match s {
-  Bridge => "b", Orbit => "o", Chart => "m", Crew => "f", Talk => "T", Log => "l", Help => "?", Chronicle => "l"
+  Bridge => "b", Orbit => "o", Chart => "m", Crew => "f", Talk => "l", Log => "l", Help => "?", Chronicle => "l"
 }
 
 export pure func screenName(s: ScreenId) -> string = match s {
@@ -481,7 +488,10 @@ export pure func barNav(u: UiView, v: View, screen: ScreenId) -> [(string, strin
 -- The panel drawn for the UI's screen (D-234: the Chronicle stands in for the Log once the voyage is
 -- over; while the last stretch plays out, the Log shows it).
 -- Once the voyage is over the Bridge (home) and the Log (the voyage record) both show the Chronicle.
-export pure func shownScreen(u: UiView, v: View) -> ScreenId = if v.phase == "ended" && (u.screen == Bridge || (u.screen == Log && not playing(u))) then Chronicle else u.screen
+export pure func shownScreen(u: UiView, v: View) -> ScreenId =
+  if v.phase == "ended" && (u.screen == Bridge || ((u.screen == Log || u.screen == Talk) && not playing(u))) then Chronicle
+  else if u.screen == Talk then Log
+  else u.screen
 
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
   let items = barItems(u, v)
@@ -701,7 +711,7 @@ pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) ->
   Orbit => orbitScreen(p, u, v, w),
   Chart => chartScreen(p, u, v, w, h),
   Crew => crewScreen(u, v, w),
-  Talk => talkScreen(u, v, w),
+  Talk => logScreen({ u | chart: { u.chart | logFilter: "chats" } }, v, w),
   Log => logScreen(u, v, w),
   Help => helpScreen(u, v, w),
   Chronicle => chronicleScreen(u, v, w)
@@ -1240,7 +1250,7 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   if findsLens(u.chart) then findsScreen(p, u, v, w)
   else match (u.chart.lens == "voyage", v.voyage) {
     (true, Some(vg)) => [lensBar(u, v), []] ++ voyageScreen(v, vg, w, h),
-    _ => planRows(v, w) ++ [lensBar(u, v), []] ++ (if lensOpen(u, v) then openCard(v, u.lens, u.counsel, w, false) else []) ++ destinationsScreen(p, u, v, w, h)
+    _ => (if v.phase == "planned" then planRows(v, w) ++ [[]] else []) ++ [lensBar(u, v), []] ++ (if lensOpen(u, v) then openCard(v, u.lens, u.counsel, w, false) else []) ++ destinationsScreen(p, u, v, w, h)
   }
 
 -- the worlds the ship arrived at, on the destinations' plot at their distance now
@@ -1522,7 +1532,7 @@ pure func findDetail(v: View, f: FindView) -> [[Span]] = {
    [tx("        ")] ++ enterWords(v, f)]
 }
 
-pure func chartOpen(v: View) -> bool = any(\a. a.kind == "chart", v.actions)
+export pure func chartOpen(v: View) -> bool = any(\a. a.kind == "chart", v.actions)
 
 pure func enterWords(v: View, f: FindView) -> [Span] =
   if f.chart > 0 then [keycap("Enter"), sp(Ship, " its card: on the chart as ${show(f.chart)}"), sp(Dim, " (burns, lens)")]
@@ -2357,13 +2367,39 @@ pure func eventLine(e: Event, w: int) -> [Span] =
   [sp(Ship, padTextLeft(years(e.shipYears), 7)), sp(Dim, " │ "), sp(Earth, padTextLeft(years(e.earthYears), 7)), sp(Dim, " │ ")] ++ eventMark(e) ++
   (if e.text == "" || e.text == e.title || e.kind == "news" then [] else [sp(Dim, "  ${e.text}")])
 
--- The Log (D-234: the voyage record, the old Timeline and Hindsight folded in). While a stretch of
--- time plays out, the stretch alone (the ribbon). Otherwise: every stop of the voyage, what arriving
--- found under its row (and under the last arrival's, its whole report), then the last stretch, then
--- the ship's log with the captain's notes in it (n), newest last.
+-- The Log (D-237: Talk and Log merged into one feed with filters All, Chats, Events, Stops, Notes).
+-- While a stretch of time plays out, the stretch alone (the ribbon). Never blank: opens seeded with
+-- the ship's stops (emerged at the rogue black hole, thrown to Sol) and Earth's first answer.
+pure func logFilterBar(active: string) -> [Span] =
+  [sp(Dim, " "), keycap("L"), tx(" ")] ++ flatMap(\f. {
+    let on = f == active
+    [sp(if on then Key else Dim, if on then "▸${logFilterWord(f)}" else " ${logFilterWord(f)}"), sp(Dim, " ")]
+  }, logFilters())
+
 pure func logScreen(u: UiView, v: View, w: int) -> [[Span]] =
   if playing(u) then ribbonScreen(u, v, w)
-  else voyageRows(v, w) ++ stretchRows(u, v, w) ++ logRows(u, v, w)
+  else {
+    let f = if u.screen == Talk && u.chart.logFilter == "all" then "chats" else u.chart.logFilter
+    let head = [logFilterBar(f), []]
+    if f == "chats" then head ++ talkScreen(u, v, w)
+    else if f == "events" then head ++ stretchRows(u, v, w) ++ eventsOnlyRows(v, w)
+    else if f == "stops" then head ++ voyageRows(v, w)
+    else if f == "notes" then head ++ notesOnlyRows(u)
+    else head ++ voyageRows(v, w) ++ talkSectionIfAny(u, v, w) ++ stretchRows(u, v, w) ++ logRows(u, v, w)
+  }
+
+pure func talkSectionIfAny(u: UiView, v: View, w: int) -> [[Span]] =
+  if length(u.talk) == 0 then [] else talkScreen(u, v, w)
+
+pure func eventsOnlyRows(v: View, w: int) -> [[Span]] = {
+  let evs = drop(maxInt(0, length(v.recent) - 40), v.recent)
+  [[sp(Title, "events"), sp(Dim, "   ship y │ Earth y │ what")]] ++
+  (if length(evs) == 0 then [[sp(Dim, "   no events yet")]] else map(\e. eventLine(e, w), evs))
+}
+
+pure func notesOnlyRows(u: UiView) -> [[Span]] =
+  [[sp(Title, "notes"), sp(Dim, "   n writes a note (never changes the game)")]] ++
+  (if length(u.notes) == 0 then [[sp(Dim, "   no notes yet: press n to write one")]] else map(noteLine, u.notes))
 
 pure func stopGlyph(k: string) -> Span = match k {
   "world" => sp(Good, "◎"), "hole" => sp(Bad, "◉"), "home" => sp(Earth, "⌂"), "bound" => sp(Ship, "▶"), _ => sp(Dim, "○")
@@ -2458,7 +2494,7 @@ pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
   helpNow(u, v) ++ helpSources(v) ++
   [[sp(Title, "keys"), sp(Dim, "   the action bar at the bottom always lists what you can do now, and every key in it works from any panel")],
    [tx("   "), keycap("b"), tx(" bridge: the ship  "), keycap("o"), tx(" orbit: where the ship is, its report and what it can do there  "), keycap("m"), tx(" chart: where to go, the burns and the plan")],
-   [tx("   "), keycap("f"), tx(" crew  "), keycap("T"), tx(" talk: the Archive's, the crew's and Earth's words  "), keycap("l"), tx(" log: the voyage, the time that passed row by row, your notes")],
+   [tx("   "), keycap("f"), tx(" crew  "), keycap("l"), tx(" log: all, chats, events, stops and notes ("), keycap("L"), tx(" filters)")],
    [tx("   the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their card; every option shows what it does to them first")],
    [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" pick a star; 10+: both digits together (on one line, or quickly)   "), keycap("↑"), keycap("↓"), tx(" step through")],
    [tx("   during a decision or a survey the digits answer it (the action bar); the chart then has no keys")],

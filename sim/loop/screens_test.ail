@@ -327,7 +327,7 @@ pure func frameOf(p: Profile, s: ScreenId, v: View, sel: int, w: int, h: int) ->
 
 -- oneKeyEach: from every screen, each screen's key reaches it in one key (gate 7, AC6).
 pure func checkOneKeyEach() -> bool = {
-  let targets = [Bridge, Orbit, Chart, Crew, Talk, Log, Help]
+  let targets = [Bridge, Orbit, Chart, Crew, Log, Help]
   allOf(flatMap(\from. map(\to. (onKey(ui(from), baseView(), Input(Character(screenKey(to))))).ui.screen == to, targets), allScreens()))
     && allOf(map(\to. (onKey(ui(to), baseView(), Input(Character(screenKey(to))))).act == None, targets))
 }
@@ -517,7 +517,7 @@ pure func reachable(v: View, k: string) -> bool = {
   }, allCands(v))
 }
 
-pure func screensOf() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Talk, Log, Help]
+pure func screensOf() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Log, Help]
 
 pure func checkActionBar() -> bool = {
   let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView(), solSurveyView(), holeSweepView(), hopView()]
@@ -661,40 +661,44 @@ pure func checkHindsightWhole() -> bool = {
 }
 test "hindsightWhole: the arrival report leads with what was there; every chance in its kinds table shows whole from 48 to 160 columns" { checkHindsightWhole() }
 
--- sixScreens (D-234, Mark 2026-12-20: "yes to six screen"): the tabs are Bridge, Orbit, Chart, Crew,
--- Talk, Log and Help; T is Talk and t is still the watch tick; an arrival opens on Orbit with its
--- report and the survey's options; Orbit holds the node's actions; the Log keeps the notes; Talk
--- lists the Archive's answers, the captain's words and Earth's replies, newest last, with where
--- the ship was and both clocks, gathered from the step's events (no GameState field, so a replay
--- rebuilds it).
+-- sixScreens -> D-237 fiveScreens: Talk and Log merged into one Log with filters All, Chats, Events,
+-- Stops, Notes; capital T is freed; t stays the watch tick; an arrival opens on Orbit; end opens on
+-- Log/Chronicle; boxed commit card fits 60 columns.
 pure func checkSixScreens() -> bool = {
   let v = baseView()
   let ask = { ev(1.5, 12.0, "ask", "You ask the Archive", None) | text: "What did the light say?" }
   let rep = { ev(1.5, 12.0, "reply", "Earth answers", None) | text: "Earth heard the course." }
-  let talk = talkOf(v, v, [ask, rep, ev(1.5, 12.0, "wait", "Waited", None)])
-  let u = { ui(Talk) | talk: talk }
+  let earthInit = { ev(0.0, 3.6, "arrival", "Arrival at Sol", None) | text: "Earth: \"Welcome back.\"" }
+  let talk = talkOf(v, v, [earthInit, ask, rep, ev(1.5, 12.0, "wait", "Waited", None)])
+  let u = { ui(Log) | talk: talk, chart: { defaultQuery() | logFilter: "chats" } }
   let f = frame(defaultProfile(), u, v, 100, 0)
   let at60 = frame(defaultProfile(), u, v, 60, 0)
+  let commit60 = frame(defaultProfile(), ui(Chart), plannedView(), 60, 0)
   let noted = (keys(initialUi(), v, ["n"])).ui
   let wrote = (onKey((onKey(noted, v, Input(Character("the light is fresh")))).ui, v, Input(Accept))).ui
+  let tFreed = keys(ui(Bridge), v, ["T"])
   allOf([
-    tabScreens() == [Bridge, Orbit, Chart, Crew, Talk, Log, Help],
-    screenKey(Talk) == "T", screenKey(Orbit) == "o", screenKey(Log) == "l",
-    (keys(ui(Bridge), v, ["T"])).ui.screen == Talk, (keys(ui(Bridge), v, ["T"])).act == None,
+    tabScreens() == [Bridge, Orbit, Chart, Crew, Log, Help],
+    screenKey(Orbit) == "o", screenKey(Log) == "l",
+    tFreed.ui.screen == Bridge, tFreed.act == None, contains(tFreed.ui.message, "does nothing"),
     (keys(ui(Bridge), v, ["t"])).ui.screen == Bridge, (keys(ui(Bridge), v, ["t"])).ui.watch == 1,
-    length(talk) == 2,
-    (match talk { a :: b :: _ => a.side == "captain" && a.text == "What did the light say?" && b.side == "earth" && b.who == "Earth", _ => false }),
+    (keys(ui(Log), v, ["L"])).ui.chart.logFilter == "chats",
+    (keys(ui(Bridge), v, ["L"])).ui.screen == Log, (keys(ui(Bridge), v, ["L"])).ui.chart.logFilter == "chats",
+    length(talk) == 3,
+    (match talk { e0 :: a :: b :: _ => e0.side == "earth" && a.side == "captain" && a.text == "What did the light say?" && b.side == "earth" && b.who == "Earth", _ => false }),
     contains(f, "What did the light say?"), contains(f, "Earth heard the course."), contains(f, "Earth answers"),
-    widthsOk(f, 100), widthsOk(at60, 60),
-    contains(frame(defaultProfile(), ui(Talk), v, 100, 0), "nobody has spoken"),
+    contains(f, "Welcome back."),
+    widthsOk(f, 100), widthsOk(at60, 60), widthsOk(commit60, 60), contains(commit60, "COMMIT?"),
+    contains(frame(defaultProfile(), { ui(Log) | chart: { defaultQuery() | logFilter: "chats" } }, v, 100, 0), "nobody has spoken"),
     (afterStep(initialUi(), plannedView(), "commit", crossing())).screen == Log,
     (ribbonDone(afterStep(initialUi(), plannedView(), "commit", crossing()), surveyView())).screen == Orbit,
+    (ribbonDone(afterStep(initialUi(), plannedView(), "commit", crossing()), endedView())).screen == Log,
     contains(frameOf(defaultProfile(), Orbit, surveyView(), 0, 100, 0), "[1]"),
     contains(frameOf(defaultProfile(), Orbit, baseView(), 0, 100, 0), "[w]"),
     contains(frame(defaultProfile(), { wrote | screen: Log }, v, 100, 0), "the light is fresh")
   ])
 }
-test "sixScreens (D-234): six screens and Help; T is Talk, t the watch tick; an arrival opens on Orbit; Orbit holds the node's actions; notes land in the Log; Talk lists who said what, where and when" { checkSixScreens() }
+test "fiveScreens (D-237): Talk and Log merged into Log with filters; T freed; t is watch tick; Earth initial answer seeded; commit box fits 60 cols" { checkSixScreens() }
 
 -- ------------------------------------------------------------------ the golden
 

@@ -33,16 +33,18 @@ zmodload zsh/system 2>/dev/null
 cleanup() {
   [ -n "$cleaned" ] && return; cleaned=1
   [ -z "$closed" ] && tsp x '{"id":"sv","keep":false}' 2>/dev/null
-  if [ -n "$framer" ]; then pkill -P "$framer" 2>/dev/null; kill "$framer" 2>/dev/null; fi
+  if [ -n "$framer" ]; then pkill -P "$framer" 2>/dev/null; kill "$framer" 2>/dev/null; wait "$framer" 2>/dev/null; fi
   local junk; exec {drain}</dev/tty && { while sysread -t 0.3 -i $drain junk; do :; done; exec {drain}<&- } 2>/dev/null
   stty "$saved" < /dev/tty 2>/dev/null || stty sane < /dev/tty 2>/dev/null
   rm -f "$fifo"
-  local run; run=(playtests/runs/*.ndjson(Nom[1]))
-  if [ -n "$run" ] && [ "$run" -nt "$mark" ]; then printf 'Game saved to %s\n' "$PWD/$run"; fi
+  local -a run; run=(playtests/runs/*.ndjson(Nom[1]))
+  if [[ ${#run} -gt 0 && "${run[1]}" -nt "$mark" ]]; then printf '\nGame saved to %s\n' "$PWD/${run[1]}"; fi
   rm -f "$mark"
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM HUP
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 stty -icanon -echo -isig -ixon -icrnl min 1 time 0
 zsh tools/play/tern_input.zsh > "$fifo" &
 framer=$!
@@ -80,8 +82,13 @@ card='{"id":"ld","k":"col","p":{"align":"center","gap":"lg"},"c":['$img'
 tsp f '{"sf":"sv","s":1,"ops":[["add","main","sv",null,{"id":"main","k":"col","p":{},"c":[{"id":"pg","k":"col","p":{},"c":['${card//$'\n'/}']}]}]]}'
 # make's own output goes to a log; its tail and the log's path show only if the game fails.
 log=${TMPDIR:-/tmp}/stapledon-tern-$$.log
-# Offline voices by default here (the spike draws the offline lines); later make arguments win.
-make play UI=tern AILANG=runtime/bin/ailang VOICES=off MEDIA=off "$@" < "$fifo" 2> "$log"
+# Live crew and Archive voices are on by default (same US$2 ceiling and key handling as stapledon:
+# saved app key or GOOGLE_API_KEY / OPENROUTER_API_KEY); `stapledon-tern VOICES=off` plays offline.
+# Later make arguments win. The voice wrapper only passes stdin through to the game (the fifo).
+# Known rough edges (W1 item 10): Orbit at Sol has no picture yet (W2); Help is still text;
+# Tern uppercases key labels so `w` and `W` both read "W" (their button text says "1 y" vs "10 y").
+# Integration note: tools/loop_voices.sh checks `[ -t 0 ]`, which is false when stdin is the fifo.
+make play UI=tern AILANG=runtime/bin/ailang VOICES=live CEILING=2.00 MEDIA=off "$@" < "$fifo" 2> "$log"
 rc=$?
 # The game closes its own surface on q and at the end; a failed game may not have.
 [ $rc -eq 0 ] && closed=1
