@@ -1,0 +1,65 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET",
+  "round": 1,
+  "evaluator": "sonnet (Agent tool)",
+  "reviewed_commit": "615ea746e810864ba62bb319fd1093fc6bd78b99",
+  "score": 91,
+  "verdict": "PASS",
+  "rubric": {
+    "acceptance_criteria_met (AC-3,4,5,6,8,13 verified; 9/others controller-run)": "37/40",
+    "test_quality_and_migration_integrity": "18/20",
+    "code_quality_and_design_fit (OR-1..OR-17)": "18/20",
+    "mutation_robustness": "10/10",
+    "honesty_of_claims_and_docs": "8/10"
+  },
+  "findings": [
+    {
+      "id": "F1", "severity": "nit", "file": "tests/fixtures/loop/tui_golden.ndjson:1",
+      "evidence": "AC-3 diffs: tui_golden.md vs 2b92cbb2 differs only on line 3 (loop-kernel-0.1.0 setup standard -> loop-kernel-0.2.0 setup sol); tui_golden.ndjson only line 1 (header). canon_golden.md vs S0 9f0ed557 differs only on line 3 (version); canon_golden.ndjson only line 1. The unmasked control shows exactly those lines and nothing else. Both games are seed 7.",
+      "suggested_fix": "Two seed-7 games (Sol start and canon-standard) are a thin witness for 'byte-identical play'. Add one more seed or a counsel/hunt/landing-heavy script to the golden when M2 folds the switches (M2 is where the risk is)."
+    },
+    {
+      "id": "F2", "severity": "nit", "file": "sim/loop/loop_test.ail:2220",
+      "evidence": "Migrated checks reviewed (git diff 2b92cbb2 for loop_test, hunt_test, counsel_test, landing_test, society_test, session_test, screens_test): removals are header/old-header assertions only; behavioural assertions kept. runText callers now match on Result with the same equalities. checkCanonicalReplay adds the arrival-survey answer ('2') as the executor noted; it is consistent with the canon_script.txt witness. No expected value was edited to fit new output that I could find. counselVersioned now only asserts 'disabling counsel removes advice' (keep).",
+      "suggested_fix": "None required."
+    },
+    {
+      "id": "F3", "severity": "nit", "file": "sim/loop/record.ail:135",
+      "evidence": "decodeRun does not validate universe (universeKnown) or stars beyond requiring presence; a header with a bogus universe decodes (replay then fails or uses it). grep: universeKnown is only referenced from loop_play/tests.",
+      "suggested_fix": "Reject unknown universe at decodeRun with a plain message."
+    },
+    {
+      "id": "F4", "severity": "nit", "file": "tools/loop_rules_bump.sh:76",
+      "evidence": "Locally without refs/remotes/origin/play/loop-lab the guard prints 'skipped' and exits 0 (make loop-rules-bump in this clone); only CI fails closed. It compares HEAD with merge-base only, so a fingerprint change after an earlier same-branch bump passes. Verified in a /tmp repo: unchanged rc0, fp changed without bump rc1 (message), bumped rc0, CI=true no base rc1 'cannot find the base under CI'.",
+      "suggested_fix": "Acceptable; note the per-branch granularity in CONTRACT.md."
+    },
+    {
+      "id": "F5", "severity": "nit", "file": "sim/loop/loop_test.ail:2255",
+      "evidence": "The fingerprint hashes two probes (Sol with 9c/9p/9s/y..., canon-standard with 1c..hs/y) only; rules not reached by them (e.g. counsel, landing, hunt paths) can change without moving the fingerprint, so the bump guard cannot see them.",
+      "suggested_fix": "Add probe keys that touch hunt, landing and counsel when M2 lands; document the coverage limit in OR-1."
+    }
+  ],
+  "mutation_drills": [
+    {"mutation": "decodeRun: drop the kernel/rules comparison (if false)", "command": "ailang test --strict-bytecode on a private 8-test file (old/other-rules refusal, life/endAge, standard, hole, sol, round trip)", "result": "killed (2 of 8 failed)", "reverted": true},
+    {"mutation": "decodeRun: compare kernel only, not rules", "command": "private test file; then the real sim/loop/loop_test.ail on the strict VM", "result": "killed by both (real suite: refusesOtherRules failed, 101/102)", "reverted": true},
+    {"mutation": "runFor ignores life (differingFields life -> false)", "command": "private file; real loop_test.ail strict VM", "result": "killed by both (real suite: recordsCanonicalOnly failed)", "reverted": true},
+    {"mutation": "runFor ignores endAge", "command": "private file", "result": "killed", "reverted": true},
+    {"mutation": "setupFor accepts 'standard'", "command": "private file; real loop_test.ail", "result": "killed by both (real suite: setupIds failed)", "reverted": true},
+    {"mutation": "runFor never rejects (length(fields) > 99)", "command": "private file", "result": "killed (life and endAge tests)", "reverted": true},
+    {"mutation": "missing rules defaults to current fingerprint instead of 'none'", "command": "private file", "result": "killed (old kernel message)", "reverted": true},
+    {"mutation": "rulesFingerprint literal off by one hex digit", "command": "real loop_test.ail strict VM", "result": "killed (rulesPinned failed)", "reverted": true},
+    {"mutation": "bump guard: fingerprint changed, no version bump (/tmp git repo)", "command": "sh tools/loop_rules_bump.sh in /tmp/i194j_g", "result": "killed (rc 1, FAIL rules changed without a kernelVersion() bump); bump rc 0; CI=true no base rc 1", "reverted": true},
+    {"mutation": "refusal-first ordering in loop_play replay / real old archived run", "command": "make loop-rules-refusal (planted-mismatch control included) and replay entry on design_docs/playtests/loop-lab/mark/20261214-115841-7.ndjson", "result": "not mutated (3 min per run); positive path verified: rc 3, refusal on stderr, no MISMATCH; planted current-run transcript mismatch still exits 1", "reverted": true}
+  ],
+  "gates_run": [
+    {"command": "diff of tui_golden.{md,ndjson} vs 2b92cbb2 and canon_golden.{md,ndjson} vs 9f0ed557", "result": "only version/setup line (md line 3) and header (ndjson line 1) differ", "wall": "seconds"},
+    {"command": "make loop-rules-refusal", "result": "PASS (trio, lone rc 3; step/adopt rc 1; files unchanged; mismatch rc 1; corpus 57 -> 61)", "wall": "3m08s"},
+    {"command": "sh tools/loop_rules_bump.sh --self-test", "result": "4/4 ok", "wall": "0.03s"},
+    {"command": "make loop-rules-bump", "result": "skipped (no origin/play/loop-lab ref in this clone)", "wall": "0.07s"},
+    {"command": "make loop-firewall", "result": "PASS, 63 controls caught", "wall": "2s"},
+    {"command": "make loop-tui-golden", "result": "PASS (goldens identical; strict VM session matches shell golden)", "wall": "1m47s"},
+    {"command": "AC-4 git grep (0; parent 27; control canonSetup 2), record.ail header keys 0, AC-5 ok, AC-13 = 45", "result": "PASS", "wall": "seconds"},
+    {"command": "ailang test --strict-bytecode sim/loop/loop_test.ail (four drills, each mutated)", "result": "102 tests, mutated runs failed exactly one each; the unmutated tree was not re-run by me (controller covers it)", "wall": "about 7 min each"}
+  ],
+  "summary": "M1 is a sound, well-tested implementation of D-224. AC-3 holds: both golden games differ from the parent only in the version/setup line and header, with the unmasked control showing exactly those lines. Migrated checks lose only old-header/old-replay assertions; behavioural assertions and inputs are preserved (one added survey answer, matched by the canon script). The refusal is exact in the kernel and in the shell (exit 3, stderr, no MISMATCH, run files untouched), also on a real archived 1214 run. Recording is canonical-only: headerLine/runLines/runText/writeRun/save all go through runFor, which diffs every Setup field except universe and stars against setupFor; life:false and endAge are rejected and the shell exits 1 on that path instead of writing a wrong file. The bump guard fails when the fingerprint moves without a version bump and fails closed under CI; the real-suite drills (life, rules compare, fingerprint literal, standard id) were each killed by exactly the intended named test. Remaining items are nits: narrow two-game witness and two-probe fingerprint coverage, no universe/stars validation in decodeRun, and a local skip of the bump guard when the base ref is absent. I did not run play-quick, chart/parity or the unmutated full loop_test myself (controller covers them); I judge the controller's set sufficient given chart_test was heavily migrated (178 lines), so chart-test and real-chart results are essential to trust."
+}

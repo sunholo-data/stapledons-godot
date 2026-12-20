@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 194 | 2026-12-20 | LL-21 M1 (one current rule set, D-224) LANDED (PR #564 merged into `play/loop-lab` as `3de0522d`, CI green): the run header is seven keys with the ... |
 | 193 | 2026-12-19 | LL-18 (the dish at its physics reach, D-219) LANDED (PR #562 merged into `play/loop-lab` as `b71562e9`, CI green): on the cells catalogues a beacon... |
 | 192 | 2026-12-19 | LL-9 (Real chart M4: measured exoplanets on their real hosts) LANDED (PR #560 merged into `play/loop-lab` as `f5e12904`, CI green): on the new cata... |
 | 191 | 2026-12-19 | LL-8 (Real chart M3: star cells beyond 326 ly) LANDED (PR #559 merged into `play/loop-lab` as `ffcb575d`, CI green): on the new catalogue `reach-10... |
