@@ -1996,8 +1996,8 @@ test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(b
 -- look and the deep survey are offered fast (Ngf, Gf), Design (Ng, G: D-200's rule) and slow (Ngs,
 -- Gs), each priced at physics: the Sun's look at 0.349 c (a leg in 10 days) costs 2 x 2 atanh(beta),
 -- at 0.0095 c (a leg in a year) a twelfth of Design's. More mass buys less ship time, and Earth's
--- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look's key
--- charges exactly its card.
+-- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look and
+-- the fast and slow survey keys charge exactly their cards.
 pure func speedNamed(id: string) -> HopSpeed = match find(\sp. sp.id == id, hopSpeeds()) { Some(sp) => sp, None => designSpeed() }
 
 pure func checkHopSpeeds(seed: int) -> bool {
@@ -2032,6 +2032,12 @@ pure func checkHopSpeeds(seed: int) -> bool {
               && any(\r. startsWith(r, if a.choice == "design" then "speed Design:" else "speed ${a.choice}:"), a.reasons),
               filter(\a. a.target == d.target, lens) ++ surv)
             && (match stepKey(s0, "1gs") { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - sl.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - sl.cost.shipYears) < 0.000000001, Err(_) => false })
+            && all(\a. match stepKey(s0, a.key) {
+              Ok((s1, _)) => near(s1.tau - s0.tau, a.cost.shipYears, 1.0e-9)
+                && near(s1.t - s0.t, a.cost.earthYears, 1.0e-9)
+                && near(s0.ledger.freeMassKg - s1.ledger.freeMassKg, a.cost.massKg, 1.0e-6),
+              Err(_) => false
+            }, filter(\a. a.choice == "fast" || a.choice == "slow", surv))
         },
         _ => false
       }
@@ -2067,7 +2073,7 @@ pure func checkSweepNulls(seed: int) -> bool {
           && all(\id. any(\pp. pp.world == id, n1.positions), w.found)
           && (match (actualRow, expectedRow) { (Some(a), Some(e)) => a.logLik == e.logLik, _ => false })
           && (galaxyOf(n1.knowledge)).mindsExpected == (galaxyOf(expected)).mindsExpected
-          && (galaxyOf(n1.knowledge)).mindsExpected != (galaxyOf(q1.knowledge)).mindsExpected
+          && (galaxyOf(n1.knowledge)).mindsExpected < (galaxyOf(q1.knowledge)).mindsExpected
           && map(\a. a.world, actualCensus) == map(\a. a.world, retainedCensus)
           && (galaxyOf(n1.knowledge)).worldsLearned == length(retainedCensus)
           && all(\a. not any(\id. id == a.world, w.found), n1.knowledge.learned)
