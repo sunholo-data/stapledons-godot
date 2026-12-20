@@ -1,0 +1,170 @@
+{
+  "id": "R1-7CD-NIGHTLY-LOOP-TRIM",
+  "status": "planned",
+  "notes": "Iteration 197 applies D-232 B, revision 2 at 3622f4c7. Only main's nightly launcher opts in. Keep D-177's 9,000 s bound, all default callers and the original 27 cases. One executor session, each command under 290 s with scratch under the clone. Network, real sysctl/ps or external-write gates are UNINFORMATIVE UNDER SANDBOX. Controller owns qualified host reruns, A2, A7, A9 reporting, CI, independent D-166 C evaluation, landing and post-merge A10. No executor package runs, full suites, Git writes or live rig.",
+  "design_doc": "design_docs/planned/r1/rig-7cd-nightly-loop-trim.md",
+  "sprint_plan": "design_docs/planned/r1/rig-7cd-nightly-loop-trim-sprint.md",
+  "iteration": 197,
+  "velocity": {
+    "estimated_total_loc": 160,
+    "estimated_minutes": 28,
+    "estimated_days": 1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse suite_profile.sh's existing inert GNU Make dependency walk and local sim discovery. Only repository-specific shell and Make glue."
+    },
+    {
+      "milestone": "M2",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse the rig order and profiler fixtures and the existing rig-check-control target. No package capability is needed for launcher stubs."
+    }
+  ],
+  "baseline": {
+    "commit": "69e6166a",
+    "environment": "Planner checked mission/stapledon-iter197-7cd at 3622f4c7. Only the design differs from origin/main. PATH=$PWD/runtime/bin:$PATH gives AILANG v1.0.0. GNU Make 3.81 and 4.4.1. Play 07284c80 at merge base 59d2c4e5.",
+    "gates": [
+      {
+        "command": "make rig-check-control",
+        "label": "PASS",
+        "rc": 0,
+        "output": "rig-check control: 27 cases, 0 failures",
+        "note": "Controller measured 132 s at 3622f4c7. Planner checked /tmp/i197_base_rigctl.log including caller-poison, keep-going and suite-profile."
+      },
+      {
+        "command": "cd sim && ailang test --package . --json",
+        "label": "PASS (CONTROLLER BASELINE ONLY)",
+        "rc": 0,
+        "output": "971 passed, 0 properties, 50 in loop/ and 921 elsewhere",
+        "note": "Controller measured 1,630 s at 69e6166a. Planner verified /tmp/i197_base_pkgtest.rc and counted /tmp/i197_base_pkgtest.json. Reuse for A2."
+      },
+      {
+        "command": "sh tools/suite_profile.sh closure --make gmake -- test",
+        "label": "RED (BASE)",
+        "rc": 1,
+        "output": "suite-profile: expected run, summary, targets, compare, gap, agree or report",
+        "note": "Planner confirmed the missing subcommand and independently counted 458 test and 48 ci-fast targets, eight loop targets in each."
+      },
+      {
+        "command": "make -n --no-print-directory sim LOOP_SUITES=off",
+        "label": "RED (PASS CONDITION)",
+        "rc": 0,
+        "output": "cd sim && ailang test --package .",
+        "note": "Planner saw off ignored on base. Tracked files 99, of which 95 are outside loop/. Query from the repository root before changing directory."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Gate the loop includes and sim test list and check the nightly graph",
+      "description": "Apply design §§M1.1–2 and M2.1–3 verbatim. Keep the whole-package check and loop-agent include. Expose the profiler closure and gate only the guard's test hook on LOOP_SUITES=off.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "Makefile",
+        "tools/suite_profile.sh",
+        "tools/nightly_trim_guard.sh"
+      ],
+      "test_first": [
+        "Record base closure usage rc 1 and the off-mode package dry run. Save the pinned base Makefile and both drivers under clone-local scratch.",
+        "Add the closure command and exact guard before changing Makefile. Require RED on the base Makefile with the missing hook, all eight targets and package line.",
+        "Apply the lazy file list, include gate and conditional hook. Run A1, A3, A4 and A6 graph checks and repeat the clean guard GREEN."
+      ],
+      "acceptance_criteria": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A6"
+      ],
+      "commands": [
+        "sh tools/suite_profile.sh closure --make gmake -- LOOP_SUITES=off test",
+        "Run the plan's A1 graph comparisons for test, ci-fast, strict and parity against 3622f4c7.",
+        "make -n --no-print-directory sim LOOP_SUITES=off",
+        "make nightly-trim-guard",
+        "sh tools/nightly_trim_guard.sh",
+        "gmake -k -j2 LOOP_SUITES=off nightly-trim-guard",
+        "Run A4a–e on the five scratch inputs in the drill table.",
+        "CONTROLLER ONLY outside sandbox, run the profiled A3 arm and A2's package comparison. A6 execution belongs to GitHub CI."
+      ],
+      "expected_reading": "A1 night 451, zero loop targets, only nightly-trim-guard added. Unset test 458, ci-fast 48 with eight loop targets, strict and parity 14 each, byte-identical to base. A3 all green with 95 files and full sim check retained. A4 five named failures, rc 1. Controller A2 compares 921 passing rows after exactly 50 removals.",
+      "mutations": [
+        "A4a add loop-creep and require its name in the nightly closure failure.",
+        "A4b restore --package and require the sim/loop/ included diagnostic.",
+        "A4c use the base Makefile and require the missing hook, eight leaks and package diagnostic.",
+        "A4d ungate the hook and require the unset closure runs nightly-trim-guard.",
+        "A4e delete the hook and require the nightly closure lacks nightly-trim-guard."
+      ],
+      "estimate": {
+        "minutes": 10,
+        "loc": 57
+      },
+      "status": "planned",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "Keep executor evidence separate from controller qualification. No full package run in this milestone's executor work.",
+      "estimated_loc": 57
+    },
+    {
+      "id": "M2",
+      "title": "Make the launcher opt in and preserve every default driver path",
+      "description": "Add eight opt-in pins and the isolated two-phase launcher control. Run it once through the existing rig-check-control shell harness to preserve A7 dry-run output. Forward NIGHT_VARS only at the four test sites, set it only on the launcher's test call and add the approved CLAUDE.md sentence.",
+      "owner": "executor",
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "tools/test_rig_check.sh",
+        "tools/test_rig_nightly.sh",
+        "tools/rig_check.sh",
+        "tools/rig_nightly.sh",
+        "CLAUDE.md"
+      ],
+      "test_first": [
+        "Keep original pins, clear RIG_NIGHT_VARS at entry, add three order and five profile cases and update nested/outer counts to 34/35. Build the two-phase launcher fixture with local HOME, TMPDIR, gh and a sibling recorder.",
+        "Before production edits run focused D and standalone L against 3622f4c7. Require eight opt-in mismatches, a passing default and the missing launcher assignment failure.",
+        "Implement revision 2 §M1.3 and §M2.5. Run clean focused A5 and standalone launcher GREEN, kill P, L2 and G, repeat clean, run A8 and M1 regression."
+      ],
+      "acceptance_criteria": [
+        "A5",
+        "A7",
+        "A8",
+        "A9",
+        "A10"
+      ],
+      "commands": [
+        "sh \"$D/focus.sh\" tools/rig_check.sh",
+        "sh tools/test_rig_nightly.sh",
+        "make -n rig-check-control",
+        "make python-guard uid-guard",
+        "Run sh -n separately per script, check four forwarding sites and the unchanged bound, then git diff --check.",
+        "CONTROLLER ONLY outside sandbox, replay A5 RED with base drivers in scratch, then make rig-check-control and sh tools/test_rig_nightly.sh GREEN on the candidate.",
+        "CONTROLLER ONLY run the A7 archive merge, closure and stubbed dry-run comparisons and sh tools/test_rig_check.sh on merged play. Repeat A8 after tracking new files.",
+        "CONTROLLER ONLY report A9 from 2b6eed52 and A2. Check A10 on the first trimmed main profile and log after merge."
+      ],
+      "expected_reading": "Focused A5 has nine passing lines. Launcher sees one SHA with LOOP_SUITES=off and one SHA --golden-only with RIG_NIGHT_VARS absent, no issue writes or real-file changes. Qualified A5 and A7 have 35 driver cases, 0 failures and launcher ok. A7 merge clean, closures 463/55/15 unchanged, matching dry runs without guard and one commits/main read. A8 green. A9 347.0 s plus package share is a forecast. A10 counts 0, 0, 1 and a logged guard ok.",
+      "mutations": [
+        "D base rig_check.sh fails all eight opt-in cases on -k test, default stays green.",
+        "P unconditional trim fails default-full on -k LOOP_SUITES=off test.",
+        "L and L2 base launcher and dropped prefix fail test expected RIG_NIGHT_VARS=LOOP_SUITES=off.",
+        "G prefix on the golden call fails golden expected RIG_NIGHT_VARS unset."
+      ],
+      "estimate": {
+        "minutes": 18,
+        "loc": 103
+      },
+      "status": "planned",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "The controller qualifies the full harness because of real load sampling and long TMPDIR fallback. Keep A10 pending until the scheduled post-merge night. Controller owns CHANGELOG, moves and bookkeeping.",
+      "estimated_loc": 103
+    }
+  ]
+}
