@@ -139,9 +139,9 @@ pure func firstStopTech(s: GameState, census: [Target], o: DestOption) -> Stop =
     None => { tech: 0.0, key: "-", heard: 0, confirmed: 0, real: 0 },
     Some(bp) => {
       let t0 = s.t + bp.cost.earthYears;
-      let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, s.setup.beacons);
+      let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, true);
       let k1 = learn(s.knowledge, s.beliefs ++ a.scan.beliefs);
-      let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, k1.predictive, s.setup.beacons);
+      let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, k1.predictive, true);
       let k = learn(k1, s.beliefs ++ b.scan.beliefs);
       let bs = map(\wb. believe(k, wb), a.scan.beliefs ++ b.scan.beliefs);
       let radio = a.radio ++ b.radio;
@@ -268,8 +268,8 @@ pure func legBeacons(s: GameState, o: DestOption) -> [string] =
     None => [],
     Some(bp) => {
       let t0 = bp.cost.earthYears;
-      let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, s.setup.beacons);
-      let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, s.knowledge.predictive, s.setup.beacons);
+      let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, true);
+      let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, s.knowledge.predictive, true);
       beaconWorlds(a.radio ++ b.radio)
     }
   }

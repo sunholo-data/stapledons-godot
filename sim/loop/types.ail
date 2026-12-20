@@ -263,13 +263,12 @@ export pure func shownHigher(a: float, b: float) -> int = shownCmp(shownOf(a), s
 -- fixed integer arithmetic on the belief's own floats (the same on the strict VM and the
 -- interpreter); no weight or sum, so no tie depends on evaluation order. byInterest sorts a list
 -- with each key computed once (a finds list holds hundreds of worlds and is drawn every frame).
--- visit (Setup.voyageView): what arriving found, ahead of every other key: 1 minds were found there
--- (first of all), 0 not arrived at (every world in a run recorded before it), -1 arrived and no
+-- visit: what arriving found, ahead of every other key: 1 minds were found there
+-- (first of all), 0 not arrived at, -1 arrived and no
 -- minds seen (after every world not arrived at). See visitOf.
 export type Interest = { techno: bool, minds: float, life: float, ly: float, world: string, named: bool, visit: int }
 
--- The visit key of a world from what its arrival found (FoundView.minds; None: not arrived, or a run
--- recorded before Setup.voyageView).
+-- The visit key of a world from what its arrival found (FoundView.minds; None: not arrived).
 export pure func visitOf(f: Option[FoundView]) -> int = match f { Some(x) => if x.minds == "found" then 1 else 0 - 1, None => 0 }
 
 type InterestKey = { visit: int, techno: bool, minds: Shown, life: Shown, ly: float, world: string }
@@ -377,7 +376,7 @@ export type Cost = {
 export pure func noCost() -> Cost = { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }
 
 -- One legal action. key: what the player types (stable across a run's replays).
---   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "study" | "lens" | "build" | "ask" | "end" | "chart"
+--   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "study" | "lens" | "ask" | "end" | "chart"
 --   label    short words for the action, no numbers
 --   target   the world id a plan or commit goes to, or the decision id for choose/survey
 --   choice   the burn profile id (conserve_mass | standard_cruise | relativistic_push) for a
@@ -438,9 +437,8 @@ export type Clocks = {
 }
 
 -- The ship. at: the star the ship rests at ("" in flight); atName its name. radiatorK: the
--- radiators' temperature now (300 K, or 1,000 K once the hot ones are online); hotRadiatorsAt: the
--- ship year the hot radiators come online (None until begun); baskKgPerYear: the drive energy a
--- year of rest here keeps now (0 in flight); baskedKg: what every rest has kept so far (loop-lab §1.4).
+-- radiators' temperature now (300 K); hotRadiatorsAt: reserved None field (D-197 removed the
+-- radiator project); baskKgPerYear: the drive energy a year of rest here keeps now (0 in flight); baskedKg: what every rest has kept so far (loop-lab §1.4).
 export type ShipView = {
   at: string,
   atName: string,
@@ -545,8 +543,7 @@ export type CandidateView = {
 --   distanceLy  from the ship now; fromSolLy: from Sol; lightAgeYears: how old its newest light is
 --   livingNow, techNow  the chances of life and of minds in the ship's belief now
 --   chart     its key on the chart (CandidateView.index), 0 when it is not on the chart
---   found     what the ship's arrival found there (Setup.voyageView), None when it has not arrived
---             there or in a run recorded before it
+--   found     what the ship's arrival found there, None when it has not arrived there
 export type FindView = {
   world: string,
   host: string,
@@ -565,7 +562,7 @@ export type FindView = {
   found: Option[FoundView]
 }
 
--- What the ship's arrival found at a world (Setup.voyageView; Mark, 2026-12-17: "when we visit a
+-- What the ship's arrival found at a world (Mark, 2026-12-17: "when we visit a
 -- planet and see its reality, does the star chart etc update"), from its own arrival record
 -- (HindsightView: the state close-range imaging and spectra showed in orbit, D-68), never more:
 --   life     "found" (a living biosphere: microbes, complex life, minds, or the life that persists
@@ -576,7 +573,7 @@ export type FindView = {
 --   earthYears    the Earth year of the arrival
 export type FoundView = { life: string, minds: string, label: string, title: string, earthYears: float }
 
--- The voyage so far (Setup.voyageView; Mark, 2026-12-17: "I guess we need a way to track the ships
+-- The voyage so far (Mark, 2026-12-17: "I guess we need a way to track the ships
 -- route over time to get an idea on what we have surveyed or not"), from the ship's own records only
 -- (D-68): its legs, its arrival reports, its sweeps and its lens looks. Positions are the ship's
 -- (x, y, z in ly from Sol, the catalogue's frame).
@@ -997,7 +994,7 @@ export type TechView = {
 
 -- destRank: how this game's chart ranks its destinations (Setup.destRank): "interest" (new games)
 -- or "kind" (a run recorded before the interest order). Clients show the chances the order reads.
--- voyage: the voyage so far (VoyageView) when Setup.voyageView; None in a run recorded before it.
+-- voyage: the voyage so far (VoyageView).
 -- hunt: the watch card's numbers and the found holes (HuntView) when Setup.holeHunt; None before it.
 export type View = {
   kernel: string,

@@ -3,11 +3,8 @@ module stapledons/sim/tools/loop_sweep_learn
 -- D-200 (Mark, 2026-12-16: "sweeps record absences so the galaxy estimate learns from nulls"): how
 -- far one blind sweep at the hole moves the ship's galaxy estimate (D-187, knowledge.galaxyOf). A
 -- finding, never a gate. Per seed the ship flies to the hole as `make loop-survey` flies it (canon,
--- embedded stars, life off, `1s` then `y`), then sweeps G1 or G2 from there under the D-201 rules
--- (surveyRules 2: absences and finds teach, an ended world's gas fading with the time since its
--- end), the D-200 rules (1: the same with the gas row's ended entries constant, departure 19) and
--- the rules before them (0: nothing a sweep finds teaches, since its worlds are not census
--- worlds). Per line: the stars checked and the
+-- embedded stars, life off, `1s` then `y`), then sweeps G1 or G2. Absences and finds teach,
+-- with an ended world's gas fading with the time since its end. Per line: the stars checked and the
 -- worlds kept, then minds expected within the epic sector (knowledge.galaxyOf.mindsExpected) and
 -- the chance of none there (noMindsChance), before and after; and, for calibration only, the
 -- hidden universe's own galaxy-average share times the same habitable worlds (truth.wParams, which
@@ -45,10 +42,9 @@ pure func est(s: GameState) -> string = {
 pure func swept(s: GameState) -> string =
   foldl(\acc w. "${formatFixed(w.checked, 0)} checked, ${show(length(w.found))} kept", "", s.sweeps)
 
-pure func sweepLine(s1: GameState, key: string, rules: int) -> string = {
-  let s0 = { s1 | setup: { s1.setup | surveyRules: rules } };
-  match stepKey(s0, key) {
-    Ok((s2, _)) => "  ${key} rules ${show(rules)}: ${swept(s2)}; ${est(s2)}",
+pure func sweepLine(s1: GameState, key: string) -> string = {
+  match stepKey(s1, key) {
+    Ok((s2, _)) => "  ${key}: ${swept(s2)}; ${est(s2)}",
     Err(r) => "  ${key} refused: ${r.reason}"
   }
 }
@@ -57,7 +53,7 @@ pure func seedLines(seed: int, universe: string) -> string = {
   let s1 = pressS(pressS(newGame(seed, { canonSetup("standard") | universe: universe, life: false }), "1s"), "y");
   let truthMinds = hzWorldsWithin(epicSectorRadiusLy()) * nthOr(stateShares(s1.truth.wParams), 4, 0.0);
   if s1.at != "hole" then "${show(seed)}: did not reach the hole"
-  else join("\n", ["${show(seed)} at the hole: ${est(s1)} (the hidden universe's own share: minds ${sci(truthMinds)})"] ++ map(\kr. match kr { (k, r) => sweepLine(s1, k, r) }, [("G1", 2), ("G1", 1), ("G1", 0), ("G2", 2), ("G2", 1), ("G2", 0)]))
+  else join("\n", ["${show(seed)} at the hole: ${est(s1)} (the hidden universe's own share: minds ${sci(truthMinds)})"] ++ map(\k. sweepLine(s1, k), ["G1", "G2"]))
 }
 
 export func main(a: Args) -> () ! {IO} =

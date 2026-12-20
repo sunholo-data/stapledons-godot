@@ -239,7 +239,7 @@ pure func onFindsUi(u: Ui) -> bool = u.screen == Chart && findsLens(u.chart)
 
 pure func withQuery(u: Ui, q: ChartQuery) -> Outcome = stay({ u | chart: q, screen: Chart, digits: "", message: "" })
 
--- V (Setup.voyageView): the Chart's voyage lens from any panel; on it, back to the destinations.
+-- V: the Chart's voyage lens from any panel; on it, back to the destinations.
 -- The chart's own keys open the Chart on a finds lens (the first, every find, if the destinations
 -- were open), so each works from any panel: k the next lens (from another panel: the finds), K the
 -- order, F the kind, H the host star, D how far, / a search (with a search set, / clears it).
@@ -310,7 +310,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if k == "C" then toggleCounsel(u, v)
   else if k == "v" && legalKey(v, k) then startAsk(u)
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else if isQueryKey(k) then onQueryKey(u, v, k)

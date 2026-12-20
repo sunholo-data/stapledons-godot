@@ -384,7 +384,7 @@ export pure func learn(k0: Knowledge, beliefs: [WorldBelief]) -> Knowledge = lea
 -- years after L years of industry (40,498 for a century, 515,276 at the steady state). The
 -- IndustrialGas row gives a remnant 0.15 and an ecocide 0.30 whenever they ended, so a sweep's
 -- million absences ruled out universes with many dead civilisations far too hard (loop-lab §1.6,
--- departure 19). Under the D-201 rules (Setup.surveyRules 2) each universe reads the row faded
+-- departure 19). Each universe reads the row faded
 -- under its own prior on the time since the end: observe 0.8.0 belief.gasFadeOf on the universe's
 -- epoch (worlds history: onset uniform over the window, so the time since the end is uniform on
 -- [0, W/2 - L]; a collapse's traces last log-uniform on [remnantLo, remnantHi], then it is Complex
@@ -483,8 +483,8 @@ pure func signsLik(e: SweepEvidence, r: SignRows, ss: [[float]], gases: [[float]
 pure func signNullLik(e: SweepEvidence, r: SignRows, ss: [[float]], gases: [[float]]) -> [float] =
   if e.signNulls > 0.0 then zipWith(\s gas. e.signNulls * logOf(1.0 - hzWorldsPerStar() * dot(s, signsRow(r, gas))), ss, gases) else map(\s. 0.0, ss)
 
--- Before D-201 (fading false: runs recorded with surveyRules 1) every universe read the constant
--- row; from D-201 each reads its own faded row (above), for the absences and the finds alike.
+-- The fading argument selects the per-universe faded row for both absences and finds;
+-- lower-level measurements can still select the constant row.
 pure func sweepLearned(k: Knowledge, e: SweepEvidence, fading: bool) -> Learned = {
   let eta = hzWorldsPerStar();
   let r = signRows();
@@ -514,7 +514,7 @@ pure func censusMarginals(k: Knowledge, wb: WorldBelief, fading: bool) -> [float
 
 export pure func learnAll(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence]) -> Knowledge = learnAllWith(k0, beliefs, sweeps, false)
 
--- fading: the D-201 rules (Setup.surveyRules >= 2; step.relearn): the long-lived gas of an ended
+-- fading: the D-201 rules (step.relearn): the long-lived gas of an ended
 -- world fades with the time since its end, in every universe's weighing (above).
 export pure func learnAllWith(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence], fading: bool) -> Knowledge {
   let k = classesFor(k0, map(\wb. wb.host, beliefs));

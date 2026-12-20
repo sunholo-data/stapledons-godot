@@ -343,25 +343,25 @@ pure func navShort(ks: [(string, string)]) -> [Span] = [sp(Dim, join(" ", map(\k
 -- The groups, by the kind of the kernel action behind each item (data, not keys): going (the star
 -- keys, the way home, the burns, the commit and the cancel), looking (the lens, the study of life
 -- here, and any new way of looking: a kind this table does not name is a look), resting, listening,
--- building, a decision's and a survey's options, the end, the Archive. Each has its colour.
+-- a decision's and a survey's options, the end, the Archive. Each has its colour.
 pure func groupOfKind(kind: string) -> string = match kind {
   "plan" => "GO", "home" => "GO", "hole" => "GO", "holewatch" => "REST", "commit" => "GO", "cancel" => "GO",
-  "wait" => "REST", "stare" => "LISTEN", "build" => "BUILD", "ask" => "ASK",
+  "wait" => "REST", "stare" => "LISTEN", "ask" => "ASK",
   "choose" => "DECIDE", "survey" => "SURVEY", "end" => "END",
   _ => "LOOK"
 }
 
-pure func barGroups() -> [string] = ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "BUILD", "END", "ASK", "CHART", ""]
+pure func barGroups() -> [string] = ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "END", "ASK", "CHART", ""]
 
 pure func groupTone(g: string) -> Tone = match g {
-  "GO" => Ship, "LOOK" => Light, "REST" => Good, "LISTEN" => Note, "BUILD" => Mass, "ASK" => Spire,
+  "GO" => Ship, "LOOK" => Light, "REST" => Good, "LISTEN" => Note, "ASK" => Spire,
   "DECIDE" => Warn, "SURVEY" => Good, "END" => Bad, "CHART" => Strong, _ => Key
 }
 
 -- Each group's icon: one cell (draw.cells), none East Asian Wide and none an emoji, so the
 -- columns line up in xterm.js on a phone (screens_test barColumns).
 export pure func groupIcon(g: string) -> string = match g {
-  "GO" => "▶", "LOOK" => "◉", "REST" => "◷", "LISTEN" => "≈", "BUILD" => "▣", "ASK" => "✉",
+  "GO" => "▶", "LOOK" => "◉", "REST" => "◷", "LISTEN" => "≈", "ASK" => "✉",
   "DECIDE" => "◆", "SURVEY" => "⊙", "END" => "■", "CHART" => "▦", _ => "·"
 }
 
@@ -631,7 +631,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       let list = if length(cs) == 0 then [] else [plansHeader(p, v, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
       let commitRows = actionRows({ v | actions: filter(\a. a.kind == "commit" || a.kind == "cancel", v.actions) }, w, false)
       let restRows = actionRows({ v | actions: filter(\a. a.kind != "commit" && a.kind != "cancel", v.actions) }, w, false)
-      -- Docked, the rests (wait, stare), the end and the radiators are in the action bar with their
+      -- Docked, the rests (wait, stare) and the end are in the action bar with their
       -- keys (each with its costs on the Bridge), so the compact list keeps every destination instead.
       -- An open lens look's (or deep survey's) card leads: it is the choice being made.
       let lens = if lensOpen(u, v) then openCard(v, u.lens, u.counsel, w, true) else []
@@ -712,13 +712,12 @@ pure func shipLines(s: ShipView, w: int, people: bool) -> [[Span]] = {
    radiatorLine(s)]
 }
 
--- The radiators and what rest keeps (loop-lab §1.4): their temperature, the hot ones' start while
--- they are built, the drive energy a year of rest here keeps now, and what rests have kept so far.
+-- The radiators and what rest keeps (loop-lab §1.4): their temperature, the drive energy a year
+-- of rest here keeps now, and what rests have kept so far.
 pure func kelvin(k: float) -> string = "${thousands(roundInt(k))} K"
 
 pure func radiatorLine(s: ShipView) -> [Span] =
   [tx(padText("radiator", 9)), sp(Strong, kelvin(s.radiatorK))] ++
-  (match s.hotRadiatorsAt { Some(r) => if s.radiatorK < 1000.0 then [sp(Dim, " · "), sp(Warn, "hot from ship y ${years(r)}")] else [], None => [] }) ++
   (if s.baskKgPerYear > 0.0 then [sp(Dim, " · "), sp(Mass, "☀ +${gainText(s.baskKgPerYear)} a year at rest")] else []) ++
   (if s.baskedKg > 0.0 then [sp(Dim, " · ${gainText(s.baskedKg)} kept")] else [])
 
@@ -870,7 +869,6 @@ pure func shortLabel(acts: [Action], a: Action) -> string = match a.kind {
   "wait" => spanYears(a.cost.shipYears),
   "stare" => spanDays(a.cost.shipYears),
   "study" => "study ${spanYears(a.cost.shipYears)}",
-  "build" => "${lessVerb(a.label)} ${kilograms(a.cost.massKg)}",
   _ => lessVerb(a.label)
 }
 
@@ -911,7 +909,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's lens" else "this star's lens"
 
 -- A world's look opens on the Design speed (D-201), or, if the ship cannot afford it, the slow one,
--- then the fast; a game before D-201 has Design alone (Ng).
+-- then the fast.
 export pure func lensKeyIn(v: View, c: CandidateView) -> string = {
   let base = "${show(c.index)}g"
   match find(\k. legalHere(v, k), [base, "${base}s", "${base}f"]) { Some(k) => k, None => base }
@@ -958,7 +956,7 @@ export pure func isSweepKey(k: string) -> bool = k == "G1" || k == "G2" || k == 
 
 -- ------------------------------------------------------------------ hop speeds (D-201)
 -- A short hop (a lens look, a star's deep survey) offers three speeds on its card when the game
--- does (actions.hopSpeeds): 1 fast (key Ngf, Gf), 2 Design (Ng, G; the default), 3 slow (Ngs, Gs).
+-- does: 1 fast (key Ngf, Gf), 2 Design (Ng, G; the default), 3 slow (Ngs, Gs).
 -- The card shows every speed the ship can afford, each with its cost on both clocks and in free
 -- mass (D-21); 1 to 3 switch while it is open, as the hole sweep's presets do.
 export pure func hopBase(k: string) -> string =
@@ -968,8 +966,8 @@ pure func hopSuffix(n: int) -> string = if n == 1 then "f" else if n == 3 then "
 
 export pure func hopKey(base: string, n: int) -> string = "${base}${hopSuffix(n)}"
 
--- The speeds this card offers: 1 to 3 when the kernel gives the look a speed (its choice), none in a
--- game before D-201.
+-- The speeds this card offers: 1 to 3 for a lens look or star survey with a speed choice.
+-- Hole-sweep presets have their own speed and keys.
 export pure func hopSpeedsShown(v: View, k: string) -> [int] =
   if isSweepKey(k) || k == "" then [] else
   if any(\a. (a.kind == "lens" || a.kind == "deepsurvey") && hopBase(a.key) == hopBase(k) && a.choice != "", v.actions) then [1, 2, 3] else []
@@ -1227,9 +1225,9 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
     _ => [lensBar(u, v), []] ++ destinationsScreen(p, u, v, w, h)
   }
 
--- Setup.voyageView: the worlds the ship arrived at, on the destinations' plot at their distance now
+-- the worlds the ship arrived at, on the destinations' plot at their distance now
 -- (those within its scale), at 100 % where arriving found life and 0 % where it found none (◎, in the
--- minds' colour where minds were found). None in a run recorded before it.
+-- minds' colour where minds were found).
 pure func visitedPoints(v: View) -> [Point] =
   flatMap(\f. match f.found {
     Some(x) => [{ x: sqrt(f.distanceLy), y: if x.life == "found" then 1.0 else 0.0, key: "◎", tone: if x.minds == "found" then Warn else if x.life == "found" then Good else Dim }],
@@ -1278,8 +1276,7 @@ export pure func lensTitle(l: string) -> string = match l {
   "chart" => "destinations", "finds" => "every find", "heard" => "heard", "deep" => "lens & sweep", "arrived" => "arrived", "voyage" => "voyage", _ => l
 }
 
--- Setup.voyageView: the voyage lens follows the finds' lenses (View.voyage; none in a run recorded
--- before it, whose k cycles as it did).
+-- The voyage lens follows the finds' lenses when supplied by the View.
 export pure func voyageOn(v: View) -> bool = match v.voyage { Some(_) => true, None => false }
 
 export pure func chartLensesIn(v: View) -> [string] = if voyageOn(v) then chartLenses() ++ ["voyage"] else chartLenses()
@@ -1303,7 +1300,7 @@ export pure func onFinds(u: UiView) -> bool = u.screen == Chart && findsLens(u.c
 
 -- What the light shows of a find, as the chart's glyphs and colours say it (kindGlyph): minds (a
 -- technosignature), life (a biosignature), or a world in the habitable zone.
--- Where the ship arrived (Setup.voyageView), what arriving found: minds, life, or neither.
+-- Where the ship arrived, what arriving found: minds, life, or neither.
 export pure func findClass(f: FindView) -> string = match f.found {
   Some(x) => if x.minds == "found" then "minds" else if x.life == "found" then "life" else "hz",
   None => if f.kind == "techno" then "minds" else if f.kind == "bio" && f.livingNow > 0.0 then "life" else "hz"
@@ -1435,7 +1432,7 @@ pure func binStrip(fs: [FindView], w: int) -> [[Span]] = {
   map(\c. binRow(c, fs, xmax, cw), ["minds", "life", "hz"]) ++ (if length(visited) == 0 then [] else [visitedRow(visited, xmax, cw)]) ++ [axisRow(xmax, cw)]
 }
 
--- Setup.voyageView: a row for the worlds the ship arrived at (counted in their class's row too).
+-- a row for the worlds the ship arrived at (counted in their class's row too).
 pure func visitedRow(fs: [FindView], xmax: float, cw: int) -> [Span] = {
   let cols = groupBy(\f. colOf(f.distanceLy, xmax, cw), fs)
   [sp(Good, padText(" ◎ visit", 10))] ++ mergeSpans(map(\i. {
@@ -1464,7 +1461,7 @@ pure func findRow(sort: string, f: FindView, n: int, nw: int, on: bool, w: int) 
   [tx("  ")] ++ (match f.found { Some(_) => [sp(Good, if narrow(w) then "◎" else "◎ visited")], None => [viaSpan(f.via)] }) ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
 }
 
--- A find's chances (the light's, now), or, where the ship arrived (Setup.voyageView), what arriving
+-- A find's chances (the light's, now), or, where the ship arrived, what arriving
 -- found: life ✓ or none seen; minds found, gone (only their end was seen) or none seen.
 pure func lifeCell2(f: FindView, n: int) -> Span = match f.found {
   Some(x) => if x.life == "found" then sp(Good, padTextLeft("✓ found", n)) else sp(Dim, padTextLeft("none seen", n)),
@@ -1581,7 +1578,7 @@ pure func queryItems(q: ChartQuery) -> [HomeItem] =
    { key: "D", label: "within: ${bandWord(nextBand(q.band))}", short: if q.band == "all" then "within" else bandWord(q.band), group: "CHART", action: "" },
    { key: "/", label: if q.search == "" then "search a name or catalogue id" else "clear the search “${q.search}”", short: if q.search == "" then "search" else "clear “${q.search}”", group: "CHART", action: "" }]
 
--- ------------------------------------------------------------------ the voyage lens (Setup.voyageView)
+-- ------------------------------------------------------------------ the voyage lens
 
 -- Mark, 2026-12-17: "I guess we need a way to track the ships route over time to get an idea on what
 -- we have surveyed or not". The chart's last lens (k, or V from anywhere): a summary of what has been
@@ -1998,8 +1995,7 @@ pure func fateLines(c: ChronicleView) -> [[Span]] = match c.fate {
 -- ------------------------------------------------------------------ Plans
 
 -- A stare's cost reads in days (both clocks run alike at rest), then what the dish reaches
--- (loop-lab §1.3, D-21: the reach before the key); every rest adds the drive energy it keeps (§1.4),
--- and the radiators' project its mass.
+-- (loop-lab §1.3, D-21: the reach before the key); every rest adds the drive energy it keeps (§1.4).
 -- At narrow widths the label is not padded and the reasons go on their own (wrapped) row. A
 -- short terminal's compact screen leaves the reasons out (prose goes first).
 pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
@@ -2022,7 +2018,6 @@ pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
     let costs = if a.kind == "stare" then [sp(Ship, " +${dayCount(a.cost.shipYears)}"), sp(Earth, " ship & Earth")] ++ gain
       else if a.kind == "lens" then [sp(Ship, " +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
       else if a.kind == "wait" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y")] ++ gain
-      else if a.kind == "build" then [sp(Mass, " ${kilograms(a.cost.massKg)}")]
       else if a.kind == "study" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} built")] ++ gain
       else if a.cost.shipYears > 0.0 || a.cost.earthYears > 0.0 || a.cost.massKg > 0.0
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
@@ -2073,7 +2068,6 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "commit" => [sp(Strong, "▶ "), tx(e.title)],
   "wait" => [sp(Dim, "… "), tx(e.title)],
   "bask" => [sp(Mass, "☀ "), tx(e.title)],
-  "build" => [sp(Mass, "☀ "), sp(Strong, e.title)],
   "stare" => [sp(Dim, "… "), tx(e.title)],
   "study" => [sp(Good, "⌕ "), tx(e.title)],
   "lens" => [sp(Light, "◉ "), tx(e.title)],

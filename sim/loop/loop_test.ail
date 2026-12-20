@@ -13,13 +13,13 @@ import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma,
   newLifeWith, captainCardAt, captainCatalogue, answerCard, successorLine, badgesFor)
-import stapledons/sim/loop/state (GameState, loopParams, Phase, Council)
+import stapledons/sim/loop/state (GameState, loopParams, Phase, Docked, Planned, InFlight, Survey, Council, Over)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma, stopSweepId, isStopSweep, pausedSweepOf)
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorldPhrases)
 import stapledons/sim/markers (parseLine, displayText)
-import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
+import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade, SweepEvidence, learnAllWith)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
@@ -50,7 +50,7 @@ import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, 
   pictureLine, pictureOfLine, picturesWanted, pictureSubject)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, pictureJsonViews, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4, QPlanet, Observation, isTechnoQ)
-import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
+import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed, sweepPlanOf, sweepPresets)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
 import pkg/sunholo/observe/belief (GasFade, gasFadeValid, likelihoodRowFaded, industrialGasLastsYr)
@@ -1126,57 +1126,36 @@ pure func checkBask(seed: int) -> bool {
 
 test "bask: every rest basks; the wait and listening cards show the drive energy first, a wait credits it, and above the ceiling every star gives the same" { checkBask(7) }
 
--- The discovery (Mark, 2026-12-14): the hot radiators, a ship project (u) while docked. The card
--- shows the mass (20 kg) and the before and after of a year's rest at a Sun-like star (0.02 to
--- 1.5 kg) and at a red dwarf (Lalande 21185, 0.02 to 0.03 kg); u takes the mass from the free
--- mass, starts the build (no clock moves) and is not offered again; a ten-year wait across the
--- start keeps a year at 300 K and nine at 1,000 K and hears the radiators come online; after it a
--- year's wait at Sol keeps 1.50 kg. A ship short of the mass is not offered the project.
--- Since D-197 this is replay-only: a run recorded before it (Setup.hotRadiators) still plays so.
-pure func checkHotRadiators(seed: int) -> bool {
-  let s0 = newGame(seed, { quietSetup() | hotRadiators: true });
-  let v0 = observe(s0);
-  let cold = (baskAt(1.0, 100.0, 300.0)).kgPerYear;
-  let hot = (baskAt(1.0, 100.0, 1000.0)).kgPerYear;
-  let card = match find(\a. a.key == "u", v0.actions) {
-    None => false,
-    Some(a) => a.kind == "build" && a.cost.massKg == hotRadiatorsKg() && a.cost.shipYears == 0.0 && a.cost.earthYears == 0.0
-      && any(\r. r == "a Sun-like star: +0.02 kg → +1.5 kg a year", a.reasons)
-      && any(\r. r == "a red dwarf, Lalande 21185: +0.02 kg → +0.03 kg a year", a.reasons)
-      && any(\r. contains(r, "57.7 MW → 7.13 GW"), a.reasons)
-  };
-  let building = match stepKey(s0, "u") {
-    Err(_) => false,
-    Ok((s1, evs)) => {
-      let v1 = observe(s1);
-      s1.tau == s0.tau && s1.t == s0.t && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - hotRadiatorsKg(), 1.0e-9)
-        && s1.hotRadiatorsAt == Some(hotRadiatorsBuildYears()) && any(\e. e.kind == "build", evs) && phaseOf(s1) == "docked"
-        && not any(\a. a.key == "u", v1.actions) && v1.ship.radiatorK == 300.0 && v1.ship.hotRadiatorsAt == Some(1.0)
-        && rel(gainAt(s1), cold, 1.0e-9)
-        && (match stepKey(s1, "W") {
-          Err(_) => false,
-          Ok((s2, evs2)) => rel(s2.ledger.freeMassKg - s1.ledger.freeMassKg, cold + 9.0 * hot, 1.0e-9)
-            && any(\e. e.title == "Hot radiators online", evs2) && (observe(s2)).ship.radiatorK == 1000.0
-            && rel(gainAt(s2), hot, 1.0e-9) && rel((observe(s2)).ship.baskKgPerYear, hot, 1.0e-12)
-        })
-    }
-  };
-  let poor = { s0 | ledger: { s0.ledger | freeMassKg: hotRadiatorsKg() - 1.0 } };
-  card && building && not any(\a. a.key == "u", legal(poor)) && (match stepKey(poor, "u") { Err(_) => true, Ok(_) => false })
+-- OR-14 (D-197, LL-21 M2): the hot-radiator build project is gone; bare `u` and kind "build" are
+-- neither legal nor observed, and stepKey(u) is refused, in every one of the six kernel phases.
+pure func noBuildState(s: GameState) -> bool = {
+  let acts = legal(s);
+  let vacts = (observe(s)).actions;
+  not any(\a. a.key == "u" || a.kind == "build", acts)
+    && not any(\a. a.key == "u" || a.kind == "build", vacts)
+    && (match stepKey(s, "u") { Err(_) => true, Ok(_) => false })
 }
 
-test "hotRadiators (replay-only, D-197): in a run recorded before D-197 the project's card shows its mass and basking before and after; it spends free mass, comes online a ship year later, and rests then keep the canon's 1.5 kg a year at Sol" { checkHotRadiators(7) }
-
--- D-197 (Mark, 2026-12-15: "if radiators are now essentially worthless, we remove"): a new game
--- (the Sol start and canon's opening) offers no `u` and refuses it.
-pure func checkNoHotRadiators(seed: int) -> bool {
-  let s0 = newGame(seed, quietSetup());
-  let none = not any(\a. a.key == "u" || a.kind == "build", legal(s0)) && (match stepKey(s0, "u") { Err(_) => true, Ok(_) => false })
-    && not any(\a. a.key == "u", (observe(newGame(seed, canonSetup("standard")))).actions);
-  none
+pure func checkNoBuildProject(seed: int) -> bool {
+  let sol = newGame(seed, defaultSetup());
+  let canon = newGame(seed, canonSetup("standard"));
+  let planned = press(sol, "1s");
+  let inFlight = press(press(newGame(seed, testSetup()), "1s"), "y");
+  let inSurvey = press(press(newGame(seed, quietSetup()), "2s"), "y");
+  let inCouncil = press(sol, "W");
+  let over = press(sol, "e");
+  let solWait = any(\a. a.kind == "wait", legal(sol)) && any(\a. a.kind == "wait", (observe(sol)).actions);
+  let dockedOk = (match sol.phase { Docked => true, _ => false }) && noBuildState(sol)
+    && (match canon.phase { Docked => true, _ => false }) && noBuildState(canon);
+  let plannedOk = (match planned.phase { Planned(_) => true, _ => false }) && noBuildState(planned);
+  let inFlightOk = (match inFlight.phase { InFlight(_) => true, _ => false }) && noBuildState(inFlight);
+  let surveyOk = (match inSurvey.phase { Survey(_) => true, _ => false }) && noBuildState(inSurvey);
+  let councilOk = (match inCouncil.phase { Council(_) => true, _ => false }) && noBuildState(inCouncil);
+  let overOk = (match over.phase { Over(_) => true, _ => false }) && noBuildState(over);
+  solWait && dockedOk && plannedOk && inFlightOk && surveyOk && councilOk && overOk
 }
 
-test "noHotRadiators: D-197, new games have no hot radiators" { checkNoHotRadiators(7) }
+test "noBuildProject: OR-14, bare u and kind build are absent and refused across all six phases" { checkNoBuildProject(7) }
 
 -- §1.4, the telescope at rest: a wait integrates the telescope over its span (evidence's transit
 -- model counts whole orbits in the look, direct imaging's S/N grows with it). From Sol (seed 7) a
@@ -1266,15 +1245,10 @@ pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k
 
 pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
 
--- Setup.voyageView (Mark, 2026-12-17): after an arrival the world's find carries what arriving found,
--- from its own report (life, minds, the report's label and Earth year), the voyage's last stop is that
--- world with the same, after the opening's stop at Sol; a game without it (a run recorded before) has
--- neither, and its View's JSON names neither.
-pure func arrivedWith(seed: int, setup: Setup) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, setup, "default"), ["1py"])
-
+-- An arrival's find and the voyage's last stop carry the life, minds, label and Earth year
+-- from its own arrival report, after the opening's stop at Sol.
 pure func checkVoyageView(seed: int) -> bool = {
-  let on = observe((arrivedWith(seed, defaultSetup())).st)
-  let off = observe((arrivedWith(seed, { defaultSetup() | voyageView: false })).st)
+  let on = observe((arrivedAt(seed)).st)
   match (on.hindsight, on.voyage) {
     (Some(h), Some(vg)) => {
       let minds = if h.actualState == "pretech" || h.actualState == "technological" then "found" else if h.actualState == "remnant" || h.actualState == "ecocide" || h.actualState == "transcended" then "gone" else "none"
@@ -1286,13 +1260,12 @@ pure func checkVoyageView(seed: int) -> bool = {
         && (match lastStop { [st] => st.kind == "world" && st.world == h.world && st.earthYears == h.tArrive && ok(st.found), _ => false })
         && (match vg.stops { st :: _ => st.kind == "start" && st.world == "Sol" && st.earthYears == 0.0, [] => false })
         && length(filter(\f. match f.found { Some(_) => true, None => false }, on.finds)) == 1
-        && (match off.voyage { Some(_) => false, None => true }) && all(\f. match f.found { Some(_) => false, None => true }, off.finds)
-        && contains(encodeView(on), "\"voyage\":") && not contains(encodeView(off), "\"voyage\":") && not contains(encodeView(off), "\"found\":")
+        && contains(encodeView(on), "\"voyage\":") && contains(encodeView(on), "\"found\":")
     },
     _ => false
   }
 }
-test "voyageView: an arrival's find and the voyage's last stop carry what arriving found; a game without it has neither" { checkVoyageView(7) && checkVoyageView(11) }
+test "voyageView records what arriving found in the find and last stop" { checkVoyageView(7) && checkVoyageView(11) }
 
 -- An arrival at a living world reports its biosphere: a few plain lines, none wider than 48
 -- columns, each shown whole on the report from 48 to 160 columns; every trait labelled Known or
@@ -1839,12 +1812,30 @@ pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test
 
 pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
 
-pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, beacons: bool) -> (int, string, float) {
-  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, beacons);
-  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, beacons);
+pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, includeBeacons: bool) -> (int, string, float) {
+  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, includeBeacons);
+  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, includeBeacons);
   let mine = filter(\o. o.world == "beacon-test", a.radio ++ b.radio);
   let p = foldl(\m wb. if wb.world == "beacon-test" then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
   (length(filter(\c. c.world == "beacon-test" && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
+}
+
+-- The actual game receives and confirms the planted beacon on successive 30-day stares.
+pure func beaconStares(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let planted = { s0 | truth: { s0.truth | farPool: [beaconBuilder(beaconU(0))] } };
+  match stepKey(planted, "a") {
+    Err(_) => false,
+    Ok((s1, _)) => {
+      let mine1 = filter(\o. o.world == "beacon-test", s1.radioLedger);
+      evNarrowbandStatus(mine1) == "candidate"
+        && any(\c. c.world == "beacon-test" && c.beacon, s1.radioCands)
+        && (match stepKey(s1, "a") {
+          Err(_) => false,
+          Ok((s2, _)) => evNarrowbandStatus(filter(\o. o.world == "beacon-test", s2.radioLedger)) == "confirmed"
+        })
+    }
+  }
 }
 
 pure func checkBeaconAimedAtSol(seed: int) -> bool {
@@ -1857,7 +1848,7 @@ pure func checkBeaconAimedAtSol(seed: int) -> bool {
   let (nLens, _, _) = heardBeacons(tr, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
   let (nAbeam, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
   let l = beaconListRadiusLy(tr.priorVec);
-  n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
+  beaconStares(seed) && n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
     && shares >= 160 && shares <= 240 && evBeaconPrevalence() == 0.1
     && l > 100.0 && l < 1000000.0 && evBeaconHearChance((dShipSuite()).receiver, 100.0, stopLookS()) > 0.9999999
 }
@@ -1975,21 +1966,21 @@ pure func checkHoleSurvey(seed: int) -> bool {
 -- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
 -- focal line (604 AU) flies at the speed that takes 30 days (0.116 c) and costs m_eff 2 atanh(beta)
 -- each way, not the conserve-mass profile's 0.9 c floor (2.96 kg a leg); its clocks and mass still
--- bind exactly. The old rule prices the same look at the floor.
+-- bind exactly.
 pure func checkShortLegsPhysics(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let old = { s0 | setup: { s0.setup | surveyRules: 0 } };
   match filter(\a. a.kind == "lens", legal(s0)) {
     [] => false,
     a :: _ => match (find(\o. o.world == a.target, s0.options)) {
       None => false,
-      Some(o) => match (lensPlanOf(s0, o), lensPlanOf(old, o)) {
-        (Some(p), Some(q)) => {
+      Some(o) => match lensPlanOf(s0, o) {
+        Some(p) => {
           let lM = norm(sub(p.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
-          let beta = shortLegBeta(lM);
-          near(beta, lM / (299792458.0 * 30.0 * 86400.0), 1.0e-12) && beta > 0.1 && beta < 0.13
+          let b = lM / (299792458.0 * 30.0 * 86400.0);
+          let beta = if b < 0.01 then 0.01 else b;
+          near(shortLegBeta(lM), beta, 1.0e-12) && near(p.trip.cruiseBeta, beta, 1.0e-12) && beta > 0.1 && beta < 0.13
             && near(p.trip.cost.massKg, surveyHopKg(1.0, beta), 1.0e-12) && near(p.trip.cost.earthYears * 365.25, 30.0, 0.001)
-            && q.trip.cost.massKg > 2.9 && q.trip.cruiseBeta >= 0.9 && lensCost(p).massKg < 0.5 && lensCost(q).massKg > 5.8
+            && lensCost(p).massKg < 0.5
             && near(a.cost.massKg, lensCost(p).massKg, 1.0e-12)
             && (match stepKey(s0, a.key) { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001, Err(_) => false })
         },
@@ -1999,48 +1990,54 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
   }
 }
 
-test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; the old rule prices at the floor" { checkShortLegsPhysics(7) }
+test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor" { checkShortLegsPhysics(7) }
 
 -- D-201 (Mark, 2026-12-16): the captain picks a short hop's speed on its card. At Sol every lens
 -- look and the deep survey are offered fast (Ngf, Gf), Design (Ng, G: D-200's rule) and slow (Ngs,
 -- Gs), each priced at physics: the Sun's look at 0.349 c (a leg in 10 days) costs 2 x 2 atanh(beta),
 -- at 0.0095 c (a leg in a year) a twelfth of Design's. More mass buys less ship time, and Earth's
--- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look's key
--- charges exactly its card. The old rule offers the Design speed alone, at the same price, under the same key.
+-- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look and
+-- the fast and slow survey keys charge exactly their cards.
 pure func speedNamed(id: string) -> HopSpeed = match find(\sp. sp.id == id, hopSpeeds()) { Some(sp) => sp, None => designSpeed() }
 
 pure func checkHopSpeeds(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let old = newGame(seed, { quietSetup() | hopSpeeds: false });
   let lens = filter(\a. a.kind == "lens", legal(s0));
-  let lensOld = filter(\a. a.kind == "lens", legal(old));
   let surv = filter(\a. a.kind == "deepsurvey", legal(s0));
-  let survOld = filter(\a. a.kind == "deepsurvey", legal(old));
   let costOf = \k xs. match find(\a. a.key == k, xs) { Some(a) => a.cost, None => { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None } };
   let ordered = \f d sl. f.massKg > d.massKg && d.massKg > sl.massKg && f.shipYears < d.shipYears && d.shipYears < sl.shipYears
     && f.earthYears >= f.shipYears && d.earthYears >= d.shipYears && sl.earthYears >= sl.shipYears && f.massKg > 0.0 && sl.massKg > 0.0;
-  match (find(\a. a.key == "1g", lens), find(\a. a.key == "1gs", lens), find(\a. a.key == "1g", lensOld)) {
-    (Some(d), Some(sl), Some(od)) => match find(\o. o.world == d.target, s0.options) {
+  match (find(\a. a.key == "1g", lens), find(\a. a.key == "1gs", lens)) {
+    (Some(d), Some(sl)) => match find(\o. o.world == d.target, s0.options) {
       None => false,
       Some(o) => match (lensPlanAt(s0, o, speedNamed("fast")), lensPlanAt(s0, o, speedNamed("slow"))) {
         (Some(pf), Some(ps)) => {
           let lM = norm(sub(pf.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
-          let bf = hopBeta(speedNamed("fast"), lM);
-          let bs = hopBeta(speedNamed("slow"), lM);
+          let f = lM / (299792458.0 * 10.0 * 86400.0);
+          let slow = lM / (299792458.0 * 365.25 * 86400.0);
+          let bf = if f < 0.03 then 0.03 else f;
+          let bs = if slow < 0.001 then 0.001 else slow;
           map(\a. a.key, filter(\a. a.target == d.target, lens)) == ["1g", "1gf", "1gs"]
             && map(\a. a.choice, filter(\a. a.target == d.target, lens)) == ["design", "fast", "slow"]
-            && near(bf, lM / (299792458.0 * 10.0 * 86400.0), 1.0e-12) && bf > 0.33 && bf < 0.37
-            && near(bs, lM / (299792458.0 * 365.25 * 86400.0), 1.0e-12) && bs > 0.009 && bs < 0.01
+            && near(hopBeta(speedNamed("fast"), lM), bf, 1.0e-12) && near(pf.trip.cruiseBeta, bf, 1.0e-12) && bf > 0.33 && bf < 0.37
+            && near(hopBeta(speedNamed("slow"), lM), bs, 1.0e-12) && near(ps.trip.cruiseBeta, bs, 1.0e-12) && bs > 0.009 && bs < 0.01
             && near(pf.trip.cost.massKg, surveyHopKg(1.0, bf), 1.0e-12) && near(ps.trip.cost.massKg, surveyHopKg(1.0, bs), 1.0e-12)
             && near(pf.trip.cost.earthYears * 365.25, 10.0, 0.001) && near(ps.trip.cost.earthYears, 1.0, 0.00001)
             && near(costOf("1gf", lens).massKg, lensCost(pf).massKg, 1.0e-12) && near(sl.cost.massKg, lensCost(ps).massKg, 1.0e-12)
             && ordered(costOf("1gf", lens), d.cost, sl.cost)
             && ordered(costOf("Gf", surv), costOf("G", surv), costOf("Gs", surv))
-            && map(\a. a.key, surv) == ["G", "Gf", "Gs"] && map(\a. a.key, survOld) == ["G"]
-            && all(\a. endsWith(a.key, "g") && a.choice == "" && not contains(a.label, "("), lensOld)
-            && od.cost.massKg == d.cost.massKg && od.cost.shipYears == d.cost.shipYears && od.cost.earthYears == d.cost.earthYears
-            && od.reasons == filter(\r. not startsWith(r, "speed "), d.reasons) && costOf("G", survOld).massKg == costOf("G", surv).massKg
+            && map(\a. a.key, surv) == ["G", "Gf", "Gs"]
+            && map(\a. a.choice, surv) == ["design", "fast", "slow"]
+            && all(\a. endsWith(a.label, if a.choice == "design" then " (Design)" else " (${a.choice})")
+              && any(\r. startsWith(r, if a.choice == "design" then "speed Design:" else "speed ${a.choice}:"), a.reasons),
+              filter(\a. a.target == d.target, lens) ++ surv)
             && (match stepKey(s0, "1gs") { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - sl.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - sl.cost.shipYears) < 0.000000001, Err(_) => false })
+            && all(\a. match stepKey(s0, a.key) {
+              Ok((s1, _)) => near(s1.tau - s0.tau, a.cost.shipYears, 1.0e-9)
+                && near(s1.t - s0.t, a.cost.earthYears, 1.0e-9)
+                && near(s0.ledger.freeMassKg - s1.ledger.freeMassKg, a.cost.massKg, 1.0e-6),
+              Err(_) => false
+            }, filter(\a. a.choice == "fast" || a.choice == "slow", surv))
         },
         _ => false
       }
@@ -2049,32 +2046,52 @@ pure func checkHopSpeeds(seed: int) -> bool {
   }
 }
 
-test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card; the old rule offers Design alone" { checkHopSpeeds(7) }
+test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card" { checkHopSpeeds(7) }
 
--- D-200: a sweep's absences teach the galaxy estimate. At the hole, G1 checks 46,036 stars; the
--- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
--- sweep that finds nothing at 46,036 stars rules out the crowded galaxies); under the rules before
--- (surveyRules 0) the estimate does not move. The View carries only the ship's records (D-68).
--- D-201 (surveyRules 2, new games): an ended world's gas fades with the time since its end, so the
--- same absences rule out the galaxies full of dead civilisations far less hard than the constant
--- row did (surveyRules 1, departure 19), and the estimate falls less.
+-- A completed embedded G1 counts every FGK star's signs. Derive its evidence independently
+-- from the preset size, recorded finds and detected makers; the ended worlds' gases fade.
 pure func checkSweepNulls(seed: int) -> bool {
-  let (q1, _) = driveSettled(newGame(seed, { holeSetup("standard") | sweepCards: false }), ["1s", "y"]);
-  let before = (galaxyOf(q1.knowledge)).mindsExpected;
-  let d200 = { q1 | setup: { q1.setup | surveyRules: 1 } };
-  let old = { q1 | setup: { q1.setup | surveyRules: 0 } };
-  match (stepKey(q1, "G1"), stepKey(d200, "G1"), stepKey(old, "G1")) {
-    (Ok((n1, _)), Ok((m1, _)), Ok((o1, _))) => (match n1.sweeps { [w] => near(w.checked, 46036.0, 1.0) && length(w.found) == length(n1.positions) - length(q1.positions), _ => false })
-      && q1.setup.surveyRules == 2
-      && (galaxyOf(n1.knowledge)).mindsExpected < 0.5 * before && (galaxyOf(m1.knowledge)).mindsExpected < 0.2 * before
-      && (galaxyOf(n1.knowledge)).mindsExpected > 2.0 * (galaxyOf(m1.knowledge)).mindsExpected
-      && near((galaxyOf(o1.knowledge)).mindsExpected, before, 1.0e-9)
-      && (galaxyOf(n1.knowledge)).worldsLearned == (galaxyOf(q1.knowledge)).worldsLearned,
+  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  match (find(\pr. pr.key == "G1", sweepPresets()), stepKey(q1, "G1")) {
+    (Some(pr), Ok((n1, _))) => match n1.sweeps {
+      [w] => {
+        let checked = (sweepPlanOf(q1, pr)).stars.fgk;
+        let makers = filter(\wb. any(\id. id == wb.world, w.found) && any(\o. o.detected && isTechnoQ(o.quantity), wb.records), n1.beliefs);
+        let signs = foldl(\acc x. match x { (_, n) => acc + n }, 0.0, w.signs);
+        let noSigns = checked - intToFloat(length(makers)) - signs;
+        let evidence: SweepEvidence = { id: "${q1.at}:${show(floatToInt(pr.radiusLy))}", nulls: 0.0,
+          signNulls: if noSigns > 0.0 then noSigns else 0.0, finds: makers, general: true, signs: w.signs, kept: w.found };
+        let expected = learnAllWith(q1.knowledge, n1.beliefs, [evidence], true);
+        -- Found worlds alone lack the evidence from the sweep's counted signs and absences.
+        let withoutSweep = learnAllWith(q1.knowledge, n1.beliefs, [], true);
+        let rowId = "sweep:${evidence.id}";
+        let actualRow = find(\a. a.world == rowId, n1.knowledge.learned);
+        let expectedRow = find(\a. a.world == rowId, expected.learned);
+        let retainedCensus = filter(\a. not startsWith(a.world, "sweep:") && not any(\id. id == a.world, w.found), q1.knowledge.learned);
+        let actualCensus = filter(\a. not startsWith(a.world, "sweep:"), n1.knowledge.learned);
+        w.lensAt == q1.at && w.radiusLy == pr.radiusLy && w.done == 1.0 && w.checked == checked && w.lifeChecked == checked
+          && near(checked, 46036.0, 1.0)
+          && all(\pp. any(\id. id == pp.world, w.found), filter(\pp. not any(\old. old.world == pp.world, q1.positions), n1.positions))
+          && all(\id. any(\pp. pp.world == id, n1.positions), w.found)
+          && (match (actualRow, expectedRow) {
+            -- The log probabilities are nonpositive, with a strictly negative sign-null term.
+            (Some(a), Some(e)) => a.logLik == e.logLik && length(a.logLik) > 0 && all(\ll. ll < 0.0, a.logLik),
+            _ => false
+          })
+          && (galaxyOf(n1.knowledge)).mindsExpected == (galaxyOf(expected)).mindsExpected
+          && (galaxyOf(n1.knowledge)).mindsExpected < (galaxyOf(q1.knowledge)).mindsExpected
+          && (galaxyOf(n1.knowledge)).mindsExpected < (galaxyOf(withoutSweep)).mindsExpected
+          && map(\a. a.world, actualCensus) == map(\a. a.world, retainedCensus)
+          && (galaxyOf(n1.knowledge)).worldsLearned == length(retainedCensus)
+          && all(\a. not any(\id. id == a.world, w.found), n1.knowledge.learned)
+      },
+      _ => false
+    },
     _ => false
   }
 }
 
-test "sweepNulls (D-200, D-201): a sweep's absences lower the ship's minds estimate, less once the remnants' gas fades; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+test "sweepNulls (D-200, D-201): a sweep teaches the galaxy estimate from counted signs, nulls and makers with faded gases" { checkSweepNulls(7) }
 
 -- D-209 (Mark, 2026-12-17): the hole's sweep is a general scan, a crew card pauses it, and the
 -- captain ages on cards. Without crew life G1 runs to the end and keeps every world the D-196 sweep
@@ -2710,11 +2727,10 @@ test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf 
 
 -- ------------------------------------------------------------------ loop-real-chart M5: a find on the chart
 
--- A find off the chart goes on it with `@<world>` (Setup.chartFinds): no clock moves, nothing is
+-- A find off the chart goes on it with `@<world>`: no clock moves, nothing is
 -- spent, it is numbered after the chart's own and its burns are priced (its plan keys are legal);
 -- a second `@` of it changes nothing but its order, an unknown id is refused, the newest
--- chartedMax() stay; a replay of the file is the game, byte for
--- byte. A setup without it (every run before M5) offers no `@` and refuses one.
+-- chartedMax() stay; a replay of the file is the game, byte for byte.
 pure func offChart(s: GameState) -> [string] =
   map(\f. f.world, filter(\f. f.chart == 0 && f.via != "arrived" && f.distanceLy >= 0.5, (observe(s)).finds))
 
@@ -2731,7 +2747,6 @@ pure func checkChartFinds(seed: int) -> bool {
         let opt = find(\c. c.world == w, v1.candidates);
         let again = stepKey(s1, "@${w}");
         let six = foldl(\acc x. match acc { Ok((s, _)) => stepKey(s, "@${x}"), Err(e) => Err(e) }, Ok((s1, [])), take(7, rest));
-        let off = newGame(seed, { defaultSetup() | chartFinds: false });
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
@@ -2741,7 +2756,6 @@ pure func checkChartFinds(seed: int) -> bool {
           && (match again { Ok((s2, _)) => s2.charted == [w] && length((observe(s2)).candidates) == length(v1.candidates), Err(_) => false })
           && (match stepKey(s1, "@no-such-world") { Err(_) => true, Ok(_) => false })
           && (match six { Ok((s3, _)) => length(s3.charted) == 6 && not any(\x. x == w, s3.charted), Err(_) => length(rest) < 7 })
-          && not any(\a. a.key == "@", (observe(off)).actions) && (match stepKey(off, "@${w}") { Err(_) => true, Ok(_) => false })
           && (match (live, runFor(seed, s0.setup, map(input, ks))) {
             (Ok((sl, _)), Ok(run)) => match decodeRun(encodeRun(run)) {
               Ok(r) => (match replayRun(r) { Ok(rp) => length(rp.refusals) == 0 && show(rp.state) == show(sl), Err(_) => false }),
@@ -2875,8 +2889,7 @@ export pure func loopVm(_u: int) -> string {
     ("noMatterFromOutside", checkNoMatterFromOutside(7) && checkNoMatterFromOutside(11)),
     ("baskPhysics", checkBaskPhysics()),
     ("bask", checkBask(7)),
-    ("hotRadiators", checkHotRadiators(7)),
-    ("noHotRadiators", checkNoHotRadiators(7)),
+    ("noBuildProject", checkNoBuildProject(7)),
     ("restLooksLonger", checkRestLooksLonger(7)),
     ("lifeYearly", checkLifeYearly(7)),
     ("birthsCostMass", checkBirthsCostMass(7)),
