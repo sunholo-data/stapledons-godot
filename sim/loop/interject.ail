@@ -3,10 +3,13 @@ module stapledons/sim/loop/interject
 -- R3-LOOP-SEARCH H11 & H12 (design loop-search-and-advisors.md §B5, OQ-H8, OQ-H9, AC-H13, AC-H14;
 -- ledger D-7, D-67, D-68, D-113, D-217):
 --
---   H11  Archive interjections: pure triggers from the View and ship records, cooled at least
---        two ship years per kind; 2 to 5 pre-authored in-world candidates ("recall", "point",
---        "doubt", "spire"); pure deterministic fallback pick; D-7 live-pick validation & replay
---        codec; strictly in-world Spire/Archive voice (never fourth-wall Director/Orchestrator UI).
+--   H11  Archive & advisor interjections (D-238, LL-26): pure triggers from the View and ship
+--        records, cooled at least two ship years per kind, globally cooled (1 ship year) with a
+--        rolling-window cap (4 per 10 ship years) to prevent spam; 2 to 5 pre-authored in-world
+--        candidates ("recall", "point", "doubt", "spire"); pure deterministic fallback pick; D-7
+--        live-pick validation & replay codec; strictly in-world Spire/Archive/crew voices (never
+--        fourth-wall Director/Orchestrator UI, never choosing for the captain). Produces a
+--        structured face-card + Log feed entry.
 --   H12  Memory Health in the loop (matching sim/archive_health.ail D-113: -1 per decade of ship
 --        time, -10 per black-hole zone entry, +12 per integrity pass, clamped 0..100). Smudged
 --        recalls occur ONLY below the damage threshold (75), a level wear alone over any playable
@@ -15,7 +18,7 @@ module stapledons/sim/loop/interject
 -- D-68 firewall: imports only ./types, ./voice, and std/*. Never imports truth.ail, state.ail,
 -- society.ail, cells.ail, or worlds/history.
 
-import ./types (View, VoyageView, SweepView, CoverageView, VoiceAsk, Event)
+import ./types (View, VoyageView, SweepView, CoverageView, FaceView, VoiceAsk, Event)
 import ./voice (hasDigit, accept)
 import std/list (map, filter, foldl, length, any, find, nthOr)
 import std/math (floor, floatToInt, intToFloat)
@@ -28,6 +31,17 @@ import std/json (Json, jo, kv, js, jb, encode, decode, getString, getBool)
 
 -- Per-kind cooldown: at least 2 ship years (OQ-H8).
 export pure func minCooldownYears() -> float = 2.0
+
+-- Global anti-spam cooldown across all trigger kinds (D-238, LL-26).
+export pure func globalCooldownYears() -> float = 1.0
+
+-- Rolling-window anti-spam cap: at most 4 unasked interjections per 10 ship years.
+export pure func spamWindowYears() -> float = 10.0
+export pure func maxInterjectsPerWindow() -> int = 4
+
+-- Crew unrest and low free-mass pure View triggers (D-238, LL-26).
+export pure func unrestTriggerThreshold() -> float = 0.30
+export pure func lowMassShareThreshold() -> float = 0.25
 
 -- Dry-spell trigger threshold: 5 ship years with no new candidate (§B5).
 export pure func drySpellYears() -> float = 5.0
@@ -95,6 +109,8 @@ export pure func smudgeRecall(rec: RecallFact, allRecs: [RecallFact], health: in
 
 export type InterjectState = {
   lastByKind: [(string, float)],
+  lastGlobalTau: Option[float],
+  recentTaus: [float],
   lastMindsExpected: Option[float],
   lastUnswept: Option[float],
   lastFoundHoles: int,
@@ -104,11 +120,84 @@ export type InterjectState = {
 
 export pure func emptyInterjectState() -> InterjectState = {
   lastByKind: [],
+  lastGlobalTau: None,
+  recentTaus: [],
   lastMindsExpected: None,
   lastUnswept: None,
   lastFoundHoles: 0,
   lastCandidateTau: 0.0,
   lastPickedId: ""
+}
+
+-- Advisor who speaks up unasked (named crew member from View.crew.faces, or The Archive).
+export type AdvisorSpeaker = {
+  speakerId: string,
+  name: string,
+  role: string,
+  emotion: string,
+  face: string
+}
+
+-- Structured face-card for rendering on the current screen (W3.6, D-238; gate 7: never chooses for captain).
+export type InterjectFaceCard = {
+  id: string,
+  speakerId: string,
+  name: string,
+  role: string,
+  emotion: string,
+  face: string,
+  trigger: string,
+  kind: string,
+  line: string,
+  via: string,
+  damaged: bool,
+  smudged: bool,
+  shipYears: float,
+  earthYears: float,
+  choosesForCaptain: bool
+}
+
+pure func archiveSpeaker(trigger: string) -> AdvisorSpeaker = {
+  let emo = if trigger == "dark_lens" || trigger == "sweep_empty" then "curious" else "neutral";
+  { speakerId: "archive", name: "The Archive", role: "archive", emotion: emo, face: if emo == "curious" then "(o_o)" else "(-_-)" }
+}
+
+pure func faceGlyphFor(emotion: string) -> string = match toLower(trim(emotion)) {
+  "happy" => "(^_^)",
+  "loving" => "(^.^)",
+  "curious" => "(o_o)",
+  "worried" => "(o_O)",
+  "sad" => "(u_u)",
+  "angry" => "(>_<)",
+  _ => "(-_-)"
+}
+
+pure func roleForTrigger(trigger: string) -> string = match trigger {
+  "crew_unrest" => "counselor",
+  "milestone" => "counselor",
+  "low_mass" => "engineer",
+  "minds_halved" => "analyst",
+  "dry_spell" => "analyst",
+  "unswept_quarter" => "pilot",
+  "unswept_half" => "pilot",
+  "unswept_three_quarters" => "pilot",
+  "dark_lens" => "pilot",
+  _ => "archive"
+}
+
+export pure func advisorForTrigger(v: View, trigger: string) -> AdvisorSpeaker = {
+  let wantRole = roleForTrigger(trigger);
+  if wantRole == "archive" || not v.crew.on then archiveSpeaker(trigger)
+  else match find(\f. f.role == wantRole, v.crew.faces) {
+    None => archiveSpeaker(trigger),
+    Some(f) => {
+      speakerId: f.role,
+      name: f.name,
+      role: f.role,
+      emotion: f.emotion,
+      face: faceGlyphFor(f.emotion)
+    }
+  }
 }
 
 -- Non-truth context built strictly from ship records (View + unread counts + Spire resonance).
@@ -152,6 +241,7 @@ export type LivePick = { candidateId: string, text: Option[string], via: string 
 export type InterjectResult = {
   fired: bool,
   trigger: string,
+  speaker: AdvisorSpeaker,
   candidates: [InterjectCandidate],
   picked: Option[InterjectCandidate],
   recordedId: string,
@@ -162,6 +252,8 @@ export type InterjectResult = {
   stopsSkip: bool,
   memoryHealth: int,
   archiveDamaged: bool,
+  card: Option[InterjectFaceCard],
+  logEvent: Option[Event],
   state: InterjectState
 }
 
@@ -179,9 +271,25 @@ export pure func isCooledDown(st: InterjectState, kind: string, nowTau: float) -
     Some(lastTau) => nowTau - lastTau >= minCooldownYears()
   }
 
+export pure func isGloballyCooledDown(st: InterjectState, nowTau: float) -> bool =
+  match st.lastGlobalTau {
+    None => true,
+    Some(lastTau) => nowTau - lastTau >= globalCooldownYears()
+  }
+
+pure func tausInWindow(taus: [float], nowTau: float) -> [float] =
+  filter(\t. nowTau - t < spamWindowYears(), taus)
+
+export pure func isUnderSpamCap(st: InterjectState, nowTau: float) -> bool =
+  length(tausInWindow(st.recentTaus, nowTau)) < maxInterjectsPerWindow()
+
+export pure func isTriggerAllowed(st: InterjectState, kind: string, nowTau: float) -> bool =
+  isCooledDown(st, kind, nowTau) && isGloballyCooledDown(st, nowTau) && isUnderSpamCap(st, nowTau)
+
 pure func recordFired(st: InterjectState, kind: string, nowTau: float) -> InterjectState = {
   let kept = filter(\kv. match kv { (k, _) => k != kind }, st.lastByKind);
-  { st | lastByKind: kept ++ [(kind, nowTau)] }
+  let win = tausInWindow(st.recentTaus, nowTau) ++ [nowTau];
+  { st | lastByKind: kept ++ [(kind, nowTau)], lastGlobalTau: Some(nowTau), recentTaus: win }
 }
 
 pure func unsweptOf(v: View) -> Option[float] =
@@ -215,24 +323,29 @@ pure func crossedThreshold(prev: Option[float], cur: Option[float], thr: float) 
   }
 
 -- Pure trigger check against View + InterjectState + TriggerCtx (zero truth, D-68).
--- Returns all currently eligible trigger kinds (each respecting >= 2 ship years cooldown).
+-- Returns all currently eligible trigger kinds (respecting per-kind >= 2y, global >= 1y, and rolling window cap).
 export pure func eligibleTriggers(v: View, st: InterjectState, ctx: TriggerCtx) -> [string] = {
   let nowTau = v.clocks.shipYears;
-  let unswept = unsweptOf(v);
-  let foundCount = foundHolesOf(v);
-  let t1 = if hasEmptySweep(v) && isCooledDown(st, "sweep_empty", nowTau) then ["sweep_empty"] else [];
-  let t2 = match st.lastMindsExpected {
-    Some(prev) => if prev > 0.0 && v.galaxy.mindsExpected <= 0.5 * prev && isCooledDown(st, "minds_halved", nowTau) then ["minds_halved"] else [],
-    None => []
-  };
-  let t3 = if crossedThreshold(st.lastUnswept, unswept, 0.75) && isCooledDown(st, "unswept_quarter", nowTau) then ["unswept_quarter"]
-    else if crossedThreshold(st.lastUnswept, unswept, 0.50) && isCooledDown(st, "unswept_half", nowTau) then ["unswept_half"]
-    else if crossedThreshold(st.lastUnswept, unswept, 0.25) && isCooledDown(st, "unswept_three_quarters", nowTau) then ["unswept_three_quarters"]
-    else [];
-  let t4 = if (foundCount > st.lastFoundHoles || hasDarkLensEvent(v)) && isCooledDown(st, "dark_lens", nowTau) then ["dark_lens"] else [];
-  let t5 = if nowTau - st.lastCandidateTau >= drySpellYears() && isCooledDown(st, "dry_spell", nowTau) then ["dry_spell"] else [];
-  let t6 = if (ctx.milestoneCrossed || isMilestoneDecision(v)) && isCooledDown(st, "milestone", nowTau) then ["milestone"] else [];
-  t1 ++ t2 ++ t3 ++ t4 ++ t5 ++ t6
+  if not isGloballyCooledDown(st, nowTau) || not isUnderSpamCap(st, nowTau) then []
+  else {
+    let unswept = unsweptOf(v);
+    let foundCount = foundHolesOf(v);
+    let t1 = if hasEmptySweep(v) && isCooledDown(st, "sweep_empty", nowTau) then ["sweep_empty"] else [];
+    let t2 = match st.lastMindsExpected {
+      Some(prev) => if prev > 0.0 && v.galaxy.mindsExpected <= 0.5 * prev && isCooledDown(st, "minds_halved", nowTau) then ["minds_halved"] else [],
+      None => []
+    };
+    let t3 = if crossedThreshold(st.lastUnswept, unswept, 0.75) && isCooledDown(st, "unswept_quarter", nowTau) then ["unswept_quarter"]
+      else if crossedThreshold(st.lastUnswept, unswept, 0.50) && isCooledDown(st, "unswept_half", nowTau) then ["unswept_half"]
+      else if crossedThreshold(st.lastUnswept, unswept, 0.25) && isCooledDown(st, "unswept_three_quarters", nowTau) then ["unswept_three_quarters"]
+      else [];
+    let t4 = if (foundCount > st.lastFoundHoles || hasDarkLensEvent(v)) && isCooledDown(st, "dark_lens", nowTau) then ["dark_lens"] else [];
+    let t5 = if nowTau - st.lastCandidateTau >= drySpellYears() && isCooledDown(st, "dry_spell", nowTau) then ["dry_spell"] else [];
+    let t6 = if (ctx.milestoneCrossed || isMilestoneDecision(v)) && isCooledDown(st, "milestone", nowTau) then ["milestone"] else [];
+    let t7 = if v.crew.on && v.crew.unrest >= unrestTriggerThreshold() && isCooledDown(st, "crew_unrest", nowTau) then ["crew_unrest"] else [];
+    let t8 = if v.ship.startMassKg > 0.0 && v.ship.freeMassKg / v.ship.startMassKg <= lowMassShareThreshold() && isCooledDown(st, "low_mass", nowTau) then ["low_mass"] else [];
+    t1 ++ t2 ++ t3 ++ t4 ++ t5 ++ t6 ++ t7 ++ t8
+  }
 }
 
 -- ------------------------------------------------------------------ authored templates (digit-free, in-world)
@@ -255,6 +368,8 @@ pure func recallLine(trigger: string, smudged: bool) -> string = {
   else if trigger == "sweep_empty" then "A star's bright corona blinds a blind planet search; only a dark lens lets the ship sweep quiet sky cleanly.${suffix}"
   else if trigger == "milestone" then "Earth's old catalogues marked Van Maanen's Star as a quiet white dwarf, though its glare remained hard to gauge.${suffix}"
   else if trigger == "minds_halved" then "An empty sector lowers the estimate honestly; the sky is simply wider than one vantage can reach.${suffix}"
+  else if trigger == "crew_unrest" then "Old logs remember watches where quiet frustration hardened long before anyone spoke openly in the Commons.${suffix}"
+  else if trigger == "low_mass" then "Every early voyage manifesto warned that reaction mass runs thinner after long pushes than charts suggest at departure.${suffix}"
   else "The first lone hole was found only after patient years of tracking bent starlight against distant fields.${suffix}"
 }
 
@@ -262,6 +377,8 @@ pure func doubtLine(trigger: string) -> string =
   if trigger == "minds_halved" then "My estimate leans on few worlds, Captain. Absence in one sphere does not settle the whole sky."
   else if trigger == "sweep_empty" then "A clean null teaches us where minds are not hiding, nothing more. I would not call it certainty."
   else if trigger == "dry_spell" then "Years pass quietly between strong shifts. I would rather admit silence than invent a sign."
+  else if trigger == "crew_unrest" then "Mood shifts travel faster down corridors than through reports. I would hear the deck plainly before judging."
+  else if trigger == "low_mass" then "Margins look tighter than I prefer, though the ship still holds choices ahead. I flag the lean tank, nothing more."
   else "Some of my entries leave wide margins here. Trust the instruments ahead of my voice."
 
 pure func pointLine(trigger: string, ctx: TriggerCtx) -> string =
@@ -269,6 +386,8 @@ pure func pointLine(trigger: string, ctx: TriggerCtx) -> string =
   else if trigger == "unswept_quarter" || trigger == "unswept_half" || trigger == "unswept_three_quarters" then
     "Look at the unswept arc on the ship's coverage map. Another vantage would open fresh sky."
   else if trigger == "dark_lens" then "Our own records carry the shift already. A second passage or a longer baseline will pin it down."
+  else if trigger == "crew_unrest" then "The Crew tab shows who is strained right now. Speaking plainly helps before silence turns brittle."
+  else if trigger == "low_mass" then "Free mass is running low on the ship ledger. Slower hops and quiet basking stretches preserve options."
   else "Our coverage map still holds wide silent stretches worth checking from a new station."
 
 -- Build the 2 to 5 sim-legal pre-authored candidate pool for a trigger (§B5, AC-H13).
@@ -299,11 +418,11 @@ export pure func pickCandidatePure(pool: [InterjectCandidate], seed: int, inputC
 pure func findCandidate(pool: [InterjectCandidate], id: string) -> Option[InterjectCandidate] =
   find(\c. c.id == id, pool)
 
-pure func interjectAsk(c: InterjectCandidate) -> VoiceAsk = {
+pure func interjectAsk(c: InterjectCandidate, sp: AdvisorSpeaker) -> VoiceAsk = {
   purpose: "interject",
-  speaker: "archive",
-  name: "The Archive",
-  emotion: if c.kind == "spire" then "curious" else "neutral",
+  speaker: sp.speakerId,
+  name: sp.name,
+  emotion: if c.kind == "spire" then "curious" else sp.emotion,
   question: "",
   context: [],
   offline: c.line,
@@ -325,7 +444,7 @@ export type ResolvedPick = {
   damaged: bool
 }
 
-export pure func resolveInterjectPick(pool: [InterjectCandidate], seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> ResolvedPick =
+export pure func resolveInterjectPickFor(pool: [InterjectCandidate], sp: AdvisorSpeaker, seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> ResolvedPick =
   match pickCandidatePure(pool, seed, inputCount) {
     None => { picked: None, recordedId: "", text: "", via: "offline", fellBack: false, damaged: false },
     Some(fallback) => match live {
@@ -334,7 +453,7 @@ export pure func resolveInterjectPick(pool: [InterjectCandidate], seed: int, inp
         None => { picked: Some(fallback), recordedId: fallback.id, text: fallback.line, via: "offline", fellBack: true, damaged: false },
         Some(chosen) => match lp.text {
           None => { picked: Some(chosen), recordedId: chosen.id, text: chosen.line, via: lp.via, fellBack: false, damaged: false },
-          Some(raw) => match accept(interjectAsk(chosen), raw, secrets) {
+          Some(raw) => match accept(interjectAsk(chosen, sp), raw, secrets) {
             Ok(_) => { picked: Some(chosen), recordedId: chosen.id, text: trim(raw), via: lp.via, fellBack: false, damaged: false },
             Err(_) => { picked: Some(chosen), recordedId: chosen.id, text: chosen.line, via: "offline", fellBack: false, damaged: true }
           }
@@ -342,6 +461,9 @@ export pure func resolveInterjectPick(pool: [InterjectCandidate], seed: int, inp
       }
     }
   }
+
+export pure func resolveInterjectPick(pool: [InterjectCandidate], seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> ResolvedPick =
+  resolveInterjectPickFor(pool, archiveSpeaker(""), seed, inputCount, live, secrets)
 
 -- ------------------------------------------------------------------ D-7 record/replay JSON codec
 
@@ -379,8 +501,8 @@ pure func updateBaseline(st: InterjectState, v: View, fired: bool) -> InterjectS
   }
 }
 
--- Evaluate whether an Archive interjection fires for the current View & records (pure, D-68).
--- Never stops a skip (§B4/§B6: stopsSkip is always false).
+-- Evaluate whether an Archive or named-crew advisor interjection fires for the current View & records (pure, D-68).
+-- Never stops a skip (§B4/§B6: stopsSkip is always false) and never chooses for the captain (gate 7).
 export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx, seed: int, inputCount: int, live: Option[LivePick], secrets: [string]) -> InterjectResult = {
   let health = memoryHealthOf(v.clocks.shipYears, ctx.holeEntries, ctx.repairPasses);
   let triggers = eligibleTriggers(v, st, ctx);
@@ -388,6 +510,7 @@ export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx,
     [] => {
       fired: false,
       trigger: "",
+      speaker: archiveSpeaker(""),
       candidates: [],
       picked: None,
       recordedId: "",
@@ -398,15 +521,50 @@ export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx,
       stopsSkip: false,
       memoryHealth: health,
       archiveDamaged: isArchiveDamaged(health),
+      card: None,
+      logEvent: None,
       state: updateBaseline(st, v, false)
     },
     trig :: _ => {
+      let sp = advisorForTrigger(v, trig);
       let pool = candidatePool(trig, ctx, health, seed, inputCount);
-      let res = resolveInterjectPick(pool, seed, inputCount, live, secrets);
+      let res = resolveInterjectPickFor(pool, sp, seed, inputCount, live, secrets);
       let nextSt = recordFired(updateBaseline(st, v, true), trig, v.clocks.shipYears);
+      let cKind = match res.picked { Some(c) => c.kind, None => "" };
+      let cSmudged = match res.picked { Some(c) => c.smudged, None => false };
+      let card = {
+        id: res.recordedId,
+        speakerId: sp.speakerId,
+        name: sp.name,
+        role: sp.role,
+        emotion: sp.emotion,
+        face: sp.face,
+        trigger: trig,
+        kind: cKind,
+        line: res.text,
+        via: res.via,
+        damaged: res.damaged,
+        smudged: cSmudged,
+        shipYears: v.clocks.shipYears,
+        earthYears: v.clocks.earthYears,
+        choosesForCaptain: false
+      };
+      let evTitle = if res.damaged then "${sp.name} speaks up (transmission damaged)" else "${sp.name} speaks up";
+      let ev = {
+        shipYears: v.clocks.shipYears,
+        earthYears: v.clocks.earthYears,
+        captainAge: v.clocks.captainAge,
+        newestLightYears: v.clocks.newestLightYears,
+        sentYears: None,
+        kind: "interject",
+        title: evTitle,
+        text: res.text,
+        needsDecision: false
+      };
       {
         fired: true,
         trigger: trig,
+        speaker: sp,
         candidates: pool,
         picked: res.picked,
         recordedId: res.recordedId,
@@ -417,6 +575,8 @@ export pure func evaluateInterject(v: View, st: InterjectState, ctx: TriggerCtx,
         stopsSkip: false,
         memoryHealth: health,
         archiveDamaged: isArchiveDamaged(health),
+        card: Some(card),
+        logEvent: Some(ev),
         state: { nextSt | lastPickedId: res.recordedId }
       }
     }
