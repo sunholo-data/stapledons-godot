@@ -4,7 +4,7 @@
   "sprint_plan": "design_docs/planned/r3/loop-exposure-report-sprint.md",
   "charter_row": "LL-19",
   "iteration": 202,
-  "status": "planned",
+  "status": "completed",
   "root": "/Users/voightkampff/.ailang-slots/stapledons-godot/stapledon/plan-1",
   "branch": "mission/stapledon-iter202-ll19",
   "base": "2e1d242e",
@@ -743,11 +743,11 @@
       "estimated_loc": 40,
       "estimate_min": 15,
       "snapshot": ".godot/tmp/snap/X4/",
-      "status": "pending",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T19:45:00+01:00",
+      "completed": "2026-12-21T20:15:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success, 15.6 min), code 39eaf49e. Step 0 (iteration-204 judge N1-N4): EX-13 adds a per-seed 59 ly outer-shell edge ball centred on the technological world from an independent cellCandidatesShellAged(seed, p, Sol, 2850, 3000) scan nearest (0,0,-2950), prints balls/worlds/missing and fails as vacuous on worlds=0; EX-14 prints catalogued/gate sizes, reconciles archive hosts plus a full population of non-archive gate listener rows, and drop1 drops a real gate span (seed 1: catalogued=3 gate=2 missing=1, rc 2; seed 7 fails with \"drop1 needs a seed with a real gate span\"); oracle --dump checks unique ids, (distance, id) order, the 3,000 ly bound and non-empty in-window spans; extractVoyageHeardTimes is a pure exported function with a voyageOk=false test (sentinel -1); the --bytecode deviation is recorded in the sprint doc. Executor drills: M1 re-drill killed (EX-13 missing=1); oracle structural drills killed; D1 (skip seed 12) 11 rows, D2 (no sum row) 0 sum rows, D3 (+1 y in seed-9 copy) oracle mismatch rc 1. exposure_test 15/15 strict and interpreter; oracle --check 13/13. Controller at 39eaf49e: AC11 frozen diffs empty; AC13 make -j4 loop-exposure EXPOSURE_CHECKS=1 rc 0 in 252 s (load ~8.5), EX-13 balls=4 worlds>=1 missing=0 and EX-14 0/0/0 on all 12 seeds; all 24 per-seed files byte-identical to the pre-change run at 21bb8adc; summary identical to the Finding table; oracle agrees on all 12 dumps (3,510 rows); play-quick ok (117, 470 s); loop-replay-test ok; loop-chart-test 58/0; loop-firewall 64. Judge Sonnet 91 PASS, no blockers; its wording note (sumP is an expected count of staring listeners, not of crossings) applied by the controller in the Finding. Non-blocking follow-ups: M2 (spanInWindow lower bound 1000) survives; the oracle does not recompute the listener set or tier; EX-13 holds worlds=1 on most seeds; EX-14 selects non-archive rows from the gate spans themselves. [I205]"
     }
   ],
   "partial_run_policy": "Stop with the current milestone pending and passes false. Preserve cumulative source, logs, intended red, mutation evidence, exact failing row/command and timings under .godot/tmp/snap/<id>/. A 400 s timeout, absent pinned runtime, wrong package base, frozen diff, missing listener or oracle disagreement blocks handoff. Controller commits only fully restored green slices; resume with fresh gates.",
