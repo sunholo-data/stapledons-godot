@@ -698,11 +698,11 @@
       "estimated_loc": 240,
       "estimate_min": 65,
       "snapshot": ".godot/tmp/snap/X3/",
-      "status": "pending",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T16:16:00+01:00",
+      "completed": "2026-12-21T17:03:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success, 21 min), code 6cc87554. Step 0 (iteration-203 judge): voyageOk flag replaces the silent heard2/heard3 fallback and main exits on false; beam segments labelled beam:P1#1, beam:P2#2, beam:P1#3 in sim and oracle; named test 'EX-9 voyage times'; oracle --dump treats a missing key as a mismatch. X3: sim/tools/loop_exposure.ail, mk/loop.mk loop-exposure and loop-exposure-seed-%, R5 firewall control (63 -> 64). Deviation: targets run --bytecode, not --strict-bytecode, because std/fs builtins are evaluator-only under --strict-bytecode on v1.0.0 (BC001, controller-reproduced); the pure core stays strict. Executor gates: exposure_test 14/14 strict and interpreter; oracle --check 13/13; AC7 cmp silent (seed 7 about 60 s); AC8 seed 7 all 15 rows agree; AC9 EX-13 missing=0, EX-14 0/0/0, drop1 missing=1 rc 2; AC10 64 controls. Drills T2, T3, T4 killed; T1 (cell shell clipped to 2,800 ly) SURVIVED on seed 7 (no listener in the 59 ly balls). Controller: AC11 both diffs empty; 12 seeds with checks on, make -j4 210 s, all EX-13 missing=0 and EX-14 0/0/0; oracle --dump agrees on all 12 seeds (3,510 rows); play-quick ok (117, 461 s), loop-replay-test ok, loop-firewall 64, loop-chart-test 58/0 (EX-6 the gate). Judge Sonnet 78 PASS, no blockers: EX-13/EX-14 are vacuous on seeds 7 and 3 (catalogue tier empty, balls empty; drop1 uses a synthetic span); listener radius, window and sort order are unchecked by any gate (its M1-M3 survived); the voyageOk=false path is untested; record the --bytecode deviation. Carried to X4 step 0. [I204]"
     },
     {
       "id": "X4",
