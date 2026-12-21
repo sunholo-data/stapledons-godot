@@ -78,13 +78,17 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 # log, so nothing lands on the alternate screen; the shell's own last line is shown after.
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
-.PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden
+.PHONY: play play-replay loop-tui-test loop-tui-vm loop-tui-parity loop-tui-golden loop-stars-test
 play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=standard|hard|harshest SETUP=canon-standard|canon-hard|canon-harshest|sol|test-dilemma UNIVERSE=select|pure|dial:stapledon STARS=reach-100pc-4|embedded PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
-	case "$(STARS)" in reach-100pc-4) if ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi ;; esac; \
-	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
-	if [ -n "$(LOOP_PICTURES_DIR)" ] && [ -s data/pictures/SHA256SUMS ] && ! sh tools/picture_assets.sh has-all $(LOOP_PICTURES_DIR); then CURL_MAX_TIME=30 GODOT=$(GODOT) sh tools/picture_assets.sh fetch $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
-	if [ -n "$(LOOP_PICTURES_DIR)" ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
+	vdir=; wrap=; \
+	case "$(STARS)" in \
+	  reach-100pc-4|embedded) \
+	    if [ "$(STARS)" = reach-100pc-4 ] && ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi; \
+	    if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
+	    if [ -n "$(LOOP_PICTURES_DIR)" ] && [ -s data/pictures/SHA256SUMS ] && ! sh tools/picture_assets.sh has-all $(LOOP_PICTURES_DIR); then CURL_MAX_TIME=30 GODOT=$(GODOT) sh tools/picture_assets.sh fetch $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
+	    if [ -n "$(LOOP_PICTURES_DIR)" ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi ;; \
+	esac; \
 	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\",\"media\":\"$(LOOP_MEDIA)\",\"mediaDir\":\"$(MEDIA_DIR)\",\"stars\":\"$(STARS)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-stderr.log; exit $$rc
 
@@ -145,6 +149,10 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	echo "loop-tui-test: two-leg scripted game to an ending = golden transcript ($$(grep -c "^## " $$out/golden-7.md) screens, a note), run file = golden, replay identical"
 test: loop-tui-test
 ci-loop: loop-tui-test
+
+loop-stars-test: ## R3-LOOP-ONE-RULE-SET OR-16: make play skips asset prep and live wrapper on unknown/empty STARS and lets loop_play emit the two-name diagnostic
+	@sh tools/loop_stars_test.sh $(SCRATCH) $(LOOP_TUI_AILANG)
+ci-loop: loop-stars-test
 
 # Mark, 2026-12-17 ("do you have a way to track load times?"): a played game's step times, from the
 # sidecar loop_play writes beside the run (<run>.timing.ndjson); the slowest steps and each kind's.

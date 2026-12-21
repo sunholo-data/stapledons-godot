@@ -14,6 +14,9 @@ R3-LOOP-ONE-RULE-SET M3b (LL-21, D-224).
   and the exact two-name stderr line; trimmed `loadingNotice` to the single measured sky and
   updated `sim/tools/loop_sweep_real.ail` to attach and validate the exoplanets snapshot before
   returning a catalogue (failing closed on asset errors).
+- For a retired or empty catalogue name, `make play` now skips picture downloads, baking
+  and the live voice wrapper. The new `loop-stars-test` in `ci-loop` checks the refusal and
+  verifies that both supported skies still prepare their assets.
 - Added OR-16 (`oneMeasuredId`) as both a `chartVm` verdict and a strict named test in
   `sim/loop/chart_test.ail`, and updated `sim/loop/CONTRACT.md`, `sim/loop/types.ail` and
   `sim/loop/knowledge.ail`.
