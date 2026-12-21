@@ -37,3 +37,4 @@ tools/landing_m0_ref.py	oracle
 tools/world_minds_ref.py	oracle
 tools/world_upheavals_ref.py	oracle
 tools/world_minds_cohorts_ref.py	oracle
+tools/loop_exposure_ref.py	oracle

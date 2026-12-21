@@ -523,11 +523,11 @@
       "estimated_loc": 240,
       "estimate_min": 40,
       "snapshot": ".godot/tmp/snap/X1/",
-      "status": "pending",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T09:28:08+01:00",
+      "completed": "2026-12-21T09:36:26+01:00",
+      "notes": "Test-first initial red (1/13) then green: loop-exposure-ref: 13/13 rows ok; python-guard: ok (30 allowlisted, 0 awaiting AILANG port; note git ls-files in python_guard.sh hit sandboxed ~/.gitconfig). --dump verified on scratch synthetic dump (4/4 agree) and perturbed copy (1 mismatch). All 4 X1 mutations killed on expected rows and restored green. Snapshot in .godot/tmp/snap/X1/."
     },
     {
       "id": "X2a",
@@ -581,9 +581,9 @@
       "snapshot": ".godot/tmp/snap/X2a/",
       "status": "pending",
       "passes": false,
-      "started": null,
+      "started": "2026-12-21T09:29:40+01:00",
       "completed": null,
-      "notes": null
+      "notes": "Blocked by pre-existing environment/sandbox finding: runtime/bin/ailang (v1.0.0, commit 32083c8) fails package resolution on existing sim/evidence.ail and sim/archive_health_test.ail because registry packages pinned by sim/ailang.lock (e.g. sunholo/biosphere@0.1.1, sunholo/observe@0.11.0) are absent from HOME=/Users/voightkampff/.ailang/state/agy/subscription/.ailang/cache/registry, AILANG_PACKAGE_ROOT is unset, network is disabled in sandbox, and /Users/voightkampff/.ailang/cache/registry is outside the AGY file boundary. Blocker log preserved in .godot/tmp/snap/X2a/blocker.log."
     },
     {
       "id": "X2b",
