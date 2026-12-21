@@ -42,7 +42,7 @@ import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown)
 import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, radioId, cellsId, planetsId, isMeasured, catalogueAs, measuredCatalogue, withPlanets)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, catalogueKnown, catalogueRefusal, isMeasured, measuredCatalogue, withPlanets)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
@@ -546,10 +546,10 @@ func resend(ctx: Ctx, s: Session) -> () ! {IO, FS} =
 
 -- ------------------------------------------------------------------ the star catalogue (loop-real-chart M1)
 
--- The ship's star catalogue, read here (the kernel reads no file; catalogue.ail): "embedded" (or
--- "") the 32 rows of stars.ail, "reach-100pc" the measured tier the galaxy map uses, the files
--- make starmap-assets fetches by sha256 (D-18). A missing or corrupt file is refused, never
--- replaced by the embedded rows.
+-- The ship's star catalogue, read here (the kernel reads no file; catalogue.ail): "embedded" (the
+-- 32-star test sky in stars.ail) or "reach-100pc-4" (the measured tier with its pinned exoplanets
+-- snapshot, fetched by sha256 via make starmap-assets, D-18). Any other id (including "") is
+-- refused before FS access; a missing or corrupt file is refused, never replaced by embedded.
 pure func reachBinPath() -> string = "data/starmap/reach_100pc.bin"
 pure func reachSidecarPath() -> string = "data/starmap/reach_100pc.json"
 pure func starsJsonPath() -> string = "data/starmap/stars.json"
@@ -557,12 +557,11 @@ pure func namesJsonPath() -> string = "data/starmap/names.json"
 pure func exoplanetsJsonPath() -> string = "data/planets/exoplanets.json"
 
 func catalogueFor(id: string) -> Result[Catalogue, string] ! {FS} =
-  if id == "" || id == embeddedId() then Ok(embedded())
-  else if id != measuredId() && id != radioId() && id != cellsId() && id != planetsId()
-  then Err("STARS=${id} is not a star catalogue: ${planetsId()} (make play's default), ${cellsId()} (M3 rules), ${radioId()} (M2 rules), ${measuredId()} (M1 rules) or ${embeddedId()} (the 32 stars)")
+  if not catalogueKnown(id) then Err(catalogueRefusal(id))
+  else if id == embeddedId() then Ok(embedded())
   else if not (fileExists(reachBinPath()) && fileExists(reachSidecarPath()) && fileExists(starsJsonPath()) && fileExists(namesJsonPath()))
   then Err("the measured star catalogue is missing: make starmap-assets fetches ${reachBinPath()} and its sidecar (sha256-pinned)")
-  else if id == planetsId() && not fileExists(exoplanetsJsonPath())
+  else if not fileExists(exoplanetsJsonPath())
   then Err("the exoplanets snapshot is missing: ${exoplanetsJsonPath()}")
   else match readFileRaw(reachBinPath()) {
     Err(e) => Err("${reachBinPath()}: ${e}"),
@@ -570,12 +569,10 @@ func catalogueFor(id: string) -> Result[Catalogue, string] ! {FS} =
       let starsJson = readFile(starsJsonPath());
       match measuredCatalogue(raw, readFile(reachSidecarPath()), starsJson, readFile(namesJsonPath())) {
         Err(e) => Err("${e} (make starmap-assets fetches the pinned files again)"),
-        Ok(c) =>
-          if id == planetsId() then match withPlanets(c, readFile(exoplanetsJsonPath()), starsJson) {
-            Ok(c4) => Ok(c4),
-            Err(e) => Err("${exoplanetsJsonPath()}: ${e}")
-          }
-          else catalogueAs(c, id)
+        Ok(c) => match withPlanets(c, readFile(exoplanetsJsonPath()), starsJson) {
+          Ok(c4) => Ok(c4),
+          Err(e) => Err("${exoplanetsJsonPath()}: ${e}")
+        }
       }
     }
   }
@@ -871,12 +868,7 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     println("  The ship's first look builds the worlds of the 2,241 systems its telescope can image")
     println("  (within 59 light-years), points its instruments at them, and draws the chart. It also")
     println("  lists the catalogue's sun-like stars, the ones the black hole's lens can sweep for minds.")
-    println(
-      if cat.id == planetsId() then "  The catalogue also holds the archive's measured exoplanets on their real hosts; the dish listens to all 302,808 stars and beyond 326 light-years to the disc model's stars (${cat.id})."
-      else if cat.id == cellsId() then "  The dish then listens to all 302,808 for a voice, and beyond 326 light-years the dish listens to the disc model's stars (${cat.id})."
-      else if cat.id == radioId() then "  The dish then listens to all 302,808 for a voice (${cat.id})."
-      else "  Catalogue rules: ${cat.id} (M1: the dish listens inside 59 light-years only)."
-    )
+    println("  The catalogue also holds the archive's measured exoplanets on their real hosts; the dish listens to all 302,808 stars and beyond 326 light-years to the disc model's stars (${cat.id}).")
     println("")
     println("  This takes about a minute (ailang#2797: the game runs on the slow interpreter for now).")
     println("  STARS=embedded starts the old 32-star game in a few seconds.")

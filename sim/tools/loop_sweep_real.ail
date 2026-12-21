@@ -10,10 +10,10 @@ module stapledons/sim/tools/loop_sweep_real
 --   real      of those, technological or a remnant with CF4 >= 1 PAL when their light left (truth)
 --   ceiling   FGK worlds within the radius whose light shows CF4 >= 1 PAL or CFC-11 (truth;
 --             sim/tools/loop_minds.ail's lensable test)
--- `gate` checks lab_source.mindsPossible against full population on the catalogue's FGK dwarfs
--- within 100 ly: every star with a world that ever holds minds passes, and only those.
+-- `gate` checks lab_source.mindsPossibleWith against full population (with archive planets) on
+-- the catalogue's FGK dwarfs within 100 ly: every star with a world that ever holds minds passes, and only those.
 
-import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, fgkRowsWithin, catalogueRadiusLy)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, withPlanets, fgkRowsWithin, catalogueRadiusLy)
 import stapledons/sim/loop/types (Setup, canonSetup)
 import stapledons/sim/loop/state (GameState, Phase, Council, Survey, InFlight, origin)
 import stapledons/sim/loop/step (newGame, stepKey)
@@ -21,15 +21,16 @@ import stapledons/sim/loop/actions (sweepPresets, sweepPlanOf, SweepPreset)
 import stapledons/sim/loop/truth (Truth, newTruthIn, lensSweep, sweepCensus)
 import stapledons/sim/loop/lens (darkLensRate, lensSettleYears)
 import stapledons/sim/loop/stars (catalogueStarAges)
-import stapledons/sim/lab_source (mindsPossible, makeAgedCoreSource, queryStopTargets)
+import stapledons/sim/census (observedFor)
+import stapledons/sim/lab_source (mindsPossibleWith, makeAgedCoreSource, queryStopTargets)
 import stapledons/sim/evidence (Target, technoAt)
 import stapledons/sim/worlds_model (StarRow)
 import pkg/sunholo/relativity/medium (julianYearS)
 import pkg/sunholo/worlds/history (History, Technological, stateAt)
 import pkg/sunholo/worlds/dial (zeroDial)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/fs (readFile, readFileRaw)
-import std/io (println)
+import std/fs (fileExists, readFile, readFileRaw)
+import std/io (println, eprintln, exit)
 import std/list (map, filter, flatMap, foldl, length, range, any, find, sortBy)
 import std/math (intToFloat, floatToInt)
 import std/option (Option, Some, None)
@@ -91,9 +92,9 @@ pure func gateCheck(cat: Catalogue, a: Args) -> string = {
   let ages = catalogueStarAges();
   join("\n", map(\seed. {
     let tr = newTruthIn(seed, { canonSetup("standard") | universe: a.universe }, cat);
-    let full = queryStopTargets(makeAgedCoreSource(rows, [], None, ages), seed, tr.wParams, Some(zeroDial()), origin(), 100.0, 100.0, 0.0, []);
+    let full = queryStopTargets(makeAgedCoreSource(rows, cat.planetList, None, ages), seed, tr.wParams, Some(zeroDial()), origin(), 100.0, 100.0, 0.0, []);
     let minded = foldl(\acc t. match t.history.mind { Some(_) => if any(\h. h == t.host, acc) then acc else t.host :: acc, None => acc }, [], full);
-    let passed = map(\r. r.id, filter(\r. mindsPossible(seed, tr.wParams, ages, r), rows));
+    let passed = map(\r. r.id, filter(\r. mindsPossibleWith(seed, tr.wParams, ages, r, observedFor(cat.planets, r.id)), rows));
     let missed = filter(\h. not any(\p. p == h, passed), minded);
     let extra = filter(\p. not any(\h. h == p, minded), passed);
     "gate seed ${show(seed)}: ${show(length(rows))} FGK stars, ${show(length(minded))} with minds, gate passes ${show(length(passed))}; missed ${show(length(missed))}, extra ${show(length(extra))}"
@@ -101,20 +102,29 @@ pure func gateCheck(cat: Catalogue, a: Args) -> string = {
 }
 
 func loadCatalogue() -> Option[Catalogue] ! {FS} =
-  match readFileRaw("data/starmap/reach_100pc.bin") {
+  if not (fileExists("data/starmap/reach_100pc.bin") && fileExists("data/starmap/reach_100pc.json")
+    && fileExists("data/starmap/stars.json") && fileExists("data/starmap/names.json")
+    && fileExists("data/planets/exoplanets.json")) then None
+  else match readFileRaw("data/starmap/reach_100pc.bin") {
     Err(_) => None,
-    Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
-      Err(_) => None,
-      Ok(cat) => Some(cat)
+    Ok(raw) => {
+      let starsJson = readFile("data/starmap/stars.json");
+      match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), starsJson, readFile("data/starmap/names.json")) {
+        Err(_) => None,
+        Ok(cat) => match withPlanets(cat, readFile("data/planets/exoplanets.json"), starsJson) {
+          Err(_) => None,
+          Ok(cat4) => Some(cat4)
+        }
+      }
     }
   }
 
 export func main(a: Args) -> () ! {IO, FS} = match loadCatalogue() {
-  None => println("loop_sweep_real: the starmap assets are missing (make starmap-assets)"),
+  None => { eprintln("loop_sweep_real: starmap or exoplanets snapshot asset missing or invalid (make starmap-assets; data/planets/exoplanets.json)"); exit(1) },
   Some(cat) => println(measure(cat, a))
 }
 
 export func gate(a: Args) -> () ! {IO, FS} = match loadCatalogue() {
-  None => println("loop_sweep_real: the starmap assets are missing (make starmap-assets)"),
+  None => { eprintln("loop_sweep_real: starmap or exoplanets snapshot asset missing or invalid (make starmap-assets; data/planets/exoplanets.json)"); exit(1) },
   Some(cat) => println(gateCheck(cat, a))
 }

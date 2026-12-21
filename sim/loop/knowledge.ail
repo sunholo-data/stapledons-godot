@@ -338,7 +338,7 @@ pure func lastSegment(world: string) -> string =
 export pure func habitableWorld(world: string) -> bool = not startsWith(lastSegment(world), "sag13-")
 
 -- Published-uninhabitable measured planets are sterile in the ship's prior (M4, D-68);
--- otherwise the slot rule holds. Empty on old catalogue ids.
+-- otherwise the slot rule holds. Empty on embedded.
 export pure func habitableIn(k: Knowledge, world: string) -> bool =
   not member(k.uninhabitable, world) && habitableWorld(world)
 
