@@ -75,7 +75,7 @@ func _initialize() -> void:
 		# Accepted voyages.
 		var c := journey(); reads(c)
 		check(c.errors(recording(), world("Sol")).is_empty(), "complete voyage with prologue accepted")
-		check(c.errors(recording(2, 1, 0, 0, {}, "sol"), world("Sol")).is_empty(), "complete voyage without prologue scenario accepted")
+		check(c.errors(recording(2, 1, 0, 0, {}, "sol"), world("Sol")).has("completion must start in the escape prologue"), "complete voyage that never opened the prologue rejected")
 		# Rejected commit/prologue shapes.
 		check(c.errors(recording(3), world("Sol")).has("completion exactly two player commits"), "extra player commit rejected")
 		check(c.errors(recording(1), world("Sol")).has("completion exactly two player commits"), "missing player commit rejected")

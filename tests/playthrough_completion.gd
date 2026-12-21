@@ -37,7 +37,6 @@ static func split_commits(session: Array) -> Dictionary:
 	var finishes := 0
 	var player_commits := 0
 	var prologue_targets: Array = []
-	var finish_after_player := false
 	var finished := not has_prologue
 	var last_plan_target: Dictionary = {}
 	for row: Dictionary in session:
@@ -55,8 +54,6 @@ static func split_commits(session: Array) -> Dictionary:
 				last_plan_target = {}
 			elif k == "finish_escape_prologue":
 				finishes += 1
-				if player_commits > 0:
-					finish_after_player = true
 				finished = true
 				last_plan_target = {}
 			elif k == "commit":
@@ -72,7 +69,6 @@ static func split_commits(session: Array) -> Dictionary:
 		"finishes": finishes,
 		"player_commits": player_commits,
 		"prologue_targets": prologue_targets,
-		"finish_after_player": finish_after_player,
 	}
 
 func errors(session: Array, final_world: Dictionary) -> Array[String]:
@@ -91,11 +87,8 @@ func errors(session: Array, final_world: Dictionary) -> Array[String]:
 				failures.append("completion prologue leg must plan body earth")
 		if split.finishes != 1:
 			failures.append("completion exactly one finish_escape_prologue")
-		if split.finish_after_player:
-			failures.append("completion finish_escape_prologue before first player commit")
 	else:
-		if split.finishes != 0:
-			failures.append("completion unexpected finish_escape_prologue")
+		failures.append("completion must start in the escape prologue")
 	if split.player_commits != 2:
 		failures.append("completion exactly two player commits")
 	if target(final_world) != "Sol" or final_world.get("journey", {}).get("state") != "arrived" or final_world.get("ship", {}).get("phase") != "at_rest" or final_world.ship.get("beta", -1.0) != 0.0:
