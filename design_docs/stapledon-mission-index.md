@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 202 | 2026-12-21 | LL-19 exposure report PROGRESS: design, plan, oracle (X1) and leakage rules (X2a) on draft #573. Sonnet 88/100, CI 3/3 [PRODUCT] |
 | 201 | 2026-12-21 | LL-21 M3b LANDED on play (#572, 2e1d242e). Retired skies now fail before picture or voice setup, and survey tools use the game’s planet archive. So... |
 | 198 | 2026-12-20 | LL-21 M3b part 1 (S1–S5: every chart check on `reach-100pc-4` or `embedded`) LANDED (PR #571 merged into `play/loop-lab` as `f47f0078`, CI green): ... |
 | 197 | 2026-12-20 | 7cd (D-232 B: the loop-lab suites leave main's nightly) LANDED (PR #569 merged into `main` as `7d344f17`, CI green): main's nightly launcher now as... |

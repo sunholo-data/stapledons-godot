@@ -89,11 +89,11 @@ Earlier STATUS and queue entries below retain their historical context.
 The newest 3 STATUS stamps live here; older ones move to
 `stapledon-mission-status-archive.md`.
 
+## STATUS 2026-12-21 — ITERATION 202: LL-19 exposure report in progress on draft #573 (`244dfafd`): design (Opus, two quorum rounds plus carve-out [C202]), plan (Kimi, 6 milestones), X1 independent Python oracle (13/13 rows) and X2a radio leakage with the integration-aware rule t_req = t_look·(10/S)² (9/9 strict VM and interpreter, play-quick 117 ok). Judge Sonnet **88 PASS**, no blockers. Next X0 (`sunholo/observe` 0.12.0), then X2b with the EX-5 TV-end pin and the oracle radar dwell aligned to `typicalRadarOnS()`. Clause map: 1 MET, 2 MET, 3 MET, 4 UNMET (AC12: O3 on #511 waits on your dev-build OK; #511 unchanged at `4d87f9c5`), 5 ongoing.
+
 ## STATUS 2026-12-21 — ITERATION 201: LL-21 M3b LANDED on play (#572, `2e1d242e`, CI 3/3, independent judge 93/100). All eight catalogue slices are complete. The survey uses the game’s planet archive and bad sky names stop before asset setup. Next LL-19. M3a waits for Tern #570. AC12 still needs the O3 dev-build check on #511.
 
 ## STATUS 2026-12-20 — ITERATION 198: LL-21 M3b part 1 LANDED: **#571 is merged into `play/loop-lab` (`f47f0078`): every chart check now runs on the two catalogues D-224 keeps, `reach-100pc-4` and `embedded`.** Five checks that pinned the retired M1–M3 catalogue rules are deleted (RG-8, CC-12, EX-1, CC-1, EX-3-game), and about 40 move to the hydrated `-4` fixture, with expected values derived from independent inputs. The change is test-only (`chart_test.ail`, +373/−626). The fingerprint, the kernel version and every golden are unchanged. M3a (`destRank`) is held: the attended Tern round 2 and five unpushed swarm branches edit the same View and screen files. S6–S8 (probes, OR-16, the predicate fold) are next. Planner codex Astra (eight-slice plan). Executor agy Neon built S1, then its 10-minute no-output watchdog ended the run (FLAG, harness ticket); codex Sol built S2–S5 while the controller ran `play-quick` in a second clone. Judge Sonnet **90 PASS**, 5/5 own drills killed. Metered $0 of $5. Clause map: 1 MET, 2 MET, 3 MET, 4 UNMET (AC12: O3 on #511 waits on your dev-build OK; #511 unchanged at `4d87f9c5`; nothing routable moves it), 5 ongoing.
-
-## STATUS 2026-12-20 — ITERATION 197: 7cd LANDED: **#569 is merged into `main` (`7d344f17`, CI green): main's nightly no longer runs the loop-lab suites (D-232 B).** The nightly launcher asks `make test` for `LOOP_SUITES=off`, which drops make test's eight loop targets and `sim/loop/` from `make sim`; a guard fails the night if one comes back. `ci-fast`, `make test` by hand, release CI and `play/loop-lab` keep every loop suite (closures byte-identical), and the 9,000 s bound stays. Measured: `make sim`'s package test 1,630 s → 1,252 s with the 921 non-loop tests identical, plus the 347 s of loop targets; the first trimmed night (A10) is read next. Designer Opus (quorum blocked twice, both on real defects; revision 2 moved the switch into the launcher), planner codex Astra, executor agy Neon (one run; found a macOS `mktemp` defect), judge Sonnet **90 PASS**, 17/17 drills killed. Metered about $0.05 of $5. Clause map: 1 MET, 2 MET, 3 MET, 4 UNMET (AC12: O3 on #511 waits on your dev-build OK; nothing routable moves it), 5 ongoing.
 
 ## Decision ledger
 
@@ -296,7 +296,7 @@ milestones are reached (design doc open questions 1 and 4).
 ## CURRENT GOAL
 
 1. **Iteration 0 (definition):** done. Mark ratified the bar and armed the loop
-   (D-1, 2026-09-28); the latest recorded iteration is 201 (the log/index distinguish landed and parked work).
+   (D-1, 2026-09-28); the latest recorded iteration is 202 (the log/index distinguish landed and parked work).
 2. **Now:** work the queue, one sprint-sized item per iteration, through
    design doc → sprint plan → execute → evaluate.
 
@@ -504,6 +504,8 @@ Backlog (iteration 94, L4 M1b, evals `eval_R1-RIG-TEST-SPEED_M1b_round_{1,2}_son
 Backlog (iteration 90, row 7ae, evals `eval_R1-7AE-BRIDGE-OPERATOR-CONTACT_round_1_{sonnet,minimax-m3}.json`, non-blocking): a stale `asset-pins.json` `layout_sha256` is caught by no gate (Sonnet M5; controller confirmed the only `layout_sha256` readers are the level greybox manifests); a standalone `--selftest` of the drill runner needs a Godot `import` first on a fresh clone (the make target imports); 7 of the 56 checks have no dedicated kill drill (MiniMax); the runner leaves an empty mktemp dir on its two early HARNESS exits, and `jedit()` re-prints the whole record; the design AC6 cell says `mk/captain-anim.mk` +6/−1 (actual +5/−1, as D10 says) and V28/AC10 54/2 belongs to the revision-1 record (the A record gives 52/4; controller ruling in the MS1 commit and sprint JSON). MiniMax M6 (drop `git diff --quiet` from `restore()`) refuted by the controller: `--selftest` rc 1 on the `noop` fault. Follow-ups 7ae-c (comms contact), 7ae-g (path-to-targeted-gates map) and OQ-2 (lean follows the desk, visible) stay deferred.
 
 ## Queue (top = next; tags: [NEXT] [IN-SPRINT] [PARKED] [LANDED] [RULED OUT])
+
+LL-19. [IN-SPRINT iteration 202, 2/6] **Loop exposure report** on draft #573 (`mission/stapledon-iter202-ll19`, base `play/loop-lab`): design `design_docs/planned/r3/loop-exposure-report.md`, plan `loop-exposure-report-sprint.md`, sprint `R3-LOOP-EXPOSURE-REPORT`. X1 oracle and X2a radio leakage built and judged (Sonnet 88). Remaining: X0 `sunholo/observe` 0.12.0 (photonRateMono, airyFirstNullRad, OB-245..249; publish and pin), X2b optical and ship plans (first pin EX-5's TV shell end and align the oracle's `RADAR_ON_S` 217.6 with `typicalRadarOnS()` 217.581283), X3 tool and Make targets (firewall control 63→64), X4 12-seed run and Finding. Executor note: stage the locked registry in the slot's `runtime/cache/registry` and export `AILANG_PACKAGE_ROOT` for agy.
 
 LL-21. [M3b LANDED iteration 201, 8/8] #571 and #572 on `play/loop-lab` through `2e1d242e` retire the old skies under D-224. [M3a PARKED] Resume destination ordering after Tern #570 lands or Mark releases the overlap. Next W5 item is LL-19 per main’s loop-lab roadmap.
 
