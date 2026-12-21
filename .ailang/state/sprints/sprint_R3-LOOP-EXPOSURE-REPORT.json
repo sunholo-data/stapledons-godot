@@ -1,0 +1,785 @@
+{
+  "sprint_id": "R3-LOOP-EXPOSURE-REPORT",
+  "design_doc": "design_docs/planned/r3/loop-exposure-report.md",
+  "sprint_plan": "design_docs/planned/r3/loop-exposure-report-sprint.md",
+  "charter_row": "LL-19",
+  "iteration": 202,
+  "status": "completed",
+  "root": "/Users/voightkampff/.ailang-slots/stapledons-godot/stapledon/plan-1",
+  "branch": "mission/stapledon-iter202-ll19",
+  "base": "2e1d242e",
+  "design_head": "de88d1d04de9dbf36b711a67192fbdac46666306",
+  "pr_target": "play/loop-lab",
+  "ailang": "/Users/voightkampff/.ailang-slots/stapledons-godot/stapledon/plan-1/runtime/bin/ailang",
+  "environment": "R=$(git rev-parse --show-toplevel); cd \"$R\"; export AILANG=\"$R/runtime/bin/ailang\"",
+  "rulings": [
+    "D-68",
+    "D-185",
+    "D-219",
+    "D-221",
+    "D-224",
+    "D-218"
+  ],
+  "syntax": {
+    "ailang_version": "v1.0.0",
+    "ailang_commit": "32083c8 recorded by the design/prior pin, not revalidated at planning",
+    "prompt_version_loaded": "not loaded: runtime/bin/ailang absent at planning [P1]; load the pinned teaching prompt before executing AILANG",
+    "showcase_module": false,
+    "contracts": "include for observe link.photonRateMono: all inputs > 0 and throughput <= 1; no other new verified runtime contract specified",
+    "effects": "sim/exposure.ail remains pure; only sim/tools/loop_exposure.ail main/summary carry ! {IO, FS}",
+    "inline_tests": "include EX-1..EX-11, EX-15 and EX-16 as 13 named tests in sim/exposure_test.ail; OB-245..OB-249 in the package; EX-12..EX-14 are tool acceptance and EX-14b is the existing chart test"
+  },
+  "executor": {
+    "model": "controller-assigned",
+    "interface": "controller-assigned",
+    "watchdog": "Every individual executor shell command has a hard 400-second alarm. A timeout blocks the milestone; never drop a seed, ball, row or tolerance.",
+    "runs_allowed": 6,
+    "assigned_milestones": [
+      "X0",
+      "X1",
+      "X2a",
+      "X2b",
+      "X3",
+      "X4"
+    ],
+    "first_batch": "X0 parallel X1, then X2a in the same first batch immediately after X1; neither X1 nor X2a waits for X0. X2b waits for both X0 and X2a.",
+    "forbidden_gates": [
+      "make play-quick",
+      "make loop-replay-test",
+      "default or full 12-seed make loop-exposure, including make -j4 loop-exposure",
+      "make loop-test",
+      "make loop-parity",
+      "make test",
+      "make loop-tui-test",
+      "make strict",
+      "make parity",
+      "make deps",
+      "package publish"
+    ],
+    "git": "No git writes. The controller commits green slices and performs the package publish/pin handoff.",
+    "scratch": ".godot/tmp only; no /tmp, background process, GPU/window, live service or new CI/nightly entry"
+  },
+  "runs": [
+    {
+      "run": "A0",
+      "milestones": [
+        "X0"
+      ],
+      "planned_loc": 110,
+      "estimate_min": 25,
+      "work": "Package tests and two functions; controller publishes, pins and locks",
+      "gates": [
+        "package ailang test and ailang pkg quality, each under 400 s",
+        "controller: publish, AC2, AC3 and make play-quick"
+      ]
+    },
+    {
+      "run": "A1",
+      "milestones": [
+        "X1"
+      ],
+      "planned_loc": 240,
+      "estimate_min": 40,
+      "work": "Independent oracle, parallel with A0",
+      "gates": [
+        "python3 tools/loop_exposure_ref.py --check && make python-guard"
+      ]
+    },
+    {
+      "run": "A2",
+      "milestones": [
+        "X2a"
+      ],
+      "planned_loc": 240,
+      "estimate_min": 40,
+      "work": "Pure leakage and overlap core after X1 only",
+      "gates": [
+        "strict and interpreter exposure_test.ail, identical 9/9, each under 400 s"
+      ]
+    },
+    {
+      "run": "C",
+      "milestones": [
+        "X2b"
+      ],
+      "planned_loc": 230,
+      "estimate_min": 35,
+      "work": "Scripted voyage and optical emissions after X0 and X2a",
+      "gates": [
+        "strict and interpreter exposure_test.ail, identical 13/13, each under 400 s"
+      ]
+    },
+    {
+      "run": "D",
+      "milestones": [
+        "X3"
+      ],
+      "planned_loc": 240,
+      "estimate_min": 65,
+      "work": "Measured-truth tool, deterministic dump, checks, make and firewall",
+      "gates": [
+        "AC7-AC11 and AC14, seed 7 only, every shell command under 400 s",
+        "controller: AC12 and unchanged-outcome regressions"
+      ]
+    },
+    {
+      "run": "E",
+      "milestones": [
+        "X4"
+      ],
+      "planned_loc": 40,
+      "estimate_min": 15,
+      "work": "Measured finding and changelog after controller's full report",
+      "gates": [
+        "git diff --check and Finding placeholder check",
+        "controller: AC13 full 12-seed report and all oracle dumps"
+      ]
+    }
+  ],
+  "velocity": {
+    "estimated_days": 1,
+    "estimated_total_loc": 1100,
+    "design_estimated_loc": 1070,
+    "design_scope": "Use the sub-milestone sum 110 + 240 + 240 + 230 + 240 + 40 = 1100; the design's earlier 1070/five-milestone prose is inconsistent with its six-row table.",
+    "estimated_total_min": 220,
+    "controller_time_additional": true,
+    "baseline": {
+      "LL-18": "565 planned LOC in 7 slices; landed merge diff 754 insertions and 65 deletions in 8 files (1.33x planned insertions).",
+      "LL-21-M3b": "1147 planned LOC, 217 executor minutes, 8 slices; implemented and all milestones passed. First landing was deletion-heavy: 373 insertions and 626 deletions.",
+      "calibration": "Six focused slices of at most 240 planned LOC; 220 serial executor minutes, with publish/replay/parity/full-suite/12-seed time additional for the controller."
+    }
+  },
+  "registry_reuse": [
+    {
+      "milestone": "X0",
+      "package": "sunholo/observe",
+      "action": "contribute",
+      "reason": "Add the missing monochromatic photon rate and Airy first-null helper as 0.12.0; controller publishes under standing approval."
+    },
+    {
+      "milestone": "X1",
+      "package": "none",
+      "action": "none",
+      "reason": "Independent Python arithmetic must not call the implementation it checks."
+    },
+    {
+      "milestone": "X2a",
+      "package": "sunholo/observe 0.11.0 plus existing sim/evidence and sim/data/detect",
+      "action": "depend",
+      "reason": "Leakage uses existing exported functions only and does not need X0."
+    },
+    {
+      "milestone": "X2b",
+      "package": "sunholo/observe 0.12.0",
+      "action": "depend",
+      "reason": "Use photonRateMono and existing photon/lightcone/ladder functions; existing earth_link builds the voyage."
+    },
+    {
+      "milestone": "X3",
+      "package": "existing measured truth, catalogue and cell APIs",
+      "action": "depend",
+      "reason": "Consume Measured.radio/GateStar.spans and cellCandidatesShellAged; no new truth export."
+    },
+    {
+      "milestone": "X4",
+      "package": "none",
+      "action": "none",
+      "reason": "Run the report, independently verify dumps and record measurements."
+    }
+  ],
+  "test_protocol": {
+    "named_rows": 13,
+    "row_ids": [
+      "EX-1",
+      "EX-2",
+      "EX-3",
+      "EX-4",
+      "EX-5",
+      "EX-6",
+      "EX-7",
+      "EX-8",
+      "EX-9",
+      "EX-10",
+      "EX-11",
+      "EX-15",
+      "EX-16"
+    ],
+    "package_rows": [
+      "OB-245",
+      "OB-246",
+      "OB-247",
+      "OB-248",
+      "OB-249"
+    ],
+    "tool_rows": [
+      "EX-12",
+      "EX-13",
+      "EX-14",
+      "EX-14b"
+    ],
+    "red_first_rule": "Write each milestone's named tests/check commands first and capture intended red before its implementation. Missing symbol/target is valid only for initial red. The generic R5 control and existing EX-14b are regression pins and may be green on the parent.",
+    "mutation_rule": "Plant one compiling production mutation at a time; require the named behavioural row/command to fail, restore by hand from scratch and rerun green. Compile errors, timeouts and unrelated failures are not kills. X4 owns acceptance of the summary/aggregation production path built in X3 and mutates that path; its copied-JSON perturbation is additionally labelled as a data control.",
+    "runtime_budget": "Every executor command is wrapped in perl's 400-second alarm. Timeout means blocked/passes false; controller gates have no executor substitution."
+  },
+  "acceptance_commands": {
+    "AC1": {
+      "commands": [
+        "cd \"$PKG/packages/observe\" && $AILANG test",
+        "cd \"$PKG/packages/observe\" && $AILANG pkg quality",
+        "cd \"$PKG/packages/observe\" && git diff --name-only --relative \"$PKG_BASE\" -- ."
+      ],
+      "runner": "executor runs tests/quality under 400 s each; controller audits the diff and publishes",
+      "expected": "All tests pass, 0 quality gates, and only link.ail, link_test.ail, CHANGELOG.md, ailang.toml and _smoke.ail differ."
+    },
+    "AC2": {
+      "commands": [
+        "grep -n '\"sunholo/observe\" = \"0.12.0\"' sim/ailang.toml && $AILANG check --package sim"
+      ],
+      "runner": "controller after publish/pin",
+      "expected": "One pin line and exit 0."
+    },
+    "AC3": {
+      "commands": [
+        "make deps"
+      ],
+      "runner": "controller only; recipe includes git checkout restoration",
+      "expected": "Exit 0; committed sim/ailang.lock reproducible, ignoring generated_at."
+    },
+    "AC4": {
+      "commands": [
+        "python3 tools/loop_exposure_ref.py --check && make python-guard"
+      ],
+      "runner": "executor under 400 s",
+      "expected": "loop-exposure-ref: 13/13 rows ok; guard passes."
+    },
+    "AC5": {
+      "commands": [
+        "cd sim && $AILANG test --strict-bytecode exposure_test.ail && $AILANG test exposure_test.ail"
+      ],
+      "runner": "executor under 400 s; 9/9 at X2a boundary and 13/13 at X2b/final",
+      "expected": "Both engines exit 0 with identical pass counts and zero failures."
+    },
+    "AC6": {
+      "commands": [
+        "cd sim && $AILANG test --strict-bytecode exposure_test.ail"
+      ],
+      "runner": "executor under 400 s; included in AC5",
+      "expected": "Strict bytecode exits 0 with no evaluator fallback."
+    },
+    "AC7": {
+      "commands": [
+        "mkdir -p .godot/tmp/ll19-ac7 && make loop-exposure EXPOSURE_SEEDS=7 && cp .godot/tmp/loop-exposure/seed-7.txt .godot/tmp/ll19-ac7/seed-7.txt && cp .godot/tmp/loop-exposure/seed-7.json .godot/tmp/ll19-ac7/seed-7.json && make loop-exposure EXPOSURE_SEEDS=7 && cmp .godot/tmp/ll19-ac7/seed-7.txt .godot/tmp/loop-exposure/seed-7.txt && cmp .godot/tmp/ll19-ac7/seed-7.json .godot/tmp/loop-exposure/seed-7.json"
+      ],
+      "runner": "executor under 400 s; sandbox-safe form of the design command plus the JSON cmp required by EX-12",
+      "expected": "Both runs succeed and both cmp commands are silent."
+    },
+    "AC8": {
+      "commands": [
+        "python3 tools/loop_exposure_ref.py --dump .godot/tmp/loop-exposure/seed-7.json"
+      ],
+      "runner": "executor under 400 s",
+      "expected": "loop-exposure-ref: seed 7 all <n> rows agree, with n > 0."
+    },
+    "AC9": {
+      "commands": [
+        "make loop-exposure EXPOSURE_SEEDS=7 EXPOSURE_CHECKS=1",
+        "rc=0; make loop-exposure EXPOSURE_SEEDS=7 EXPOSURE_CHECKS=drop1 > .godot/tmp/ll19-drop1.log 2>&1 || rc=$?; cat .godot/tmp/ll19-drop1.log; test \"$rc\" -ne 0 && grep -F 'EX-14 missing=1' .godot/tmp/ll19-drop1.log"
+      ],
+      "runner": "executor, separately under 400 s each",
+      "expected": "Normal prints EX-13 balls=3 missing=0 and EX-14 missing=0 extra=0 mismatched=0. drop1 prints EX-14 missing=1 and returns nonzero."
+    },
+    "AC10": {
+      "commands": [
+        "make loop-firewall"
+      ],
+      "runner": "executor under 400 s",
+      "expected": "PASS with 64 controls caught (63 measured baseline plus the exposure R5 control)."
+    },
+    "AC11": {
+      "commands": [
+        "git diff --stat origin/play/loop-lab -- sim/loop sim/earth_link.ail sim/evidence.ail sim/data sim/cells.ail sim/lab_source.ail playtests",
+        "git diff --exit-code 2e1d242e -- sim/loop sim/earth_link.ail sim/evidence.ail sim/data sim/cells.ail sim/lab_source.ail playtests tests/fixtures/loop"
+      ],
+      "runner": "executor, read-only",
+      "expected": "Empty stat and empty exit-0 diff. No frozen path is written to observe this criterion."
+    },
+    "AC12": {
+      "commands": [
+        "make play-quick",
+        "AILANG=\"$AILANG\" make loop-replay-test loop-firewall"
+      ],
+      "runner": "controller only; executor separately runs AC10 firewall",
+      "expected": "Green; replay and play behavior unchanged."
+    },
+    "AC13": {
+      "commands": [
+        "make -j4 loop-exposure",
+        "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do python3 tools/loop_exposure_ref.py --dump \".godot/tmp/loop-exposure/seed-$n.json\" || exit 1; done"
+      ],
+      "runner": "controller only; full 12 seeds and every oracle dump",
+      "expected": "Summary has 12 seed rows and the sum, every dump agrees, and the design Finding contains the measured table."
+    },
+    "AC14": {
+      "commands": [
+        "AILANG=\"$AILANG\" make loop-chart-test"
+      ],
+      "runner": "executor under 400 s; controller repeats in closeout if desired",
+      "expected": "All chart tests pass, including EX-6 the gate (EX-14b)."
+    }
+  },
+  "controller_post_slice": {
+    "X0": "Publish sunholo/observe 0.12.0 under standing approval; pin sim/ailang.toml, install/lock, commit sim/ailang.lock, run AC2/AC3 and make play-quick. Executor only writes/tests package code.",
+    "X3": "Run AC12, then controller-only make loop-tui-test, make strict, make parity, make loop-test, make loop-parity and make test; preserve fixed-SHA empty diffs.",
+    "X4": "Run make -j4 loop-exposure and every AC13 oracle dump, apply the two scratch-data negative controls, record times/counts, then GitHub fast tier and independent generator-not-judge evaluation."
+  },
+  "plan_time_verification": {
+    "P1": {
+      "command": "pwd; git log --oneline -3; git log -1 --format='%H %s' -- design_docs/planned/r3/loop-exposure-report.md; if [ -x runtime/bin/ailang ]; then runtime/bin/ailang --version; else echo 'runtime/bin/ailang: MISSING'; fi",
+      "observed": "Root is the stated plan-1 worktree; HEAD/design head de88d1d04de9dbf36b711a67192fbdac46666306; runtime/bin/ailang MISSING. No AILANG or prompt command ran."
+    },
+    "P2": {
+      "command": "git rev-parse --short origin/play/loop-lab; git merge-base --is-ancestor 2e1d242e HEAD",
+      "observed": "origin/play/loop-lab is 2e1d242e and is an ancestor of HEAD (rc 0)."
+    },
+    "P3": {
+      "command": "for f in sim/exposure.ail sim/exposure_test.ail sim/tools/loop_exposure.ail tools/loop_exposure_ref.py; do if [ -e \"$f\" ]; then echo \"PRESENT $f\"; else echo \"ABSENT $f\"; fi; done; for f in sim/evidence.ail sim/loop/chart_test.ail sim/tools/loop_minds.ail tools/rng_ref.py; do test -f \"$f\" && echo \"CONTROL present $f\" || echo \"CONTROL MISSING $f\"; done",
+      "observed": "All four new paths absent; all controls present."
+    },
+    "P4": {
+      "command": "git grep -n -E '^(loop-exposure|loop-exposure-seed-|loop-firewall|play-quick|loop-replay-test|loop-test|loop-parity|loop-chart-test|deps|python-guard|test)(:|[[:space:]]*:)' -- Makefile 'mk/*.mk'",
+      "observed": "No exposure target; positive controls found loop-test, loop-parity, loop-replay-test, loop-firewall, play-quick, loop-chart-test, deps and python-guard."
+    },
+    "P5": {
+      "command": "git grep -n -A4 -E '^(deps|python-guard):' -- Makefile",
+      "observed": "deps lines 80-83 lock and git-diff lockfiles, then git checkout -q restores them; python-guard runs tools/python_guard.sh."
+    },
+    "P6": {
+      "command": "O=$HOME/.ailang/cache/registry/sunholo/observe/0.11.0; ls \"$O\"; test -d $HOME/dev/sunholo-data/ailang-packages/packages/observe; git -C $HOME/dev/sunholo-data/ailang-packages show origin/main:packages/observe/ailang.toml | grep version",
+      "observed": "Registry source and five edit files present; worktree packages/observe absent; fetched origin/main manifest is stale 0.2.2."
+    },
+    "P7": {
+      "command": "O=$HOME/.ailang/cache/registry/sunholo/observe/0.11.0; grep -n -E '^export (pure )?func (referenceDishAreaM2|referenceTsysK|largeArrayAreaM2|fluxWm2|linkSnr|integratedSnr|reachM|eirpFromErpW)|^version|^\\[release\\]|^kind' \"$O/link.ail\" \"$O/ailang.toml\"",
+      "observed": "Radio helpers/receiver constants exported; version 0.11.0 and release kind feature present."
+    },
+    "P8": {
+      "command": "O=$HOME/.ailang/cache/registry/sunholo/observe/0.11.0; grep -l -E 'photonRateMono|airyFirstNullRad' \"$O\"/*.ail | wc -l; grep -n -E '^export pure func (photonRate|darkRate|snr|timeToSnrS|referenceInstrument|resolutionElement|sunBlackbody)' \"$O/photon.ail\"; grep -ho 'OB-[0-9]*' \"$O\"/*_test.ail | sed 's/OB-//' | sort -n | tail -1; grep -n 'OB-127' \"$O/ladder_test.ail\"",
+      "observed": "Zero mono/Airy files; existing photon functions found; maximum OB-244."
+    },
+    "P9": {
+      "command": "git grep -n -E 'sunholo/(observe|relativity)|tools/(rng_ref|loop_exposure_ref)\\.py' -- sim/ailang.toml tools/python-allowlist.txt",
+      "observed": "sim/ailang.toml pins observe 0.11.0/relativity 0.15.0; tools/rng_ref.py oracle control present and exposure oracle absent."
+    },
+    "P10": {
+      "command": "git grep -n -E '^export (pure )?func (referenceDish|largeArray|radarLeak|tvLeak|shipSuite|radarProgrammesPerWorld|leakSnr|leakReachLy|referenceTelescope)|^export type (Receiver|Leak)' -- sim/data/detect.ail; git grep -n -E '^export pure func (radarOnS|radarCrossingChance|radarReachLy|radarHintReachLy|tvReachLy|radioRestReachLy|radarCrossingSnr|tvLookSnr|narrowbandThreshold)|^pure func (radarCrossing|tvOver)' -- sim/evidence.ail",
+      "observed": "Required receivers/leaks/suite exist; radarCrossing/tvOver private; radarCrossingSnr/tvLookSnr exported at 440/441."
+    },
+    "P11": {
+      "command": "git grep -n -E '^export (pure )?func (emptyLink|beamTolRad|atHome|sendPlan|beamFrom|aimAt)' -- sim/earth_link.ail; O=$HOME/.ailang/cache/registry/sunholo/observe/0.11.0; grep -n -E '^export pure func (seenAt|onBeamLine)' \"$O/lightcone.ail\"; grep -n -E '^export pure func (apertureGain|eirpOfW|typicalRadarOnS|areciboRandomLitShare|julianYearS)' \"$O/ladder.ail\"",
+      "observed": "emptyLink, beamTolRad, atHome, sendPlan, beamFrom, aimAt, seenAt, onBeamLine, apertureGain, eirpOfW and julianYearS all found."
+    },
+    "P12": {
+      "command": "git grep -n -E '^export type (Measured|GateStar)|^export pure func (newTruthIn|cellCandidatesShellAged|cellTargetsInBallAged)' -- sim/loop/truth.ail sim/lab_source.ail; git grep -n -A12 'func gateSpansOf' -- sim/loop/truth.ail",
+      "observed": "Required exported types/calls found; gateSpansOf at truth.ail:259 is private, so only Measured.radio and GateStar.spans are consumed."
+    },
+    "P13": {
+      "command": "git grep -n -E 'reach_100pc.bin|measuredCatalogue|withPlanets|newTruthIn|^export (pure )?func main|^func main|^export (pure )?func summary|^func summary' -- sim/tools/loop_chart_probe.ail sim/tools/loop_minds.ail sim/tools/loop_holes.ail; git grep -n -E '^LOOP_RUN|^SCRATCH' -- Makefile mk/loop.mk",
+      "observed": "Loading pattern and ! {IO, FS} main found; LOOP_RUN at mk/loop.mk:5 and SCRATCH .godot/tmp at Makefile:13."
+    },
+    "P14": {
+      "command": "git grep -n -E 'Aldebaran|TRAPPIST-1' -- sim/data/stars.ail; git grep -n -E 'checkEx6|gateSpansForId|popSpansForHost|EX-6 the gate' -- sim/loop/chart_test.ail",
+      "observed": "Aldebaran line 31 and TRAPPIST-1 line 41 with expected ids; existing EX-6 the gate test and hostsOk span comparison found."
+    },
+    "P15": {
+      "command": "git grep -n '^render=' -- tools/loop_firewall.sh; git grep -n -A13 '^r5()' -- tools/loop_firewall.sh; git grep -n -A7 '^control()' -- tools/loop_firewall.sh",
+      "observed": "Generic R5 rejects exposure imports by rendering clients; only a new control is needed."
+    },
+    "P16": {
+      "command": "perl -e 'alarm shift; exec @ARGV' 120 sh tools/loop_firewall.sh .godot/tmp/ll19-plan-firewall",
+      "observed": "PASS, 63 controls caught; post-change expectation 64."
+    },
+    "P17": {
+      "command": "for p in sim/loop sim/earth_link.ail sim/evidence.ail sim/data sim/cells.ail sim/lab_source.ail playtests tests/fixtures/loop; do if [ -e \"$p\" ]; then echo \"present $p\"; else echo \"MISSING $p\"; fi; done; git diff --stat 2e1d242e -- sim/loop sim/earth_link.ail sim/evidence.ail sim/data sim/cells.ail sim/lab_source.ail playtests tests/fixtures/loop",
+      "observed": "Frozen implementation/golden paths present except playtests absent at HEAD; diff empty rc 0."
+    },
+    "P18": {
+      "command": "git grep -n -E 'v1\\.0\\.0' -- .github/workflows Makefile; grep -n '^AILANG_RELEASE' Makefile",
+      "observed": "Version pin v1.0.0 verified; commit 32083c8 not revalidated without binary."
+    },
+    "P19": {
+      "command": "grep -n -E 'YYYY-MM-DD|### Added' changelogs/unreleased/README.md; test ! -e changelogs/unreleased/2026-12-21-loop-exposure-report.md; test -f changelogs/unreleased/README.md",
+      "observed": "Fragment convention verified; 2026-12-21-loop-exposure-report.md absent at planning."
+    },
+    "P20": {
+      "command": "jq -c '{id:.sprint_id,status,total_planned_loc:(.milestones|map(.estimated_loc)|add),minutes:(.milestones|map(.estimate_min)|add),all_passed:(.milestones|all(.passes==true))}' .ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET-M3B.json .ailang/state/sprints/sprint_R3-LOOP-DISH-PHYSICS-REACH.json; git diff --shortstat b71562e9^1 b71562e9^2 -- sim mk tools; git diff --shortstat f47f0078^1 f47f0078^2 -- sim mk tools",
+      "observed": "LL-18 565 planned/754 insertions landed; LL-21 1147 planned/217 minutes/all passed; per-slice shape calibrated accordingly."
+    }
+  },
+  "milestones": [
+    {
+      "id": "X0",
+      "title": "Contribute observe 0.12.0; controller publishes and pins",
+      "run": "A0",
+      "dependencies": [],
+      "files": [
+        "packages/observe/link.ail",
+        "packages/observe/link_test.ail",
+        "packages/observe/CHANGELOG.md",
+        "packages/observe/ailang.toml",
+        "packages/observe/_smoke.ail",
+        "sim/ailang.toml (controller after publish)",
+        "sim/ailang.lock (controller regenerated)"
+      ],
+      "dr_checks": [
+        "OB-245",
+        "OB-246",
+        "OB-247",
+        "OB-248",
+        "OB-249"
+      ],
+      "tests": [
+        "Write OB-245..249 and same-row area/throughput scaling controls first; require missing-function red",
+        "All existing observe tests plus the five rows green",
+        "ailang pkg quality reports 0 gates",
+        "Scoped package diff contains exactly the five permitted files"
+      ],
+      "mutations": {
+        "inverse-square": "Use linear distance in photonRateMono; OB-245/246 and OB-247 must go red",
+        "photon-energy": "Omit lambda/(h*c); OB-245/246 must go red",
+        "throughput": "Ignore throughput; same-row OB-245 non-unit-throughput control must go red",
+        "airy": "Drop the 1.21967 coefficient; OB-248/249 must go red"
+      },
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3"
+      ],
+      "criteria": [
+        "Only the two additive functions and package metadata/tests/smoke change",
+        "Controller publishes under standing approval; executor only writes/tests package code",
+        "Controller pins 0.12.0 and regenerates the lock before AC2/AC3",
+        "make play-quick is controller-only"
+      ],
+      "gates": [
+        "cd \"$PKG/packages/observe\" && perl -e 'alarm shift; exec @ARGV' 400 $AILANG test",
+        "cd \"$PKG/packages/observe\" && perl -e 'alarm shift; exec @ARGV' 400 $AILANG pkg quality",
+        "cd \"$PKG/packages/observe\" && git diff --name-only --relative \"$PKG_BASE\" -- ."
+      ],
+      "estimated_loc": 110,
+      "estimate_min": 25,
+      "snapshot": ".godot/tmp/snap/X0/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T12:45:00+01:00",
+      "completed": "2026-12-21T13:20:00+01:00",
+      "notes": "observe 0.12.0 published (ailang-packages #252, commit 508a71d, content hash sha256:8e604ade…; attested 378/0, no gates). Executor agy gemini-4-neon-high in a clone of ailang-packages (test-first red IMP010, then green; four drills killed). Package ailang test: 494 passed, the same 3 contract-derived microlens property failures as the 0.11.0 base (astrometricPassages_property_5, passagesAt_property_6, expectedFindsWithin_property_8; reported upstream). Smoke OK; linkProbe 64 strict VM = interpreter (9,692 bytes). Judge Sonnet 93 PASS (13 drills killed). Game pin dcfeab6a: AC2 check --package sim 307 ok; AC3 make deps rc 0; make play-quick ok (117 strict checks, 452 s). [I203]"
+    },
+    {
+      "id": "X1",
+      "title": "Independent 13-row Python oracle and dump recomputation",
+      "run": "A1",
+      "dependencies": [],
+      "files": [
+        "tools/loop_exposure_ref.py",
+        "tools/python-allowlist.txt"
+      ],
+      "dr_checks": [
+        "EX-1",
+        "EX-2",
+        "EX-3",
+        "EX-4",
+        "EX-5",
+        "EX-6",
+        "EX-7",
+        "EX-8",
+        "EX-9",
+        "EX-10",
+        "EX-11",
+        "EX-15",
+        "EX-16"
+      ],
+      "tests": [
+        "Write all 13 independent expectations and CLI first, including EX-8's sub-millisecond lit-seconds control; stubs must produce red",
+        "python3 tools/loop_exposure_ref.py --check prints 13/13 rows ok",
+        "Scratch synthetic dump agrees; perturbed copy disagrees before real dump exists",
+        "make python-guard passes with role oracle"
+      ],
+      "mutations": {
+        "integration-scaling": "Linear rather than square-root integration; EX-1..7/15 must go red",
+        "arrival-not-completion": "Return arrival instead of overlap start plus t_req; EX-3/4/5/6/11/15/16 must go red; EX-7/9 tolerances cannot kill this and are not claimed",
+        "span-clipping": "Ignore plan span clipping; EX-16 must go red",
+        "radar-lit-time": "Do not subtract one crossing; EX-8's same-row exact-lit-seconds control must go red"
+      },
+      "acceptance_criteria": [
+        "AC4"
+      ],
+      "criteria": [
+        "Independent radiometer and photon arithmetic, geometry, voyage and integration-aware rule",
+        "No dependency on X0 or AILANG output for expectations",
+        "--dump recomputes every cell; real seed acceptance remains AC8/AC13"
+      ],
+      "gates": [
+        "perl -e 'alarm shift; exec @ARGV' 400 sh -c 'python3 tools/loop_exposure_ref.py --check && make python-guard'"
+      ],
+      "estimated_loc": 240,
+      "estimate_min": 40,
+      "snapshot": ".godot/tmp/snap/X1/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T09:28:08+01:00",
+      "completed": "2026-12-21T09:36:26+01:00",
+      "notes": "Test-first initial red (1/13) then green: loop-exposure-ref: 13/13 rows ok; python-guard: ok (30 allowlisted, 0 awaiting AILANG port; note git ls-files in python_guard.sh hit sandboxed ~/.gitconfig). --dump verified on scratch synthetic dump (4/4 agree) and perturbed copy (1 mismatch). All 4 X1 mutations killed on expected rows and restored green. Snapshot in .godot/tmp/snap/X1/."
+    },
+    {
+      "id": "X2a",
+      "title": "Pure leakage core, overlaps and radar probability",
+      "run": "A2",
+      "dependencies": [
+        "X1"
+      ],
+      "files": [
+        "sim/exposure.ail",
+        "sim/exposure_test.ail"
+      ],
+      "dr_checks": [
+        "EX-1",
+        "EX-2",
+        "EX-3",
+        "EX-4",
+        "EX-5",
+        "EX-6",
+        "EX-7",
+        "EX-8",
+        "EX-15"
+      ],
+      "tests": [
+        "Write EX-1..8 and EX-15 first, with EX-6's short-overlap control and EX-8's exact-lit-seconds control; missing core/symbol red captured",
+        "Strict exposure_test.ail reports 9/9",
+        "Interpreter exposure_test.ail reports the same 9/9",
+        "No truth/history import and no observe 0.12.0 dependency"
+      ],
+      "mutations": {
+        "required-time": "Use linear rather than squared 10/S_full factor; EX-3/4/15 must go red",
+        "span-overlap": "Drop listener-span intersection; EX-5/15 must go red",
+        "whole-crossing": "Remove the whole 217.6 s crossing requirement; EX-6's same-row short-overlap control must go red",
+        "receiver": "Always use dish; EX-4/7 array cases must go red"
+      },
+      "acceptance_criteria": [
+        "AC5 leakage subset at this boundary",
+        "AC6"
+      ],
+      "criteria": [
+        "Depends on X1 only, not X0",
+        "Existing exported evidence radio wrappers and detect reaches only",
+        "Full AC5 remains open until X2b adds four rows"
+      ],
+      "gates": [
+        "cd sim && perl -e 'alarm shift; exec @ARGV' 400 \"$AILANG\" test --strict-bytecode exposure_test.ail",
+        "cd sim && perl -e 'alarm shift; exec @ARGV' 400 \"$AILANG\" test exposure_test.ail"
+      ],
+      "estimated_loc": 240,
+      "estimate_min": 40,
+      "snapshot": ".godot/tmp/snap/X2a/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T09:29:40+01:00",
+      "completed": "2026-12-21T09:53:53+01:00",
+      "notes": "Run 2 with workspace-provisioned AILANG_PACKAGE_ROOT=runtime/cache/registry and AILANG=runtime/bin/ailang (v1.0.0 commit 32083c8; teaching prompt v0.16.21 loaded). Test-first initial red (0/9 failed, missing exposure module) then green: ailang check exposure.ail -> No errors found!; ailang test --strict-bytecode exposure_test.ail -> 9 passed, 0 failed (9/9 VM, 0 fallback); ailang test exposure_test.ail -> 9 passed, 0 failed. All 4 X2a mutations killed cleanly on strict VM (required-time: 3/9; span-overlap: 6/9; whole-crossing: 8/9 EX-6; receiver: 3/9) and restored green; recorded in .godot/tmp/snap/mutations.txt. Findings to note for X3/controller: (1) sunholo/observe/ladder.typicalRadarOnS() evaluates to 217.581283 s (rounds to 217.6 s at 4 sf, OB-127), which passes EX-2/EX-6/EX-7/EX-8 within design tolerances (EX-8 lambda rel_err 8.1e-5, P rel_err 5.6e-5 <= 1e-4), but tools/loop_exposure_ref.py hardcodes rounded RADAR_ON_S=217.6, shifting P(10k) by 3.11e-5 > --dump's 1e-6 tolerance on p_radar_array/p_radar_dish; (2) because sim/ailang.toml is untouched in X2a, sim/exposure_test.ail uses sibling import `import exposure (...)` (since `./exposure` requires stapledons/sim/exposure in sim/ailang.toml [exports].modules); X3 or controller should register stapledons/sim/exposure in sim/ailang.toml [exports] when tools/loop_exposure.ail imports it or before ailang check --package sim. Snapshot copied to .godot/tmp/snap/X2a/."
+    },
+    {
+      "id": "X2b",
+      "title": "Scripted voyage, Earth beam, plans home and Airy sensitivity",
+      "run": "C",
+      "dependencies": [
+        "X0",
+        "X2a"
+      ],
+      "files": [
+        "sim/exposure.ail",
+        "sim/exposure_test.ail"
+      ],
+      "dr_checks": [
+        "EX-9",
+        "EX-10",
+        "EX-11",
+        "EX-16"
+      ],
+      "tests": [
+        "Append EX-9..11 and EX-16 first; require missing optical/voyage red",
+        "Strict exposure_test.ail reports 13/13",
+        "Interpreter exposure_test.ail reports the same 13/13",
+        "All DESIGN values including opticalResolution are named and source-tagged"
+      ],
+      "mutations": {
+        "plan-ray": "Use port rather than Sol-from moved-origin ray; EX-11/16 must go red",
+        "optical-throughput": "Ignore receiver throughput; EX-11/16 must go red",
+        "plan-span": "Integrate after technological span ends; EX-16 must go red",
+        "beam-segment-time": "Replace beamFrom/heard time with t_on=0; EX-9 must go red"
+      },
+      "acceptance_criteria": [
+        "AC5",
+        "AC6"
+      ],
+      "criteria": [
+        "Use observe 0.12.0 and existing earth_link/lightcone/photon helpers",
+        "Plans are clipped to their 30-day arrival window and listener spans",
+        "Both engines complete all 13 rows identically with no strict fallback"
+      ],
+      "gates": [
+        "cd sim && perl -e 'alarm shift; exec @ARGV' 400 \"$AILANG\" test --strict-bytecode exposure_test.ail",
+        "cd sim && perl -e 'alarm shift; exec @ARGV' 400 \"$AILANG\" test exposure_test.ail"
+      ],
+      "estimated_loc": 230,
+      "estimate_min": 35,
+      "snapshot": ".godot/tmp/snap/X2b/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T13:19:00+01:00",
+      "completed": "2026-12-21T13:45:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success). Step 0 (iteration-202 judge): oracle RADAR_ON_S = 217.5812831406462; EX-5 boundary cases -80.5 (heard -80.495561) and -79.9 (never) in sim and oracle; tvEndT/TV_END_T -91 and -80 now red. X2b: test-first red (IMP010) then 13/13 strict VM and 13/13 interpreter; oracle 13/13; python-guard ok; loop-firewall 63 controls; check --package sim 307 ok at 5d7fec1a. Drills M1-M4 killed. Judge Sonnet 86 PASS, no blockers (10 own drills killed; dark-term drop survives under tolerance; non-blocking: heard2/heard3 silent fallback, ambiguous beam labels, EX-9 checks voyage only by counts). [I203]"
+    },
+    {
+      "id": "X3",
+      "title": "Measured-truth exposure tool, deterministic reports, checks and firewall",
+      "run": "D",
+      "dependencies": [
+        "X2b"
+      ],
+      "files": [
+        "sim/tools/loop_exposure.ail",
+        "mk/loop.mk",
+        "tools/loop_firewall.sh"
+      ],
+      "dr_checks": [
+        "EX-12",
+        "EX-13",
+        "EX-14",
+        "EX-14b"
+      ],
+      "tests": [
+        "AC7/AC8/AC9 red captured before target/tool/check implementation",
+        "R5 exposure import control added first; generic parent control may be green",
+        "Seed-7 text and JSON both byte-identical across two runs",
+        "Normal EX-13/14 pass and drop1 returns nonzero with missing=1",
+        "Oracle recomputes every seed-7 JSON cell",
+        "Existing EX-6 the gate passes as EX-14b",
+        "Fixed-SHA frozen diffs are empty"
+      ],
+      "mutations": {
+        "cell-shell": "Omit the outer sample ball from the cell scan; EX-13/AC9 must go red",
+        "drop1-detection": "Disable dropped-span detection; AC9 drop1 must go red",
+        "timestamp": "Add wall-clock timestamp; EX-12/AC7 cmp must go red",
+        "perturbed-json-cell": "Add 1 year to a JSON year cell while leaving text unchanged; AC8 must go red"
+      },
+      "acceptance_criteria": [
+        "AC7",
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC14"
+      ],
+      "criteria": [
+        "Only seed-7 exposure invocations are executor gates",
+        "No new truth export; consume Measured.radio and GateStar.spans",
+        "AC7 strengthened to compare JSON as EX-12 requires",
+        "AC10 expects 64 controls after measured 63-control baseline",
+        "AC12 play-quick and replay are controller-only"
+      ],
+      "gates": [
+        "perl -e 'alarm shift; exec @ARGV' 400 sh -c 'mkdir -p .godot/tmp/ll19-ac7 && make loop-exposure EXPOSURE_SEEDS=7 && cp .godot/tmp/loop-exposure/seed-7.txt .godot/tmp/ll19-ac7/seed-7.txt && cp .godot/tmp/loop-exposure/seed-7.json .godot/tmp/ll19-ac7/seed-7.json && make loop-exposure EXPOSURE_SEEDS=7 && cmp .godot/tmp/ll19-ac7/seed-7.txt .godot/tmp/loop-exposure/seed-7.txt && cmp .godot/tmp/ll19-ac7/seed-7.json .godot/tmp/loop-exposure/seed-7.json'",
+        "perl -e 'alarm shift; exec @ARGV' 400 python3 tools/loop_exposure_ref.py --dump .godot/tmp/loop-exposure/seed-7.json",
+        "perl -e 'alarm shift; exec @ARGV' 400 make loop-exposure EXPOSURE_SEEDS=7 EXPOSURE_CHECKS=1",
+        "perl -e 'alarm shift; exec @ARGV' 400 sh -c 'rc=0; make loop-exposure EXPOSURE_SEEDS=7 EXPOSURE_CHECKS=drop1 > .godot/tmp/ll19-drop1.log 2>&1 || rc=$?; cat .godot/tmp/ll19-drop1.log; test \"$rc\" -ne 0 && grep -F \"EX-14 missing=1\" .godot/tmp/ll19-drop1.log'",
+        "perl -e 'alarm shift; exec @ARGV' 400 make loop-firewall",
+        "perl -e 'alarm shift; exec @ARGV' 400 env AILANG=\"$AILANG\" make loop-chart-test",
+        "git diff --exit-code 2e1d242e -- sim/loop sim/earth_link.ail sim/evidence.ail sim/data sim/cells.ail sim/lab_source.ail playtests tests/fixtures/loop"
+      ],
+      "estimated_loc": 240,
+      "estimate_min": 65,
+      "snapshot": ".godot/tmp/snap/X3/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T16:16:00+01:00",
+      "completed": "2026-12-21T17:03:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success, 21 min), code 6cc87554. Step 0 (iteration-203 judge): voyageOk flag replaces the silent heard2/heard3 fallback and main exits on false; beam segments labelled beam:P1#1, beam:P2#2, beam:P1#3 in sim and oracle; named test 'EX-9 voyage times'; oracle --dump treats a missing key as a mismatch. X3: sim/tools/loop_exposure.ail, mk/loop.mk loop-exposure and loop-exposure-seed-%, R5 firewall control (63 -> 64). Deviation: targets run --bytecode, not --strict-bytecode, because std/fs builtins are evaluator-only under --strict-bytecode on v1.0.0 (BC001, controller-reproduced); the pure core stays strict. Executor gates: exposure_test 14/14 strict and interpreter; oracle --check 13/13; AC7 cmp silent (seed 7 about 60 s); AC8 seed 7 all 15 rows agree; AC9 EX-13 missing=0, EX-14 0/0/0, drop1 missing=1 rc 2; AC10 64 controls. Drills T2, T3, T4 killed; T1 (cell shell clipped to 2,800 ly) SURVIVED on seed 7 (no listener in the 59 ly balls). Controller: AC11 both diffs empty; 12 seeds with checks on, make -j4 210 s, all EX-13 missing=0 and EX-14 0/0/0; oracle --dump agrees on all 12 seeds (3,510 rows); play-quick ok (117, 461 s), loop-replay-test ok, loop-firewall 64, loop-chart-test 58/0 (EX-6 the gate). Judge Sonnet 78 PASS, no blockers: EX-13/EX-14 are vacuous on seeds 7 and 3 (catalogue tier empty, balls empty; drop1 uses a synthetic span); listener radius, window and sort order are unchecked by any gate (its M1-M3 survived); the voyageOk=false path is untested; record the --bytecode deviation. Carried to X4 step 0. [I204]"
+    },
+    {
+      "id": "X4",
+      "title": "Controller's 12-seed measurement, finding and changelog",
+      "run": "E",
+      "dependencies": [
+        "X3"
+      ],
+      "files": [
+        "design_docs/planned/r3/loop-exposure-report.md",
+        "changelogs/unreleased/2026-12-21-loop-exposure-report.md"
+      ],
+      "dr_checks": [],
+      "tests": [
+        "Controller full report has 12 seed rows and sum",
+        "Oracle agrees on every one of 12 dumps",
+        "Copied summary input missing one count line makes AC13 fail",
+        "Copied JSON with one perturbed year makes AC13 oracle disagree",
+        "Finding contains measured numbers only; no tuning or ruling"
+      ],
+      "mutations": {
+        "summary-seed-skip": "In the X4-owned full-report summary path built in X3, skip seed 12's count line; AC13 must go red with 11 rows rather than 12 + sum",
+        "summary-drop-sum": "Omit the summary sum row; AC13 must go red because the required sum is absent",
+        "scratch-json-data": "Perturb one year in a copied dump; AC13 oracle must go red (additional data negative control)"
+      },
+      "acceptance_criteria": [
+        "AC13"
+      ],
+      "criteria": [
+        "Full 12-seed make loop-exposure is always controller-run",
+        "Finding has 12 measured rows and sum plus two or three factual sentences",
+        "Changelog fragment supplies the design Deliverables entry omitted from its conflict surface"
+      ],
+      "gates": [
+        "git diff --check",
+        "grep -n 'to be filled by X4' design_docs/planned/r3/loop-exposure-report.md && exit 1 || true"
+      ],
+      "estimated_loc": 40,
+      "estimate_min": 15,
+      "snapshot": ".godot/tmp/snap/X4/",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T19:45:00+01:00",
+      "completed": "2026-12-21T20:15:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success, 15.6 min), code 39eaf49e. Step 0 (iteration-204 judge N1-N4): EX-13 adds a per-seed 59 ly outer-shell edge ball centred on the technological world from an independent cellCandidatesShellAged(seed, p, Sol, 2850, 3000) scan nearest (0,0,-2950), prints balls/worlds/missing and fails as vacuous on worlds=0; EX-14 prints catalogued/gate sizes, reconciles archive hosts plus a full population of non-archive gate listener rows, and drop1 drops a real gate span (seed 1: catalogued=3 gate=2 missing=1, rc 2; seed 7 fails with \"drop1 needs a seed with a real gate span\"); oracle --dump checks unique ids, (distance, id) order, the 3,000 ly bound and non-empty in-window spans; extractVoyageHeardTimes is a pure exported function with a voyageOk=false test (sentinel -1); the --bytecode deviation is recorded in the sprint doc. Executor drills: M1 re-drill killed (EX-13 missing=1); oracle structural drills killed; D1 (skip seed 12) 11 rows, D2 (no sum row) 0 sum rows, D3 (+1 y in seed-9 copy) oracle mismatch rc 1. exposure_test 15/15 strict and interpreter; oracle --check 13/13. Controller at 39eaf49e: AC11 frozen diffs empty; AC13 make -j4 loop-exposure EXPOSURE_CHECKS=1 rc 0 in 252 s (load ~8.5), EX-13 balls=4 worlds>=1 missing=0 and EX-14 0/0/0 on all 12 seeds; all 24 per-seed files byte-identical to the pre-change run at 21bb8adc; summary identical to the Finding table; oracle agrees on all 12 dumps (3,510 rows); play-quick ok (117, 470 s); loop-replay-test ok; loop-chart-test 58/0; loop-firewall 64. Judge Sonnet 91 PASS, no blockers; its wording note (sumP is an expected count of staring listeners, not of crossings) applied by the controller in the Finding. Non-blocking follow-ups: M2 (spanInWindow lower bound 1000) survives; the oracle does not recompute the listener set or tier; EX-13 holds worlds=1 on most seeds; EX-14 selects non-archive rows from the gate spans themselves. [I205]"
+    }
+  ],
+  "partial_run_policy": "Stop with the current milestone pending and passes false. Preserve cumulative source, logs, intended red, mutation evidence, exact failing row/command and timings under .godot/tmp/snap/<id>/. A 400 s timeout, absent pinned runtime, wrong package base, frozen diff, missing listener or oracle disagreement blocks handoff. Controller commits only fully restored green slices; resume with fresh gates.",
+  "risks": [
+    "Pinned runtime is absent in the planning worktree; all AILANG acceptance is unexecuted until the controller provisions v1.0.0 and loads its prompt.",
+    "The local ailang-packages checkout lacks packages/observe and has stale origin/main 0.2.2; X0 must start from authoritative published 0.11.0 bytes or the actual publishing branch.",
+    "A seed-7 run plus checks may exceed 400 s on a loaded host. Block rather than dropping balls/spans; only the controller runs the 12-seed report.",
+    "The design AC7 compared only text; this plan adds the JSON cmp required by EX-12.",
+    "The design's OB-245/246 numeric cases alone do not vary area/throughput; same-row scaling assertions close that X0 test gap without new check ids.",
+    "The design's relative AILANG=runtime/bin/ailang breaks after AC5's cd sim; execution exports an absolute pinned path.",
+    "make deps includes git checkout restoration and is controller-only.",
+    "No game rule is intended: fixed-SHA source/fixture diffs and controller replay/golden/parity/full-suite gates observe that invariant."
+  ],
+  "planning_decisions": [
+    "Preserve X0, X1, X2a, X2b, X3 and X4; no estimate exceeds 250 LOC, so no split is introduced.",
+    "First batch is X0 parallel X1, then X2a in the same batch after X1; neither X1 nor X2a waits for X0.",
+    "Use the six-row sub-milestone sum 1100 LOC rather than the inconsistent 1070/five-milestone prose.",
+    "Retain OB-245..249 ids while adding same-row area/throughput scaling controls so X0's own tests kill ignored arguments.",
+    "Use in-repo .godot/tmp scratch and compare both seed-7.txt and seed-7.json for AC7/EX-12.",
+    "Assign AC14 to X3 so every acceptance row has an owner.",
+    "Add the required game changelog fragment in X4 despite its omission from the design conflict surface.",
+    "X4 adds no permanent production file but owns full-report summary acceptance; its two code mutations target that summary/aggregation path, with a copied-JSON perturbation as an additional data control.",
+    "The milestones use the example JSON's legacy per-milestone key dr_checks to hold this sprint's EX/OB row ids, preserving the requested schema exactly."
+  ],
+  "questions_for_controller": [],
+  "out_of_scope": [
+    "Listeners' behaviour, responses and harm; temperament AM8/AM10",
+    "Any game rule, Setup field, GameState field, rules version, header key, catalogue id or compatibility switch",
+    "The transmit action and Earth's fate switching the beam off",
+    "Leak classes without registry EIRP",
+    "embedded, pure and dial universes except the optional nondefault EXPOSURE_UNIVERSE variable",
+    "GUI, protocol, Godot resources, CI/nightly registration of the report",
+    "Any edit to sim/loop, sim/earth_link.ail, sim/evidence.ail, sim/data, sim/cells.ail or sim/lab_source.ail"
+  ]
+}

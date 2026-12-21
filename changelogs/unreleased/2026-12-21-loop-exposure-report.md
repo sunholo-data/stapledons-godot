@@ -1,0 +1,12 @@
+# Loop lab: exposure report — who could have heard Earth and the ship, and when
+
+R3-LOOP-EXPOSURE-REPORT (LL-19, D-68, D-185, D-219, D-221 A4/A5, D-224; `design_docs/planned/r3/loop-exposure-report.md`).
+
+### Added
+
+- **Pure exposure core (`sim/exposure.ail`, `sim/exposure_test.ail`)**: integration-aware hearing rule (§4.1), leakage emitters (TV video carrier and planetary radar), radio budgets on the reference dish and km² array via exported `evidence.tvLookSnr` / `radarCrossingSnr`, staring radar crossing expectation via `evidence.radarCrossingChance`, scripted voyage on `earth_link` (`beam:P1#1`, `beam:P2#2`, `beam:P1#3` and `plan2`/`plan3`), optical link budgets, and 15 named tests (`EX-1`..`EX-11`, `EX-15`, `EX-16`, voyage-times, and message-list fallback) passing identically on `--strict-bytecode` and the interpreter.
+- **`sunholo/observe` 0.12.0 pin**: additive package release adding `link.photonRateMono` and `link.airyFirstNullRad` (`OB-245`..`OB-249`), pinned in `sim/ailang.toml` and locked in `sim/ailang.lock` with no change to existing simulation outputs.
+- **Measured-truth report tool (`sim/tools/loop_exposure.ail`) and `make loop-exposure` targets (`mk/loop.mk`)**: per-seed deterministic text and JSON reports (`seed-<n>.{txt,json}`) over `reach-100pc-4`, 12-seed summary aggregation with Airy half-angle sensitivity, and `EX-13` (3 fixed balls plus per-seed outer-shell edge ball, non-vacuous) / `EX-14` (per-span reconciliation with real-span `drop1` control) checks.
+- **Independent Python oracle (`tools/loop_exposure_ref.py`, allowlisted as `oracle`)**: standalone radiometer, photon-rate, ray-geometry, and §4.1 overlap checks (`--check`, 13/13 analytical rows) plus full per-row and structural dump verification (`--dump`: unique ids, `(distance, id)` sort order, 3,000 ly bound, non-empty in-window spans).
+- **Firewall control (`tools/loop_firewall.sh`)**: added an R5 control proving a rendering client (`sim/tools/loop_play.ail`) importing `stapledons/sim/tools/loop_exposure` is rejected (64 controls caught).
+- **12-seed measurement summary**: across seeds 1–12 in `select` on `reach-100pc-4` (3,510 distinct listeners: 13 catalogue, 3,497 cell), no listener in any seed hears Earth's TV carriers, Earth's optical beam, or the ship's plans home (including at the Airy half-angle), while planetary radar could reach 33 listeners on a 100 m dish (ΣP = 18.057) and 66 / 315 / 3,472 / 3,500 listeners on a km² array by galaxy year 500 / 1,000 / 5,000 / 10,000 (ΣP = 1,677.192).

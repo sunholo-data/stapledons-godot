@@ -325,6 +325,8 @@ control "tech_screens.ail importing the kernel's tech" r5 "$scratch/firewall-tec
 control "tech_screens.ail importing society" r12 "$scratch/firewall-techscreens-society.ail"
 { cat sim/loop/tech.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-tech-truth.ail"
 control "tech.ail importing truth" r1 "$scratch/firewall-tech-truth.ail"
+{ cat sim/tools/loop_play.ail; printf '%s\n' 'import stapledons/sim/tools/loop_exposure (main)'; } > "$scratch/firewall-play-exposure.ail"
+control "loop_play importing loop_exposure" r5 "$scratch/firewall-play-exposure.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
