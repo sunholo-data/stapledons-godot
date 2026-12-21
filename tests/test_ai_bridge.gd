@@ -268,8 +268,8 @@ func test_live_plan() -> bool:
 		var gem: bool = keys.has("gemini")
 		var kf := run.find("--ai-key-file")
 		assert_bool("%s: --ai-no-adc in the ailang arguments" % [keys.keys()], run.has("--ai-no-adc"))
-		assert_bool("%s: %s" % [keys.keys(), "--ai gemini-2.5-flash-image --ai-key-file /k/g.key" if gem else "no --ai, no --ai-key-file (no std/ai binding)"],
-			(kf > 0 and run[kf + 1] == "/k/g.key" and run[run.find("--ai") + 1] == "gemini-2.5-flash-image") if gem else (kf < 0 and not run.has("--ai")))
+		assert_bool("%s: %s" % [keys.keys(), "--ai gemini-nano-banana-3 --ai-key-file /k/g.key" if gem else "no --ai, no --ai-key-file (no std/ai binding)"],
+			(kf > 0 and run[kf + 1] == "/k/g.key" and run[run.find("--ai") + 1] == "gemini-nano-banana-3") if gem else (kf < 0 and not run.has("--ai")))
 		assert_bool("%s: wrapper gets the key files as paths and AI_LIVE permission 0 (live_allowed defaults to false)" % [keys.keys()],
 			a[3] == keys.get("gemini", "") and a[4] == keys.get("openrouter", "") and a[5] == "0" and not b.live_allowed)
 	var stub := " ".join(AiBridge._run_args("/x/ailang", "/repo/ai", stub_bridge().stub_config("/repo")))
@@ -577,7 +577,7 @@ func reserving(dir: String, line: String, after: String) -> AiBridge:
 func test_killed_charge() -> bool:
 	print("killed mid-call: charged at its reservation")
 	var res := ProjectSettings.globalize_path("res://")
-	var line := '{"req":"1","provider":"gemini","route":"gemini","model":"gemini-2.5-flash-image","kind":"portrait","tokens_in":0,"tokens_out":0,"calls":0,"usd":0.0123,"ms":0,"totals":{"gemini":0.0123,"openrouter":0,"all":0.0123},"provisional":true}'
+	var line := '{"req":"1","provider":"gemini","route":"gemini","model":"gemini-nano-banana-3","kind":"portrait","tokens_in":0,"tokens_out":0,"calls":0,"usd":0.0123,"ms":0,"totals":{"gemini":0.0123,"openrouter":0,"all":0.0123},"provisional":true}'
 	var cases := [["timeout", line, "exec sleep 600", 1, 12300000], ["stale req", line.replace('"req":"1"', '"req":"9"'), "exec sleep 600", 0, 0],
 		["left before send", "", "exec sleep 600", 0, 0], ["fault", line, "exit 3", 1, 12300000],
 		["quit mid-call", line, "exec sleep 600", 1, 12300000]]

@@ -434,12 +434,43 @@ func review(s: Dictionary) -> void:
 		_: check(false, "unknown review step")
 
 
+func _sent_intent_count(kind: String) -> int:
+	var n := 0
+	for e: Dictionary in demo.journey_sim.sent_log:
+		for intent: Dictionary in e.get("intents", []):
+			if str(intent.get("k", "")) == kind:
+				n += 1
+	return n
+
+
+## {"prologue": "skip"}: leave the escape prologue as a player does by pressing the
+## prologue overlay's Skip intro button, then verify controller completion, exactly one
+## finish_escape_prologue intent, and that the journey is no longer committed.
+func prologue(s: Dictionary) -> void:
+	if not check(str(s.prologue) == "skip", "unknown prologue step: " + str(s.prologue)): return
+	var ov: SpirePrologueOverlay = demo.consoles.spire_prologue if demo.consoles != null else null
+	if not check(ov != null and ov.visible, "prologue overlay is visible"): return
+	var btn: Button = ov.compass_skip_button if ov.compass_skip_button.is_visible_in_tree() else ov.card_skip_button
+	if not check(btn != null and btn.is_visible_in_tree() and btn.text == "Skip intro", "prologue Skip intro button is visible"): return
+	var finishes_before := _sent_intent_count("finish_escape_prologue")
+	btn.pressed.emit()
+	step(0.1)
+	var finishes_after := _sent_intent_count("finish_escape_prologue")
+	var ctrl: ErgosphereEscapeController = demo.escape_controller
+	check(ctrl != null and ctrl.is_complete() and not ctrl.is_active(), "prologue skip completes escape controller")
+	check(finishes_after - finishes_before == 1 and finishes_after == 1,
+		"prologue skip sends exactly one finish_escape_prologue (got %d)" % (finishes_after - finishes_before))
+	var j_state := str(demo.journey_sim.world.get("journey", {}).get("state", ""))
+	check(j_state != "committed" and not demo.live_journey,
+		"prologue skip clears committed journey (state=%s live_journey=%s)" % [j_state, demo.live_journey])
+	event({"type": "prologue", "action": "skip", "stage": ov.current_stage_id()})
+
+
 func session_check() -> void:
 	var path := scratch.path_join("session.ndjson")
 	if not check(FileAccess.file_exists(path), "missing session file"): return
 	var lines := FileAccess.get_file_as_string(path).split("\n", false)
 	var games := 0
-	var commits := 0
 	var session: Array = []
 	for line: String in lines:
 		var row: Variant = JSON.parse_string(line)
@@ -448,20 +479,24 @@ func session_check() -> void:
 		if row.type == "new_game": games += 1
 		if row.type == "input":
 			check(row.has("tick") and row.has("dtau") and row.intents is Array, "session input schema")
-			for intent: Dictionary in row.intents:
-				if intent.k == "commit": commits += 1
-	check(not lines.is_empty() and games == 1 and commits >= commits_min, "session has new_game and %d commits" % commits_min)
-	print("session lines=%d new_game=%d commit=%d" % [lines.size(), games, commits])
+	var split: Dictionary = Completion.split_commits(session)
+	var player_commits: int = split.player_commits
+	var prologue_commits: int = split.prologue_commits
+	var finishes: int = split.finishes
+	check(not lines.is_empty() and games == 1 and player_commits >= commits_min,
+		"session has new_game and %d player commits (got %d player, %d prologue)" % [commits_min, player_commits, prologue_commits])
+	print("session lines=%d new_game=%d player_commit=%d prologue_commit=%d finish_prologue=%d" % [lines.size(), games, player_commits, prologue_commits, finishes])
 	if completion != null:
 		var errors: Array = completion.errors(session, demo.journey_sim.world)
 		for message: String in errors: check(false, message)
 		var report := {"status": "pass" if errors.is_empty() else "fail", "errors": errors,
-			"new_game": games, "commits": commits, "witness": completion.witness(),
+			"new_game": games, "player_commits": player_commits, "prologue_commits": prologue_commits,
+			"finish_prologue": finishes, "commits": player_commits + prologue_commits, "witness": completion.witness(),
 			"final_target": Completion.target(demo.journey_sim.world), "final_journey": demo.journey_sim.world.journey.state,
 			"final_phase": demo.journey_sim.world.ship.phase, "final_tick": demo.journey_sim.world.tick}
 		var file := FileAccess.open(scratch.path_join("completion.json"), FileAccess.WRITE)
 		if check(file != null, "completion evidence opens"): file.store_string(JSON.stringify(report, "\t")); file.close()
-		if errors.is_empty(): check(true, "complete voyage endpoint"); print("voyage-completion: PASS 2 commits 2 arrivals 3 ordered reads")
+		if errors.is_empty(): check(true, "complete voyage endpoint"); print("voyage-completion: PASS %d prologue + %d player commits 2 arrivals 3 ordered reads" % [prologue_commits, player_commits])
 
 
 func _run() -> void:
@@ -525,6 +560,7 @@ func _run() -> void:
 		elif s.has("start"): start(s)
 		elif s.has("review"): review(s)
 		elif s.has("crew"): crew(s)
+		elif s.has("prologue"): prologue(s)
 		else: check(false, "unknown script step")
 		if failures: break
 	demo.journey_sim.stop() # close H1's tee, including the quit line, before checking it

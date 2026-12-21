@@ -27,17 +27,77 @@ func observe_event(row: Dictionary) -> void:
 	for key in ["what", "location", "tick", "journey_state", "phase"]: read[key] = row.get(key)
 	reads.append(read)
 
+static func split_commits(session: Array) -> Dictionary:
+	var has_prologue := false
+	for row: Dictionary in session:
+		if row.get("type") == "new_game" and str(row.get("scenario", "")) == "ergosphere_escape":
+			has_prologue = true
+			break
+	var prologue_commits := 0
+	var finishes := 0
+	var player_commits := 0
+	var prologue_targets: Array = []
+	var finish_after_player := false
+	var finished := not has_prologue
+	var last_plan_target: Dictionary = {}
+	for row: Dictionary in session:
+		if row.get("type") == "new_game":
+			last_plan_target = {}
+			continue
+		if row.get("type") != "input":
+			continue
+		for intent: Dictionary in row.get("intents", []):
+			var k := str(intent.get("k", ""))
+			if k == "plan":
+				var t: Variant = intent.get("target")
+				last_plan_target = t.duplicate(true) if t is Dictionary else {}
+			elif k == "cancel":
+				last_plan_target = {}
+			elif k == "finish_escape_prologue":
+				finishes += 1
+				if player_commits > 0:
+					finish_after_player = true
+				finished = true
+				last_plan_target = {}
+			elif k == "commit":
+				if finished:
+					player_commits += 1
+				else:
+					prologue_commits += 1
+					prologue_targets.append(last_plan_target)
+				last_plan_target = {}
+	return {
+		"has_prologue": has_prologue,
+		"prologue_commits": prologue_commits,
+		"finishes": finishes,
+		"player_commits": player_commits,
+		"prologue_targets": prologue_targets,
+		"finish_after_player": finish_after_player,
+	}
+
 func errors(session: Array, final_world: Dictionary) -> Array[String]:
 	var failures: Array[String] = []
 	var games := 0
-	var commits := 0
 	for row: Dictionary in session:
 		if row.get("type") == "new_game": games += 1
-		if row.get("type") == "input":
-			for intent: Dictionary in row.get("intents", []):
-				if intent.get("k") == "commit": commits += 1
 	if games != 1: failures.append("completion exactly one new_game")
-	if commits != 2: failures.append("completion exactly two commits")
+	var split := split_commits(session)
+	if split.has_prologue:
+		if split.prologue_commits != 1:
+			failures.append("completion exactly one prologue commit")
+		if split.prologue_commits >= 1:
+			var t0: Variant = split.prologue_targets[0]
+			if not (t0 is Dictionary and str((t0 as Dictionary).get("kind", "")) == "body" and str((t0 as Dictionary).get("id", "")) == "earth"):
+				failures.append("completion prologue leg must plan body earth")
+		if split.finishes != 1:
+			failures.append("completion exactly one finish_escape_prologue")
+		if split.finish_after_player:
+			failures.append("completion finish_escape_prologue before first player commit")
+	else:
+		if split.finishes != 0:
+			failures.append("completion unexpected finish_escape_prologue")
+	if split.player_commits != 2:
+		failures.append("completion exactly two player commits")
 	if target(final_world) != "Sol" or final_world.get("journey", {}).get("state") != "arrived" or final_world.get("ship", {}).get("phase") != "at_rest" or final_world.ship.get("beta", -1.0) != 0.0:
 		failures.append("completion missing return to Sol at rest")
 	for id: String in TARGETS:
