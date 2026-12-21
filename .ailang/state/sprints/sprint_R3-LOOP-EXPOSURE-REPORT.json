@@ -467,11 +467,11 @@
       "estimated_loc": 110,
       "estimate_min": 25,
       "snapshot": ".godot/tmp/snap/X0/",
-      "status": "pending",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T12:45:00+01:00",
+      "completed": "2026-12-21T13:20:00+01:00",
+      "notes": "observe 0.12.0 published (ailang-packages #252, commit 508a71d, content hash sha256:8e604ade…; attested 378/0, no gates). Executor agy gemini-4-neon-high in a clone of ailang-packages (test-first red IMP010, then green; four drills killed). Package ailang test: 494 passed, the same 3 contract-derived microlens property failures as the 0.11.0 base (astrometricPassages_property_5, passagesAt_property_6, expectedFindsWithin_property_8; reported upstream). Smoke OK; linkProbe 64 strict VM = interpreter (9,692 bytes). Judge Sonnet 93 PASS (13 drills killed). Game pin dcfeab6a: AC2 check --package sim 307 ok; AC3 make deps rc 0; make play-quick ok (117 strict checks, 452 s). [I203]"
     },
     {
       "id": "X1",
@@ -631,11 +631,11 @@
       "estimated_loc": 230,
       "estimate_min": 35,
       "snapshot": ".godot/tmp/snap/X2b/",
-      "status": "pending",
-      "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-21T13:19:00+01:00",
+      "completed": "2026-12-21T13:45:00+01:00",
+      "notes": "Executor agy gemini-4-neon-high (one run, success). Step 0 (iteration-202 judge): oracle RADAR_ON_S = 217.5812831406462; EX-5 boundary cases -80.5 (heard -80.495561) and -79.9 (never) in sim and oracle; tvEndT/TV_END_T -91 and -80 now red. X2b: test-first red (IMP010) then 13/13 strict VM and 13/13 interpreter; oracle 13/13; python-guard ok; loop-firewall 63 controls; check --package sim 307 ok at 5d7fec1a. Drills M1-M4 killed. Judge Sonnet 86 PASS, no blockers (10 own drills killed; dark-term drop survives under tolerance; non-blocking: heard2/heard3 silent fallback, ambiguous beam labels, EX-9 checks voyage only by counts). [I203]"
     },
     {
       "id": "X3",
