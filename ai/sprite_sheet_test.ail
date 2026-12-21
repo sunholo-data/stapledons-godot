@@ -43,6 +43,13 @@ pure func checkEndpointAndKinds() -> bool {
   validateImageConfig({ background: "TRANSPARENT", imageSize: "2K", aspectRatio: None, task: "MAGIC" }) != None
 }
 
+export pure func checkPlateImageConfig() -> bool =
+  match buildNanoBananaRequest("Paint a plate.", imageConfigForKind("plate"), []) {
+    Ok(j) => contains(j, "\"aspectRatio\":\"16:9\"") && contains(j, "\"imageSize\":\"2K\"") &&
+      contains(j, "\"background\":\"OPAQUE\"") && imageConfigForKind("feed").aspectRatio == Some("3:2"),
+    Err(_) => false
+  }
+
 pure func checkGridSheetBuilder() -> bool {
   let spec: GridSpec = {
     subject: "Captain calm walk cycle",
@@ -161,6 +168,7 @@ export pure func spriteSheetVm(_n: int) -> string =
   if spriteSheetChecks() then "sprite-sheet-ok" else "sprite-sheet-BAD"
 
 test "W10-1 Nano Banana 3 endpoint, palette, and imageConfig validation" { checkEndpointAndKinds() }
+test "plate config 16:9 2K opaque" { checkPlateImageConfig() }
 test "W10-1 buildGridSheetRequest enforces grid geometry, Stapledon palette, TRANSPARENT alpha, omits aspectRatio" { checkGridSheetBuilder() }
 test "W10-1 buildCellFineTuneRequest locks sibling cells and boot/head coordinates" { checkCellFineTuneBuilder() }
 test "W10-1 buildLayerDecomposePrompt requests ink-contour, flat-gouache, and rim-lighting with SVG_LAYERING" { checkLayerDecompose() }

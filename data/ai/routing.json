@@ -15,6 +15,9 @@
     "feed": [
       {"provider": "gemini", "model": "gemini-nano-banana-3"}
     ],
+    "plate": [
+      {"provider": "gemini", "model": "gemini-nano-banana-3"}
+    ],
     "voice": [
       {"provider": "gemini", "model": "gemini-2.5-flash-preview-tts"}
     ]

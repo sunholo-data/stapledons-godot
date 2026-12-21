@@ -82,8 +82,10 @@ export type CellFineTuneSpec = {
 -- Default imageConfig per ai/1 request kind:
 --   portrait / avatar -> native 4-channel RGBA TRANSPARENT cutout
 --   feed              -> OPAQUE 3:2 Earth news frame
+--   plate             -> OPAQUE 16:9 orbital or close-up illustration
 export pure func imageConfigForKind(kind: string) -> ImageConfig =
   if kind == "feed" then { background: "OPAQUE", imageSize: "2K", aspectRatio: Some("3:2"), task: "DEFAULT" }
+  else if kind == "plate" then { background: "OPAQUE", imageSize: "2K", aspectRatio: Some("16:9"), task: "DEFAULT" }
   else if kind == "avatar" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
   else if kind == "portrait" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("2:3"), task: "DEFAULT" }
   else { background: "AUTO", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }

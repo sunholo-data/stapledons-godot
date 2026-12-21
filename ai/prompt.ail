@@ -197,6 +197,14 @@ export pure func feedPrompt(r: Request) -> string =
   join("\n\n", [feedStyle(), ctxOf(r.context, "scene"),
     concat(["Home time: ", ctxOf(r.context, "era"), " after the departure (about ", ctxOf(r.context, "years"), " Earth years). Let clothes, technology, the town and the people's ages fit that time, changing gently with it."])])
 
+-- Orbital and close-up plates share a prompt keyed by the sim's scene stage.
+export pure func platePrompt(r: Request) -> string =
+  join("\n", ["Paint a single wide 16:9 orbital or close-up illustration for Stapledon's Voyage. Follow the scene and viewing geometry below. No text, captions, borders, or interface.",
+    concat(["Stage: ", ctxOf(r.context, "stage")]),
+    concat(["Regime: ", ctxOf(r.context, "regime")]),
+    concat(["Star: ", ctxOf(r.context, "star")]),
+    ctxOf(r.context, "scene")])
+
 -- Portraits and avatars: one image prompt (no golden; the image model is
 -- bound to the handler, gap G2).
 export pure func imagePrompt(r: Request) -> string =

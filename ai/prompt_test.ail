@@ -10,6 +10,8 @@ import std/json (decode)
 import ./key (CacheKey)
 import ./wire (Request, CStr, CList)
 import ./prompt (Lore, Prompt, buildPrompt, promptText, parseLore, imagePrompt, rules, figureless, feedPrompt, feedStyle)
+import ./provider (Ctx, Done, Run, prepare)
+import ./spend (ledgerOf)
 
 export pure func lore() -> [Lore] = [{ id: "archive.two-clocks", text: "Two clocks." }, { id: "archive.sol", text: "Sol is home." }, { id: "archive.fig", text: "Light at 0.99c." }]
 pure func promptRq(purpose: string, emotions: [string], noNum: bool) -> Request =
@@ -65,11 +67,31 @@ pure func checkArchivePrompt() -> bool {
   says({a | context: [{ name: "canon", value: CList(["archive.fig"]) }]}, "- archive.fig: Light at a figure on the instruments.")
 }
 
-export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt() && checkEventAuthorPrompt()
+export pure func plateRq() -> Request =
+  {promptRq("plate", ["neutral"], true) | kind: "plate",
+    key: { kind: "plate", entityId: "orb_proxima_0123abcd", emotion: "-", ageStage: 0, variant: "2" },
+    context: [{ name: "stage", value: CStr("lincos_decoded") }, { name: "variant", value: CStr("2") },
+      { name: "regime", value: CStr("temperate ocean") }, { name: "star", value: CStr("Proxima Centauri") },
+      { name: "scene", value: CStr("Cloud bands above a dark ocean") }]}
+
+export pure func platePromptFacts(p: Prompt) -> bool =
+  p.system == "" && contains(p.user, "Stage: lincos_decoded") &&
+  contains(p.user, "Regime: temperate ocean") && contains(p.user, "Star: Proxima Centauri") &&
+  contains(p.user, "Cloud bands above a dark ocean")
+
+pure func checkPlatePrompt() -> bool {
+  let c: Ctx = { routing: { routes: [{ kind: "plate", hops: [{ provider: "gemini", model: "gimage" }] }] },
+    keys: ["gemini"], textOnly: false, cases: [], portraits: [], lore: [],
+    prices: [{ provider: "gemini", model: "gimage", inTok: 0, outTok: 0, perCall: 39000000 }], styles: [] };
+  match prepare(c, ledgerOf(0.5), plateRq(), "stub") { Run(j) => platePromptFacts(j.prompt), Done(_) => false }
+}
+
+export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt() && checkEventAuthorPrompt() && checkPlatePrompt()
 
 test "AI.5 prompts carry the no-verdict guardrail, the palette, no_numerals and the cap" { checkPromptGuardrails() }
 test "AI.5 prompts name the speaker, the context and lore snippets by id" { checkPromptContext() }
 test "AI.5 lore table parses and refuses bad entries" { checkPromptLore() }
+test "plate job prompt is stage/regime/star bound" { checkPlatePrompt() }
 
 -- R3-EARTH-LINK EL3b.6: a live feed frame's prompt is the feed style, the week's scene and the era,
 -- from the request context only; nothing from the ship reaches it.

@@ -22,8 +22,9 @@ import std/result (Result, Ok, Err)
 import std/string (concat, split, intToStr)
 import ./wire (Request, WRequest, decodeIn, encodeOut)
 import ./spend (Units, ledgerOf, total)
-import ./provider (Ctx, Act, Say, WriteBlob, AppendUsage, Job, Run, Done, prepare, okText, okVoice, failed, castVoice)
-import ./service (start, admitLive)
+import ./reply (Image)
+import ./provider (Ctx, Act, Say, WriteBlob, AppendUsage, Job, Run, Done, prepare, okText, okVoice, okImage, failed, castVoice)
+import ./service (start, admitLive, liveImageAt)
 import ./cache (writeBlob, appendUsage)
 import ./adapters (openRouterTextAt, geminiVoiceAt)
 
@@ -35,6 +36,28 @@ pure func find(lines: [string], id: string) -> Option[Request] =
   match lines { [] => None, l :: rest => match reqOf(l) { Some(r) => if r.req == id then Some(r) else find(rest, id), None => find(rest, id) } }
 func job(c: Ctx, lines: [string], id: string) -> Option[Job] =
   match find(lines, id) { None => None, Some(r) => match prepare(c, ledgerOf(0.5), r, "live") { Run(j) => Some(j), Done(_) => None } }
+
+-- W16-1: one admitted plate request through the service's own live image dispatcher (service.liveImageAt, the
+-- one liveRun calls) against the fixture: a Gemini generateContent POST (x-goog-api-key, 16:9 2K OPAQUE) whose
+-- reply carries a thought image and then the JPEG, stored as a jpg blob with a jpeg index line, one usage line.
+pure func plateLine() -> string =
+  "{\"v\":1,\"type\":\"request\",\"req\":\"30\",\"kind\":\"plate\",\"purpose\":\"plate\",\"key\":{\"kind\":\"plate\",\"entity_id\":\"orb_proxima_0123abcd\",\"emotion\":\"-\",\"age_stage\":0,\"variant\":\"2\"},\"seed\":30,\"constraints\":{\"max_chars\":280,\"no_numerals\":true,\"emotions\":[\"neutral\"]},\"context\":{\"stage\":\"lincos_decoded\",\"variant\":\"2\",\"regime\":\"temperate ocean\",\"star\":\"Proxima Centauri\",\"scene\":\"Cloud bands above a dark ocean\"},\"expires_tick\":3603}"
+-- The lane has no AI capability: a kind the dispatcher sends to std/ai would fail the check.
+pure func noStdAi(j: Job) -> Result[Image, string] = Err("std_ai_not_allowed")
+func plateCheck(cfg: Loop, c: Ctx, key: string) -> () ! {IO, FS, Net} =
+  match job(c, [plateLine()], "30") {
+    None => println("FAIL plate: no job"),
+    Some(j) => match liveImageAt(cfg.base, key, j, noStdAi) {
+      Ok(img) => {
+        println(concat(["plate: route ", j.hop.provider, ", ", intToStr(img.w), "x", intToStr(img.h)]));
+        act(concat([cfg.out, "/cache"]), okImage(ledgerOf(0.5), j, "gemini", { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img).acts)
+      },
+      Err(code) => {
+        println(concat(["FAIL plate: ", code]));
+        act(concat([cfg.out, "/cache"]), failed(ledgerOf(0.5), j, "gemini", { tokensIn: 0, tokensOut: 0, calls: 1 }, code).acts)
+      }
+    }
+  }
 
 func act(dir: string, acts: [Act]) -> () ! {IO, FS} =
   match acts {
@@ -139,6 +162,7 @@ export func loopback(cfg: Loop) -> () ! {IO, FS, Net, Env} {
       let lines = split(text(cfg.requests), "\n");
       orCheck(cfg, c, lines, ko);
       ttsCheck(cfg, c, lines, kg);
+      plateCheck(cfg, c, kg);
       billedCheck(cfg, c, lines, kg, ko);
       droppedCheck(cfg, c, lines, kg, ko);
       println("loopback-done")

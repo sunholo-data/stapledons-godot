@@ -24,6 +24,9 @@ const MAX_PITCH_RAD := 1.3962634 # +-80 deg
 const VISTA_CACHE_DIR := "user://orbital_illustrations"
 const HIRES_W := 512
 const HIRES_H := 256
+## The close-up's plate context: stage `arrival`, decimal variant "0" (the sim's `plateStageIndex`).
+const STAGE := "arrival"
+const VARIANT := "0"
 
 const SPECTRAL_MODES := [
 	{"id": "optical", "index": 0, "label": "Optical (True Colour)"},
@@ -54,6 +57,10 @@ var _base_body_radius := BODY_RADIUS
 var _ai_requested_slugs := {}
 var _vista_cache_path := ""
 var _ai_poll_accum := 0.0
+## W16-1 M4: the shared plate lifecycle (key, pending request, `AiBridge.TIMEOUT_MS["plate"]` backstop).
+var paint_request := PlatePaintRequest.new()
+## "procedural" while the drawn vista shows; "ai" once a painted plate (JPG or PNG blob) replaced it.
+var vista_source := "procedural"
 
 # UI chrome & controls (accessible for wiring & tests).
 var header_row := HBoxContainer.new()
@@ -83,6 +90,7 @@ var instrument_note_label := Label.new()
 
 var vista_texture_rect := TextureRect.new()
 var vista_caption_label := Label.new()
+var retry_button := Button.new()
 var telemetry_values := {} # key -> Label
 var contact_button := Button.new()
 var telescope_button := Button.new()
@@ -279,6 +287,15 @@ func _build_ui() -> void:
 	vista_caption_label.add_theme_font_size_override("font_size", 11)
 	vista_caption_label.clip_text = true
 	vista_vb.add_child(vista_caption_label)
+
+	retry_button.name = "RetryAiPaintButton"
+	retry_button.text = "Retry AI paint"
+	retry_button.theme_type_variation = "HUDButton"
+	retry_button.focus_mode = Control.FOCUS_NONE
+	retry_button.add_theme_font_size_override("font_size", 11)
+	retry_button.visible = false
+	retry_button.pressed.connect(func() -> void: retry_ai_paint())
+	vista_vb.add_child(retry_button)
 
 	var cards_grid := GridContainer.new()
 	cards_grid.name = "TelemetryCards"
@@ -901,24 +918,18 @@ func _update_instrument_note() -> void:
 func _load_or_paint_vista(spec: Dictionary) -> void:
 	var cache_path := "%s/closeup_%s.png" % [VISTA_CACHE_DIR, current_slug]
 	_vista_cache_path = cache_path
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	vista_source = "procedural"
+	retry_button.visible = false
 
-	# 1. Check live AI relay cache first if available.
+	# 1. Check live AI relay cache first if available (a timed-out key waits for Retry).
 	var relay: AiRelay = _active_ai_relay()
-	if relay != null and relay.cache != null:
-		var ai_key := {"kind": "feed", "entity_id": "closeup_" + current_slug, "emotion": "-", "variant": "0"}
-		var hit := relay.cache.lookup(ai_key, 0)
-		if not hit.is_empty():
-			var blob := relay.cache.blob_path(hit)
-			if FileAccess.file_exists(blob):
-				var ai_img := Image.load_from_file(blob)
-				if ai_img != null and not ai_img.is_empty():
-					DirAccess.make_dir_recursive_absolute(VISTA_CACHE_DIR)
-					ai_img.save_png(cache_path)
-					var ai_tex := ImageTexture.create_from_image(ai_img)
-					_vista_mem_cache[cache_path] = ai_tex
-					vista_texture_rect.texture = ai_tex
-					vista_caption_label.text = "Painted orbital vista · cached"
-					return
+	if relay != null and relay.cache != null and not paint_request.late_blocked(ent_id, VARIANT):
+		var hit := paint_request.lookup(relay, ent_id, VARIANT)
+		if not hit.is_empty() and _show_ai_hit(relay, hit):
+			if paint_request.entity_id == ent_id:
+				paint_request.finish()
+			return
 
 	# 2. Persistent disk cache (`user://orbital_illustrations/closeup_<slug>.png`).
 	if _vista_mem_cache.has(cache_path):
@@ -937,48 +948,111 @@ func _load_or_paint_vista(spec: Dictionary) -> void:
 		_paint_procedural_vista(spec, cache_path)
 
 	# 3. If live AI is active, request a painted surface/orbital vista asynchronously.
-	if relay != null and relay.enabled and relay.mode == "live" and not relay.text_only and relay.route_for("feed") != "":
-		if not _ai_requested_slugs.has(current_slug):
-			var bname := str(spec.get("name", spec.get("planet_name", current_slug)))
-			var reg := str(spec.get("regime_label", current_kind.capitalize()))
-			var fields := {
-				"age_stage": 0,
-				"context": {
-					"event": "closeup_" + current_slug,
-					"scene": "Orbital close-up horizon vista of %s (%s), astronomical spacecraft perspective" % [bname, reg],
-					"era": "orbital_survey",
-					"years": "0",
-					"week": "0",
-				},
-			}
-			if relay.open("feed", "feed", "closeup_" + current_slug, fields):
-				_ai_requested_slugs[current_slug] = true
-				vista_caption_label.text = "Orbital vista · requesting painted plate…"
+	if paint_request.has_ended(ent_id, VARIANT):
+		_show_ended()
+	elif _can_paint(relay) and not _ai_requested_slugs.has(current_slug):
+		_open_paint(relay, spec, ent_id)
 
 
-func _check_ai_vista_arrival() -> void:
-	if current_slug.is_empty() or not _ai_requested_slugs.has(current_slug):
-		return
-	var relay: AiRelay = _active_ai_relay()
-	if relay == null or relay.cache == null:
-		return
-	var ai_key := {"kind": "feed", "entity_id": "closeup_" + current_slug, "emotion": "-", "variant": "0"}
-	var hit := relay.cache.lookup(ai_key, 0)
-	if hit.is_empty():
-		return
+func _can_paint(relay: AiRelay) -> bool:
+	return relay != null and relay.enabled and relay.mode == "live" and not relay.text_only and relay.route_for("plate") != ""
+
+
+func _open_paint(relay: AiRelay, spec: Dictionary, ent_id: String) -> bool:
+	var bname := str(spec.get("name", spec.get("planet_name", current_slug)))
+	var reg := str(spec.get("regime_label", current_kind.capitalize()))
+	var extra := {
+		"star": bname,
+		"regime": reg,
+		"scene": "Orbital close-up horizon vista of %s (%s), astronomical spacecraft perspective" % [bname, reg],
+	}
+	_ai_requested_slugs[current_slug] = true
+	if paint_request.open(relay, ent_id, STAGE, VARIANT, extra):
+		vista_caption_label.text = "Orbital vista · requesting painted plate…"
+		return true
+	_show_ended()
+	return false
+
+
+## The wait ended without a picture: the drawn vista stays, Retry AI paint says why.
+func _show_ended() -> void:
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	var why := paint_request.ended_reason(ent_id, VARIANT)
+	retry_button.visible = true
+	retry_button.disabled = false
+	retry_button.text = "Retry AI paint"
+	retry_button.tooltip_text = "Retry AI paint (reason: %s). The drawn vista stays until a painting arrives." % why
+	vista_caption_label.text = "Orbital vista · AI paint ended (%s)" % why
+
+
+## Load the entry's blob (JPG or PNG by its own extension) as the vista and keep a PNG copy.
+func _show_ai_hit(relay: AiRelay, hit: Dictionary) -> bool:
 	var blob := relay.cache.blob_path(hit)
 	if not FileAccess.file_exists(blob):
-		return
+		return false
 	var ai_img := Image.load_from_file(blob)
 	if ai_img == null or ai_img.is_empty():
-		return
+		return false
 	DirAccess.make_dir_recursive_absolute(VISTA_CACHE_DIR)
 	ai_img.save_png(_vista_cache_path)
 	var ai_tex := ImageTexture.create_from_image(ai_img)
 	_vista_mem_cache[_vista_cache_path] = ai_tex
 	vista_texture_rect.texture = ai_tex
 	vista_caption_label.text = "Painted orbital vista · cached"
+	vista_source = "ai"
+	retry_button.visible = false
 	_ai_requested_slugs.erase(current_slug)
+	return true
+
+
+## Retry AI paint: the cache first (even with live AI since off), else one new request when eligible.
+func retry_ai_paint() -> bool:
+	if current_slug.is_empty():
+		return false
+	var relay: AiRelay = _active_ai_relay()
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	paint_request.clear(ent_id, VARIANT)
+	var hit := paint_request.lookup(relay, ent_id, VARIANT)
+	if not hit.is_empty() and _show_ai_hit(relay, hit):
+		return true
+	if not _can_paint(relay):
+		paint_request.fail("offline")
+		_show_ended()
+		return false
+	return _open_paint(relay, current_spec, ent_id)
+
+
+## Poll the plate request (and the cache) for an arriving painted vista.
+func poll_ai_vista() -> bool:
+	if current_slug.is_empty():
+		return false
+	var relay: AiRelay = _active_ai_relay()
+	if relay == null or relay.cache == null:
+		return false
+	var st := paint_request.poll(relay)
+	if st == PlatePaintRequest.STATE_IDLE:
+		return false
+	var here := paint_request.entity_id == PlatePaintRequest.closeup_id(current_slug)
+	if st == PlatePaintRequest.STATE_ENDED:
+		if here:
+			_show_ended()
+		return false
+	var hit := paint_request.lookup(relay, paint_request.entity_id, paint_request.variant)
+	if st == PlatePaintRequest.STATE_WAITING and hit.is_empty():
+		return false
+	if not here:
+		paint_request.finish() # another body's result: its cache entry paints it when it is opened
+		return false
+	if hit.is_empty() or not _show_ai_hit(relay, hit):
+		paint_request.fail("bad_image")
+		_show_ended()
+		return false
+	paint_request.finish()
+	return true
+
+
+func _check_ai_vista_arrival() -> void:
+	poll_ai_vista()
 
 
 func _paint_procedural_vista(spec: Dictionary, cache_path: String) -> void:

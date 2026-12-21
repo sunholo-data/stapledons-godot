@@ -434,6 +434,8 @@ func _finish(tick: int) -> bool:
 	last_events = state.get("events", [])
 	if ai_relay != null:
 		ai_relay.on_events(last_events)
+		if ai_relay.has_method("on_refused") and not last_refused.is_empty():
+			ai_relay.call("on_refused", last_refused, relay_intents, relay_from)
 	stepped.emit(last_events)
 	return true
 

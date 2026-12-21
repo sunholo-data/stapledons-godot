@@ -24,6 +24,7 @@ var key_check := AiKeyCheck.new()
 var _hello_out := ""
 var _hello_deadline := 0
 var _dirty := false
+var _key_fingerprints: Dictionary
 
 
 ## `dir` holds the settings and saved keys (tests use a scratch directory).
@@ -35,6 +36,7 @@ func _init(args: Dictionary = {}, dir: String = "user://") -> void:
 	settings.forget_session_keys() # a crash may have left the last session's (AI.9 hardening)
 	relay = AiRelay.new(bridge, cache)
 	settings.apply(bridge, relay)
+	_key_fingerprints = _effective_key_fingerprints()
 	_hello_out = args.get("ai-hello", "")
 	add_child(bridge)
 	if settings.automation and _hello_out == "":
@@ -65,11 +67,22 @@ func attach(sim: SimBridge) -> bool:
 	return true
 
 
+func _effective_key_fingerprints() -> Dictionary:
+	var fingerprints := {}
+	for p in AiSettings.PROVIDERS:
+		fingerprints[p] = settings.key_fingerprint(p)
+	return fingerprints
+
+
 ## Settings changed (the panel): reconfigure; the service restarts with the
 ## new configuration once it is idle.
 func settings_changed() -> void:
 	settings.save_settings()
 	settings.apply(bridge, relay)
+	var fingerprints := _effective_key_fingerprints()
+	if fingerprints != _key_fingerprints:
+		bridge.reset_failures()
+		_key_fingerprints = fingerprints
 	_dirty = true
 
 

@@ -31,8 +31,8 @@ import ./route (Routing, Route, Via, NoRoute, Hop, resolve)
 import ./wire (Request, In, WRequest, Out, OOk, OErr, CtxField, CStr, CList, Meta, Seg, encodeIn, keyObj)
 import ./cache (Blob, Origin, Timing, indexLine, blobPath)
 import ./spend (Price, Units, Ledger, Usage, priceFor, cost, admit, charge, usageLine, usdOf)
-import ./prompt (Lore, Prompt, buildPrompt, imagePrompt, feedPrompt)
-import ./reply (Image, pngSize)
+import ./prompt (Lore, Prompt, buildPrompt, imagePrompt, feedPrompt, platePrompt)
+import ./reply (Image, pngSize, jpegSize)
 import ./voice (Clip, stubPcm, assemble, voiceVariant, voiceDescriptor, markedLine)
 
 -- Live(required): the providers whose key must be present ([]: at least one).
@@ -54,7 +54,7 @@ export type Step = { acts: [Act], ledger: Ledger }
 export type Job = { r: Request, hop: Hop, input: string, price: Price, prompt: Prompt, est: int }
 export type Prep = Done(Step) | Run(Job)
 
-export pure func purposes() -> [string] = ["line", "news", "archive", "probe", "crew_reply", "director", "event_author"]
+export pure func purposes() -> [string] = ["line", "news", "archive", "probe", "crew_reply", "director", "event_author", "plate"]
 
 -- ai/fixtures/stub_text.json: {<purpose>: {<case>: <body>}}.
 @allow_empty_ok("a purpose with no cases is legal")
@@ -140,6 +140,7 @@ export pure func textBody(cases: [Case], r: Request) -> Option[string] =
 -- bad key, a key of another kind, or a voice request without segments.
 export pure func requestError(r: Request) -> bool =
   !isDecimal(r.req) || !member(r.kind, aiKinds()) || !member(r.purpose, purposes()) || keyError(r.key) != None || r.key.kind != r.kind ||
+  (r.kind == "plate") != (r.purpose == "plate") ||
   (r.kind == "voice" && (match r.segments { Some(ss) => size(ss) == 0 || size(ss) > 16, None => true }))
 pure func errOut(r: Request, code: string, prov: string, route: string) -> Out = OErr({ req: r.req, code: code, provider: prov, route: route })
 pure func refuse(l: Ledger, r: Request, code: string, prov: string, route: string) -> Step = { acts: [Say(errOut(r, code, prov, route))], ledger: l }
@@ -169,6 +170,7 @@ pure func promptFor(c: Ctx, r: Request) -> Result[Prompt, string] =
   if r.kind == "text" then buildPrompt(r, c.lore)
   else if r.kind == "voice" then Ok({ system: "", user: markedLine(voiceSegs(r)) })
   else if r.kind == "feed" then Ok({ system: "", user: feedPrompt(r) })
+  else if r.kind == "plate" then Ok({ system: "", user: platePrompt(r) })
   else Ok({ system: "", user: imagePrompt(r) })
 
 -- prov: "stub" in stub mode; live mode stamps the real provider on refusals after routing.
@@ -210,13 +212,19 @@ export pure func okText(l: Ledger, j: Job, prov: string, u: Units, ms: int, body
   okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: body, asset: Some({ path: blobPath(sha, "txt"), mime: "text/plain", bytes: n }), meta: m }),
     { sha256: sha, ext: "txt", mime: "text/plain", data: data, index: indexLine(j.r.key, sha, "text/plain", n, "txt", originOf(j, prov, None, None)), side: None })
 }
-pure func descriptor(k: CacheKey, n: int, w: int, ht: int) -> string =
-  concat(["{\"key\":", keyObj(k), ",\"mime\":\"image/png\",\"bytes\":", intToStr(n), ",\"width\":", intToStr(w), ",\"height\":", intToStr(ht), "}"])
+pure func descriptor(k: CacheKey, mime: string, n: int, w: int, ht: int) -> string =
+  concat(["{\"key\":", keyObj(k), ",\"mime\":\"", mime, "\",\"bytes\":", intToStr(n), ",\"width\":", intToStr(w), ",\"height\":", intToStr(ht), "}"])
+-- The format is what the bytes decode as (W16-1: a plate may be a JPEG): jpg / image/jpeg when they are a JPEG with a
+-- readable SOF and not a PNG, else png / image/png, which every portrait, avatar and stub image is.
+pure func imageExt(img: Image) -> string = match pngSize(img.data) { Some(_) => "png", None => match jpegSize(img.data) { Some(_) => "jpg", None => "png" } }
+pure func imageMime(ext: string) -> string = if ext == "jpg" then "image/jpeg" else "image/png"
 export pure func okImage(l: Ledger, j: Job, prov: string, u: Units, ms: int, img: Image) -> Step {
   let sha = sha256Bytes(img.data);
   let n = B.length(img.data);
-  okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: descriptor(j.r.key, n, img.w, img.h), asset: Some({ path: blobPath(sha, "png"), mime: "image/png", bytes: n }), meta: m }),
-    { sha256: sha, ext: "png", mime: "image/png", data: img.data, index: indexLine(j.r.key, sha, "image/png", n, "png", originOf(j, prov, Some({ w: img.w, h: img.h }), None)), side: None })
+  let ext = imageExt(img);
+  let mime = imageMime(ext);
+  okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: descriptor(j.r.key, mime, n, img.w, img.h), asset: Some({ path: blobPath(sha, ext), mime: mime, bytes: n }), meta: m }),
+    { sha256: sha, ext: ext, mime: mime, data: img.data, index: indexLine(j.r.key, sha, mime, n, ext, originOf(j, prov, Some({ w: img.w, h: img.h }), None)), side: None })
 }
 -- The voice key's variant is what is said and by whom (design (a4)).
 export pure func castVoice(r: Request) -> string = match r.cast { Some(c) => (match getString(c, "voice") { Some(v) => v, None => "Aoede" }), None => "Aoede" }
@@ -251,7 +259,7 @@ export pure func reservation(l: Ledger, j: Job, prov: string) -> string {
 pure func pngFor(ps: [Png], e: string) -> Option[string] = match ps { [] => None, p :: r => if p.emotion == e then Some(p.b64) else pngFor(r, e) }
 pure func stubPcms(ss: [Seg]) -> [bytes] = match ss { [] => [], s :: r => stubPcm(s) :: stubPcms(r) }
 pure func stubImage(ps: [Png], r: Request) -> Option[Image] =
-  match pngFor(ps, if r.kind == "avatar" || r.kind == "feed" then "neutral" else r.key.emotion) {
+  match pngFor(ps, if r.kind == "avatar" || r.kind == "feed" || r.kind == "plate" then "neutral" else r.key.emotion) {
     None => None,
     Some(b64) => match fromBase64(b64) { None => None, Some(d) => match pngSize(d) { Some(s) => Some({ data: d, w: s.w, h: s.h }), None => None } }
   }
