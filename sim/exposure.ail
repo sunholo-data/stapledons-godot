@@ -91,6 +91,7 @@ export type ScriptedVoyage = {
   a2: float,
   c3: float,
   heard3: float,
+  voyageOk: bool,
   link: Link,
   beams: [Emission],
   plans: [Emission]
@@ -456,28 +457,27 @@ export pure func firstOpticalHeard(es: [Emission], l: Listener) -> LabeledHeard 
     }
   }, NotHeard, es)
 
-pure func earthBeamSegmentsFrom(link: Link, ms: [Message], tolRad: float) -> [Emission] =
+pure func earthBeamSegmentsFrom(link: Link, ms: [Message], idx: int, tolRad: float) -> [Emission] =
   match ms {
     [] => [],
     m :: rest => {
-      let tailSegs = earthBeamSegmentsFrom(link, rest, tolRad)
       let tEnd = match rest {
         [] => horizonT(),
         nxt :: _ => minf(beamFrom(nxt), horizonT())
       }
       match aimAt(link, m.heardT) {
-        None => tailSegs,
+        None => earthBeamSegmentsFrom(link, rest, idx, tolRad),
         Some(aimed) => {
           let tStart = beamFrom(aimed)
-          if aimed.planId != m.planId || tEnd <= tStart then tailSegs
+          if aimed.planId != m.planId || tEnd <= tStart then earthBeamSegmentsFrom(link, rest, idx, tolRad)
           else {
-            label: "beam:${aimed.portId}",
+            label: "beam:${aimed.portId}#${show(idx)}",
             source: solOrigin(),
             tOn: tStart,
             tOff: tEnd,
             geometry: Ray(aimed.port, tolRad),
             budget: OpticalBeam(earthBeamPowerW())
-          } :: tailSegs
+          } :: earthBeamSegmentsFrom(link, rest, idx + 1, tolRad)
         }
       }
     }
@@ -485,7 +485,7 @@ pure func earthBeamSegmentsFrom(link: Link, ms: [Message], tolRad: float) -> [Em
 
 -- Extract Earth's optical beam segments from an earth_link.Link via beamFrom and aimAt (§3(2)).
 export pure func earthBeamEmissions(link: Link, tolRad: float) -> [Emission] =
-  if not link.sending then [] else earthBeamSegmentsFrom(link, link.messages, tolRad)
+  if not link.sending then [] else earthBeamSegmentsFrom(link, link.messages, 1, tolRad)
 
 pure func planEmissionsFrom(ms: [Message], powerW: float, tolRad: float) -> [Emission] =
   match ms {
@@ -527,8 +527,8 @@ export pure func scriptedVoyageWithTol(p1Pos: Vec3, p2Pos: Vec3, tolRad: float) 
   let l1 = sendPlan(l0, 1, "P1", sol, p1Pos, 0.0, 0.0, leg1)
   let l2 = sendPlan(l1, 2, "P2", p1Pos, p2Pos, c2, 0.0, leg2)
   let l3 = sendPlan(l2, 3, "P1", p2Pos, p1Pos, c3, 0.0, leg3)
-  let heard2 = match l2.messages { [_, m2] => m2.heardT, _ => c2 + distanceLy(sol, p1Pos) }
-  let heard3 = match l3.messages { [_, _, m3] => m3.heardT, _ => c3 + distanceLy(sol, p2Pos) }
+  let (heard2, h2Ok) = match l2.messages { [_, m2] => (m2.heardT, true), _ => (c2 + distanceLy(sol, p1Pos), false) }
+  let (heard3, h3Ok) = match l3.messages { [_, _, m3] => (m3.heardT, true), _ => (c3 + distanceLy(sol, p2Pos), false) }
   {
     p1Pos: p1Pos,
     p2Pos: p2Pos,
@@ -538,6 +538,7 @@ export pure func scriptedVoyageWithTol(p1Pos: Vec3, p2Pos: Vec3, tolRad: float) 
     a2: a2,
     c3: c3,
     heard3: heard3,
+    voyageOk: h2Ok && h3Ok,
     link: l3,
     beams: earthBeamEmissions(l3, tolRad),
     plans: planHomeEmissions(l3, shipPlanPowerW(), tolRad)

@@ -28,8 +28,8 @@ Expected dump JSON shape:
           "radar_array": null | float,
           "p_radar_array": float,
           "p_radar_dish": float,          # optional
-          "beam": null | {"label": "beam:P1", "t": float},
-          "plans": null | {"label": "plan2", "t": float}
+          "beam": null | "beam:P1#1@<t>" | {"label": "beam:P1#1", "t": float},
+          "plans": null | "plan2@<t>" | {"label": "plan2", "t": float}
         }
       ]
     }
@@ -299,9 +299,9 @@ def build_scripted_voyage(p1_pos, p2_pos):
     heard3 = c3 + d2
     plan_dur_yr = PLAN_SEND_DAYS * DAY_S / JULIAN_YEAR_S
     beams = [
-        ("beam:P1", p1_pos, 0.0, heard2),
-        ("beam:P2", p2_pos, heard2, heard3),
-        ("beam:P1", p1_pos, heard3, HORIZON_T),
+        ("beam:P1#1", p1_pos, 0.0, heard2),
+        ("beam:P2#2", p2_pos, heard2, heard3),
+        ("beam:P1#3", p1_pos, heard3, HORIZON_T),
     ]
     plans = []
     if d1 >= HOME_RADIUS_LY:
@@ -429,15 +429,33 @@ def run_check():
     ]))
 
     # EX-9: Earth's beam (AT-17): 1 GW on port (40,0,0) from t=10; listener (100,0,0)
+    # plus scripted voyage times and indexed beam segments for P1=(40,0,0), P2=(0,30,0).
     t9, sig9, bg9, s9, req9 = optical_beam_first_heard(
         (0.0, 0.0, 0.0), (40.0, 0.0, 0.0), 10.0, HORIZON_T, EARTH_BEAM_POWER_W, (100.0, 0.0, 0.0), always
     )
+    voy9 = build_scripted_voyage((40.0, 0.0, 0.0), (0.0, 30.0, 0.0))
+    b1, b2, b3 = voy9["beams"]
     rows.append(("EX-9", [
         check_rel(sig9, 1.3878e6, 1e-3, "ex9_n_sig"),
         check_rel(bg9, 2.0604e6, 1e-3, "ex9_n_bg"),
         check_rel(s9, 1.2032e6, 1e-3, "ex9_s_full"),
         check_rel(req9, 1.79e-4, 5e-3, "ex9_t_req_s"),
         check_abs(t9, 110.0 + 5.7e-12, 1e-9, "ex9_heard"),
+        check_abs(voy9["a1"], 44.0, 1e-9, "ex9_voy_a1"),
+        check_abs(voy9["c2"], 54.0, 1e-9, "ex9_voy_c2"),
+        check_abs(voy9["heard2"], 94.0, 1e-9, "ex9_voy_heard2"),
+        check_abs(voy9["a2"], 109.0, 1e-9, "ex9_voy_a2"),
+        check_abs(voy9["c3"], 119.0, 1e-9, "ex9_voy_c3"),
+        check_abs(voy9["heard3"], 149.0, 1e-9, "ex9_voy_heard3"),
+        (b1[0] == "beam:P1#1", f"ex9_b1_label: got={b1[0]} want=beam:P1#1"),
+        check_abs(b1[2], 0.0, 1e-9, "ex9_b1_ton"),
+        check_abs(b1[3], 94.0, 1e-9, "ex9_b1_toff"),
+        (b2[0] == "beam:P2#2", f"ex9_b2_label: got={b2[0]} want=beam:P2#2"),
+        check_abs(b2[2], 94.0, 1e-9, "ex9_b2_ton"),
+        check_abs(b2[3], 149.0, 1e-9, "ex9_b2_toff"),
+        (b3[0] == "beam:P1#3", f"ex9_b3_label: got={b3[0]} want=beam:P1#3"),
+        check_abs(b3[2], 149.0, 1e-9, "ex9_b3_ton"),
+        check_abs(b3[3], 10000.0, 1e-9, "ex9_b3_toff"),
     ]))
 
     # EX-10: Earth's beam (AT-18): 5 deg off and 1e-6 rad off at 100 ly
@@ -542,12 +560,19 @@ def parse_labeled(val):
     raise ValueError(f"unsupported labeled cell: {val!r}")
 
 
+def parse_opt_year(val):
+    if val is None or val == "never":
+        return None
+    return float(val)
+
+
 def opt_year_agree(got, want, tol=1e-6):
-    if got is None and want is None:
+    got_v = parse_opt_year(got)
+    if got_v is None and want is None:
         return True
-    if got is None or want is None:
+    if got_v is None or want is None:
         return False
-    return abs(float(got) - float(want)) <= tol
+    return abs(got_v - float(want)) <= tol
 
 
 def labeled_agree(got, want, tol=1e-6):
@@ -565,12 +590,19 @@ def run_dump(path):
     voy_in = data["voyage"]
     p1_pos = parse_vec3(voy_in["p1"]["pos"] if isinstance(voy_in["p1"], dict) and "pos" in voy_in["p1"] else voy_in["p1"])
     p2_pos = parse_vec3(voy_in["p2"]["pos"] if isinstance(voy_in["p2"], dict) and "pos" in voy_in["p2"] else voy_in["p2"])
-    tol_rad = float(voy_in.get("tol_rad", BEAM_TOL_RAD))
     voy = build_scripted_voyage(p1_pos, p2_pos)
 
     mismatches = []
+    if "tol_rad" not in voy_in:
+        mismatches.append("voyage.tol_rad: missing")
+        tol_rad = BEAM_TOL_RAD
+    else:
+        tol_rad = float(voy_in["tol_rad"])
+
     for k in ("a1", "c2", "heard2", "a2", "c3", "heard3"):
-        if k in voy_in and abs(float(voy_in[k]) - voy[k]) > 1e-6:
+        if k not in voy_in:
+            mismatches.append(f"voyage.{k}: missing")
+        elif abs(float(voy_in[k]) - voy[k]) > 1e-6:
             mismatches.append(f"voyage.{k}: dump={voy_in[k]} ref={voy[k]}")
 
     listeners = data["listeners"]
@@ -594,21 +626,33 @@ def run_dump(path):
             ("radar_dish", ref_rad_d),
             ("radar_array", ref_rad_a),
         ):
-            dump_val = row.get(col)
-            if not opt_year_agree(dump_val, ref_val):
-                mismatches.append(f"{lid} {col}: dump={dump_val} ref={ref_val}")
+            if col not in row:
+                mismatches.append(f"{lid} {col}: missing")
+            elif not opt_year_agree(row[col], ref_val):
+                mismatches.append(f"{lid} {col}: dump={row[col]} ref={ref_val}")
 
-        if "p_radar_array" in row and abs(float(row["p_radar_array"]) - ref_p_a) > 1e-6:
-            mismatches.append(f"{lid} p_radar_array: dump={row['p_radar_array']} ref={ref_p_a}")
-        if "p_radar_dish" in row and abs(float(row["p_radar_dish"]) - ref_p_d) > 1e-6:
-            mismatches.append(f"{lid} p_radar_dish: dump={row['p_radar_dish']} ref={ref_p_d}")
+        for col, ref_p in (
+            ("p_radar_array", ref_p_a),
+            ("p_radar_dish", ref_p_d),
+        ):
+            if col not in row:
+                mismatches.append(f"{lid} {col}: missing")
+            elif row[col] is None or abs(float(row[col]) - ref_p) > 1e-6:
+                mismatches.append(f"{lid} {col}: dump={row[col]} ref={ref_p}")
 
-        dump_beam = parse_labeled(row.get("beam"))
-        if not labeled_agree(dump_beam, ref_beam):
-            mismatches.append(f"{lid} beam: dump={dump_beam} ref={ref_beam}")
-        dump_plans = parse_labeled(row.get("plans"))
-        if not labeled_agree(dump_plans, ref_plans):
-            mismatches.append(f"{lid} plans: dump={dump_plans} ref={ref_plans}")
+        if "beam" not in row:
+            mismatches.append(f"{lid} beam: missing")
+        else:
+            dump_beam = parse_labeled(row["beam"])
+            if not labeled_agree(dump_beam, ref_beam):
+                mismatches.append(f"{lid} beam: dump={dump_beam} ref={ref_beam}")
+
+        if "plans" not in row:
+            mismatches.append(f"{lid} plans: missing")
+        else:
+            dump_plans = parse_labeled(row["plans"])
+            if not labeled_agree(dump_plans, ref_plans):
+                mismatches.append(f"{lid} plans: dump={dump_plans} ref={ref_plans}")
 
     if mismatches:
         print(f"loop-exposure-ref: seed {seed} {len(mismatches)} mismatch(es); first: {mismatches[0]}", file=sys.stderr)

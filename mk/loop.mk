@@ -246,3 +246,24 @@ loop-corpus: ## R3-LOOP-LAB A2 (§6.4): which crew cards and offline voice lines
 # D-217/D-218: the hunt's and the counsel's named checks, strict VM only, per PR (their
 # strict-VM-vs-interpreter comparison stays in LOOP_PARITY, nightly).
 ci-loop: loop-hunt-test loop-counsel-test
+
+# R3-LOOP-EXPOSURE-REPORT X3 (design_docs/planned/r3/loop-exposure-report.md §6, §7):
+# Offline measured-truth exposure report (a finding, not a gate; not in ci-loop, make test or nightly).
+# Uses --bytecode (not --strict-bytecode) because std/fs builtins are evaluator-only in AILANG v1.0.0
+# (BC001, same as loop_chart_probe and loop_voices_check); the pure core sim/exposure.ail stays strict-VM clean.
+EXPOSURE_SEEDS ?= 1 2 3 4 5 6 7 8 9 10 11 12
+EXPOSURE_CHECKS ?= 0
+EXPOSURE_OUT ?= $(SCRATCH)/loop-exposure
+EXPOSURE_EMPTY :=
+EXPOSURE_SPACE := $(EXPOSURE_EMPTY) $(EXPOSURE_EMPTY)
+EXPOSURE_COMMA := ,
+EXPOSURE_SEED_TARGETS = $(addprefix loop-exposure-seed-,$(EXPOSURE_SEEDS))
+EXPOSURE_SEEDS_JSON = [$(subst $(EXPOSURE_SPACE),$(EXPOSURE_COMMA),$(strip $(EXPOSURE_SEEDS)))]
+
+.PHONY: loop-exposure
+loop-exposure-seed-%:
+	@mkdir -p $(EXPOSURE_OUT)
+	@$(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json '{"seed":$*,"out":"$(EXPOSURE_OUT)","checks":"$(EXPOSURE_CHECKS)"}' sim/tools/loop_exposure.ail
+
+loop-exposure: $(EXPOSURE_SEED_TARGETS) ## R3-LOOP-EXPOSURE-REPORT: per-seed exposure tables and summary over EXPOSURE_SEEDS (a finding, not a gate)
+	@$(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry summary --args-json '{"seeds":$(EXPOSURE_SEEDS_JSON),"out":"$(EXPOSURE_OUT)"}' sim/tools/loop_exposure.ail

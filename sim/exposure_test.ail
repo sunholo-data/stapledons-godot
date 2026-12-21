@@ -124,7 +124,7 @@ test "EX-9: Earth's beam (AT-17): 1 GW on port (40,0,0) from t=10, listener (100
       let ev = opticalEval(seg, l)
       let lbl = firstOpticalHeard(segs, l)
       let lblOk = match lbl {
-        HeardLabeled(tag, t) => tag == "beam:P1" && absClose(t, 110.0 + 5.7e-12, 1e-9),
+        HeardLabeled(tag, t) => tag == "beam:P1#1" && absClose(t, 110.0 + 5.7e-12, 1e-9),
         NotHeard => false
       }
       relClose(ev.nSig, 1.3878e6, 0.001)
@@ -133,6 +133,7 @@ test "EX-9: Earth's beam (AT-17): 1 GW on port (40,0,0) from t=10, listener (100
       && relClose(ev.tReqS, 1.79e-4, 0.005)
       && heardClose(ev.heard, 110.0 + 5.7e-12, 1e-9)
       && lblOk
+      && voy.voyageOk
       && length(voy.beams) == 3
       && length(voy.plans) == 2
       && absClose(voy.a1, 44.0, 1e-9)
@@ -141,6 +142,28 @@ test "EX-9: Earth's beam (AT-17): 1 GW on port (40,0,0) from t=10, listener (100
     },
     _ => false
   }
+}
+
+test "EX-9 voyage times: scripted voyage times, voyageOk and indexed beam segments for P1=(40,0,0), P2=(0,30,0)" {
+  let p1 = { x: 40.0, y: 0.0, z: 0.0 }
+  let p2 = { x: 0.0, y: 30.0, z: 0.0 }
+  let voy = scriptedVoyage(p1, p2)
+  let beamsOk = match voy.beams {
+    [b1, b2, b3] =>
+      b1.label == "beam:P1#1" && absClose(b1.tOn, 0.0, 1e-9) && absClose(b1.tOff, 94.0, 1e-9)
+      && b2.label == "beam:P2#2" && absClose(b2.tOn, 94.0, 1e-9) && absClose(b2.tOff, 149.0, 1e-9)
+      && b3.label == "beam:P1#3" && absClose(b3.tOn, 149.0, 1e-9) && absClose(b3.tOff, 10000.0, 1e-9),
+    _ => false
+  }
+  voy.voyageOk
+  && absClose(voy.a1, 44.0, 1e-9)
+  && absClose(voy.c2, 54.0, 1e-9)
+  && absClose(voy.heard2, 94.0, 1e-9)
+  && absClose(voy.a2, 109.0, 1e-9)
+  && absClose(voy.c3, 119.0, 1e-9)
+  && absClose(voy.heard3, 149.0, 1e-9)
+  && beamsOk
+  && length(voy.plans) == 2
 }
 
 test "EX-10: Earth's beam (AT-18): 100 ly from Sol, 5 deg off never / 1e-6 rad off never (Airy sensitivity)" {

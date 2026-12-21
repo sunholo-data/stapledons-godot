@@ -1,0 +1,777 @@
+module stapledons/sim/tools/loop_exposure
+
+-- R3-LOOP-EXPOSURE-REPORT X3 (design_docs/planned/r3/loop-exposure-report.md §2, §5, §6, §7):
+-- Offline measured-truth exposure report. Reads the hidden truth (Measured.radio gate,
+-- Measured.catalogued histories, and aged cell candidates within 3,000 ly); never imported
+-- by any rendering client (guarded by tools/loop_firewall.sh R5).
+--
+-- A finding, not a gate.
+--
+-- Entries:
+--   main    args {"seed": <n>, "out": "<dir>", "checks": "0"|"1"|"drop1"}
+--           writes <out>/seed-<n>.txt and <out>/seed-<n>.json (deterministic; no wall-clock
+--           time, no host paths) and runs EX-13 / EX-14 when checks is "1" or "drop1".
+--   summary args {"seeds": [<n>, ...], "out": "<dir>"}
+--           reads each <out>/seed-<n>.txt machine count line and prints the summary table
+--           plus the Airy half-angle sensitivity line.
+
+import std/io (println, eprintln, exit)
+import std/fs (readFile, readFileRaw, writeFile, mkdirAll, fileExists)
+import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jn)
+import std/list (map, filter, flatMap, foldl, length, sortBy, reverse, drop, find)
+import std/map (Map, fromList, member, lookup)
+import std/math (intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, lines, split, startsWith, compare, formatFixed, padLeft, stringToInt, stringToFloat, trim)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import stapledons/sim/cells (re3RadiusLy)
+import stapledons/sim/earth_link (beamTolRad)
+import stapledons/sim/evidence (Target, radarCrossingChance)
+import stapledons/sim/lab_source (cellCandidatesShellAged, cellTargetsInBallAged)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, withPlanets, starOf)
+import stapledons/sim/loop/truth (Truth, Measured, GateStar, newTruthIn)
+import stapledons/sim/loop/types (canonSetup)
+import stapledons/sim/exposure (
+  Listener, Emission, Heard, Never, HeardAt, LabeledHeard, NotHeard, HeardLabeled, ScriptedVoyage,
+  startYearAd, tvStartT, tvEndT, radarStartT, horizonT, tvLookS,
+  earthBeamPowerW, shipPlanPowerW, beamLambdaM, beamApertureM, planSendDays,
+  legTimeFactor, portStayYears, opticalResolution, airyBeamTolRad,
+  solOrigin, dishReceiver, arrayReceiver, exposureThresholdSnr, distanceLy,
+  tvFirstHeard, radarFirstPossible, radarExpectation, firstOpticalHeard,
+  scriptedVoyage, scriptedVoyageAiry
+)
+
+export type MainArgs = { seed: int, out: string, checks: string }
+export type SummaryArgs = { seeds: [int], out: string }
+
+type TierListener = { listener: Listener, tier: string }
+
+type EvalRow = {
+  listener: Listener,
+  tier: string,
+  distLy: float,
+  tvDish: Heard,
+  tvArray: Heard,
+  radarDish: Heard,
+  radarArray: Heard,
+  pRadarDish: float,
+  pRadarArray: float,
+  beam: LabeledHeard,
+  plans: LabeledHeard,
+  airyBeam: LabeledHeard,
+  airyPlans: LabeledHeard
+}
+
+type HorizonCounts = { h500: int, h1000: int, h5000: int, h10000: int }
+
+type SeedCounts = {
+  seed: int,
+  listeners: int,
+  catCount: int,
+  cellCount: int,
+  tvDish: HorizonCounts,
+  tvArray: HorizonCounts,
+  radarDish: HorizonCounts,
+  radarArray: HorizonCounts,
+  beam: HorizonCounts,
+  plans: HorizonCounts,
+  anyLeakArray: HorizonCounts,
+  anyEmission: HorizonCounts,
+  sumPDish: float,
+  sumPArray: float,
+  airyBeam: HorizonCounts,
+  airyPlans: HorizonCounts
+}
+
+type SpanKey = { starId: string, techT: float, endT: float }
+
+type Ex14Result = {
+  missing: int,
+  extra: int,
+  mismatched: int,
+  missingItems: [SpanKey]
+}
+
+-- ---------- constants (§2, §3) ----------
+
+pure func p1StarId() -> string = "Gaia DR3 2635476908753563008"
+pure func p1StarName() -> string = "TRAPPIST-1"
+pure func p2StarId() -> string = "CNS5:1142"
+pure func p2StarName() -> string = "Aldebaran"
+
+pure func ex13Centers() -> [Vec3] = [
+  { x: 1000.0, y: 0.0, z: 0.0 },
+  { x: 0.0, y: 2000.0, z: 0.0 },
+  { x: -2900.0, y: 0.0, z: 0.0 }
+]
+
+pure func ex13BallRadiusLy() -> float = 59.0
+
+-- A span [techT, endT) overlaps [-164, 10000] iff endT > techT, techT <= 10000, and endT > -164.
+pure func spanInWindow(sp: (float, float)) -> bool =
+  match sp { (t0, t1) => t1 > t0 && t0 <= horizonT() && t1 > tvStartT() }
+
+-- ---------- listener extraction (§2) ----------
+
+pure func indexSpans(k: int, sps: [(float, float)]) -> [(int, (float, float))] =
+  match sps {
+    [] => [],
+    sp :: rest => (k, sp) :: indexSpans(k + 1, rest)
+  }
+
+pure func gateStarListeners(gs: GateStar, maxR: float) -> [TierListener] =
+  if norm(gs.row.pos) > maxR then []
+  else flatMap(\item. match item {
+    (k, sp) =>
+      if spanInWindow(sp) then
+        [{ listener: { id: "${gs.row.id}#${show(k)}", pos: gs.row.pos, spans: [sp] }, tier: "catalogue" }]
+      else []
+  }, indexSpans(0, gs.spans))
+
+pure func catalogueListeners(gateStars: [GateStar], maxR: float) -> [TierListener] =
+  flatMap(\gs. gateStarListeners(gs, maxR), gateStars)
+
+pure func cellListenersOf(targets: [Target], maxR: float) -> [TierListener] =
+  flatMap(\t.
+    if norm(t.pos) > maxR then []
+    else match t.history.mind {
+      None => [],
+      Some(m) => {
+        let sp = (m.techT, m.endT)
+        if spanInWindow(sp) then
+          [{ listener: { id: t.world, pos: t.pos, spans: [sp] }, tier: "cell" }]
+        else []
+      }
+    }
+  , targets)
+
+-- ---------- EX-13 and EX-14 checks (§2, Check rows) ----------
+
+pure func ballMissingCount(seed: int, tr: Truth, listenerIds: Map[string, bool], maxR: float, c: Vec3) -> int {
+  let ts = cellTargetsInBallAged(seed, tr.wParams, maxR, c, ex13BallRadiusLy())
+  foldl(\acc t.
+    if norm(t.pos) > maxR then acc
+    else match t.history.mind {
+      None => acc,
+      Some(m) =>
+        if spanInWindow((m.techT, m.endT)) && not member(listenerIds, t.world) then acc + 1
+        else acc
+    }
+  , 0, ts)
+}
+
+pure func runEx13(seed: int, tr: Truth, allListeners: [TierListener], maxR: float) -> int {
+  let idMap = fromList(map(\tl. (tl.listener.id, true), allListeners))
+  foldl(\acc c. acc + ballMissingCount(seed, tr, idMap, maxR, c), 0, ex13Centers())
+}
+
+pure func spanKeyEq(a: SpanKey, b: SpanKey) -> bool =
+  a.starId == b.starId && a.techT == b.techT && a.endT == b.endT
+
+pure func removeOneExact(x: SpanKey, ys: [SpanKey]) -> (bool, [SpanKey]) =
+  match ys {
+    [] => (false, []),
+    y :: rest =>
+      if spanKeyEq(x, y) then (true, rest)
+      else match removeOneExact(x, rest) { (found, rem) => (found, y :: rem) }
+  }
+
+pure func cancelExact(exps: [SpanKey], acts: [SpanKey], unmatchedRev: [SpanKey]) -> ([SpanKey], [SpanKey]) =
+  match exps {
+    [] => (reverse(unmatchedRev), acts),
+    e :: rest =>
+      match removeOneExact(e, acts) {
+        (true, acts1) => cancelExact(rest, acts1, unmatchedRev),
+        (false, acts1) => cancelExact(rest, acts1, e :: unmatchedRev)
+      }
+  }
+
+pure func removeOneByStar(sid: string, ys: [SpanKey]) -> (bool, [SpanKey]) =
+  match ys {
+    [] => (false, []),
+    y :: rest =>
+      if y.starId == sid then (true, rest)
+      else match removeOneByStar(sid, rest) { (found, rem) => (found, y :: rem) }
+  }
+
+pure func pairMismatches(remExp: [SpanKey], remAct: [SpanKey], misCount: int, missRev: [SpanKey]) -> Ex14Result =
+  match remExp {
+    [] => {
+      missing: length(missRev),
+      extra: length(remAct),
+      mismatched: misCount,
+      missingItems: reverse(missRev)
+    },
+    e :: rest =>
+      match removeOneByStar(e.starId, remAct) {
+        (true, act1) => pairMismatches(rest, act1, misCount + 1, missRev),
+        (false, act1) => pairMismatches(rest, act1, misCount, e :: missRev)
+      }
+  }
+
+pure func reconcileEx14(expected: [SpanKey], actual: [SpanKey]) -> Ex14Result =
+  match cancelExact(expected, actual, []) {
+    (remExp, remAct) => pairMismatches(remExp, remAct, 0, [])
+  }
+
+pure func cataloguedSpanKeys(catTargets: [Target], maxR: float) -> [SpanKey] =
+  flatMap(\t.
+    if norm(t.pos) > maxR then []
+    else match t.history.mind {
+      None => [],
+      Some(m) =>
+        if spanInWindow((m.techT, m.endT)) then [{ starId: t.host, techT: m.techT, endT: m.endT }]
+        else []
+    }
+  , catTargets)
+
+pure func gateArchiveSpanKeys(cat4: Catalogue, gateStars: [GateStar], maxR: float) -> [SpanKey] =
+  flatMap(\gs.
+    if not member(cat4.planets, gs.row.id) || norm(gs.row.pos) > maxR then []
+    else flatMap(\sp.
+      if spanInWindow(sp) then [{ starId: gs.row.id, techT: match sp { (a, _) => a }, endT: match sp { (_, b) => b } }]
+      else []
+    , gs.spans)
+  , gateStars)
+
+pure func missingSpanListeners(cat4: Catalogue, items: [SpanKey], k: int) -> [TierListener] =
+  match items {
+    [] => [],
+    sk :: rest =>
+      match starOf(cat4, sk.starId) {
+        None => missingSpanListeners(cat4, rest, k + 1),
+        Some(st) => {
+          let tl = { listener: { id: "${sk.starId}#missing${show(k)}", pos: st.pos, spans: [(sk.techT, sk.endT)] }, tier: "catalogue" }
+          tl :: missingSpanListeners(cat4, rest, k + 1)
+        }
+      }
+  }
+
+-- ---------- row evaluation and counts (§3, §4, §6) ----------
+
+pure func evalListener(voy: ScriptedVoyage, voyAiry: ScriptedVoyage, tl: TierListener) -> EvalRow {
+  let l = tl.listener
+  let d = distanceLy(solOrigin(), l.pos)
+  let dish = dishReceiver()
+  let arr = arrayReceiver()
+  {
+    listener: l,
+    tier: tl.tier,
+    distLy: d,
+    tvDish: tvFirstHeard(l, dish),
+    tvArray: tvFirstHeard(l, arr),
+    radarDish: radarFirstPossible(l, dish),
+    radarArray: radarFirstPossible(l, arr),
+    pRadarDish: (radarExpectation(l, dish)).prob,
+    pRadarArray: (radarExpectation(l, arr)).prob,
+    beam: firstOpticalHeard(voy.beams, l),
+    plans: firstOpticalHeard(voy.plans, l),
+    airyBeam: firstOpticalHeard(voyAiry.beams, l),
+    airyPlans: firstOpticalHeard(voyAiry.plans, l)
+  }
+}
+
+pure func cmpEvalRow(a: EvalRow, b: EvalRow) -> int =
+  if a.distLy < b.distLy then -1
+  else if a.distLy > b.distLy then 1
+  else compare(a.listener.id, b.listener.id)
+
+pure func heardBy(h: Heard, y: float) -> bool =
+  match h { Never => false, HeardAt(t) => t <= y }
+
+pure func labeledHeardBy(h: LabeledHeard, y: float) -> bool =
+  match h { NotHeard => false, HeardLabeled(_, t) => t <= y }
+
+pure func countHorizons(pred: (EvalRow, float) -> bool, rows: [EvalRow]) -> HorizonCounts = {
+  h500: length(filter(\r. pred(r, 500.0), rows)),
+  h1000: length(filter(\r. pred(r, 1000.0), rows)),
+  h5000: length(filter(\r. pred(r, 5000.0), rows)),
+  h10000: length(filter(\r. pred(r, 10000.0), rows))
+}
+
+pure func anyLeakArrayBy(r: EvalRow, y: float) -> bool =
+  heardBy(r.tvArray, y) || heardBy(r.radarArray, y)
+
+pure func anyEmissionBy(r: EvalRow, y: float) -> bool =
+  heardBy(r.tvDish, y) || heardBy(r.tvArray, y)
+  || heardBy(r.radarDish, y) || heardBy(r.radarArray, y)
+  || labeledHeardBy(r.beam, y) || labeledHeardBy(r.plans, y)
+
+pure func computeSeedCounts(seed: int, rows: [EvalRow]) -> SeedCounts = {
+  seed: seed,
+  listeners: length(rows),
+  catCount: length(filter(\r. r.tier == "catalogue", rows)),
+  cellCount: length(filter(\r. r.tier == "cell", rows)),
+  tvDish: countHorizons(\r y. heardBy(r.tvDish, y), rows),
+  tvArray: countHorizons(\r y. heardBy(r.tvArray, y), rows),
+  radarDish: countHorizons(\r y. heardBy(r.radarDish, y), rows),
+  radarArray: countHorizons(\r y. heardBy(r.radarArray, y), rows),
+  beam: countHorizons(\r y. labeledHeardBy(r.beam, y), rows),
+  plans: countHorizons(\r y. labeledHeardBy(r.plans, y), rows),
+  anyLeakArray: countHorizons(anyLeakArrayBy, rows),
+  anyEmission: countHorizons(anyEmissionBy, rows),
+  sumPDish: foldl(\acc r. acc + r.pRadarDish, 0.0, rows),
+  sumPArray: foldl(\acc r. acc + r.pRadarArray, 0.0, rows),
+  airyBeam: countHorizons(\r y. labeledHeardBy(r.airyBeam, y), rows),
+  airyPlans: countHorizons(\r y. labeledHeardBy(r.airyPlans, y), rows)
+}
+
+-- ---------- deterministic text formatting (§6) ----------
+
+pure func fmtVec3(v: Vec3) -> string =
+  "(${formatFixed(v.x, 4)}, ${formatFixed(v.y, 4)}, ${formatFixed(v.z, 4)})"
+
+pure func fmtSpans(sps: [(float, float)]) -> string =
+  join(",", map(\sp. match sp { (a, b) => "[${formatFixed(a, 4)},${formatFixed(b, 4)})" }, sps))
+
+pure func fmtHeard(h: Heard) -> string =
+  match h { Never => "never", HeardAt(t) => formatFixed(t, 4) }
+
+pure func fmtLabeled(h: LabeledHeard) -> string =
+  match h { NotHeard => "never", HeardLabeled(lbl, t) => "${lbl}@${formatFixed(t, 4)}" }
+
+pure func fmtHC(c: HorizonCounts) -> string =
+  "${show(c.h500)}/${show(c.h1000)}/${show(c.h5000)}/${show(c.h10000)}"
+
+pure func formatRowText(r: EvalRow) -> string =
+  join(" | ", [
+    r.listener.id,
+    formatFixed(r.distLy, 2),
+    fmtSpans(r.listener.spans),
+    fmtHeard(r.tvDish),
+    fmtHeard(r.tvArray),
+    fmtHeard(r.radarDish),
+    fmtHeard(r.radarArray),
+    formatFixed(r.pRadarArray, 5),
+    fmtLabeled(r.beam),
+    fmtLabeled(r.plans)
+  ])
+
+pure func formatEmissionLine(e: Emission) -> string =
+  "  ${e.label}: source=${fmtVec3(e.source)} [${formatFixed(e.tOn, 4)}, ${formatFixed(e.tOff, 4)})"
+
+pure func formatCountsMachineLine(sc: SeedCounts) -> string =
+  join(" ", [
+    "exposure-counts",
+    "seed=${show(sc.seed)}",
+    "listeners=${show(sc.listeners)}",
+    "cat=${show(sc.catCount)}",
+    "cell=${show(sc.cellCount)}",
+    "tv_dish=${fmtHC(sc.tvDish)}",
+    "tv_array=${fmtHC(sc.tvArray)}",
+    "radar_dish=${fmtHC(sc.radarDish)}",
+    "radar_array=${fmtHC(sc.radarArray)}",
+    "beam=${fmtHC(sc.beam)}",
+    "plans=${fmtHC(sc.plans)}",
+    "any_leak_array=${fmtHC(sc.anyLeakArray)}",
+    "any_emission=${fmtHC(sc.anyEmission)}",
+    "sum_p_dish=${formatFixed(sc.sumPDish, 6)}",
+    "sum_p_array=${formatFixed(sc.sumPArray, 6)}",
+    "airy_beam=${fmtHC(sc.airyBeam)}",
+    "airy_plans=${fmtHC(sc.airyPlans)}"
+  ])
+
+pure func headerIntroLines(seed: int, drawIdx: int, found3k: float, voy: ScriptedVoyage, sc: SeedCounts) -> [string] = [
+  "R3-LOOP-EXPOSURE-REPORT: who could have heard Earth and the ship, and when (a finding, not a gate)",
+  "seed=${show(seed)} universe=select draw=${show(drawIdx)} found3k=${formatFixed(found3k, 2)} sky=reach-100pc-4",
+  "listeners=${show(sc.listeners)} (catalogue=${show(sc.catCount)}, cell=${show(sc.cellCount)}) window=[${formatFixed(tvStartT(), 0)}, ${formatFixed(horizonT(), 0)}] maxRadiusLy=${formatFixed(re3RadiusLy(), 0)}",
+  "voyage:",
+  "  P1=${p1StarName()} (${p1StarId()}) pos=${fmtVec3(voy.p1Pos)} d=${formatFixed(norm(voy.p1Pos), 4)} ly",
+  "  P2=${p2StarName()} (${p2StarId()}) pos=${fmtVec3(voy.p2Pos)} d=${formatFixed(norm(voy.p2Pos), 4)} ly",
+  "  times: a1=${formatFixed(voy.a1, 4)} c2=${formatFixed(voy.c2, 4)} heard2=${formatFixed(voy.heard2, 4)} a2=${formatFixed(voy.a2, 4)} c3=${formatFixed(voy.c3, 4)} heard3=${formatFixed(voy.heard3, 4)}",
+  "  beams:"
+]
+
+pure func headerReceiverLines() -> [string] {
+  let radar30dP = radarCrossingChance(tvLookS())
+  [
+    "receivers:",
+    "  dish: referenceDish (100 m, eff 0.70, area 5497.8 m^2, T_sys 25 K, n_pol 1; observe link.referenceDishAreaM2, referenceTsysK)",
+    "  array: largeArray (1e6 m^2, T_sys 25 K, n_pol 1; observe link.largeArrayAreaM2)",
+    "  optical: referenceInstrument (10 m, throughput 0.04, 192 pix, dark 3e-5/s/pix, R=${formatFixed(opticalResolution(), 0)} at 1 um; observe photon.referenceInstrument)",
+    "  threshold: S/N=${formatFixed(exposureThresholdSnr(), 1)} (seti.searchThresholdSnr / evidence.narrowbandThreshold)",
+    "  radar note: single registry radar class (2e13 W, Arecibo) from 1961; Arecibo 2020 loss ignored; 30-day look chance=${show(radar30dP)}"
+  ]
+}
+
+pure func headerDesignLinesA() -> [string] = [
+  "design values:",
+  "  startYearAd=${formatFixed(startYearAd(), 0)} [DESIGN: D-221 A4, provisional; loop-exposure-report §1]",
+  "  tvStartT=${formatFixed(tvStartT(), 0)} [DESIGN: D-221 A4/A5; 2 Nov 1936 Alexandra Palace]",
+  "  tvEndT=${formatFixed(tvEndT(), 0)} [DESIGN: loop-alien-temperament §4.2.2; AD 2010 analogue end]",
+  "  radarStartT=${formatFixed(radarStartT(), 0)} [DESIGN: D-221 A4; AT-28, 1961 Goldstone Venus echo]",
+  "  horizonT=${formatFixed(horizonT(), 0)} [DESIGN: loop-exposure-report §1]",
+  "  tvLookS=${formatFixed(tvLookS(), 0)} [DESIGN: 30 days; data/detect.shipSuite().stopLookS]",
+  "  earthBeamPowerW=${show(earthBeamPowerW())} [DESIGN: signals-and-instruments §3.1; 1 GW]"
+]
+
+pure func headerDesignLinesB() -> [string] = [
+  "  shipPlanPowerW=${show(shipPlanPowerW())} [DESIGN: OQ-E2; 1 MW, 1/1000 of Earth]",
+  "  beamLambdaM=${show(beamLambdaM())} [DESIGN: signals-and-instruments §3.1; 1 um]",
+  "  beamApertureM=${formatFixed(beamApertureM(), 1)} [DESIGN: photon.referenceInstrument().apertureM]",
+  "  planSendDays=${formatFixed(planSendDays(), 0)} [DESIGN: loop-exposure-report §3(3)]",
+  "  legTimeFactor=${formatFixed(legTimeFactor(), 2)} [DESIGN: loop-exposure-report §3; mean speed c/1.1]",
+  "  portStayYears=${formatFixed(portStayYears(), 1)} [DESIGN: loop-exposure-report §3]",
+  "  opticalResolution=${formatFixed(opticalResolution(), 0)} [DESIGN: C202; R of detect.referenceTelescope (0.76 um), applied at 1 um]",
+  "  beamTolRad=${show(beamTolRad())} [earth_link.beamTolRad]; airyBeamTolRad=${show(airyBeamTolRad())} [observe link.airyFirstNullRad(1e-6, 10), OQ-E3]",
+  "",
+  "id | d ly | tech span(s) | TV dish | TV array | radar dish | radar array | P(radar<=10k) array | beam | plans"
+]
+
+pure func formatSeedText(seed: int, drawIdx: int, found3k: float, voy: ScriptedVoyage, rows: [EvalRow], sc: SeedCounts) -> string {
+  let headerLines =
+    headerIntroLines(seed, drawIdx, found3k, voy, sc)
+    ++ map(formatEmissionLine, voy.beams)
+    ++ ["  plans:"]
+    ++ map(formatEmissionLine, voy.plans)
+    ++ headerReceiverLines()
+    ++ headerDesignLinesA()
+    ++ headerDesignLinesB()
+  join("\n", headerLines ++ map(formatRowText, rows) ++ ["", formatCountsMachineLine(sc), ""])
+}
+
+-- ---------- deterministic JSON dump (§6, oracle run_dump) ----------
+
+pure func jsonVec3(v: Vec3) -> Json = ja([jnum(v.x), jnum(v.y), jnum(v.z)])
+
+pure func jsonHeard(h: Heard) -> Json =
+  match h { Never => jn(), HeardAt(t) => jnum(t) }
+
+pure func jsonLabeled(h: LabeledHeard) -> Json =
+  match h { NotHeard => jn(), HeardLabeled(lbl, t) => js("${lbl}@${show(t)}") }
+
+pure func jsonSpan(sp: (float, float)) -> Json =
+  match sp { (t0, t1) => jo([kv("techT", jnum(t0)), kv("endT", jnum(t1))]) }
+
+pure func jsonRow(r: EvalRow) -> Json =
+  jo([
+    kv("id", js(r.listener.id)),
+    kv("tier", js(r.tier)),
+    kv("pos", jsonVec3(r.listener.pos)),
+    kv("spans", ja(map(jsonSpan, r.listener.spans))),
+    kv("tv_dish", jsonHeard(r.tvDish)),
+    kv("tv_array", jsonHeard(r.tvArray)),
+    kv("radar_dish", jsonHeard(r.radarDish)),
+    kv("radar_array", jsonHeard(r.radarArray)),
+    kv("p_radar_dish", jnum(r.pRadarDish)),
+    kv("p_radar_array", jnum(r.pRadarArray)),
+    kv("beam", jsonLabeled(r.beam)),
+    kv("plans", jsonLabeled(r.plans))
+  ])
+
+pure func formatSeedJson(seed: int, voy: ScriptedVoyage, rows: [EvalRow]) -> string {
+  let obj = jo([
+    kv("seed", jint(seed)),
+    kv("voyage", jo([
+      kv("p1", jo([kv("id", js(p1StarId())), kv("name", js(p1StarName())), kv("pos", jsonVec3(voy.p1Pos))])),
+      kv("p2", jo([kv("id", js(p2StarId())), kv("name", js(p2StarName())), kv("pos", jsonVec3(voy.p2Pos))])),
+      kv("tol_rad", jnum(beamTolRad())),
+      kv("a1", jnum(voy.a1)),
+      kv("c2", jnum(voy.c2)),
+      kv("heard2", jnum(voy.heard2)),
+      kv("a2", jnum(voy.a2)),
+      kv("c3", jnum(voy.c3)),
+      kv("heard3", jnum(voy.heard3))
+    ])),
+    kv("listeners", ja(map(jsonRow, rows)))
+  ])
+  "${encode(obj)}\n"
+}
+
+-- ---------- summary parser and formatter (§6, §7) ----------
+
+pure func zeroHC() -> HorizonCounts = { h500: 0, h1000: 0, h5000: 0, h10000: 0 }
+
+pure func addHC(a: HorizonCounts, b: HorizonCounts) -> HorizonCounts = {
+  h500: a.h500 + b.h500,
+  h1000: a.h1000 + b.h1000,
+  h5000: a.h5000 + b.h5000,
+  h10000: a.h10000 + b.h10000
+}
+
+pure func parseIntField(m: Map[string, string], k: string) -> Result[int, string] =
+  match lookup(m, k) {
+    None => Err("missing key ${k}"),
+    Some(v) => match stringToInt(v) {
+      None => Err("bad int for ${k}=${v}"),
+      Some(n) => Ok(n)
+    }
+  }
+
+pure func parseFloatField(m: Map[string, string], k: string) -> Result[float, string] =
+  match lookup(m, k) {
+    None => Err("missing key ${k}"),
+    Some(v) => match stringToFloat(v) {
+      None => Err("bad float for ${k}=${v}"),
+      Some(x) => Ok(x)
+    }
+  }
+
+pure func parseHCField(m: Map[string, string], k: string) -> Result[HorizonCounts, string] =
+  match lookup(m, k) {
+    None => Err("missing key ${k}"),
+    Some(v) => match split(v, "/") {
+      [s1, s2, s3, s4] => match (stringToInt(s1), stringToInt(s2), stringToInt(s3), stringToInt(s4)) {
+        (Some(a), Some(b), Some(c), Some(d)) => Ok({ h500: a, h1000: b, h5000: c, h10000: d }),
+        _ => Err("bad counts for ${k}=${v}")
+      },
+      _ => Err("bad count tuple for ${k}=${v}")
+    }
+  }
+
+pure func parseKvTokens(tokens: [string]) -> [(string, string)] =
+  flatMap(\tok.
+    match split(tok, "=") {
+      [k, v] => [(k, v)],
+      _ => []
+    }
+  , tokens)
+
+pure func parseCountsLine(line: string) -> Result[SeedCounts, string] {
+  let kvMap = fromList(parseKvTokens(drop(1, split(trim(line), " "))))
+  match (
+    parseIntField(kvMap, "seed"),
+    parseIntField(kvMap, "listeners"),
+    parseIntField(kvMap, "cat"),
+    parseIntField(kvMap, "cell")
+  ) {
+    (Ok(sd), Ok(tot), Ok(catN), Ok(cellN)) =>
+      match (
+        parseHCField(kvMap, "tv_dish"),
+        parseHCField(kvMap, "tv_array"),
+        parseHCField(kvMap, "radar_dish"),
+        parseHCField(kvMap, "radar_array")
+      ) {
+        (Ok(tvd), Ok(tva), Ok(rd), Ok(ra)) =>
+          match (
+            parseHCField(kvMap, "beam"),
+            parseHCField(kvMap, "plans"),
+            parseHCField(kvMap, "any_leak_array"),
+            parseHCField(kvMap, "any_emission")
+          ) {
+            (Ok(bm), Ok(pl), Ok(ala), Ok(ae)) =>
+              match (
+                parseFloatField(kvMap, "sum_p_dish"),
+                parseFloatField(kvMap, "sum_p_array"),
+                parseHCField(kvMap, "airy_beam"),
+                parseHCField(kvMap, "airy_plans")
+              ) {
+                (Ok(spd), Ok(spa), Ok(abm), Ok(apl)) =>
+                  Ok({
+                    seed: sd, listeners: tot, catCount: catN, cellCount: cellN,
+                    tvDish: tvd, tvArray: tva, radarDish: rd, radarArray: ra,
+                    beam: bm, plans: pl, anyLeakArray: ala, anyEmission: ae,
+                    sumPDish: spd, sumPArray: spa, airyBeam: abm, airyPlans: apl
+                  }),
+                (Err(e), _, _, _) => Err(e),
+                (_, Err(e), _, _) => Err(e),
+                (_, _, Err(e), _) => Err(e),
+                (_, _, _, Err(e)) => Err(e)
+              },
+            (Err(e), _, _, _) => Err(e),
+            (_, Err(e), _, _) => Err(e),
+            (_, _, Err(e), _) => Err(e),
+            (_, _, _, Err(e)) => Err(e)
+          },
+        (Err(e), _, _, _) => Err(e),
+        (_, Err(e), _, _) => Err(e),
+        (_, _, Err(e), _) => Err(e),
+        (_, _, _, Err(e)) => Err(e)
+      },
+    (Err(e), _, _, _) => Err(e),
+    (_, Err(e), _, _) => Err(e),
+    (_, _, Err(e), _) => Err(e),
+    (_, _, _, Err(e)) => Err(e)
+  }
+}
+
+pure func findCountsLine(content: string) -> Option[string] =
+  find(\l. startsWith(l, "exposure-counts "), lines(content))
+
+pure func sumSeedCounts(xs: [SeedCounts]) -> SeedCounts =
+  foldl(\acc r. {
+    seed: 0,
+    listeners: acc.listeners + r.listeners,
+    catCount: acc.catCount + r.catCount,
+    cellCount: acc.cellCount + r.cellCount,
+    tvDish: addHC(acc.tvDish, r.tvDish),
+    tvArray: addHC(acc.tvArray, r.tvArray),
+    radarDish: addHC(acc.radarDish, r.radarDish),
+    radarArray: addHC(acc.radarArray, r.radarArray),
+    beam: addHC(acc.beam, r.beam),
+    plans: addHC(acc.plans, r.plans),
+    anyLeakArray: addHC(acc.anyLeakArray, r.anyLeakArray),
+    anyEmission: addHC(acc.anyEmission, r.anyEmission),
+    sumPDish: acc.sumPDish + r.sumPDish,
+    sumPArray: acc.sumPArray + r.sumPArray,
+    airyBeam: addHC(acc.airyBeam, r.airyBeam),
+    airyPlans: addHC(acc.airyPlans, r.airyPlans)
+  }, {
+    seed: 0, listeners: 0, catCount: 0, cellCount: 0,
+    tvDish: zeroHC(), tvArray: zeroHC(), radarDish: zeroHC(), radarArray: zeroHC(),
+    beam: zeroHC(), plans: zeroHC(), anyLeakArray: zeroHC(), anyEmission: zeroHC(),
+    sumPDish: 0.0, sumPArray: 0.0, airyBeam: zeroHC(), airyPlans: zeroHC()
+  }, xs)
+
+pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
+
+pure func summaryRowLine(label: string, sc: SeedCounts) -> string =
+  join(" | ", [
+    cell(4, label),
+    cell(14, "${show(sc.listeners)} (${show(sc.catCount)}/${show(sc.cellCount)})"),
+    cell(11, fmtHC(sc.tvDish)),
+    cell(11, fmtHC(sc.tvArray)),
+    cell(13, fmtHC(sc.radarDish)),
+    cell(15, fmtHC(sc.radarArray)),
+    cell(11, fmtHC(sc.beam)),
+    cell(11, fmtHC(sc.plans)),
+    cell(15, fmtHC(sc.anyLeakArray)),
+    cell(15, fmtHC(sc.anyEmission)),
+    cell(9, formatFixed(sc.sumPDish, 3)),
+    cell(9, formatFixed(sc.sumPArray, 3))
+  ])
+
+pure func formatSummaryTable(xs: [SeedCounts]) -> string {
+  let tot = sumSeedCounts(xs)
+  let hdr = join(" | ", [
+    cell(4, "seed"),
+    cell(14, "list(cat/cell)"),
+    cell(11, "TV dish"),
+    cell(11, "TV array"),
+    cell(13, "radar dish"),
+    cell(15, "radar array"),
+    cell(11, "beam"),
+    cell(11, "plans"),
+    cell(15, "any leak(arr)"),
+    cell(15, "any emission"),
+    cell(9, "sumP dish"),
+    cell(9, "sumP arr")
+  ])
+  join("\n", [
+    "R3-LOOP-EXPOSURE-REPORT summary (${show(length(xs))} seed(s); distinct listeners heard by t <= 500/1000/5000/10000; a finding, not a gate)",
+    hdr
+  ] ++ map(\sc. summaryRowLine(show(sc.seed), sc), xs) ++ [
+    summaryRowLine("sum", tot),
+    "Airy sensitivity (tol=${show(airyBeamTolRad())} rad vs ${show(beamTolRad())} rad, sum over ${show(length(xs))} seed(s)): beam=${fmtHC(tot.airyBeam)} plans=${fmtHC(tot.airyPlans)}"
+  ])
+}
+
+-- ---------- I/O entries (! {IO, FS}) ----------
+
+func loadMeasuredCatalogue() -> Result[Catalogue, string] ! {FS} {
+  match readFileRaw("data/starmap/reach_100pc.bin") {
+    Err(e) => Err("read reach_100pc.bin: ${e}"),
+    Ok(raw) => {
+      let starsJson = readFile("data/starmap/stars.json")
+      match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), starsJson, readFile("data/starmap/names.json")) {
+        Err(e) => Err("measuredCatalogue: ${e}"),
+        Ok(cat) => withPlanets(cat, readFile("data/planets/exoplanets.json"), starsJson)
+      }
+    }
+  }
+}
+
+func failWith(msg: string) -> () ! {IO} {
+  eprintln("loop-exposure: ${msg}")
+  exit(1)
+}
+
+export func main(a: MainArgs) -> () ! {IO, FS} {
+  if a.checks != "0" && a.checks != "1" && a.checks != "drop1" then
+    failWith("unknown checks mode '${a.checks}' (expected 0, 1, or drop1)")
+  else match loadMeasuredCatalogue() {
+    Err(e) => failWith(e),
+    Ok(cat4) =>
+      match (starOf(cat4, p1StarId()), starOf(cat4, p2StarId())) {
+        (None, _) => failWith("port P1 (${p1StarId()}) not found in measured catalogue"),
+        (_, None) => failWith("port P2 (${p2StarId()}) not found in measured catalogue"),
+        (Some(p1), Some(p2)) => {
+          let voy = scriptedVoyage(p1.pos, p2.pos)
+          let voyAiry = scriptedVoyageAiry(p1.pos, p2.pos)
+          if not voy.voyageOk || not voyAiry.voyageOk then
+            failWith("scriptedVoyage message list fallback triggered (voyageOk=false)")
+          else {
+            let tr = newTruthIn(a.seed, { canonSetup("standard") | universe: "select" }, cat4)
+            match tr.measured {
+              None => failWith("measured truth absent"),
+              Some(meas) => match meas.radio {
+                None => failWith("measured radio gate absent"),
+                Some(gate) => {
+                  let maxR = re3RadiusLy()
+                  let catLs = catalogueListeners(gate.stars, maxR)
+                  let cellTargets = cellCandidatesShellAged(a.seed, tr.wParams, solOrigin(), 0.0, maxR)
+                  let cellLs = cellListenersOf(cellTargets, maxR)
+
+                  -- Real EX-14 reconciliation on catalogued archive hosts: any world missing from
+                  -- the gate is still listed and added to the report (§2 [Q202]).
+                  let catArchSpans = cataloguedSpanKeys(meas.catalogued, maxR)
+                  let gateArchSpans = gateArchiveSpanKeys(cat4, gate.stars, maxR)
+                  let realEx14 = reconcileEx14(catArchSpans, gateArchSpans)
+                  let extraMissingLs = missingSpanListeners(cat4, realEx14.missingItems, 0)
+                  let allLs = catLs ++ extraMissingLs ++ cellLs
+
+                  let rows = sortBy(cmpEvalRow, map(\tl. evalListener(voy, voyAiry, tl), allLs))
+                  let sc = computeSeedCounts(a.seed, rows)
+
+                  mkdirAll(a.out)
+                  writeFile("${a.out}/seed-${show(a.seed)}.txt", formatSeedText(a.seed, tr.universe.drawIndexN, tr.universe.stats.found, voy, rows, sc))
+                  writeFile("${a.out}/seed-${show(a.seed)}.json", formatSeedJson(a.seed, voy, rows))
+
+                  if a.checks == "0" then ()
+                  else {
+                    let ex13Missing = runEx13(a.seed, tr, allLs, maxR)
+                    println("EX-13 balls=3 missing=${show(ex13Missing)}")
+
+                    let ex14Res =
+                      if a.checks == "drop1" then
+                        match gateArchSpans {
+                          _ :: rest => reconcileEx14(catArchSpans, rest),
+                          [] =>
+                            -- If this seed has 0 archive hosts technological in [-164, 10000],
+                            -- inject one synthetic pair and drop it from the gate-derived side
+                            -- so drop1 still exercises the reconciliation check.
+                            reconcileEx14({ starId: "__drop1_control__", techT: 0.0, endT: 100.0 } :: catArchSpans, gateArchSpans)
+                        }
+                      else realEx14
+                    println("EX-14 missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)}")
+
+                    if ex13Missing > 0 || ex14Res.missing > 0 || ex14Res.extra > 0 || ex14Res.mismatched > 0 then
+                      failWith("checks failed (EX-13 missing=${show(ex13Missing)}, EX-14 missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)})")
+                    else ()
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+  }
+}
+
+func readSeedCountsList(outDir: string, seeds: [int]) -> Result[[SeedCounts], string] ! {FS} =
+  match seeds {
+    [] => Ok([]),
+    sd :: rest => {
+      let path = "${outDir}/seed-${show(sd)}.txt"
+      if not fileExists(path) then Err("missing report file ${path}")
+      else match findCountsLine(readFile(path)) {
+        None => Err("missing exposure-counts line in ${path}"),
+        Some(line) => match parseCountsLine(line) {
+          Err(e) => Err("${path}: ${e}"),
+          Ok(sc) => match readSeedCountsList(outDir, rest) {
+            Err(e) => Err(e),
+            Ok(tail) => Ok(sc :: tail)
+          }
+        }
+      }
+    }
+  }
+
+export func summary(a: SummaryArgs) -> () ! {IO, FS} {
+  if length(a.seeds) == 0 then failWith("summary called with empty seeds list")
+  else match readSeedCountsList(a.out, a.seeds) {
+    Err(e) => failWith(e),
+    Ok(xs) => println(formatSummaryTable(xs))
+  }
+}
