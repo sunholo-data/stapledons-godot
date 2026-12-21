@@ -183,6 +183,8 @@ cd sim && $AILANG test --strict-bytecode exposure_test.ail && $AILANG test expos
 
 **Files.** Create `sim/tools/loop_exposure.ail`; edit `mk/loop.mk` (append exposure variables, per-seed pattern and summary driver) and `tools/loop_firewall.sh` (one R5 control). Read-only outputs are only `.godot/tmp/loop-exposure/seed-<n>.{txt,json}` and summary logs. **Verified:** P3/P4 confirmed the tool/targets absent with positive controls; P12–P15 verified the truth/cell/report/firewall APIs. `gateSpansOf` is private and is not called [P12].
 
+**Bytecode deviation (N4).** The `loop-exposure` and `loop-exposure-seed-%` make targets run `--bytecode` rather than `--strict-bytecode` because `std/fs` `readFile`/`readFileRaw`/`writeFile`/`mkdirAll` are BC001 "evaluator-only under `--strict-bytecode`" on AILANG v1.0.0 (reported upstream in iteration 204); the pure core `sim/exposure.ail` stays strict (`--strict-bytecode`, AC5/AC6). Re-probe `--strict-bytecode` on the tool at the next AILANG bump.
+
 **Test-first task order.**
 
 1. Before implementation, run the AC7 seed-7 command, AC8 dump command and AC9 checks command; capture intended red for missing target/dump/checks. Add the R5 scratch client importing `stapledons/sim/tools/loop_exposure (main)` and require the firewall to catch it. This control is a regression pin and may already be green because R5 is generic [P15].

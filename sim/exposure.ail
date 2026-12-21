@@ -81,6 +81,11 @@ export type OpticalEval = {
 -- Earliest heard optical emission label and completion year (§6: "beam:P1@<t>", "plan2@<t>").
 export type LabeledHeard = NotHeard | HeardLabeled(string, float) deriving (Eq)
 
+-- Extracted post-commit heard times from earth_link message lists (N3).
+-- On malformed/short lists, heard2 and heard3 are set to sentinel -1.0 (invalid post-commit time)
+-- and voyageOk is false; both the report tool and oracle treat this as invalid.
+export type VoyageHeardTimes = { heard2: float, heard3: float, voyageOk: bool }
+
 -- Scripted voyage built on earth_link (§3): three Earth-beam segments and two plans home.
 export type ScriptedVoyage = {
   p1Pos: Vec3,
@@ -512,6 +517,16 @@ pure func planEmissionsFrom(ms: [Message], powerW: float, tolRad: float) -> [Emi
 export pure func planHomeEmissions(link: Link, powerW: float, tolRad: float) -> [Emission] =
   planEmissionsFrom(link.messages, powerW, tolRad)
 
+-- Extract (heard2, heard3, voyageOk) from the message lists after commits 2 and 3.
+-- Factored pure so tests can exercise the malformed/short-list fallback directly.
+-- On fallback, heard2 and heard3 are set to sentinel -1.0 (rejected by both the tool's
+-- !voyageOk guard and the oracle's voyage time check).
+export pure func extractVoyageHeardTimes(msgs2: [Message], msgs3: [Message]) -> VoyageHeardTimes =
+  match (msgs2, msgs3) {
+    ([_, m2], [_, _, m3]) => { heard2: m2.heardT, heard3: m3.heardT, voyageOk: true },
+    _ => { heard2: -1.0, heard3: -1.0, voyageOk: false }
+  }
+
 -- Build the scripted voyage on earth_link from two caller-supplied port positions (§3):
 -- Sol -> P1 (t=0), stay 10 y, P1 -> P2, stay 10 y, P2 -> P1; legT = 1.1 * distance.
 export pure func scriptedVoyageWithTol(p1Pos: Vec3, p2Pos: Vec3, tolRad: float) -> ScriptedVoyage {
@@ -527,18 +542,17 @@ export pure func scriptedVoyageWithTol(p1Pos: Vec3, p2Pos: Vec3, tolRad: float) 
   let l1 = sendPlan(l0, 1, "P1", sol, p1Pos, 0.0, 0.0, leg1)
   let l2 = sendPlan(l1, 2, "P2", p1Pos, p2Pos, c2, 0.0, leg2)
   let l3 = sendPlan(l2, 3, "P1", p2Pos, p1Pos, c3, 0.0, leg3)
-  let (heard2, h2Ok) = match l2.messages { [_, m2] => (m2.heardT, true), _ => (c2 + distanceLy(sol, p1Pos), false) }
-  let (heard3, h3Ok) = match l3.messages { [_, _, m3] => (m3.heardT, true), _ => (c3 + distanceLy(sol, p2Pos), false) }
+  let ht = extractVoyageHeardTimes(l2.messages, l3.messages)
   {
     p1Pos: p1Pos,
     p2Pos: p2Pos,
     a1: a1,
     c2: c2,
-    heard2: heard2,
+    heard2: ht.heard2,
     a2: a2,
     c3: c3,
-    heard3: heard3,
-    voyageOk: h2Ok && h3Ok,
+    heard3: ht.heard3,
+    voyageOk: ht.voyageOk,
     link: l3,
     beams: earthBeamEmissions(l3, tolRad),
     plans: planHomeEmissions(l3, shipPlanPowerW(), tolRad)

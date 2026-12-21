@@ -18,20 +18,22 @@ module stapledons/sim/tools/loop_exposure
 import std/io (println, eprintln, exit)
 import std/fs (readFile, readFileRaw, writeFile, mkdirAll, fileExists)
 import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jn)
-import std/list (map, filter, flatMap, foldl, length, sortBy, reverse, drop, find)
+import std/list (map, filter, flatMap, foldl, any, length, sortBy, reverse, drop, find)
 import std/map (Map, fromList, member, lookup)
 import std/math (intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, lines, split, startsWith, compare, formatFixed, padLeft, stringToInt, stringToFloat, trim)
-import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import stapledons/sim/cells (re3RadiusLy)
 import stapledons/sim/earth_link (beamTolRad)
 import stapledons/sim/evidence (Target, radarCrossingChance)
-import stapledons/sim/lab_source (cellCandidatesShellAged, cellTargetsInBallAged)
+import stapledons/sim/lab_source (makeAgedCoreSource, queryStopTargets, cellCandidatesShellAged, cellTargetsInBallAged)
 import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, withPlanets, starOf)
+import stapledons/sim/loop/stars (catalogueStarAges)
 import stapledons/sim/loop/truth (Truth, Measured, GateStar, newTruthIn)
 import stapledons/sim/loop/types (canonSetup)
+import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/exposure (
   Listener, Emission, Heard, Never, HeardAt, LabeledHeard, NotHeard, HeardLabeled, ScriptedVoyage,
   startYearAd, tvStartT, tvEndT, radarStartT, horizonT, tvLookS,
@@ -86,6 +88,12 @@ type SeedCounts = {
 
 type SpanKey = { starId: string, techT: float, endT: float }
 
+type Ex13Result = {
+  balls: int,
+  worlds: int,
+  missing: int
+}
+
 type Ex14Result = {
   missing: int,
   extra: int,
@@ -107,6 +115,13 @@ pure func ex13Centers() -> [Vec3] = [
 ]
 
 pure func ex13BallRadiusLy() -> float = 59.0
+
+-- Per-seed outer-shell edge ball (N1): independently scan (2850, maxR] ly via
+-- cellCandidatesShellAged (without reading cellTargets or the listener list), keep worlds
+-- technological in [-164, 10000] with norm(pos) in [2850, maxR], and pick the deterministic
+-- nearest world to (0, 0, -2950) (tie-breaking by world id) as the 4th 59 ly ball center.
+pure func ex13EdgeShellInnerLy() -> float = 2850.0
+pure func ex13EdgeAnchor() -> Vec3 = { x: 0.0, y: 0.0, z: -2950.0 }
 
 -- A span [techT, endT) overlaps [-164, 10000] iff endT > techT, techT <= 10000, and endT > -164.
 pure func spanInWindow(sp: (float, float)) -> bool =
@@ -146,25 +161,70 @@ pure func cellListenersOf(targets: [Target], maxR: float) -> [TierListener] =
     }
   , targets)
 
--- ---------- EX-13 and EX-14 checks (§2, Check rows) ----------
+-- ---------- EX-13 and EX-14 checks (§2, Check rows, N1) ----------
 
-pure func ballMissingCount(seed: int, tr: Truth, listenerIds: Map[string, bool], maxR: float, c: Vec3) -> int {
+pure func isTechInWindow(t: Target) -> bool =
+  match t.history.mind {
+    None => false,
+    Some(m) => spanInWindow((m.techT, m.endT))
+  }
+
+pure func chooseBetterEdgeTarget(best: Option[Target], cand: Target) -> Option[Target] =
+  match best {
+    None => Some(cand),
+    Some(b) => {
+      let anchor = ex13EdgeAnchor()
+      let dCand = norm(sub(cand.pos, anchor))
+      let dBest = norm(sub(b.pos, anchor))
+      if dCand < dBest then Some(cand)
+      else if dCand > dBest then best
+      else if compare(cand.world, b.world) < 0 then Some(cand)
+      else best
+    }
+  }
+
+pure func findEx13EdgeCenter(seed: int, tr: Truth, maxR: float) -> Option[Vec3] {
+  let inner = ex13EdgeShellInnerLy()
+  let shellTs = cellCandidatesShellAged(seed, tr.wParams, solOrigin(), inner, maxR)
+  let cands = filter(\t. norm(t.pos) >= inner && norm(t.pos) <= maxR && isTechInWindow(t), shellTs)
+  match foldl(chooseBetterEdgeTarget, None, cands) {
+    None => None,
+    Some(t) => Some(t.pos)
+  }
+}
+
+pure func ballCheckCounts(seed: int, tr: Truth, listenerIds: Map[string, bool], maxR: float, c: Vec3) -> (int, int) {
   let ts = cellTargetsInBallAged(seed, tr.wParams, maxR, c, ex13BallRadiusLy())
   foldl(\acc t.
-    if norm(t.pos) > maxR then acc
-    else match t.history.mind {
-      None => acc,
-      Some(m) =>
-        if spanInWindow((m.techT, m.endT)) && not member(listenerIds, t.world) then acc + 1
-        else acc
+    match acc {
+      (wCnt, mCnt) =>
+        if norm(t.pos) > maxR then (wCnt, mCnt)
+        else match t.history.mind {
+          None => (wCnt, mCnt),
+          Some(m) =>
+            if spanInWindow((m.techT, m.endT)) then
+              if not member(listenerIds, t.world) then (wCnt + 1, mCnt + 1)
+              else (wCnt + 1, mCnt)
+            else (wCnt, mCnt)
+        }
     }
-  , 0, ts)
+  , (0, 0), ts)
 }
 
-pure func runEx13(seed: int, tr: Truth, allListeners: [TierListener], maxR: float) -> int {
-  let idMap = fromList(map(\tl. (tl.listener.id, true), allListeners))
-  foldl(\acc c. acc + ballMissingCount(seed, tr, idMap, maxR, c), 0, ex13Centers())
-}
+pure func runEx13(seed: int, tr: Truth, allListeners: [TierListener], maxR: float) -> Result[Ex13Result, string] =
+  match findEx13EdgeCenter(seed, tr, maxR) {
+    None => Err("EX-13 edge ball: no technological world found in outer shell [2850, 3000] ly for seed ${show(seed)}"),
+    Some(edgeCenter) => {
+      let centers = ex13Centers() ++ [edgeCenter]
+      let idMap = fromList(map(\tl. (tl.listener.id, true), allListeners))
+      let (totalW, totalM) = foldl(\acc c.
+        match (acc, ballCheckCounts(seed, tr, idMap, maxR, c)) {
+          ((w0, m0), (w1, m1)) => (w0 + w1, m0 + m1)
+        }
+      , (0, 0), centers)
+      Ok({ balls: length(centers), worlds: totalW, missing: totalM })
+    }
+  }
 
 pure func spanKeyEq(a: SpanKey, b: SpanKey) -> bool =
   a.starId == b.starId && a.techT == b.techT && a.endT == b.endT
@@ -226,13 +286,22 @@ pure func cataloguedSpanKeys(catTargets: [Target], maxR: float) -> [SpanKey] =
     }
   , catTargets)
 
-pure func gateArchiveSpanKeys(cat4: Catalogue, gateStars: [GateStar], maxR: float) -> [SpanKey] =
+-- All gate spans in [-164, 10000] within maxR (archive-planet hosts and non-archive catalogue stars).
+pure func gateWindowSpanKeys(gateStars: [GateStar], maxR: float) -> [SpanKey] =
   flatMap(\gs.
-    if not member(cat4.planets, gs.row.id) || norm(gs.row.pos) > maxR then []
+    if norm(gs.row.pos) > maxR then []
     else flatMap(\sp.
       if spanInWindow(sp) then [{ starId: gs.row.id, techT: match sp { (a, _) => a }, endT: match sp { (_, b) => b } }]
       else []
     , gs.spans)
+  , gateStars)
+
+-- Non-archive gate star rows that have at least one span in [-164, 10000], for independent
+-- full-population reconciliation alongside Measured.catalogued.
+pure func nonArchiveWindowGateRows(cat4: Catalogue, gateStars: [GateStar], maxR: float) -> [StarRow] =
+  flatMap(\gs.
+    if member(cat4.planets, gs.row.id) || norm(gs.row.pos) > maxR || not any(spanInWindow, gs.spans) then []
+    else [gs.row]
   , gateStars)
 
 pure func missingSpanListeners(cat4: Catalogue, items: [SpanKey], k: int) -> [TierListener] =
@@ -703,11 +772,20 @@ export func main(a: MainArgs) -> () ! {IO, FS} {
                   let cellTargets = cellCandidatesShellAged(a.seed, tr.wParams, solOrigin(), 0.0, maxR)
                   let cellLs = cellListenersOf(cellTargets, maxR)
 
-                  -- Real EX-14 reconciliation on catalogued archive hosts: any world missing from
-                  -- the gate is still listed and added to the report (§2 [Q202]).
+                  -- Real EX-14 reconciliation on catalogued archive hosts (Measured.catalogued) plus
+                  -- independent full-population of any non-archive catalogue gate listener rows;
+                  -- any world missing from the gate is still listed and added to the report (§2 [Q202]).
                   let catArchSpans = cataloguedSpanKeys(meas.catalogued, maxR)
-                  let gateArchSpans = gateArchiveSpanKeys(cat4, gate.stars, maxR)
-                  let realEx14 = reconcileEx14(catArchSpans, gateArchSpans)
+                  let nonArchRows = nonArchiveWindowGateRows(cat4, gate.stars, maxR)
+                  let nonArchTargets =
+                    if length(nonArchRows) == 0 then []
+                    else queryStopTargets(
+                      makeAgedCoreSource(nonArchRows, cat4.planetList, None, catalogueStarAges()),
+                      a.seed, tr.wParams, Some(tr.preset.dial), solOrigin(), maxR, maxR, 0.0, []
+                    )
+                  let expectedCatSpans = catArchSpans ++ cataloguedSpanKeys(nonArchTargets, maxR)
+                  let gateCatSpans = gateWindowSpanKeys(gate.stars, maxR)
+                  let realEx14 = reconcileEx14(expectedCatSpans, gateCatSpans)
                   let extraMissingLs = missingSpanListeners(cat4, realEx14.missingItems, 0)
                   let allLs = catLs ++ extraMissingLs ++ cellLs
 
@@ -719,26 +797,30 @@ export func main(a: MainArgs) -> () ! {IO, FS} {
                   writeFile("${a.out}/seed-${show(a.seed)}.json", formatSeedJson(a.seed, voy, rows))
 
                   if a.checks == "0" then ()
-                  else {
-                    let ex13Missing = runEx13(a.seed, tr, allLs, maxR)
-                    println("EX-13 balls=3 missing=${show(ex13Missing)}")
-
-                    let ex14Res =
-                      if a.checks == "drop1" then
-                        match gateArchSpans {
-                          _ :: rest => reconcileEx14(catArchSpans, rest),
-                          [] =>
-                            -- If this seed has 0 archive hosts technological in [-164, 10000],
-                            -- inject one synthetic pair and drop it from the gate-derived side
-                            -- so drop1 still exercises the reconciliation check.
-                            reconcileEx14({ starId: "__drop1_control__", techT: 0.0, endT: 100.0 } :: catArchSpans, gateArchSpans)
+                  else match runEx13(a.seed, tr, allLs, maxR) {
+                    Err(e) => failWith(e),
+                    Ok(ex13Res) => {
+                      println("EX-13 balls=${show(ex13Res.balls)} worlds=${show(ex13Res.worlds)} missing=${show(ex13Res.missing)}")
+                      if ex13Res.worlds == 0 then
+                        failWith("EX-13 vacuous: 0 technological worlds found across ${show(ex13Res.balls)} balls")
+                      else if a.checks == "drop1" then
+                        match gateCatSpans {
+                          [] => failWith("EX-14 drop1 needs a seed with a real gate span (seed=${show(a.seed)} has 0 gate spans in window)"),
+                          _ :: rest => {
+                            let ex14Res = reconcileEx14(expectedCatSpans, rest)
+                            println("EX-14 catalogued=${show(length(expectedCatSpans))} gate=${show(length(rest))} missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)}")
+                            if ex13Res.missing > 0 || ex14Res.missing > 0 || ex14Res.extra > 0 || ex14Res.mismatched > 0 then
+                              failWith("checks failed (EX-13 missing=${show(ex13Res.missing)}, EX-14 missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)})")
+                            else ()
+                          }
                         }
-                      else realEx14
-                    println("EX-14 missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)}")
-
-                    if ex13Missing > 0 || ex14Res.missing > 0 || ex14Res.extra > 0 || ex14Res.mismatched > 0 then
-                      failWith("checks failed (EX-13 missing=${show(ex13Missing)}, EX-14 missing=${show(ex14Res.missing)} extra=${show(ex14Res.extra)} mismatched=${show(ex14Res.mismatched)})")
-                    else ()
+                      else {
+                        println("EX-14 catalogued=${show(length(expectedCatSpans))} gate=${show(length(gateCatSpans))} missing=${show(realEx14.missing)} extra=${show(realEx14.extra)} mismatched=${show(realEx14.mismatched)}")
+                        if ex13Res.missing > 0 || realEx14.missing > 0 || realEx14.extra > 0 || realEx14.mismatched > 0 then
+                          failWith("checks failed (EX-13 missing=${show(ex13Res.missing)}, EX-14 missing=${show(realEx14.missing)} extra=${show(realEx14.extra)} mismatched=${show(realEx14.mismatched)})")
+                        else ()
+                      }
+                    }
                   }
                 }
               }

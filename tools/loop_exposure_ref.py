@@ -73,6 +73,7 @@ RADAR_PROGRAMMES = 1.0
 ARECIBO_LIT_SHARE = (100.0 * 3600.0 / JULIAN_YEAR_S) * (1.0e6 / 2.0e13)
 
 HORIZON_T = 10000.0
+MAX_RADIUS_LY = 3000.0
 BEAM_TOL_RAD = 1.0e-7
 HOME_RADIUS_LY = 120.0 / 63241.077
 
@@ -606,10 +607,39 @@ def run_dump(path):
             mismatches.append(f"voyage.{k}: dump={voy_in[k]} ref={voy[k]}")
 
     listeners = data["listeners"]
+    seen_ids = set()
+    prev_sort_key = None
     for row in listeners:
         lid = row["id"]
         pos = parse_vec3(row["pos"])
         spans = parse_spans(row["spans"])
+        dist = vec_norm(pos)
+
+        # Structural checks (N2): unique ids, sorted by (distance from Sol, id) matching
+        # cmpEvalRow, within 3,000 ly of Sol, non-empty spans, every span overlaps [-164, 10000].
+        if lid in seen_ids:
+            mismatches.append(f"{lid}: duplicate listener id")
+        else:
+            seen_ids.add(lid)
+
+        sort_key = (dist, lid)
+        if prev_sort_key is not None and sort_key < prev_sort_key:
+            mismatches.append(
+                f"{lid}: listener sort order violated (prev={prev_sort_key} > cur={sort_key})"
+            )
+        prev_sort_key = sort_key
+
+        if dist > MAX_RADIUS_LY:
+            mismatches.append(f"{lid}: distance {dist:.6f} ly exceeds max radius {MAX_RADIUS_LY} ly")
+
+        if not spans:
+            mismatches.append(f"{lid}: listener has no spans")
+        else:
+            for t0, t1 in spans:
+                if not (t1 > t0 and t0 <= HORIZON_T and t1 > TV_START_T):
+                    mismatches.append(
+                        f"{lid}: span [{t0}, {t1}) does not overlap window [{TV_START_T}, {HORIZON_T}]"
+                    )
 
         ref_tv_d, _, _ = tv_first_heard(pos, spans, DISH_AREA_M2)
         ref_tv_a, _, _ = tv_first_heard(pos, spans, ARRAY_AREA_M2)

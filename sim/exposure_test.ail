@@ -12,11 +12,12 @@ import ./evidence (radarOnS, radarHintReachLy)
 import ./earth_link (emptyLink, sendPlan, beamTolRad)
 import ./exposure (
   Listener, Heard, Never, HeardAt, RadioEval, RadarExpect,
-  OpticalEval, LabeledHeard, NotHeard, HeardLabeled, ScriptedVoyage,
+  OpticalEval, LabeledHeard, NotHeard, HeardLabeled, ScriptedVoyage, VoyageHeardTimes,
   dishReceiver, arrayReceiver, solOrigin, horizonT, shipPlanPowerW, airyBeamTolRad,
   tvExposureReachLy, radarExposureReachLy, radarExposureHintReachLy,
   tvEval, tvFirstHeard, radarEval, radarFirstPossible, radarExpectation,
-  earthBeamEmissions, planHomeEmissions, scriptedVoyage, opticalEval, firstOpticalHeard
+  earthBeamEmissions, planHomeEmissions, scriptedVoyage, extractVoyageHeardTimes,
+  opticalEval, firstOpticalHeard
 )
 
 pure func always() -> [(float, float)] = [(-1000000.0, 1000000.0)]
@@ -232,4 +233,22 @@ test "EX-16: truncated threshold-limited plan: 2.5e5 W from (40,0,0) at t=55 for
     },
     _ => false
   }
+}
+
+test "voyage message-list extraction: real lists give voyageOk=true; malformed/short lists give voyageOk=false and sentinel -1" {
+  let p1 = { x: 40.0, y: 0.0, z: 0.0 }
+  let p2 = { x: 0.0, y: 30.0, z: 0.0 }
+  let l1 = sendPlan(emptyLink(), 1, "P1", solOrigin(), p1, 0.0, 0.0, 44.0)
+  let l2 = sendPlan(l1, 2, "P2", p1, p2, 54.0, 0.0, 55.0)
+  let l3 = sendPlan(l2, 3, "P1", p2, p1, 119.0, 0.0, 55.0)
+  let okRes = extractVoyageHeardTimes(l2.messages, l3.messages)
+  let emptyRes = extractVoyageHeardTimes([], [])
+  let short2Res = extractVoyageHeardTimes(l1.messages, l3.messages)
+  let short3Res = extractVoyageHeardTimes(l2.messages, l2.messages)
+  okRes.voyageOk
+  && absClose(okRes.heard2, 94.0, 1e-9)
+  && absClose(okRes.heard3, 149.0, 1e-9)
+  && not emptyRes.voyageOk && emptyRes.heard2 == -1.0 && emptyRes.heard3 == -1.0
+  && not short2Res.voyageOk && short2Res.heard2 == -1.0 && short2Res.heard3 == -1.0
+  && not short3Res.voyageOk && short3Res.heard2 == -1.0 && short3Res.heard3 == -1.0
 }
