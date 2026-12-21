@@ -7,104 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 183 — 2026-12-17 — LL-3 (group influence, WM0) BUILT, not published: sunholo/social_dynamics 0.5.0 `influence` (integer-ppm Friedkin–Johnsen: coupled, step, settle with Converged | CapReached, weighted, rowStochastic, similarityWeights, withSources with a 0.3 cap, gain, hit, decay) on ailang-packages #246; the doc blocked twice at quorum, WM0 was split out, and the split's reviewers' fixes were applied verbatim; publishing waits on new ask D-215 (amend D-210's test list); judge Sonnet 88 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar: LL-3 is loop-lab (R3) work from Mark's 2026-12-17 tranche. It builds WM0 of `loop-world-minds.md` (the package rule), now its own doc `loop-world-minds-influence.md`.
-- **Pick:** LL-3, next in the 2026-12-17 tranche after LL-2 (iteration 182). Not already landed: the registry lists social_dynamics 0.4.1, no `influence` module on any ailang-packages branch, and an index grep for LL-3 or world minds returned only the old 0.4.1 rows. No directive and no ruling outranks it.
-- **Preflight / observation:**
-  - Gate 0: armed (`mission-stapledon.disabled` absent), `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797542456-23138` attempt 1. #547 (19 comments) and #523 read whole: 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451`, already reported). Weekly sweep already ran this week (iteration 174).
-  - Inbox (`stapledons_godot`): two AILANG fixed-on-dev notices (#2797, `@limit` callers on the VM; the celestial validator budget). Nothing outranks the queue.
-  - Skill: the resolved symlink copy equals ailang `origin/dev` `898853dc9` on `SKILL.md` and all 13 resource files (per-file `cmp`), in both the main and the pin copy.
-  - Main: `e0954cbd` (unchanged since 182; fast tier success). Gate 1 base and gate 4 base are the same SHA (`drift gate1`: steady).
-  - Records: newest log entry 182 on #532's branch; slot verdict 182 COMPLETED. #549's fast tier failed (inherited `script-gate-lint`, as recorded in 182); #550's was still pending.
-- **Measurement (controller, first-party, before any role ran):**
-  - Integer two-cycle: with W = [[0.2,0.7,0.1],[0.7,0.2,0.1],[0,0,1]], λ = (0.8, 0.8, 0), u = (500000, 500000, 500003) and x0 = (499999, 500000, 500003), the floored step alternates forever. So "iterate to a fixed point" cannot be the settle rule; a cap and a status are needed (Astra's round-1 objection, confirmed).
-  - `>>` by 64 or more gives 0 on the interpreter, `--bytecode` and `--strict-bytecode` (v1.0.0). `ailang test --strict-bytecode` exists on v1.0.0.
-  - loop-tech `60f83a0e` citations checked line by line (§3.6, the gains line, SUP-1..5, OQ-S1/S2/S4/S8). D-208 and D-210 are RESOLVED on main.
-  - Re-derived after the revision: SD-3 from 0 → (638606, 457087, 103923) in 14 rounds; SD-11 at the cap → (0.298089, 0.565605); SD-17 returns x0 after 64 steps.
-- **Design (quorum at pick, then split):**
-  - Round 1 on `loop-world-minds.md` (`loop-world-minds-2026-12-17T21-23-59Z.json`): BLOCKED. Gemini 4 Neon rejected: cascade bounds, `withSources` dropping values, the decay shift, the status/publish contradiction, missing verification rows. GLM 5.4 rejected: verification rows for D-208, loop-tech and galactic-web; a one-faction inconsistency. Kimi K3.1 was unreachable, so Astra sat as reserve and rejected on the integer two-cycle. Cost $0.181.
-  - Designer revision (Opus 5.5 via `claude-sub`, about 8 min, `dd8b782d`, 48 [Q183] markers):
-    - settle status and the rounding bound (x* − 9, x*];
-    - the `withSources` cap of 0.3, enforced in the package;
-    - the decay clamp;
-    - cascade caps C1 (hop 3), C2 (cooldown max(d_ik, 50 y)), C3 (512 deliveries per run) and C4 (16 re-weighting commits per society);
-    - a §17 conflict surface, V13–V27 and SD-17.
-    The designer flagged that §4.3's worst case of about 2.5 × 10⁸ multiply-adds per run may exceed the 2 s VM budget (for Mark).
-  - Round 2 (`…T21-40-59Z.json`): BLOCKED, no reviewer absent. GLM PASS. Neon rejected on §2.3/§4.1: the lazy view is not linear once virtual agents are added. Kimi rejected: x is not initialised at seeding. Cost $0.486. Both objections sit in the kernel (WM1/WM2), and the package rule (WM0) is untouched, so the controller split WM0 into `loop-world-minds-influence.md` (`25d631c0`, a verbatim extract plus V28) under gate 2's decomposition rule. The parent now records both objections verbatim under "Open quorum objections (round 2, mission iteration 183)"; WM1/WM2 cannot start until they are answered.
-  - Split-doc quorum (`loop-world-minds-influence-2026-12-17T21-45-31Z.json`): BLOCKED 3/3, all narrow, all on WM0's own text. Kimi: publish authority. Astra: settle off by one. Neon: integer rules, ties and error cases. Cost $0.246. Under the narrow-refinement carve-out (used before at iteration 165) the controller applied their fixes verbatim (`19cf84fd`, [C183]):
-    - settle's Converged/CapReached definition, with the SD-1 cap-10/cap-11 cases;
-    - the Integer rules subsection (gain, hit, largest remainder with ties to the lowest index, the Err cases);
-    - SD-18 and SD-19;
-    - V29 (`ailang test` runs no contracts on v1.0.0) and V30 (D-210's "SD-1..SD-16" vs the D-208-approved §15 list);
-    - a **Publish gate**: no publication until an attended amendment of D-210 authorises the reduced test set.
-    No further quorum ran.
-- **Plan:** planner codex `gpt-6.3-astra` (resolver `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`; `derive-planner-lane.sh` same). Probe rc 0 with `--skip-git-repo-check`; run rc 0 (101,548 tok). Four milestones, 230 min estimated:
-  - WM0.1: the oracle `tools/world_minds_ref.py`;
-  - WM0.2: Net, coupled, step, settle, weighted;
-  - WM0.3: rowStochastic, similarityWeights, withSources;
-  - WM0.4: gain, hit, decay and the release files.
-  The plan has 29 rows, each mapped to a mutation, and `[release] kind = "feature"` (v1.0.0 rejects "minor"). The planner caught a controller error: day 18,263 gives 707,107, not 709,024 (only day 18,262 gives 709,024). Amendment A2 passed that on to the executor.
-- **Build:** executor Gemini 4 Neon via agy (`recipe agy:gemini-4-neon-high declared:provider-pin`). Probe `success=true`; one run `success=true` rc 0, all four milestones, with snapshots M1–M4. It reported $5.61 list-price-equivalent (`cost_provenance` null), subscription bucket `google` at about 19 % of the week before the run; tok not reported. Executor findings:
-  - F1: `export` was added to `ailang.toml` (a sibling import needs it on v1.0.0).
-  - F2: discovery skips went from 40 to 54, all contract-synthesised properties with no generator; 0 skips in `--package .`.
-  - F3: an AILANG SMT emitter bug.
-  - F4: kind `feature`.
-  Controller checks outside any sandbox, with the pinned v1.0.0:
-  - The commits were rebuilt per milestone (`2e855ba` WM0.2, `0342109` WM0.3, `d9cca30` WM0.4; oracle `908e612e`). The M4 snapshot equals the final tree on all 9 files (sha256 manifest).
-  - Per boundary: M1 oracle `--check` rc 0 and `python-guard` ok (26); M2 11/11, M3 18/18, M4 24/24, each on the interpreter and `--strict-bytecode`, with `check` rc 0.
-  - Final: `test --package .` 170/170 on both engines. Full discovery has 0 failures and exits 1 on both engines: 259 tests, 205 passed, 54 skipped, 40 properties never ran. The 0.4.1 base exits 1 the same way (213 tests, 173 passed, 40 skipped, 35 never ran). `pkg quality` reports no gates (contracts 21/60 verified, 0 refuted).
-  - `influenceDigest` is identical on the interpreter and the strict VM (sha prefix `fb40e23968f3a4da`).
-  - `_smoke.main` fails BC001 under strict on its `IO @limit=1` frame. This is inherited: the 0.4.1 base fails identically, and it is fixed upstream on dev (#2797), not in v1.0.0.
-  - Oracle: fuzz of 4000 trials, worst cap-64 gap 5.08 under the bound, 0 cycles. Table length 256, L0 1000000, L255 501356.
-  - Mutation drills: **13/13 killed their named row** (SD-1, 2, 6, 7, 12, 17, 19, 6-sources, 10, 18, 5-stream, 8, TABLE). The first parse of the drill output was an instrument failure (it read the summary line "Some" as a test name); it was fixed and re-run.
-  - F3 verified first-party: a record field named `lambda` is emitted unquoted in SMT-LIB, so Z3 reads `(lambda $p_net)` as a binder and the contract errors. The same file with the field renamed `weights` verifies. A 10-line repro was sent to AILANG (`inbox_1797546116620_f8779154`). There is no downstream workaround; the field keeps its spec name.
-- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin`, so the Agent tool with `model=sonnet`, run in the foreground in its own clones `../ll3-iter183-judge/{sd,game}`. About 6.7 min, 29 tool uses, 133,787 tok. **88/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R3-LOOP-WORLD-MINDS-WM0_round_1.json`). It hand-checked SD-1, 3, 8, 11, 17, 18 and 19 with its own script, ran 26 mutations (24 killed) and confirmed VM = interpreter. Two findings were important:
-  1. The exact-tie branch of decay's fractional index (`rem >= gap` → `rem > gap`) survived.
-  2. ROWS-ERR survived the removal of the negative-weight check, which the overflow check masks.
-  Both are fixed in `3f18251`: SD-8 now pins decay at 128/256, 64/256, 1/2 and 3/4, and ROWS-ERR asserts each error string. Before the fix the controller confirmed both mutants survived; after it, each fails its row. 170/170 on both engines, `check` rc 0, `pkg quality` no gates. Nits left open:
-  - `settle` with cap < 0 loops on a cycling net; the contract forbids it, but contracts are not run.
-  - SD-4 asserts the floored value outside the doc's λ domain.
-  - The package README and CHANGELOG do not name the SD-9/14/15/16 deferral; it is stated in the doc, the plan and the oracle.
-  - The sprint JSON was plan-only; it is now completed with commits.
-- **Publish:** secret scan on the 14 changed files: `verdict=clean`, hits 0, control ok. The first attempt scanned 0 files because zsh did not word-split the list (instrument failure); it was re-run with `${=…}`. ailang-packages **#246** (base main) is open and **not published**. The doc's Publish gate needs D-210 amended (new ask **D-215**). D-210's text lists SD-1..SD-16, the D-208-approved §15 lists SD-1..SD-8 and SD-10..SD-13b, and SD-9/14/15/16 need the kernel. The standing package-publish approval was not used over the doc's own gate. Game record: draft **#551** against `play/loop-lab` (`413bdd7a`).
-- **Routing evidence**
-
-  base=e0954cbda37e85959c2ee4e432802751c2684f24@2026-12-17T22:34:54Z (`mission-base.sh record gate4`; Gate 1 read the same SHA at 2026-12-17T21:21:59Z; drift steady). Package work in a full clone of ailang-packages at `../ll3-iter183/sd`; docs, plan, oracle and evaluation on `mission/stapledon-iter183-ll3` in `../stapledons-godot-iter183` → draft #551 (base `play/loop-lab` `564986f4`). Record on PR #532's branch from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty. Resolver output (`resolve-role-spawn.sh`, this fire):
-  - designer `recipe claude:claude-opus-5-5 declared:provider-pin` (the rotation file holds `claude:claude-opus-5-5` and was not advanced, because the revision goes to the author's vendor);
-  - planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin`;
-  - executor `recipe agy:gemini-4-neon-high declared:provider-pin`;
-  - evaluator `agent-tool sonnet declared:alias-pin`.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The designer, planner and executor ran through their provider recipes (`claude-sub` inside `mission_scoped_run.sh claude-role`, codex, agy), as the table and pins direct. The evaluator ran through the Agent tool. Every spawned role returned a deliverable, and no fallback was used.
-
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Designer `claude:claude-opus-5-5` via `claude-sub` (tok: not reported; subscription, bucket anthropic).
-  - Planner `codex:gpt-6.3-astra` (101,548 tok; subscription, bucket codex).
-  - Executor `agy:gemini-4-neon-high` (tok: not reported; reported $5.61 list-price-equivalent, provenance null; subscription, bucket google, about 19 % of the week used before the run).
-  - Evaluator Agent `sonnet` (133,787 tok; bucket anthropic).
-  - Quorum: round 1 $0.181 (Neon 0.090, GLM 0.091, Astra reserve 0; Kimi unreachable); round 2 $0.486 (Neon 0.124, GLM 0.125, Kimi 0.237); split $0.246 (Kimi 0.199, Astra 0, Neon 0.047).
-  - Metered total: **$0.913 of $5**.
-- **CI:** #551's fast tier (run 50173884265, head `413bdd7a`) was still running at record time: `make ci-fast` in progress, then `make test`. A bounded poller watches it until 23:34Z, and the result goes in the gate-5 report. ailang-packages has no CI for `social-dynamics`: #246 shows only the unrelated `crew` job. #549 failed on the inherited `script-gate-lint`; #550 is pending. Nothing was merged into `play/loop-lab`.
-- **Ruled out:**
-  - "Iterate to a fixed point" as settle's rule: the integer two-cycle above never settles.
-  - Parking LL-3 after the second block: both round-2 objections are kernel-only, and GLM passed, so gate 2's split rule applies to WM0.
-  - The controller's hint that day 18,263 also gives 709,024: it gives 707,107 (the planner's correction; SD-8 asserts both values).
-  - Renaming `Net.lambda` to dodge the SMT bug: it is reported upstream instead (fix at source).
-  - Publishing under D-210 (its text names SD-9..SD-16, which need the kernel, and it reads `verdict=fleet`) or under the standing package-publish approval: the doc's own Publish gate holds it.
-  - Merging #551 into `play/loop-lab` under D-211: `verdict=fleet`.
-- **Retro:**
-  1. Instruments: three were caught by their own controls this iteration. The drill parser read the summary line as a test name, the secret scan saw 0 files under zsh, and the first quorum call returned rc 127 because macOS has no `timeout`. Each was caught because the result was checked against what it should contain (a test name, `scanned>0`, an rc) before it was believed. The zsh word-split trap is already in CLAUDE.md for `$flags`, and it applies to every file list too.
-  2. Process: three quorum rounds cost $0.91. The split rule and the narrow-refinement carve-out let the uncontested half ship while the contested half keeps its objections on record.
-  3. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
-- **Record:**
-  - Charter (#532 branch): STATUS 183; STATUS 180 moved to the end of the status archive; CURRENT GOAL names iteration 183; new ask **D-215** (free on main, this branch, `play/loop-lab`, #549 and #550). `mission_decisions.sh --check` after the edit.
-  - On #551: the [Q183] revision, the split doc with [C183], the plan, the sprint JSON (four milestones completed with commits), the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
-- **Next:** LL-4 (observe imaging rows, observe 0.10.0) or LL-5/LL-6. WM1/WM2 (the kernel half, LL-14) need the parent doc's round-2 objections answered first: Neon's lazy-view linearity and Kimi's seeding of x.
-  - Mark: D-215 (publish social_dynamics 0.5.0 with the reduced test set); the cascade caps C1–C4 and §4.3's budget estimate in `loop-world-minds.md`; #549's inherited `script-gate-lint` red; AC3 from 182; D-189, D-199, D-188 and the older asks unchanged.
-
 ## 184 — 2026-12-18 — LL-4 (view bank M2) BUILT AND PUBLISHED: sunholo/observe 0.10.0 `imaging` (OB-218..OB-232: disc resolution, the lens image's pixel count and time, the WholeDisc class, light-curve turns and kernel, ground resolution, pixel scale, orbit drag, the float, de-orbit and wind) on ailang-packages #247; float density and drag reuse relativity 0.15.0's `bubble`; the parent doc blocked twice at quorum, M2 was split out and the split's fixes applied verbatim; a 1,000× unit slip in the parent's orbit-drag table fixed; new ask D-216; judge Sonnet 90 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar: LL-4 is loop-lab (R3) work from Mark's 2026-12-17 tranche. It builds the view bank's M2 (the package rows), now its own doc `loop-view-bank-imaging.md`.
@@ -1222,3 +1124,48 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Retro:** (1) A design's spot checks can pass on empty inputs. EX-13's 59 ly balls and EX-14's catalogue tier held nothing on seed 7, so `missing=0` was true and proved nothing. The executor disclosed it, the judge confirmed it, and the 12-seed run shows only seeds 1, 2, 9 and 10 have any catalogue listener. A check row should state its input size, and a design that names a seed for a check should show the seed exercises it. (2) For a tool milestone, the plan's LOC estimate was a third of the real size (240 vs 777), and the run still fit one 21-minute agy window because every gate was under 7 minutes. (3) Staging the starmap assets as well as the registry before launch saved the X2b-style missing-input rerun. No shared skill edit.
 - **Record:** STATUS 204 added; 201 archived. LL-19 row updated (5/6, X4 step 0 from the judge). Dashboard and index updated. Evaluation report filed. No decision added.
 - **Next:** LL-19 X4 on #573. Step 0 is the judge's N1–N4: non-vacuity for EX-13/EX-14, a drop1 run on a seed with catalogue spans, oracle checks on the listener set and order, and a `voyageOk = false` test. Then the controller-run 12-seed report, the oracle over every dump and §Finding. Then LL-20 and LL-22. M3a after Tern #570.
+
+## 205 — 2026-12-21 — LL-19 exposure report LANDED on play (#573, `6dac32e9`): X4 makes EX-13 and EX-14 able to fail (edge ball, real drop1 span), adds the oracle's structure checks and writes the 12-seed Finding. Sonnet 91, CI 3/3 [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. AC12 still waits on your O3 dev-build check (#511 open at `4d87f9c5`). R1 goal unmoved. LL-19 is complete, 6 of 6 milestones built and judged, and merged into `play/loop-lab` under D-211.
+- **Pick:** LL-19 X4, iteration 204's Next. No routable item moves clause 4. Main's nightly is still red on the same 15 targets (#392, last on `f1dbed5f` 2026-12-20T23:34Z); those rows wait on open asks D-186, D-187 and D-199, so the red does not displace the pick.
+- **Preflight / observation:**
+  - Armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797878324-93400` attempt 1. #574 (5 comments) read whole, DEGRADED with no watermark file; no allowlisted directive. Self-notices rc 1: the two crash notices on #547 (iterations 199 and 200) were already credited by 201; control 4:5; 0 transcript-scan notices. The weekly issue sweep ran in 202. Mission inboxes empty.
+  - Gate 1: main `f1dbed5f` (fast tier and loop nightly success, 5 checks). Record branch #532 ends at 204. No orphan: slot exec-1 held #573's head `21bb8adc` clean. Skill drift: `gate-3-route.md` in the resolved copy (V1's checkout, 134 behind origin/dev) differs; I followed origin/dev's copy (the pin, `409d88b39`). The other 13 files match.
+- **Build X4:** the controller first ran the full 12-seed report at `21bb8adc` in exec-1 (205 s) so the summary drills had real inputs, and kept copies of all 24 files. Executor agy Neon: one run, success, 939 s, $5.32 list estimate (subscription, not metered). Step 0 applied iteration 204's N1–N4 test-first:
+  - N1: EX-13 adds a per-seed 59 ly edge ball, centred on the technological world nearest (0, 0, −2950) from an independent `cellCandidatesShellAged(seed, p, Sol, 2850, 3000)` scan; it prints `balls=4 worlds=<w> missing=<m>` and fails as vacuous on `worlds=0`. EX-14 prints its input sizes and also reconciles non-archive gate rows against a full population. `drop1` now drops a real gate span (seed 1: `catalogued=3 gate=2 missing=1`, rc 2) and refuses a seed with none (seed 7). The judge's M1 (listener shell `maxR − 200`) is now killed on seed 7.
+  - N2: the oracle's `--dump` checks unique ids, the (distance, id) order, the 3,000 ly bound and non-empty in-window spans.
+  - N3: `extractVoyageHeardTimes` is a pure exported function with a `voyageOk = false` test (sentinel −1).
+  - N4: the `--bytecode` deviation is recorded in the sprint doc.
+  - X4 drills: D1 (skip seed 12) gives 11 rows; D2 (no sum row) gives 0 sum rows; D3 (+1 year in a seed-9 copy) gives an oracle mismatch, rc 1. Controller commit `39eaf49e` (7 files, +221/−53 plus the changelog fragment).
+- **Controller gates (exec-1 at `39eaf49e`, load about 8.5):**
+  - AC11: the frozen-path diff against `2e1d242e` is empty (control: `sim/exposure.ail` differs).
+  - AC13: `make -j4 loop-exposure EXPOSURE_CHECKS=1` rc 0 in 252 s. All 12 seeds print EX-13 `balls=4 worlds≥1 missing=0`; EX-14 is 0/0/0 (seeds 1, 2, 9, 10 non-empty: catalogued = gate = 3, 4, 3, 3). All 24 per-seed files are byte-identical to the pre-change run, the summary is identical to the Finding's table, and the oracle agrees on all 12 dumps (3,510 rows).
+  - `play-quick` ok (117 strict checks, 470 s), `loop-replay-test` ok, `loop-chart-test` 58/0, `loop-firewall` PASS 64.
+- **The Finding (numbers only; design §Finding):** across 12 seeds, 3,510 listeners within 3,000 ly (13 catalogue-tier, all on seeds 1, 2, 9 and 10). Planetary radar is the only emission anyone hears: 33 listeners on a 100 m dish (all by year 500) and 66 / 315 / 3,472 / 3,500 on a km² array by year 500 / 1,000 / 5,000 / 10,000. For listeners staring at Sol, the expected count that catch at least one crossing by year 10,000 is 18.057 on the dish and 1,677.192 on the array. No listener in any seed hears TV, Earth's beam to the ship or the ship's plans home, including at the Airy tolerance.
+- **Evaluation:** Sonnet (Agent tool, foreground, slot judge-1 at `39eaf49e`): **91/100 PASS**, no blockers.
+  - Killed: M1, the reversed and swapped dumps, duplicate, beyond-3,000 ly, empty-span and out-of-window dumps, and its own A and B (the fallback flag and `heard2`). Its own C (disabling the non-archive population) was killed on seed 2 with `extra=4`, which shows the EX-14 widening is exercised.
+  - Survived: M2 (window lower bound 1,000) and M5 (an oracle dump with 30 listeners removed or a tier relabelled).
+  - Non-blocking notes: the oracle cannot recompute the listener set; EX-13 holds one world on most seeds; EX-14 picks its non-archive rows from the gate's own spans; the Finding said "crossings caught" where ΣP counts staring listeners. The controller reworded that last sentence in the doc (`a46710fd`); the rest are filed on the LL-19 row. Report `R3-LOOP-EXPOSURE-REPORT-X4-iter205.md`.
+- **Routing evidence**
+
+  base=f1dbed5fbc2681a27a0b882324600c23df23f772@2026-12-21T18:39:46Z (Gate 1). The shared checkout at `b81aaa26` (branch `backup/dispatch-review-20261212`) remained untouched. Game work in slot exec-1; judge in slot judge-1. Record continues on draft #532 in `../stapledons-godot-iter158`.
+
+  controller claude:claude-opus-5-5; lanes degraded: `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75`, over daily ration) → `pi:ollama/kimi-k3.1-pro:cloud` (not spawned).
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported).
+  - Designer: not spawned (approved design from 202; X4 changed only the EX-13 and AC9 rows, as the judge's N1 asked).
+  - Planner: not spawned (approved plan from 202).
+  - Executor `recipe agy:gemini-4-neon-high declared:provider-pin`, one run, `success:true`, 939 s, $5.3249112 subscription list estimate (no `cost_provenance`, so not metered), tok: not reported. Google subscription at 61.0 % of the week against a 97.1 % pace line before launch.
+  - Evaluator `agent-tool sonnet declared:alias-pin`, one foreground run: 84,910 subagent tok (23 tools, 610 s). **judge-independence: cross-vendor** (Gemini generated, Sonnet judged; the Opus controller committed and made one wording edit the judge asked for).
+  - No role failed to spawn. Metered tally $0 of $5.
+- **CI:** [PR head](https://github.com/sunholo-data/stapledons-godot/actions/runs/50878961027) at `a46710fda6843cb1999640d372ef49596bcc5c4d` completed **success 3/3** (fast tier 19 min, loop-test 34 min, rest of ci-loop 35 min) within the 60-minute bound, SHA-pinned poll. The first push (`d33f8684`) was superseded by the timestamp amend; its poller was stopped and its run cancelled. Merged into `play/loop-lab` as `6dac32e9` (merge commit, head-matched; parents `2e1d242e` and `a46710fd`; merged tree equal to the reviewed head). Main unchanged.
+- **Upstream (clause 5):** nothing new this fire. The `std/fs` strict-VM gap reported in 204 stands.
+- **Ruled out:** recomputing the listener set in the Python oracle within X4 (it would need a second implementation of the measured truth's cell draw; the judge rated it non-blocking, filed on the LL-19 row). Waiting on the GPU, golden or the nightly suites (no visual change; D-211 needs none).
+- **Retro:**
+  1. A judge note can carry a quantity's meaning. "Expected crossings caught" read naturally, but ΣP in this design sums a probability per staring listener. The judge caught it by reading the column definition rather than the number. The fix was one sentence, and the table did not change.
+  2. Staging the full 12-seed run before launching the executor gave the summary drills real inputs, and it made "step 0 changed nothing in the report" a byte comparison of 24 files rather than a claim.
+  3. I wrote a completion time into the sprint JSON by guessing instead of reading the clock (21:05 at 20:15). I caught it after the push and amended. That superseded one CI run, which I cancelled. Read `date` before writing a timestamp.
+  No shared skill edit.
+- **Record:** STATUS 205 added; 202 archived. LL-19 row LANDED. Dashboard and index updated. Evaluation report filed. No decision added.
+- **Next:** LL-20 (alien temperament, AM0–AM12, D-220 to D-223; strikes stay off until Mark sees AM10), which uses these numbers. Then LL-22 (saving Earth, SB0–SB7). LL-21 M3a after Tern #570.
