@@ -1,0 +1,105 @@
+module stapledons/sim/exposure_test
+
+-- R3-LOOP-EXPOSURE-REPORT X2a: named check rows EX-1..EX-8 and EX-15
+-- (design_docs/planned/r3/loop-exposure-report.md §3, §4, §4.1, Check rows).
+-- Pure and strict-VM clean; expected values come verbatim from the design table.
+
+import std/math (absFloat)
+import pkg/sunholo/observe/ladder (julianYearS)
+import ./data/detect (shipSuite)
+import ./evidence (radarOnS, radarHintReachLy)
+import ./exposure (
+  Listener, Heard, Never, HeardAt, RadioEval, RadarExpect,
+  dishReceiver, arrayReceiver,
+  tvExposureReachLy, radarExposureReachLy, radarExposureHintReachLy,
+  tvEval, tvFirstHeard, radarEval, radarFirstPossible, radarExpectation
+)
+
+pure func always() -> [(float, float)] = [(-1000000.0, 1000000.0)]
+
+pure func listenerAt(xLy: float, spans: [(float, float)]) -> Listener =
+  { id: "syn", pos: { x: xLy, y: 0.0, z: 0.0 }, spans: spans }
+
+pure func relClose(got: float, want: float, relTol: float) -> bool =
+  absFloat(got - want) <= relTol * absFloat(want)
+
+pure func absClose(got: float, want: float, absTol: float) -> bool =
+  absFloat(got - want) <= absTol
+
+pure func heardClose(h: Heard, want: float, absTol: float) -> bool =
+  match h {
+    Never => false,
+    HeardAt(t) => absClose(t, want, absTol)
+  }
+
+test "EX-1: TV carrier reaches at S/N 10 over 30 days (dish 1.5378 ly, array 20.740 ly)" {
+  relClose(tvExposureReachLy(dishReceiver()), 1.5378, 0.0001)
+  && relClose(tvExposureReachLy(arrayReceiver()), 20.740, 0.0001)
+}
+
+test "EX-2: radar crossing reaches at S/N 10 (dish 457.05 ly, array 6164.2 ly) and dish S/N 5 equals radarHintReachLy(shipSuite())" {
+  let dishHint = radarExposureHintReachLy(dishReceiver())
+  relClose(radarExposureReachLy(dishReceiver()), 457.05, 0.0001)
+  && relClose(radarExposureReachLy(arrayReceiver()), 6164.2, 0.0001)
+  && relClose(dishHint, 646.37, 0.0001)
+  && dishHint == radarHintReachLy(shipSuite())
+}
+
+test "EX-3: TV at 1.0 ly, technological throughout, dish (S_full 23.648, t_req 5.3645 d, heard -162.985313)" {
+  let ev = tvEval(listenerAt(1.0, always()), dishReceiver())
+  relClose(ev.sFull, 23.648, 0.001)
+  && relClose(ev.tReqS / 86400.0, 5.3645, 0.001)
+  && heardClose(ev.heard, -162.985313, 0.000001)
+}
+
+test "EX-4: TV at 10 ly, technological throughout, dish never / array -153.995561 (S_full 43.014, t_req 1.6215 d)" {
+  let evDish = tvEval(listenerAt(10.0, always()), dishReceiver())
+  let evArr = tvEval(listenerAt(10.0, always()), arrayReceiver())
+  evDish.heard == Never
+  && relClose(evArr.sFull, 43.014, 0.001)
+  && relClose(evArr.tReqS / 86400.0, 1.6215, 0.001)
+  && heardClose(evArr.heard, -153.995561, 0.000001)
+}
+
+test "EX-5: TV shell end at 10 ly, array: tech from -50 never / tech from -85 heard -84.995561" {
+  let hLate = tvFirstHeard(listenerAt(10.0, [(-50.0, 1000000.0)]), arrayReceiver())
+  let hOk = tvFirstHeard(listenerAt(10.0, [(-85.0, 1000000.0)]), arrayReceiver())
+  hLate == Never && heardClose(hOk, -84.995561, 0.000001)
+}
+
+test "EX-6: radar at 100 ly, tech from -500, dish (-39 + 1.58e-8; short overlap < 217.6 s never)" {
+  let ev = radarEval(listenerAt(100.0, [(-500.0, 1000000.0)]), dishReceiver())
+  let shortSpan = [(-39.0, -39.0 + 100.0 / julianYearS())]
+  let hShort = radarFirstPossible(listenerAt(100.0, shortSpan), dishReceiver())
+  relClose(ev.sFull, 208.90, 0.001)
+  && relClose(ev.tReqS, 0.4986, 0.001)
+  && heardClose(ev.heard, -39.0 + 0.0000000158, 0.000000001)
+  && hShort == Never
+}
+
+test "EX-7: radar at 500 ly, technological throughout, dish never / array 361 + 3.0e-10 (S_crossing 1519.9, t_req 0.0094 s)" {
+  let evDish = radarEval(listenerAt(500.0, always()), dishReceiver())
+  let evArr = radarEval(listenerAt(500.0, always()), arrayReceiver())
+  evDish.heard == Never
+  && relClose(evArr.sFull, 1519.9, 0.001)
+  && relClose(evArr.tReqS, 0.0094, 0.005)
+  && heardClose(evArr.heard, 361.0 + 0.0000000003, 0.000000001)
+}
+
+test "EX-8: radar expectation for 10,000 lit years less one crossing (lambda 8.2721e-5/yr, P 0.56273, exact lit seconds)" {
+  let ex = radarExpectation(listenerAt(100.0, [(0.0, 10000.0)]), dishReceiver())
+  let wantLitS = 10000.0 * julianYearS() - radarOnS()
+  relClose(ex.lambdaPerYear, 0.000082721, 0.0001)
+  && relClose(ex.prob, 0.56273, 0.0001)
+  && absClose(ex.litSeconds, wantLitS, 0.001)
+}
+
+test "EX-15: short span at edge of reach, TV array at 20 ly (1 day never, [-144, -143.9) heard -143.928971)" {
+  let dayYr = 86400.0 / julianYearS()
+  let evShort = tvEval(listenerAt(20.0, [(-144.0, -144.0 + dayYr)]), arrayReceiver())
+  let evFit = tvEval(listenerAt(20.0, [(-144.0, -143.9)]), arrayReceiver())
+  relClose(evShort.sFull, 10.754, 0.001)
+  && relClose(evShort.tReqS / 86400.0, 25.943, 0.001)
+  && evShort.heard == Never
+  && heardClose(evFit.heard, -143.928971, 0.000001)
+}

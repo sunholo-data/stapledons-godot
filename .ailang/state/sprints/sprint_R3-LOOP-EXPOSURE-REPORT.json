@@ -579,11 +579,11 @@
       "estimated_loc": 240,
       "estimate_min": 40,
       "snapshot": ".godot/tmp/snap/X2a/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": "2026-12-21T09:29:40+01:00",
-      "completed": null,
-      "notes": "Blocked by pre-existing environment/sandbox finding: runtime/bin/ailang (v1.0.0, commit 32083c8) fails package resolution on existing sim/evidence.ail and sim/archive_health_test.ail because registry packages pinned by sim/ailang.lock (e.g. sunholo/biosphere@0.1.1, sunholo/observe@0.11.0) are absent from HOME=/Users/voightkampff/.ailang/state/agy/subscription/.ailang/cache/registry, AILANG_PACKAGE_ROOT is unset, network is disabled in sandbox, and /Users/voightkampff/.ailang/cache/registry is outside the AGY file boundary. Blocker log preserved in .godot/tmp/snap/X2a/blocker.log."
+      "completed": "2026-12-21T09:53:53+01:00",
+      "notes": "Run 2 with workspace-provisioned AILANG_PACKAGE_ROOT=runtime/cache/registry and AILANG=runtime/bin/ailang (v1.0.0 commit 32083c8; teaching prompt v0.16.21 loaded). Test-first initial red (0/9 failed, missing exposure module) then green: ailang check exposure.ail -> No errors found!; ailang test --strict-bytecode exposure_test.ail -> 9 passed, 0 failed (9/9 VM, 0 fallback); ailang test exposure_test.ail -> 9 passed, 0 failed. All 4 X2a mutations killed cleanly on strict VM (required-time: 3/9; span-overlap: 6/9; whole-crossing: 8/9 EX-6; receiver: 3/9) and restored green; recorded in .godot/tmp/snap/mutations.txt. Findings to note for X3/controller: (1) sunholo/observe/ladder.typicalRadarOnS() evaluates to 217.581283 s (rounds to 217.6 s at 4 sf, OB-127), which passes EX-2/EX-6/EX-7/EX-8 within design tolerances (EX-8 lambda rel_err 8.1e-5, P rel_err 5.6e-5 <= 1e-4), but tools/loop_exposure_ref.py hardcodes rounded RADAR_ON_S=217.6, shifting P(10k) by 3.11e-5 > --dump's 1e-6 tolerance on p_radar_array/p_radar_dish; (2) because sim/ailang.toml is untouched in X2a, sim/exposure_test.ail uses sibling import `import exposure (...)` (since `./exposure` requires stapledons/sim/exposure in sim/ailang.toml [exports].modules); X3 or controller should register stapledons/sim/exposure in sim/ailang.toml [exports] when tools/loop_exposure.ail imports it or before ailang check --package sim. Snapshot copied to .godot/tmp/snap/X2a/."
     },
     {
       "id": "X2b",

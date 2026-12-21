@@ -1,0 +1,319 @@
+module stapledons/sim/exposure
+
+-- R3-LOOP-EXPOSURE-REPORT X2a: pure exposure core (leakage emitters, radio
+-- budgets on existing receivers, integration-aware hearing under §4.1, and
+-- staring radar crossing expectation).
+--
+-- Pure and strict-VM clean. Imports no truth module, no world history, and
+-- no optical package calls (voyage and optical beams are X2b).
+--
+-- Conventions (§1): c = 1, light-years and Julian years, galaxy rest frame,
+-- Sol at the origin, galaxy time t = 0 at voyage start from Sol (AD 2100,
+-- provisional D-221 A4). Every Design value is a named function tagged DESIGN
+-- with its source (§7, following sim/data/detect.ail).
+
+import std/list (filter, sortBy, foldl)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/observe/ladder (julianYearS, areciboRandomLitShare)
+import ./data/detect (
+  Suite, Receiver, Leak,
+  referenceDish, largeArray, radarLeak, tvLeak, shipSuite,
+  radarProgrammesPerWorld, leakReachLy
+)
+import ./evidence (
+  radarOnS, radarCrossingChance, radarCrossingSnr, tvLookSnr,
+  narrowbandThreshold, radarHintReachLy
+)
+
+-- ---------- data types (§2, §3, §4.1) ----------
+
+-- A listener world: id, position in light-years (Sol at origin), and
+-- technological spans [(techT, endT)] in galaxy years.
+export type Listener = { id: string, pos: Vec3, spans: [(float, float)] }
+
+-- Emission geometry: isotropic (leakage) or a ray (direction vector, angular tolerance in rad).
+export type Geometry = Isotropic | Ray(Vec3, float)
+
+-- Link-budget class for an emission. OpticalBeam(powerW) is evaluated in X2b.
+export type BudgetClass = TvCarrier | PlanetaryRadar | OpticalBeam(float) deriving (Eq)
+
+-- One emission event: label, source position (ly), on-interval [tOn, tOff] (galaxy years),
+-- geometry, and link-budget class.
+export type Emission = {
+  label: string,
+  source: Vec3,
+  tOn: float,
+  tOff: float,
+  geometry: Geometry,
+  budget: BudgetClass
+}
+
+-- Earliest galaxy year a listener completes detection (<= horizonT), or Never.
+export type Heard = Never | HeardAt(float) deriving (Eq)
+
+-- Full radio evaluation for one (listener, receiver) pair under §4.1.
+export type RadioEval = { heard: Heard, sFull: float, tReqS: float }
+
+-- Radar crossing expectation for a staring listener up to horizonT() (§3, EX-8).
+export type RadarExpect = { litSeconds: float, lambdaPerYear: float, prob: float }
+
+-- ---------- DESIGN values (§1, §3, §7) ----------
+
+-- DESIGN (D-221 A4, provisional; loop-exposure-report §1): calendar year AD at galaxy time t = 0.
+export pure func startYearAd() -> float = 2100.0
+
+-- DESIGN (D-221 A4/A5; loop-alien-temperament §4.2.1): Earth's TV video-carrier leakage start
+-- (2 Nov 1936, Alexandra Palace), in galaxy years relative to startYearAd() = 2100.
+export pure func tvStartT() -> float = -164.0
+
+-- DESIGN (loop-alien-temperament §4.2.2): end of analogue TV broadcasts (AD 2010),
+-- in galaxy years relative to startYearAd() = 2100.
+export pure func tvEndT() -> float = -90.0
+
+-- DESIGN (D-221 A4; loop-alien-temperament AT-28): Earth's planetary radar leakage start
+-- (1961 Goldstone Venus echo), in galaxy years relative to startYearAd() = 2100.
+export pure func radarStartT() -> float = -139.0
+
+-- DESIGN (loop-exposure-report §1): report horizon in galaxy years; "never" means not heard by horizonT().
+export pure func horizonT() -> float = 10000.0
+
+-- DESIGN (loop-exposure-report §3, §4; data/detect.shipSuite().stopLookS): listener's 30-day look (2,592,000 s).
+export pure func tvLookS() -> float = (shipSuite()).stopLookS
+
+-- ---------- receivers, suite override and leakage emitters (§3, §4) ----------
+
+export pure func solOrigin() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+
+-- Receiver suite override (§4): reuse shipSuite() with the requested listener receiver.
+export pure func suiteFor(r: Receiver) -> Suite = { shipSuite() | receiver: r }
+
+-- The two Design radio receivers (§4): 100 m reference dish and 1 km^2 large array.
+export pure func dishReceiver() -> Receiver = referenceDish()
+export pure func arrayReceiver() -> Receiver = largeArray()
+
+-- Narrowband detection threshold, S/N 10 (seti.searchThresholdSnr via evidence.narrowbandThreshold).
+export pure func exposureThresholdSnr() -> float = narrowbandThreshold()
+
+-- Earth's two leakage emitters (§3): TV video carrier and planetary radar from Sol.
+export pure func tvLeakageEmission() -> Emission = {
+  label: "tv",
+  source: solOrigin(),
+  tOn: tvStartT(),
+  tOff: tvEndT(),
+  geometry: Isotropic,
+  budget: TvCarrier
+}
+
+export pure func radarLeakageEmission() -> Emission = {
+  label: "radar",
+  source: solOrigin(),
+  tOn: radarStartT(),
+  tOff: horizonT(),
+  geometry: Isotropic,
+  budget: PlanetaryRadar
+}
+
+-- ---------- radio S/N and reaches (§4, EX-1, EX-2) ----------
+
+-- Full-look TV carrier S/N at distLy (ly) in receiver r over tvLookS() (30 days),
+-- via the exported evidence.tvLookSnr wrapper on suiteFor(r).
+export pure func tvFullSnr(r: Receiver, distLy: float) -> float =
+  if distLy <= 0.0 then 0.0 else tvLookSnr(suiteFor(r), distLy, tvLookS())
+
+-- Single-crossing planetary radar S/N at distLy (ly) in receiver r over radarOnS(),
+-- via the exported evidence.radarCrossingSnr wrapper on suiteFor(r).
+export pure func radarFullSnr(r: Receiver, distLy: float) -> float =
+  if distLy <= 0.0 then 0.0 else radarCrossingSnr(suiteFor(r), distLy)
+
+-- Reach (ly) at S/N 10 for Earth's TV carrier over 30 days in receiver r (EX-1).
+export pure func tvExposureReachLy(r: Receiver) -> float {
+  let s = suiteFor(r)
+  leakReachLy(s.receiver, { tvLeak() | seconds: tvLookS() }, exposureThresholdSnr())
+}
+
+-- Reach (ly) at S/N 10 for one planetary radar crossing in receiver r (EX-2).
+export pure func radarExposureReachLy(r: Receiver) -> float {
+  let s = suiteFor(r)
+  leakReachLy(s.receiver, { radarLeak() | seconds: radarOnS() }, exposureThresholdSnr())
+}
+
+-- Reach (ly) at S/N 5 (the ship's hint) for one planetary radar crossing in receiver r (EX-2).
+export pure func radarExposureHintReachLy(r: Receiver) -> float =
+  radarHintReachLy(suiteFor(r))
+
+-- ---------- §4.1 integration-aware hearing rule ----------
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+
+-- Distance in light-years between two galaxy-frame positions.
+export pure func distanceLy(src: Vec3, dst: Vec3) -> float = norm(sub(dst, src))
+
+-- Required integration time (seconds) to reach S/N 10 when full look tLookS yields sFull (§4.1):
+--   t_req = t_look * (10 / S_full)^2
+-- Ineligible pairs (sFull < 10) are rejected before overlap scanning.
+export pure func requiredIntegrationS(tLookS: float, sFull: float) -> float =
+  if sFull <= 0.0 then 0.0
+  else {
+    let ratio = exposureThresholdSnr() / sFull
+    tLookS * ratio * ratio
+  }
+
+pure func cmpSpan(a: (float, float), b: (float, float)) -> int =
+  match (a, b) {
+    ((a0, a1), (b0, b1)) =>
+      if a0 < b0 then -1
+      else if a0 > b0 then 1
+      else if a1 < b1 then -1
+      else if a1 > b1 then 1
+      else 0
+  }
+
+pure func mergeSorted(cur: (float, float), rest: [(float, float)]) -> [(float, float)] =
+  match rest {
+    [] => [cur],
+    nxt :: tail => match (cur, nxt) {
+      ((a0, a1), (b0, b1)) =>
+        if b0 <= a1 then mergeSorted((a0, maxf(a1, b1)), tail)
+        else cur :: mergeSorted(nxt, tail)
+    }
+  }
+
+-- Normalise technological spans: drop empty/inverted spans, sort ascending, merge overlaps/touches.
+export pure func normalizeSpans(spans: [(float, float)]) -> [(float, float)] {
+  let clean = filter(\sp. match sp { (a, b) => b > a }, spans)
+  let sorted = sortBy(cmpSpan, clean)
+  match sorted {
+    [] => [],
+    first :: rest => mergeSorted(first, rest)
+  }
+}
+
+pure func scanOverlaps(
+  arrOn: float,
+  arrOff: float,
+  spans: [(float, float)],
+  reqYr: float,
+  minYr: float,
+  horizon: float
+) -> Heard =
+  match spans {
+    [] => Never,
+    sp :: rest => match sp {
+      (s0, s1) => {
+        let o1 = maxf(arrOn, s0)
+        let o2 = minf(arrOff, minf(s1, horizon))
+        if o2 - o1 >= minYr then HeardAt(o1 + reqYr)
+        else scanOverlaps(arrOn, arrOff, rest, reqYr, minYr, horizon)
+      }
+    }
+  }
+
+-- Earliest completion year across normalised spans overlapping [arrOn, arrOff] clipped to horizon.
+-- An overlap [o1, o2) qualifies iff o2 - o1 >= minOverlapS / julianYearS(), completing at o1 + tReqS / julianYearS().
+export pure func firstHeardInOverlaps(
+  arrOn: float,
+  arrOff: float,
+  spans: [(float, float)],
+  tReqS: float,
+  minOverlapS: float,
+  horizon: float
+) -> Heard {
+  let yearS = julianYearS()
+  let reqYr = tReqS / yearS
+  let minYr = minOverlapS / yearS
+  scanOverlaps(arrOn, arrOff, normalizeSpans(spans), reqYr, minYr, horizon)
+}
+
+-- ---------- leakage evaluation (§3, §4.1) ----------
+
+-- Evaluate Earth's TV video carrier for listener l in receiver r.
+export pure func tvEval(l: Listener, r: Receiver) -> RadioEval {
+  let e = tvLeakageEmission()
+  let d = distanceLy(e.source, l.pos)
+  let sFull = tvFullSnr(r, d)
+  let tReq = requiredIntegrationS(tvLookS(), sFull)
+  if sFull < exposureThresholdSnr() then { heard: Never, sFull: sFull, tReqS: tReq }
+  else {
+    let h = firstHeardInOverlaps(e.tOn + d, e.tOff + d, l.spans, tReq, tReq, horizonT())
+    { heard: h, sFull: sFull, tReqS: tReq }
+  }
+}
+
+export pure func tvFirstHeard(l: Listener, r: Receiver) -> Heard = (tvEval(l, r)).heard
+
+-- Evaluate Earth's planetary radar (first possible crossing) for listener l in receiver r.
+-- Requires one whole crossing (radarOnS()) to fit in the overlap; detection completes at o1 + t_req.
+export pure func radarEval(l: Listener, r: Receiver) -> RadioEval {
+  let e = radarLeakageEmission()
+  let d = distanceLy(e.source, l.pos)
+  let sFull = radarFullSnr(r, d)
+  let tReq = requiredIntegrationS(radarOnS(), sFull)
+  if sFull < exposureThresholdSnr() then { heard: Never, sFull: sFull, tReqS: tReq }
+  else {
+    let minOv = maxf(tReq, radarOnS())
+    let h = firstHeardInOverlaps(e.tOn + d, e.tOff + d, l.spans, tReq, minOv, horizonT())
+    { heard: h, sFull: sFull, tReqS: tReq }
+  }
+}
+
+export pure func radarFirstPossible(l: Listener, r: Receiver) -> Heard = (radarEval(l, r)).heard
+
+-- Dispatch a leakage Emission record against a listener and receiver (OpticalBeam is X2b).
+export pure func leakageFirstHeard(e: Emission, l: Listener, r: Receiver) -> Heard =
+  match e.budget {
+    TvCarrier => {
+      let d = distanceLy(e.source, l.pos)
+      let sFull = tvFullSnr(r, d)
+      if sFull < exposureThresholdSnr() then Never
+      else {
+        let tReq = requiredIntegrationS(tvLookS(), sFull)
+        firstHeardInOverlaps(e.tOn + d, e.tOff + d, l.spans, tReq, tReq, horizonT())
+      }
+    },
+    PlanetaryRadar => {
+      let d = distanceLy(e.source, l.pos)
+      let sFull = radarFullSnr(r, d)
+      if sFull < exposureThresholdSnr() then Never
+      else {
+        let tReq = requiredIntegrationS(radarOnS(), sFull)
+        firstHeardInOverlaps(e.tOn + d, e.tOff + d, l.spans, tReq, maxf(tReq, radarOnS()), horizonT())
+      }
+    },
+    OpticalBeam(_) => Never
+  }
+
+-- ---------- radar crossing expectation (§3, EX-8) ----------
+
+-- Random-direction planetary radar crossing rate per Julian year (crossings / yr).
+export pure func radarCrossingRatePerYear() -> float =
+  radarProgrammesPerWorld() * areciboRandomLitShare() / radarOnS() * julianYearS()
+
+-- Total effective lit seconds up to horizonT() across all overlaps of radar light with
+-- the listener's normalised technological spans, subtracting one crossing (radarOnS()) per
+-- contiguous overlap so a crossing completes inside the overlap (§3 [Q202]).
+export pure func radarLitSeconds(l: Listener, r: Receiver) -> float {
+  let d = distanceLy(solOrigin(), l.pos)
+  if radarFullSnr(r, d) < exposureThresholdSnr() then 0.0
+  else {
+    let arrOn = radarStartT() + d
+    let horizon = horizonT()
+    let yearS = julianYearS()
+    let onS = radarOnS()
+    foldl(\acc sp. match sp {
+      (s0, s1) => {
+        let o1 = maxf(arrOn, s0)
+        let o2 = minf(horizon, s1)
+        if o2 > o1 then acc + maxf(0.0, (o2 - o1) * yearS - onS) else acc
+      }
+    }, 0.0, normalizeSpans(l.spans))
+  }
+}
+
+-- Radar expectation for a staring listener up to horizonT() via evidence.radarCrossingChance.
+export pure func radarExpectation(l: Listener, r: Receiver) -> RadarExpect {
+  let litS = radarLitSeconds(l, r)
+  let lamYr = radarCrossingRatePerYear()
+  let p = if litS > 0.0 then radarCrossingChance(litS) else 0.0
+  { litSeconds: litS, lambdaPerYear: lamYr, prob: p }
+}
