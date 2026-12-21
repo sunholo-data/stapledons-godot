@@ -254,11 +254,27 @@ func test_routes() -> void:
 	var r := await press(main, "ship")
 	report("ship", r)
 	var demo: Node = current_scene
-	check(demo != null and demo.get_script() == Demo and demo.ready_ok and demo.sky_state == "live" and demo.sky.beta == 0.0 and demo.director.level == 2,
-		"ship: the same destination (current ship, live rest, the Z2 Deck view)")
+	check(demo != null and demo.get_script() == Demo and demo.ready_ok,
+		"ship: destination is the ready ship scene")
 	if demo != null and demo.get_script() == Demo:
 		demo.auto = false
 		demo.journey_auto_tick = false
+		check(demo.sky_state == "live", "ship: sky_state is live (got %s)" % demo.sky_state)
+		check(demo.director.level == 2 and not demo.director.overridden,
+			"ship: Z2 Deck view, not overridden (level=%d overridden=%s)" % [demo.director.level, demo.director.overridden])
+		check(demo.escape_controller != null and demo.escape_controller.is_active(),
+			"ship: escape prologue controller is active")
+		check(demo.escape_controller != null and demo.escape_controller.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT,
+			"ship: escape prologue opens in kerr_orbit (got %s)" % [demo.escape_controller.escape_phase if demo.escape_controller != null else "null"])
+		var j: Dictionary = demo.journey_sim.world.get("journey", {}) if demo.journey_sim != null else {}
+		var j_target: String = str(j.get("plan", {}).get("target", {}).get("id", "")) if j.get("plan") is Dictionary else ""
+		check(j.get("state") == "committed" and j_target == "earth" and not demo.live_journey,
+			"ship: escape Leg 0 committed to earth with live_journey=false (state=%s target=%s live_journey=%s)" % [j.get("state"), j_target, demo.live_journey])
+		# Leg 0 boosts at phi/12s (~2.57e7 yr^-1); while press() waits out the jump fade,
+		# kerr_orbit ticks at ORBIT_SIM_DTAU_YR=1e-15 yr (~2.6e-8 beta/tick, ~1e-6 observed;
+		# < 1e-4 across the full 45 s Kerr orbit per ergosphere_escape_controller.gd).
+		check(demo.sky.beta >= 0.0 and demo.sky.beta < 1e-4,
+			"ship: kerr_orbit beta is non-negative and tiny (got %.9f)" % demo.sky.beta)
 		check(demo.journey_sim != null and demo.journey_sim.child_pid == r["warm_pid"] and r["warm_pid"] > 0, "ship: navigation runs on the prefetched simulation (pid %d)" % r["warm_pid"])
 		check(demo.menu_return and demo.menu_button.visible, "ship: launched from the menu (Main menu button)")
 		demo._unhandled_input(key(KEY_ESCAPE))

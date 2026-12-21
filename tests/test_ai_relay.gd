@@ -377,7 +377,7 @@ func test_key_hygiene() -> bool:
 		# runs, Ubuntu run 37104445321).
 		var has_g: bool = c[0].has("gemini")
 		assert_bool("%s: --ai %s" % [c[3], "bound to the image model" if has_g else "not passed (no Gemini key, so no ADC fallback)"],
-			final_argv.contains("--ai gemini-2.5-flash-image") == has_g and (has_g or final_argv.find(" --ai ") < 0))
+			final_argv.contains("--ai gemini-nano-banana-3") == has_g and (has_g or final_argv.find(" --ai ") < 0))
 		# AI.9: gcloud ADC in HOME wins over GOOGLE_API_KEY on v0.51+, so Gemini
 		# is bound to the key file's path, and ADC is off in every live launch.
 		assert_bool("%s: --ai-no-adc%s" % [c[3], ", --ai-key-file <the Gemini key file>" if has_g else ""],
