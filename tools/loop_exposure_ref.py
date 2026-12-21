@@ -65,7 +65,8 @@ TV_END_T = -90.0
 
 RADAR_EIRP_W = 2.0e13
 RADAR_BW_HZ = 1.0
-RADAR_ON_S = 217.6
+# Unrounded OB-127 value from sunholo/observe ladder.typicalRadarOnS() (printed 217.6).
+RADAR_ON_S = 217.5812831406462
 RADAR_START_T = -139.0
 RADAR_PROGRAMMES = 1.0
 # Arecibo planetary radar: 100 tx-hours/yr * (1 MW / 2e13 W) / 1.0 full sky
@@ -386,12 +387,16 @@ def run_check():
         check_abs(t4_a, -153.995561, 1e-6, "ex4_array_heard"),
     ]))
 
-    # EX-5: TV shell end at 10 ly, tech from -50 / from -85, array
+    # EX-5: TV shell end at 10 ly, tech from -50 / -85 / -80.5 / -79.9, array
     t5_late, _, _ = tv_first_heard((10.0, 0.0, 0.0), [(-50.0, 1.0e6)], ARRAY_AREA_M2)
     t5_ok, _, _ = tv_first_heard((10.0, 0.0, 0.0), [(-85.0, 1.0e6)], ARRAY_AREA_M2)
+    t5_edge_in, _, _ = tv_first_heard((10.0, 0.0, 0.0), [(-80.5, 1.0e6)], ARRAY_AREA_M2)
+    t5_edge_out, _, _ = tv_first_heard((10.0, 0.0, 0.0), [(-79.9, 1.0e6)], ARRAY_AREA_M2)
     rows.append(("EX-5", [
         check_never(t5_late, "ex5_from_-50"),
         check_abs(t5_ok, -84.995561, 1e-6, "ex5_from_-85"),
+        check_abs(t5_edge_in, -80.495561, 1e-6, "ex5_from_-80.5"),
+        check_never(t5_edge_out, "ex5_from_-79.9"),
     ]))
 
     # EX-6: Radar at 100 ly, tech from -500, dish (plus short-overlap < 217.6 s control)

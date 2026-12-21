@@ -1,18 +1,22 @@
 module stapledons/sim/exposure_test
 
--- R3-LOOP-EXPOSURE-REPORT X2a: named check rows EX-1..EX-8 and EX-15
+-- R3-LOOP-EXPOSURE-REPORT X2a+X2b: named check rows EX-1..EX-11, EX-15 and EX-16
 -- (design_docs/planned/r3/loop-exposure-report.md §3, §4, §4.1, Check rows).
 -- Pure and strict-VM clean; expected values come verbatim from the design table.
 
-import std/math (absFloat)
+import std/math (absFloat, cos, sin, PI)
+import std/list (length)
 import pkg/sunholo/observe/ladder (julianYearS)
 import ./data/detect (shipSuite)
 import ./evidence (radarOnS, radarHintReachLy)
+import ./earth_link (emptyLink, sendPlan, beamTolRad)
 import ./exposure (
   Listener, Heard, Never, HeardAt, RadioEval, RadarExpect,
-  dishReceiver, arrayReceiver,
+  OpticalEval, LabeledHeard, NotHeard, HeardLabeled, ScriptedVoyage,
+  dishReceiver, arrayReceiver, solOrigin, horizonT, shipPlanPowerW, airyBeamTolRad,
   tvExposureReachLy, radarExposureReachLy, radarExposureHintReachLy,
-  tvEval, tvFirstHeard, radarEval, radarFirstPossible, radarExpectation
+  tvEval, tvFirstHeard, radarEval, radarFirstPossible, radarExpectation,
+  earthBeamEmissions, planHomeEmissions, scriptedVoyage, opticalEval, firstOpticalHeard
 )
 
 pure func always() -> [(float, float)] = [(-1000000.0, 1000000.0)]
@@ -61,10 +65,15 @@ test "EX-4: TV at 10 ly, technological throughout, dish never / array -153.99556
   && heardClose(evArr.heard, -153.995561, 0.000001)
 }
 
-test "EX-5: TV shell end at 10 ly, array: tech from -50 never / tech from -85 heard -84.995561" {
+test "EX-5: TV shell end at 10 ly, array: tech from -50 never / -85 heard -84.995561 / -80.5 heard -80.495561 / -79.9 never" {
   let hLate = tvFirstHeard(listenerAt(10.0, [(-50.0, 1000000.0)]), arrayReceiver())
   let hOk = tvFirstHeard(listenerAt(10.0, [(-85.0, 1000000.0)]), arrayReceiver())
-  hLate == Never && heardClose(hOk, -84.995561, 0.000001)
+  let hEdgeIn = tvFirstHeard(listenerAt(10.0, [(-80.5, 1000000.0)]), arrayReceiver())
+  let hEdgeOut = tvFirstHeard(listenerAt(10.0, [(-79.9, 1000000.0)]), arrayReceiver())
+  hLate == Never
+  && heardClose(hOk, -84.995561, 0.000001)
+  && heardClose(hEdgeIn, -80.495561, 0.000001)
+  && hEdgeOut == Never
 }
 
 test "EX-6: radar at 100 ly, tech from -500, dish (-39 + 1.58e-8; short overlap < 217.6 s never)" {
@@ -102,4 +111,102 @@ test "EX-15: short span at edge of reach, TV array at 20 ly (1 day never, [-144,
   && relClose(evShort.tReqS / 86400.0, 25.943, 0.001)
   && evShort.heard == Never
   && heardClose(evFit.heard, -143.928971, 0.000001)
+}
+
+test "EX-9: Earth's beam (AT-17): 1 GW on port (40,0,0) from t=10, listener (100,0,0) heard 110 + 5.7e-12" {
+  let port = { x: 40.0, y: 0.0, z: 0.0 }
+  let link = sendPlan(emptyLink(), 1, "P1", solOrigin(), port, 10.0, 0.0, 44.0)
+  let segs = earthBeamEmissions(link, beamTolRad())
+  let l = listenerAt(100.0, always())
+  let voy = scriptedVoyage(port, { x: 0.0, y: 50.0, z: 0.0 })
+  match segs {
+    [seg] => {
+      let ev = opticalEval(seg, l)
+      let lbl = firstOpticalHeard(segs, l)
+      let lblOk = match lbl {
+        HeardLabeled(tag, t) => tag == "beam:P1" && absClose(t, 110.0 + 5.7e-12, 1e-9),
+        NotHeard => false
+      }
+      relClose(ev.nSig, 1.3878e6, 0.001)
+      && relClose(ev.nBg, 2.0604e6, 0.001)
+      && relClose(ev.sFull, 1.2032e6, 0.001)
+      && relClose(ev.tReqS, 1.79e-4, 0.005)
+      && heardClose(ev.heard, 110.0 + 5.7e-12, 1e-9)
+      && lblOk
+      && length(voy.beams) == 3
+      && length(voy.plans) == 2
+      && absClose(voy.a1, 44.0, 1e-9)
+      && absClose(voy.c2, 54.0, 1e-9)
+      && absClose(voy.heard2, 94.0, 1e-9)
+    },
+    _ => false
+  }
+}
+
+test "EX-10: Earth's beam (AT-18): 100 ly from Sol, 5 deg off never / 1e-6 rad off never (Airy sensitivity)" {
+  let port = { x: 40.0, y: 0.0, z: 0.0 }
+  let link = sendPlan(emptyLink(), 1, "P1", solOrigin(), port, 10.0, 0.0, 44.0)
+  let segs = earthBeamEmissions(link, beamTolRad())
+  let segsAiry = earthBeamEmissions(link, airyBeamTolRad())
+  let ang5 = 5.0 * PI() / 180.0
+  let l5 = { id: "off5", pos: { x: 100.0 * cos(ang5), y: 100.0 * sin(ang5), z: 0.0 }, spans: always() }
+  let ang6 = 1e-6
+  let l6 = { id: "off6", pos: { x: 100.0 * cos(ang6), y: 100.0 * sin(ang6), z: 0.0 }, spans: always() }
+  let angAiry = 1.1e-7
+  let lAiry = { id: "airy", pos: { x: 100.0 * cos(angAiry), y: 100.0 * sin(angAiry), z: 0.0 }, spans: always() }
+  let airyHit = match firstOpticalHeard(segsAiry, lAiry) {
+    HeardLabeled(_, _) => true,
+    NotHeard => false
+  }
+  firstOpticalHeard(segs, l5) == NotHeard
+  && firstOpticalHeard(segs, l6) == NotHeard
+  && firstOpticalHeard(segs, lAiry) == NotHeard
+  && airyHit
+}
+
+test "EX-11: plans home: 1 MW from (40,0,0) at t=55 for 30 d, listener (-100,0,0) heard 195.000013" {
+  let port = { x: 40.0, y: 0.0, z: 0.0 }
+  let dest = { x: 0.0, y: 50.0, z: 0.0 }
+  let link = sendPlan(emptyLink(), 2, "P2", port, dest, 55.0, 0.0, 60.0)
+  let plans = planHomeEmissions(link, shipPlanPowerW(), beamTolRad())
+  let l = listenerAt(-100.0, always())
+  match plans {
+    [pl] => {
+      let ev = opticalEval(pl, l)
+      let lblOk = match firstOpticalHeard(plans, l) {
+        HeardLabeled(tag, t) => tag == "plan2" && absClose(t, 195.000013, 1e-6),
+        NotHeard => false
+      }
+      relClose(ev.nSig, 708.04, 0.001)
+      && relClose(ev.nBg, 2.0604e6, 0.001)
+      && relClose(ev.sFull, 794.02, 0.001)
+      && relClose(ev.tReqS, 411.13, 0.001)
+      && heardClose(ev.heard, 195.000013, 1e-6)
+      && lblOk
+    },
+    _ => false
+  }
+}
+
+test "EX-16: truncated threshold-limited plan: 2.5e5 W from (40,0,0) at t=55 for 30 d, listener (-2960,0,0)" {
+  let port = { x: 40.0, y: 0.0, z: 0.0 }
+  let dest = { x: 0.0, y: 50.0, z: 0.0 }
+  let link = sendPlan(emptyLink(), 2, "P2", port, dest, 55.0, 0.0, 60.0)
+  let plans = planHomeEmissions(link, 250000.0, beamTolRad())
+  let dayYr = 86400.0 / julianYearS()
+  match plans {
+    [pl] => {
+      let evAll = opticalEval(pl, listenerAt(-2960.0, always()))
+      let ev10d = opticalEval(pl, listenerAt(-2960.0, [(3055.0, 3055.0 + 10.0 * dayYr)]))
+      let ev15d = opticalEval(pl, listenerAt(-2960.0, [(3055.0 + 15.0 * dayYr, horizonT())]))
+      relClose(evAll.nSig, 0.38549, 0.001)
+      && relClose(evAll.nBg, 2351.6, 0.001)
+      && relClose(evAll.sFull, 12.797, 0.001)
+      && relClose(evAll.tReqS / 86400.0, 18.319, 0.001)
+      && heardClose(evAll.heard, 3055.050154, 1e-6)
+      && ev10d.heard == Never
+      && ev15d.heard == Never
+    },
+    _ => false
+  }
 }

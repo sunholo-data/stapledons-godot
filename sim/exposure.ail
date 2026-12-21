@@ -1,11 +1,11 @@
 module stapledons/sim/exposure
 
--- R3-LOOP-EXPOSURE-REPORT X2a: pure exposure core (leakage emitters, radio
--- budgets on existing receivers, integration-aware hearing under §4.1, and
--- staring radar crossing expectation).
+-- R3-LOOP-EXPOSURE-REPORT X2a+X2b: pure exposure core (leakage emitters, radio
+-- budgets on existing receivers, scripted voyage on earth_link, optical beams
+-- and plans home, integration-aware hearing under §4.1, and staring radar
+-- crossing expectation).
 --
--- Pure and strict-VM clean. Imports no truth module, no world history, and
--- no optical package calls (voyage and optical beams are X2b).
+-- Pure and strict-VM clean. Imports no truth module and no world history.
 --
 -- Conventions (§1): c = 1, light-years and Julian years, galaxy rest frame,
 -- Sol at the origin, galaxy time t = 0 at voyage start from Sol (AD 2100,
@@ -13,8 +13,16 @@ module stapledons/sim/exposure
 -- with its source (§7, following sim/data/detect.ail).
 
 import std/list (filter, sortBy, foldl)
+import std/option (Option, Some, None)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import pkg/sunholo/observe/ladder (julianYearS, areciboRandomLitShare)
+import pkg/sunholo/observe/constants (lightYearM)
+import pkg/sunholo/observe/ladder (julianYearS, areciboRandomLitShare, apertureGain, eirpOfW)
+import pkg/sunholo/observe/link (photonRateMono, airyFirstNullRad)
+import pkg/sunholo/observe/lightcone (onBeamLine)
+import pkg/sunholo/observe/photon (
+  sunBlackbody, resolutionElement, apertureAreaM2, photonRate, darkRate,
+  snr as photonSnr, timeToSnrS, referenceInstrument
+)
 import ./data/detect (
   Suite, Receiver, Leak,
   referenceDish, largeArray, radarLeak, tvLeak, shipSuite,
@@ -23,6 +31,9 @@ import ./data/detect (
 import ./evidence (
   radarOnS, radarCrossingChance, radarCrossingSnr, tvLookSnr,
   narrowbandThreshold, radarHintReachLy
+)
+import ./earth_link (
+  Link, Message, emptyLink, beamTolRad, atHome, sendPlan, beamFrom, aimAt
 )
 
 -- ---------- data types (§2, §3, §4.1) ----------
@@ -34,7 +45,7 @@ export type Listener = { id: string, pos: Vec3, spans: [(float, float)] }
 -- Emission geometry: isotropic (leakage) or a ray (direction vector, angular tolerance in rad).
 export type Geometry = Isotropic | Ray(Vec3, float)
 
--- Link-budget class for an emission. OpticalBeam(powerW) is evaluated in X2b.
+-- Link-budget class for an emission.
 export type BudgetClass = TvCarrier | PlanetaryRadar | OpticalBeam(float) deriving (Eq)
 
 -- One emission event: label, source position (ly), on-interval [tOn, tOff] (galaxy years),
@@ -56,6 +67,34 @@ export type RadioEval = { heard: Heard, sFull: float, tReqS: float }
 
 -- Radar crossing expectation for a staring listener up to horizonT() (§3, EX-8).
 export type RadarExpect = { litSeconds: float, lambdaPerYear: float, prob: float }
+
+-- Full optical evaluation for one (emission, listener) pair under §4 optical and §4.1.
+export type OpticalEval = {
+  heard: Heard,
+  nSig: float,
+  nBg: float,
+  nDark: float,
+  sFull: float,
+  tReqS: float
+}
+
+-- Earliest heard optical emission label and completion year (§6: "beam:P1@<t>", "plan2@<t>").
+export type LabeledHeard = NotHeard | HeardLabeled(string, float) deriving (Eq)
+
+-- Scripted voyage built on earth_link (§3): three Earth-beam segments and two plans home.
+export type ScriptedVoyage = {
+  p1Pos: Vec3,
+  p2Pos: Vec3,
+  a1: float,
+  c2: float,
+  heard2: float,
+  a2: float,
+  c3: float,
+  heard3: float,
+  link: Link,
+  beams: [Emission],
+  plans: [Emission]
+}
 
 -- ---------- DESIGN values (§1, §3, §7) ----------
 
@@ -79,6 +118,40 @@ export pure func horizonT() -> float = 10000.0
 
 -- DESIGN (loop-exposure-report §3, §4; data/detect.shipSuite().stopLookS): listener's 30-day look (2,592,000 s).
 export pure func tvLookS() -> float = (shipSuite()).stopLookS
+
+-- DESIGN (signals-and-instruments §3.1; loop-exposure-report §3(2), §7): Earth's optical beam power (1 GW).
+export pure func earthBeamPowerW() -> float = 1000000000.0
+
+-- DESIGN (loop-exposure-report §3(3), §7, OQ-E2): ship's plan-home optical transmitter power (1 MW, 1/1,000 of Earth's).
+export pure func shipPlanPowerW() -> float = 1000000.0
+
+-- DESIGN (signals-and-instruments §3.1; loop-exposure-report §3(2)-(3), §7): optical beam wavelength (1 um).
+export pure func beamLambdaM() -> float = 0.000001
+
+-- DESIGN (signals-and-instruments §3.1; photon.referenceInstrument().apertureM; loop-exposure-report §3(2)-(3), §7):
+-- circular transmitter/receiver aperture diameter (10 m).
+export pure func beamApertureM() -> float = (referenceInstrument()).apertureM
+
+-- DESIGN (loop-exposure-report §3(3), §4, §7): duration of each ship plan-home transmission (30 days).
+export pure func planSendDays() -> float = 30.0
+
+-- DESIGN (loop-exposure-report §3, §7): scripted voyage leg-time factor legT = 1.1 * distance (mean speed c/1.1).
+export pure func legTimeFactor() -> float = 1.1
+
+-- DESIGN (loop-exposure-report §3, §7): scripted voyage stay duration at each port (10 years).
+export pure func portStayYears() -> float = 10.0
+
+-- DESIGN (C202; loop-exposure-report §4, §7): R of detect.referenceTelescope (0.76 um), applied at the beam's 1 um.
+export pure func opticalResolution() -> float = 140.0
+
+-- DESIGN (loop-exposure-report §4): listener's 30-day optical look window (2,592,000 s).
+export pure func opticalLookS() -> float = planSendDays() * 86400.0
+
+-- Airy first-null half-angle sensitivity tolerance for the Design optical aperture (§6, OQ-E3).
+export pure func airyBeamTolRad() -> float = airyFirstNullRad(beamLambdaM(), beamApertureM())
+
+-- Duration of a ship plan-home transmission in Julian years.
+export pure func planSendDurationYr() -> float = planSendDays() * 86400.0 / julianYearS()
 
 -- ---------- receivers, suite override and leakage emitters (§3, §4) ----------
 
@@ -317,3 +390,162 @@ export pure func radarExpectation(l: Listener, r: Receiver) -> RadarExpect {
   let p = if litS > 0.0 then radarCrossingChance(litS) else 0.0
   { litSeconds: litS, lambdaPerYear: lamYr, prob: p }
 }
+
+-- ---------- optical beams, plans home and scripted voyage (§3(2), §3(3), §4, §4.1) ----------
+
+-- Diffraction-limited optical EIRP (W) for transmitter power powerW through beamApertureM() at beamLambdaM().
+export pure func opticalEirpW(powerW: float) -> float =
+  eirpOfW(powerW, apertureGain(1.0, apertureAreaM2(beamApertureM()), beamLambdaM()))
+
+-- Geometry check for an emission at listener position lPos:
+-- Earth's beam uses Sol as source and port as rayDir; plans home move the origin to port A (rayDir = Sol - A).
+export pure func inEmissionGeometry(e: Emission, lPos: Vec3) -> bool =
+  match e.geometry {
+    Isotropic => true,
+    Ray(rayDir, tolRad) => onBeamLine(rayDir, sub(lPos, e.source), tolRad)
+  }
+
+-- Evaluate an optical beam or plan-home Emission against listener l under §4 optical and §4.1.
+export pure func opticalEval(e: Emission, l: Listener) -> OpticalEval =
+  match e.budget {
+    OpticalBeam(powerW) =>
+      if not inEmissionGeometry(e, l.pos) then
+        { heard: Never, nSig: 0.0, nBg: 0.0, nDark: 0.0, sFull: 0.0, tReqS: 0.0 }
+      else {
+        let dSrc = distanceLy(e.source, l.pos)
+        let dSol = distanceLy(solOrigin(), l.pos)
+        if powerW <= 0.0 || dSrc <= 0.0 || dSol <= 0.0 then
+          { heard: Never, nSig: 0.0, nBg: 0.0, nDark: 0.0, sFull: 0.0, tReqS: 0.0 }
+        else {
+          let inst = referenceInstrument()
+          let eirp = opticalEirpW(powerW)
+          let nSig = photonRateMono(eirp, dSrc * lightYearM(), beamLambdaM(), apertureAreaM2(inst.apertureM), inst.throughput)
+          let band = resolutionElement(beamLambdaM(), opticalResolution())
+          let nBg = photonRate(sunBlackbody(), dSol * lightYearM(), inst.apertureM, band, inst.throughput)
+          let nDark = darkRate(inst.nPix, inst.darkPerPixS)
+          let lookS = opticalLookS()
+          let sFull = photonSnr(nSig, nBg, nDark, lookS)
+          let tReq = if nSig > 0.0 then timeToSnrS(exposureThresholdSnr(), nSig, nBg, nDark) else 0.0
+          if sFull < exposureThresholdSnr() || tReq > lookS then
+            { heard: Never, nSig: nSig, nBg: nBg, nDark: nDark, sFull: sFull, tReqS: tReq }
+          else {
+            let h = firstHeardInOverlaps(e.tOn + dSrc, e.tOff + dSrc, l.spans, tReq, tReq, horizonT())
+            { heard: h, nSig: nSig, nBg: nBg, nDark: nDark, sFull: sFull, tReqS: tReq }
+          }
+        }
+      },
+    _ => { heard: Never, nSig: 0.0, nBg: 0.0, nDark: 0.0, sFull: 0.0, tReqS: 0.0 }
+  }
+
+export pure func opticalFirstHeard(e: Emission, l: Listener) -> Heard = (opticalEval(e, l)).heard
+
+-- Dispatch any Emission record (TV, radar, or optical beam/plan) against listener l and receiver r.
+export pure func emissionFirstHeard(e: Emission, l: Listener, r: Receiver) -> Heard =
+  match e.budget {
+    OpticalBeam(_) => opticalFirstHeard(e, l),
+    _ => leakageFirstHeard(e, l, r)
+  }
+
+-- Earliest heard optical emission across a list of emissions, carrying the winning emission label.
+export pure func firstOpticalHeard(es: [Emission], l: Listener) -> LabeledHeard =
+  foldl(\acc e. match opticalFirstHeard(e, l) {
+    Never => acc,
+    HeardAt(t) => match acc {
+      NotHeard => HeardLabeled(e.label, t),
+      HeardLabeled(_, prevT) => if t < prevT then HeardLabeled(e.label, t) else acc
+    }
+  }, NotHeard, es)
+
+pure func earthBeamSegmentsFrom(link: Link, ms: [Message], tolRad: float) -> [Emission] =
+  match ms {
+    [] => [],
+    m :: rest => {
+      let tailSegs = earthBeamSegmentsFrom(link, rest, tolRad)
+      let tEnd = match rest {
+        [] => horizonT(),
+        nxt :: _ => minf(beamFrom(nxt), horizonT())
+      }
+      match aimAt(link, m.heardT) {
+        None => tailSegs,
+        Some(aimed) => {
+          let tStart = beamFrom(aimed)
+          if aimed.planId != m.planId || tEnd <= tStart then tailSegs
+          else {
+            label: "beam:${aimed.portId}",
+            source: solOrigin(),
+            tOn: tStart,
+            tOff: tEnd,
+            geometry: Ray(aimed.port, tolRad),
+            budget: OpticalBeam(earthBeamPowerW())
+          } :: tailSegs
+        }
+      }
+    }
+  }
+
+-- Extract Earth's optical beam segments from an earth_link.Link via beamFrom and aimAt (§3(2)).
+export pure func earthBeamEmissions(link: Link, tolRad: float) -> [Emission] =
+  if not link.sending then [] else earthBeamSegmentsFrom(link, link.messages, tolRad)
+
+pure func planEmissionsFrom(ms: [Message], powerW: float, tolRad: float) -> [Emission] =
+  match ms {
+    [] => [],
+    m :: rest => {
+      let tailPlans = planEmissionsFrom(rest, powerW, tolRad)
+      if atHome(m.from) then tailPlans
+      else {
+        let rayDir = sub(solOrigin(), m.from)
+        {
+          label: "plan${show(m.planId)}",
+          source: m.from,
+          tOn: m.sentT,
+          tOff: m.sentT + planSendDurationYr(),
+          geometry: Ray(rayDir, tolRad),
+          budget: OpticalBeam(powerW)
+        } :: tailPlans
+      }
+    }
+  }
+
+-- Extract the ship's plans-home optical emissions from an earth_link.Link (§3(3)).
+-- Plans sent from home (inside 120 AU, earth_link.atHome) are not interstellar emissions.
+export pure func planHomeEmissions(link: Link, powerW: float, tolRad: float) -> [Emission] =
+  planEmissionsFrom(link.messages, powerW, tolRad)
+
+-- Build the scripted voyage on earth_link from two caller-supplied port positions (§3):
+-- Sol -> P1 (t=0), stay 10 y, P1 -> P2, stay 10 y, P2 -> P1; legT = 1.1 * distance.
+export pure func scriptedVoyageWithTol(p1Pos: Vec3, p2Pos: Vec3, tolRad: float) -> ScriptedVoyage {
+  let sol = solOrigin()
+  let leg1 = legTimeFactor() * distanceLy(sol, p1Pos)
+  let a1 = leg1
+  let c2 = a1 + portStayYears()
+  let leg2 = legTimeFactor() * distanceLy(p1Pos, p2Pos)
+  let a2 = c2 + leg2
+  let c3 = a2 + portStayYears()
+  let leg3 = legTimeFactor() * distanceLy(p2Pos, p1Pos)
+  let l0 = emptyLink()
+  let l1 = sendPlan(l0, 1, "P1", sol, p1Pos, 0.0, 0.0, leg1)
+  let l2 = sendPlan(l1, 2, "P2", p1Pos, p2Pos, c2, 0.0, leg2)
+  let l3 = sendPlan(l2, 3, "P1", p2Pos, p1Pos, c3, 0.0, leg3)
+  let heard2 = match l2.messages { [_, m2] => m2.heardT, _ => c2 + distanceLy(sol, p1Pos) }
+  let heard3 = match l3.messages { [_, _, m3] => m3.heardT, _ => c3 + distanceLy(sol, p2Pos) }
+  {
+    p1Pos: p1Pos,
+    p2Pos: p2Pos,
+    a1: a1,
+    c2: c2,
+    heard2: heard2,
+    a2: a2,
+    c3: c3,
+    heard3: heard3,
+    link: l3,
+    beams: earthBeamEmissions(l3, tolRad),
+    plans: planHomeEmissions(l3, shipPlanPowerW(), tolRad)
+  }
+}
+
+export pure func scriptedVoyage(p1Pos: Vec3, p2Pos: Vec3) -> ScriptedVoyage =
+  scriptedVoyageWithTol(p1Pos, p2Pos, beamTolRad())
+
+export pure func scriptedVoyageAiry(p1Pos: Vec3, p2Pos: Vec3) -> ScriptedVoyage =
+  scriptedVoyageWithTol(p1Pos, p2Pos, airyBeamTolRad())
