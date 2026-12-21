@@ -30,7 +30,7 @@ loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `vie
 draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
 truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
 GameState held by a rendering client only handed back to `stepKey`, `stepVoice`, `voiceFor`, `observe` or `isEnded`,
-game imports allow-listed, and (R10, `reach-100pc-3`) no client — including `knowledge.ail`,
+game imports allow-listed, and (R10, `reach-100pc-4`) no client — including `knowledge.ail`,
 `catalogue.ail`, `hunt.ail` and `counsel.ail` — imports `cells` by any path or names the truth-only
 cell and pool helpers listed in `tools/loop_firewall.sh` (including `cellStarLookup`, `cellFullLeaf`
 and `radioOnlyTargetsWith`); each rule has a control that must trip it. Since `loop-dish-physics-reach`
@@ -47,18 +47,20 @@ from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, ev
 tests are exempt, and controls on `catalogue.ail` (`systemFrom(`) and `view.ail`
 (`queryStopTargets(`) must trip R11.
 
-**Measured exoplanets (`reach-100pc-4`, M4).** `make play` defaults to `STARS=reach-100pc-4`,
-which extends `reach-100pc-3` with the pinned archive snapshot `data/planets/exoplanets.json`
-(`exoplanets-2026.11`, verified by version, snapshot sha256 and `stars.json` registry sha256 in
-`catalogue.withPlanets`). Every catalogue star carrying archive planets is populated from those
-planets alone (`lab_source` with `observedIndex` and archive stellar values); `Measured.catalogued`
-in `truth.ail` holds every kept planet's `Target` once (built to `reachRadiusLy() + 1`), so the
-dish's band (`radioOnlyTargetsWith`) includes every catalogued planet in `(imgR, radR]` losslessly
-and planet hosts take the radio gate's exact path. The ship knows the published planets exist
-(`catalogued`) and which are uninhabitable from their published orbits and sizes
-(`Knowledge.uninhabitable`, `habitableIn`), while histories stay in `truth.ail` and measured
-planets do not enter `fairWorld` learning. The other catalogue ids (`embedded`, `reach-100pc`,
-`reach-100pc-2`, `reach-100pc-3`) remain available to current-kernel games through `stars`.
+**Star catalogues (`reach-100pc-4` and `embedded`, D-224).** Only two catalogue ids exist:
+`reach-100pc-4` (`make play`'s default) and `embedded` (the 32-star test sky with its own far
+field). `reach-100pc-4` combines the 302,808 measured stars, the radio gate over all of them,
+seeded thin-disc cells beyond 326 ly, the far beacon layer and the pinned archive snapshot
+`data/planets/exoplanets.json` (`exoplanets-2026.11`, verified by version, snapshot sha256 and
+`stars.json` registry sha256 in `catalogue.withPlanets`). Every catalogue star carrying archive
+planets is populated from those planets alone (`lab_source` with `observedIndex` and archive
+stellar values); `Measured.catalogued` in `truth.ail` holds every kept planet's `Target` once
+(built to `reachRadiusLy() + 1`), so the dish's band (`radioOnlyTargetsWith`) includes every
+catalogued planet in `(imgR, radR]` losslessly and planet hosts take the radio gate's exact path.
+The ship knows the published planets exist (`catalogued`) and which are uninhabitable from their
+published orbits and sizes (`Knowledge.uninhabitable`, `habitableIn`), while histories stay in
+`truth.ail` and measured planets do not enter `fairWorld` learning. Any other `STARS` value
+(including empty) is refused before asset access.
 
 ## Setup
 
@@ -74,11 +76,12 @@ planets do not enter `fairWorld` learning. The other catalogue ids (`embedded`, 
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. True in every canonical setup; false only as an unrecorded quiet-crew test and measurement hook |
 | `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest2` is the banded interest order (D-214), used by every canonical setup. Unrecorded fixtures may use `interest` (the first interest order) or `kind` (minds, then life, then the habitable zone, each nearest first) |
-| `stars` | string | Star catalogue id recorded in the run header: `embedded` (the 32-star test sky in `sim/loop/stars.ail`), or a measured tier (e.g. `reach-100pc-4`) handed to `step.newGameIn` by the shell |
+| `stars` | string | Star catalogue id recorded in the run header: `embedded` (the 32-star test sky in `sim/loop/stars.ail`), or `reach-100pc-4` (the measured sky with archive planets, radio gate, cells and far beacons) handed to `step.newGameIn` by the shell |
 
-The kernel reads no file: `newGame` uses the embedded 32-star test sky (`sim/loop/stars.ail`),
-while measured catalogues are loaded from `data/` by the shell (`sim/tools/loop_play.ail`) and
-handed to `step.newGameIn`, which sets `Setup.stars` from the catalogue it is given.
+The kernel reads no file: `newGame` uses the `embedded` 32-star test sky (`sim/loop/stars.ail`)
+with its own far field, while `reach-100pc-4` is loaded and validated from `data/` by the shell
+(`sim/tools/loop_play.ail`) and handed to `step.newGameIn`, which sets `Setup.stars` from the
+catalogue it is given.
 
 ### Universe modes
 
@@ -268,11 +271,11 @@ technological when the light leaves builds one (Design). A beacon heard is a `QB
 beacon candidate is looked for again only where its beam points, and not hearing it records
 nothing. The View carries only the beliefs, as for leakage.
 
-**The far beacon layer (`reach-100pc-3`/`-4`, D-219; `loop-dish-physics-reach`).** A beacon is
-heard to its link budget, not only within the dish's leak reach (646.36 ly): on the cells
-catalogues the builders at a rest are the dish's own targets plus every world beyond its ball
-whose list holds the ship's star (within the list radius `L` of the site) inside the cells' 3,000
-ly sphere: the rare candidates, the gate's stars heard now and the catalogued worlds there
+**The far beacon layer (`reach-100pc-4`, D-219; `loop-dish-physics-reach`).** A beacon is
+heard to its link budget, not only within the dish's leak reach (646.36 ly): on `reach-100pc-4`
+the builders at a rest are the dish's own targets plus every world beyond its ball whose list
+holds the ship's star (within the list radius `L` of the site) inside the cells' 3,000 ly sphere:
+the rare candidates, the gate's stars heard now and the catalogued worlds there
 (`truth.farBeaconLayer`). The layer is needed only where the list is long (`L` + 0.1 ly beyond
 the dish's reach, a property of the universe); every selected and dial universe measured has a
 shorter list, so its region is empty, nothing more is drawn, and its records are the ones it made
@@ -816,6 +819,10 @@ catalogue. A direct replay refused at that check prints `play-replay: <file>: <m
 and exits 3. A genuine replay mismatch exits 1. GNU Make exits 2 for either failing recipe.
 Step prints a JSON error and exits 1; adopt prints its diagnostic to stderr and exits 1.
 The voice corpus prints a rejected run's diagnostic and skips it.
+`loop_play` also validates `STARS` before any asset read: only `reach-100pc-4` (default) and
+`embedded` (32-star test sky) are accepted (`catalogue.catalogueKnown`); any other value
+(including empty) prints `loop_play: STARS=<id> is not a star catalogue: reach-100pc-4 (default) or embedded (32-star test sky)`
+to stderr and exits 2 (`catalogue.catalogueRefusal`).
 
 The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
 what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
@@ -981,7 +988,7 @@ ribbonStable` plays the same keys with the tick off, by month and by year to the
 - `CandidateView.name` is readable: the star's name and which world (`Alpha Centauri A · world 2`,
   `Lalande 21185 · HZ world` for the world in the habitable zone, `Proxima Centauri b` / `TRAPPIST-1 e`
   for a measured exoplanet on `reach-100pc-4`, `far star <10-hex> · HZ world` for
-  an uncatalogued disc-model cell star on `reach-100pc-3`/`-4` or `far star 3-12 · HZ world` in the legacy
+  an uncatalogued disc-model cell star on `reach-100pc-4` or `far star 3-12 · HZ world` in the `embedded`
   far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`, `proxima-b`, `nasa-ps:...`). Star names
   come from `stars.starNames()` (names.json, the exoplanet archive's host names, Bayer designations;
   none invented). `ShipView.atName`, `LegView.toName`, `PlanView.name` and `HindsightView.name` carry

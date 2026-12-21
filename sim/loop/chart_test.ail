@@ -9,7 +9,7 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, planetsId, catalogueKnown, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, planetsId, catalogueKnown, catalogueRefusal, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
   longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
 import stapledons/sim/data/presets (allPresets)
@@ -249,11 +249,37 @@ pure func checkScopeFocus(seed: int) -> bool = match c4Res() {
   }
 }
 
+-- OR-16: only embedded and reach-100pc-4 are accepted; unknown ids fail with the two-name diagnostic.
+pure func checkOneMeasuredId() -> bool = {
+  let emb = embeddedId();
+  let cur = planetsId();
+  let p1 = "reach-";
+  let p2 = "100pc";
+  let stem = "${p1}${p2}";
+  let old3 = "${stem}-3";
+  let rejected = [stem, "${stem}-1", "${stem}-2", old3, "${stem}-99", "", "junk", "${cur}x"];
+  let expectMsg = "STARS=${old3} is not a star catalogue: reach-100pc-4 (default) or embedded (32-star test sky)";
+  let c4Ok = match c4Res() {
+    Err(_) => false,
+    Ok(c4) => c4.id == cur && isMeasured(c4) && starCount(c4) == 29 && length(c4.planetList) == 12
+  };
+  emb == "embedded"
+    && cur == "reach-100pc-4"
+    && emb != cur
+    && catalogueKnown(emb)
+    && catalogueKnown(cur)
+    && not isMeasured(embedded())
+    && all(\id. not catalogueKnown(id), rejected)
+    && catalogueRefusal(old3) == expectMsg
+    && c4Ok
+}
+
 pure func verdict(checks: [(string, bool)], ok: string, bad: string) -> string =
   join("\n", map(\c. match c { (n, b) => "${n}: ${if b then "ok" else "FAIL"}" }, checks) ++ [if all(\c. match c { (_, b) => b }, checks) then ok else bad])
 
 export pure func chartVm(_u: int) -> string =
   verdict([
+    ("oneMeasuredId", checkOneMeasuredId()),
     ("opening", checkOpening(7) && checkOpening(11)),
     ("embeddedUnchanged", checkEmbeddedUnchanged(7)),
     ("replayOnCatalogue", checkReplayOnCatalogue(7)),
@@ -1486,6 +1512,7 @@ pure func checkCc14() -> bool = {
   checkEmbeddedUnchanged(7) && measNone && stillNone && noSyn
 }
 
+test "oneMeasuredId" { checkOneMeasuredId() }
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) && checkOpening(11) }
 test "the 32-star embedded catalogue is explicit and unchanged" { checkEmbeddedUnchanged(7) }
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }

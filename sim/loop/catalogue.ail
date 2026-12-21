@@ -7,11 +7,11 @@ module stapledons/sim/loop/catalogue
 -- more; data/starmap/names.json, their common names). What lives at a star is the truth's
 -- (truth.ail); nothing here holds a world or a history.
 --
--- Two catalogues: `embedded` (the 32 rows of stars.ail, every run recorded before the real chart,
--- and every pure test) and `reach-100pc` (the measured tier, read by the FS entry, loop_play.ail,
--- and handed in: the kernel reads no file). A run header names the one it was played with
--- (record.ail, `"stars"`). A measured catalogue may hold no registry (a fixture: stars.json rows
--- only), so the pure tests can play it on the strict VM and the interpreter.
+-- Two catalogues: `embedded` (the 32 rows of stars.ail, every pure test and fast test sky) and
+-- `reach-100pc-4` (the measured tier with its pinned exoplanets snapshot, read by the FS entry,
+-- loop_play.ail, and handed in: the kernel reads no file). A run header names the one it was played
+-- with (record.ail, `"stars"`). A measured catalogue may hold no registry (a fixture: stars.json
+-- rows only), so the pure tests can play it on the strict VM and the interpreter.
 
 import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDestination, starAt, starById, starsInBall, reachRadiusLy)
 import stapledons/sim/worlds_registry (catalogueRows)
@@ -34,36 +34,18 @@ import std/result (Result, Ok, Err)
 import std/string (startsWith, split, compare)
 
 export pure func embeddedId() -> string = "embedded"
-export pure func measuredId() -> string = "reach-100pc"
-export pure func radioId() -> string = "reach-100pc-2"
-export pure func cellsId() -> string = "reach-100pc-3"
 export pure func planetsId() -> string = "reach-100pc-4"
 
 -- The catalogues a run header may name.
-export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId() || id == radioId() || id == cellsId() || id == planetsId()
+export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == planetsId()
 
--- Whether the catalogue runs the M2 radio-gate rules (reach-100pc-2, -3, -4).
-export pure func radioRules(c: Catalogue) -> bool = c.id == radioId() || c.id == cellsId() || c.id == planetsId()
-
--- Whether the catalogue runs the M3 seeded-cells rules (reach-100pc-3, -4).
-export pure func cellsRules(c: Catalogue) -> bool = c.id == cellsId() || c.id == planetsId()
-
--- Whether the catalogue runs the M4 measured-exoplanets rules (reach-100pc-4).
-export pure func planetsRules(c: Catalogue) -> bool = c.id == planetsId()
-
--- The same measured stars under another measured catalogue id; refuses embedded, refuses -4 without
--- planets, and clears the planet fields on re-tag to any earlier id.
-export pure func catalogueAs(c: Catalogue, id: string) -> Result[Catalogue, string] =
-  if not isMeasured(c) then Err("cannot re-tag the embedded catalogue")
-  else if id == embeddedId() || not catalogueKnown(id) then Err("cannot tag a measured catalogue as ${id}")
-  else if id == planetsId() then
-    if length(c.planetList) == 0 then Err("cannot tag a catalogue without planets as ${id}")
-    else Ok({ c | id: id })
-  else Ok({ c | id: id, planets: emptyMap(), planetList: [], planetNames: emptyMap(), planetsVersion: "" })
+-- Refusal diagnostic for an unknown STARS value (shared by loop_play and OR-16).
+export pure func catalogueRefusal(id: string) -> string =
+  "STARS=${id} is not a star catalogue: ${planetsId()} (default) or ${embeddedId()} (32-star test sky)"
 
 -- nav: the 25 pc tier (stars.json); reg: the registry beyond it (None in a fixture); names: the
 -- common names by catalogue id; planets/planetList/planetNames/planetsVersion: the pinned measured
--- exoplanets snapshot (empty on earlier catalogue ids).
+-- exoplanets snapshot (empty on embedded and before withPlanets attaches it).
 export type Catalogue = {
   id: string,
   reg: Option[ReachRegistry],
@@ -84,7 +66,7 @@ export pure func embedded() -> Catalogue = {
 export pure func isMeasured(c: Catalogue) -> bool = c.id != embeddedId()
 
 export pure func measuredOf(nav: [ReachStar], reg: Option[ReachRegistry], names: [(string, string)]) -> Catalogue = {
-  id: measuredId(), reg: reg, nav: nav, navById: fromList(map(\s. (s.id, s), nav)), names: fromList(names),
+  id: planetsId(), reg: reg, nav: nav, navById: fromList(map(\s. (s.id, s), nav)), names: fromList(names),
   planets: emptyMap(), planetList: [], planetNames: emptyMap(), planetsVersion: ""
 }
 
@@ -97,7 +79,7 @@ pure func hasHost(c: Catalogue, p: ObservedPlanet) -> bool = {
 }
 
 -- Attaches the pinned exoplanet snapshot (data/planets/exoplanets.json) matched to stars.json,
--- keeping only planets whose host is in the catalogue, and tags the catalogue as reach-100pc-4.
+-- keeping only planets whose host is in the catalogue, completing the reach-100pc-4 catalogue.
 export pure func withPlanets(c: Catalogue, exoJson: string, starsJson: string) -> Result[Catalogue, string] =
   if not isMeasured(c) then Err("cannot attach planets to the embedded catalogue")
   else match snapshotFromJson(exoJson) {
@@ -126,8 +108,9 @@ export pure func namesOf(namesJson: string) -> [(string, string)] =
     }
   }
 
--- The measured catalogue from the files' contents (the FS entry reads them). Refuses a registry
--- that does not decode or match its sidecar's sha256 (reach.decodeRegistry), and an empty 25 pc tier.
+-- Intermediate measured catalogue from the star files (the FS entry reads them and follows with
+-- withPlanets). Refuses a registry that does not decode or match its sidecar's sha256
+-- (reach.decodeRegistry), and an empty 25 pc tier.
 export pure func measuredCatalogue(bin: bytes, sidecar: string, starsJson: string, namesJson: string) -> Result[Catalogue, string] =
   match decodeRegistry(bin, sidecar) {
     Err(e) => Err(e),
@@ -151,7 +134,7 @@ export pure func rowOfStarIn(c: Catalogue, s: ReachStar) -> StarRow =
   rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(c.planets, s.id))
 
 -- Published-uninhabitable measured worlds (pure function of archive orbit, size and host star;
--- reads no history, D-68). Empty on catalogue ids without planets.
+-- reads no history, D-68). Empty on embedded and before withPlanets attaches the snapshot.
 export pure func uninhabitableWorlds(c: Catalogue) -> [string] =
   flatMap(\p. match starOf(c, observedIdentity(p)) {
     Some(host) => if habOf(rowOfStarIn(c, host), p) == NotHabitable then [p.id] else [],
@@ -259,8 +242,8 @@ export pure func countWords(n: int) -> string = grouped(n)
 export pure func catalogueText(c: Catalogue, pos: Vec3, imagingLy: float) -> string = {
   let n = starCount(c);
   let near = length(starsWithin(c, pos, imagingLy));
-  let tail = if cellsRules(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
-  let planetsTail = if planetsRules(c) then " It also holds the ${grouped(length(c.planetList))} planets astronomers have found around ${grouped(mapSize(c.planets))} of these stars (NASA Exoplanet Archive, November 2026)." else "";
+  let tail = if isMeasured(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
+  let planetsTail = if isMeasured(c) then " It also holds the ${grouped(length(c.planetList))} planets astronomers have found around ${grouped(mapSize(c.planets))} of these stars (NASA Exoplanet Archive, November 2026)." else "";
   "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years.${tail}${planetsTail}"
 }
 

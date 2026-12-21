@@ -4,6 +4,7 @@
 # Run D adds sweepOnlyGeneral (OR-13).
 # Run E adds society (society selector cleanup).
 # Run H adds noLegacyBranches (OR-11).
+# M3b Run H extends noLegacyBranches with the one-measured-catalogue guard (OR-16).
 
 set -u
 
@@ -138,7 +139,27 @@ check_no_legacy_branches() {
   check_no_build_project
   check_sweep_only_general
   check_society
-  echo "loop-one-rule: noLegacyBranches ok (controls: testDilemmaAt, setup opening; 0 folded hits; X/Y/Zs ok)"
+
+  ctrl3_rc=0
+  git grep -nF 'isMeasured(' -- sim/loop/truth.ail >/dev/null || ctrl3_rc=$?
+  [ "$ctrl3_rc" -eq 0 ] || fail "noLegacyBranches positive control failed: isMeasured( not found in sim/loop/truth.ail (rc $ctrl3_rc)"
+
+  ctrl4_rc=0
+  git grep -nF 'reach-100pc-4' -- sim/loop/catalogue.ail >/dev/null || ctrl4_rc=$?
+  [ "$ctrl4_rc" -eq 0 ] || fail "noLegacyBranches positive control failed: reach-100pc-4 not found in sim/loop/catalogue.ail (rc $ctrl4_rc)"
+
+  cat_rc=0
+  cat_hits=$(git grep -nP '\b((radio|cells|planets)Rules|catalogue[A]s|(measured|radio|cells)Id|truth[12]|(radio|cell)check)\b|\breach-100[p]c\b(?!-4\b)' -- sim mk tools) || cat_rc=$?
+  if [ "$cat_rc" -eq 0 ]; then
+    echo "loop-one-rule: FAIL noLegacyBranches found retired catalogue ids, predicates or probes:" >&2
+    printf '%s\n' "$cat_hits" >&2
+    exit 1
+  elif [ "$cat_rc" -ne 1 ]; then
+    echo "loop-one-rule: FAIL noLegacyBranches catalogue git grep error (rc $cat_rc)" >&2
+    exit "$cat_rc"
+  fi
+
+  echo "loop-one-rule: noLegacyBranches ok (controls: testDilemmaAt, setup opening, isMeasured(, reach-100pc-4; 0 folded/catalogue hits; X/Y/Zs ok)"
 }
 
 case "${1:-}" in

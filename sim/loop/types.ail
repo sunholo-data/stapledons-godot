@@ -38,7 +38,7 @@ export pure func rulesFingerprint() -> string = "a529491958e80445"
 --   destRank         chart ranking: "interest2" (D-214) in canonical setups; "interest" and "kind" remain for unrecorded fixtures until M3
 --   opening          "hole" (canon's emergence at the rogue black hole, D-192) or "sol" (docked at Sol)
 --   difficulty       with the hole: "standard" | "hard" | "harshest" (D-195); "" at Sol
---   stars            star catalogue id ("embedded" 32-star test sky, or measured tier set by step.newGameIn, e.g. "reach-100pc-4")
+--   stars            star catalogue id ("embedded" 32-star test sky, or "reach-100pc-4" measured sky set by step.newGameIn)
 export type Setup = {
   setupId: string,
   universe: string,
