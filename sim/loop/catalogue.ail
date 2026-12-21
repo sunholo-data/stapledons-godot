@@ -34,8 +34,6 @@ import std/result (Result, Ok, Err)
 import std/string (startsWith, split, compare)
 
 export pure func embeddedId() -> string = "embedded"
-export pure func radioId() -> string = "reach-100pc-2"
-export pure func cellsId() -> string = "reach-100pc-3"
 export pure func planetsId() -> string = "reach-100pc-4"
 
 -- The catalogues a run header may name.
@@ -44,15 +42,6 @@ export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id =
 -- Refusal diagnostic for an unknown STARS value (shared by loop_play and OR-16).
 export pure func catalogueRefusal(id: string) -> string =
   "STARS=${id} is not a star catalogue: ${planetsId()} (default) or ${embeddedId()} (32-star test sky)"
-
--- Whether the catalogue runs the M2 radio-gate rules (reach-100pc-2, -3, -4).
-export pure func radioRules(c: Catalogue) -> bool = c.id == radioId() || c.id == cellsId() || c.id == planetsId()
-
--- Whether the catalogue runs the M3 seeded-cells rules (reach-100pc-3, -4).
-export pure func cellsRules(c: Catalogue) -> bool = c.id == cellsId() || c.id == planetsId()
-
--- Whether the catalogue runs the M4 measured-exoplanets rules (reach-100pc-4).
-export pure func planetsRules(c: Catalogue) -> bool = c.id == planetsId()
 
 -- nav: the 25 pc tier (stars.json); reg: the registry beyond it (None in a fixture); names: the
 -- common names by catalogue id; planets/planetList/planetNames/planetsVersion: the pinned measured
@@ -253,8 +242,8 @@ export pure func countWords(n: int) -> string = grouped(n)
 export pure func catalogueText(c: Catalogue, pos: Vec3, imagingLy: float) -> string = {
   let n = starCount(c);
   let near = length(starsWithin(c, pos, imagingLy));
-  let tail = if cellsRules(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
-  let planetsTail = if planetsRules(c) then " It also holds the ${grouped(length(c.planetList))} planets astronomers have found around ${grouped(mapSize(c.planets))} of these stars (NASA Exoplanet Archive, November 2026)." else "";
+  let tail = if isMeasured(c) then " Beyond it no survey lists the stars: the chart knows them only by what the ship sees and hears." else "";
+  let planetsTail = if isMeasured(c) then " It also holds the ${grouped(length(c.planetList))} planets astronomers have found around ${grouped(mapSize(c.planets))} of these stars (NASA Exoplanet Archive, November 2026)." else "";
   "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years.${tail}${planetsTail}"
 }
 

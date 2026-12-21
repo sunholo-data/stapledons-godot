@@ -27,7 +27,7 @@ LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop
 loop-rules-bump: ## R3-LOOP-ONE-RULE-SET OR-9 (D-224): changed committed fingerprint requires a kernel version bump
 	@sh tools/loop_rules_bump.sh
 
-loop-one-rule: ## R3-LOOP-ONE-RULE-SET OR-11 (D-224): read-only structural guards against folded legacy branches
+loop-one-rule: ## R3-LOOP-ONE-RULE-SET OR-11/OR-16 (D-224): read-only structural guards against folded legacy branches and retired catalogue rules
 	@sh tools/loop_one_rule.sh noLegacyBranches
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks on the strict VM (ailang test --strict-bytecode sim/loop/loop_test.ail; D-218)

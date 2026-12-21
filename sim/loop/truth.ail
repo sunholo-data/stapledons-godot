@@ -19,7 +19,7 @@ import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
 import stapledons/sim/worlds_model (StarRow, slotEligible, prepareHistoryDrawPlan, historyUniformsFromPlan, historyUniformsFromKey)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, radioRules, cellsRules, planetsRules, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStarIn, starOf, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, registryStars, navRows, starsWithin as catalogueStarsWithin, rowOfStarIn, starOf, radiusMassIn, luminosityIn, ageMassIn)
 import stapledons/sim/census (observedIdentity, observedFor)
 import stapledons/sim/tools/exoplanets (Planet as ObservedPlanet)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
@@ -34,7 +34,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, agedParamsFor, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellCandidatesShellAged, cellStarLookup)
+  dedupTargets, mindsPossibleWith, lifePossibleWith, cellTargetsInBallAged, cellCandidatesNearAged, cellCandidatesShellAged, cellStarLookup)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, historyOf, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -65,11 +65,11 @@ import std/map (Map, fromList, member, insert, lookup)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
--- The measured catalogue's worlds (loop-real-chart M1; design loop-real-chart.md "The truth"):
--- core, every world of the 25 pc tier (stars.json), drawn once at newGame (the dish's reach covers
--- them all from anywhere in it); ball, the worlds of the registry's stars within the telescope's
--- imaging reach of ballAt, the ship's last resting place, drawn when the ship first looks from
--- there and kept while it stays (the same draws whenever they are made: keyed by seed and star).
+-- The measured catalogue's worlds (design loop-real-chart.md "The truth"): ball holds the worlds
+-- of the catalogue's stars and seeded cells within the telescope's imaging reach of ballAt, the
+-- ship's last resting place, drawn when the ship first looks from there and kept while it stays
+-- (the same draws whenever they are made: keyed by seed and star). radio holds the one-draw gate
+-- over the catalogue, cells holds the lazy rare-candidate memo, and catalogued holds the archive hosts.
 export type GateStar = { row: StarRow, spans: [(float, float)] }
 export type RadioGate = { stars: [GateStar] }
 type CellPool = { at: Vec3, radiusLy: float, pool: [Target] }
@@ -173,12 +173,11 @@ export pure func farReachLy(mode: string) -> float = if startsWith(mode, "dial:"
 
 export pure func newTruth(seed: int, setup: Setup) -> Truth = newTruthIn(seed, setup, embedded())
 
--- The truth over a star catalogue (catalogue.ail). The embedded one: the 32 rows (lab_source's
--- core source) with the far field beyond 81.5 ly, as every run before the real chart. A measured
--- one (loop-real-chart M1): the same universe and far field, but every catalogue star (the 25 pc
--- tier's 5,685 and the registry's out to 100 pc) gets its worlds where the telescope can image it
--- (the ball, drawn by lookTargets from wherever the ship looks). A star's age is its published
--- estimate where the loop has one (stars.catalogueStarAges), else the thin disc's.
+-- The truth over a star catalogue (catalogue.ail). The embedded sky: the 32 rows (lab_source's
+-- core source) with its own far field beyond 81.5 ly. The measured catalogue (reach-100pc-4):
+-- every catalogue star (the 25 pc tier's 5,685 and the registry's out to 100 pc) plus seeded
+-- cells beyond 100 pc, with the radio gate, archive planet hosts and lazy cell memo. A star's
+-- age is its published estimate where the loop has one (stars.catalogueStarAges), else the thin disc's.
 export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let u = universeFor(seed, setup.universe);
   let preset = presetFor(setup.universe, u);
@@ -186,18 +185,11 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let priorV = priorOf(wParams);
   let reachLy = farReachLy(setup.universe);
   let measured = isMeasured(cat);
-  let withRadio = radioRules(cat);
-  let withCells = cellsRules(cat);
-  let hasPlanets = planetsRules(cat);
   let rows = if measured then navRows(cat) else loopStarRows();
   let ages = if measured then catalogueStarAges() else loopStarAges();
   let src = makeAgedCoreSource(rows, cat.planetList, Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
-  let farPool = if withCells then []
-    else {
-      let rawFar = farFieldTechPool(src, seed, wParams, reachLy);
-      if withRadio then filter(\t. norm(t.pos) > reachRadiusLy(), rawFar) else rawFar
-    };
-  let catTargets = if not hasPlanets then []
+  let farPool = if measured then [] else farFieldTechPool(src, seed, wParams, reachLy);
+  let catTargets = if not measured then []
     else {
       let hostIds = uniq(map(observedIdentity, cat.planetList));
       let hostRows = flatMap(\id. match starOf(cat, id) { Some(s) => [rowOfStarIn(cat, s)], None => [] }, hostIds);
@@ -218,7 +210,7 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
       cat: cat,
       ballAt: None,
       ball: [],
-      radio: if withRadio then Some(radioGateIn(seed, wParams, ages, cat, rows, registryStars(cat))) else None,
+      radio: Some(radioGateIn(seed, wParams, ages, cat, rows, registryStars(cat))),
       cells: None,
       catalogued: catTargets
     })
@@ -240,29 +232,20 @@ pure func ballFor(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3,
 
 pure func freshBall(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured = {
   let catBall = populated(seed, p, dial, m.cat.planetList, map(\s. rowOfStarIn(m.cat, s), catalogueStarsWithin(m.cat, pos, r)), pos, r);
-  let cellBall = if cellsRules(m.cat) then cellTargetsInBallAged(seed, p, re3RadiusLy(), pos, r) else [];
+  let cellBall = cellTargetsInBallAged(seed, p, re3RadiusLy(), pos, r);
   { m | ballAt: Some(pos), ball: catBall ++ cellBall }
 }
 
--- The worlds a look from pos may see, and the truth with the ball it drew (loop-real-chart M1).
--- Embedded: lab_source.queryStopTargets over the 32 rows and the far field, as before. Measured:
--- every catalogue star's worlds within the imaging reach (2,241 stars from Sol), the far field's
--- living worlds only beyond the catalogue (augment, never replace: no synthesised world inside
--- 100 pc) and its technological lineages within the radio reach (beyond 81.5 ly of Sol, as
--- before). The radio hears a catalogue star's world only inside the imaging ball until M2 gives
--- the radio its own one-draw gate over the registry (design "M1 limits"): populating every star
--- in the radio's 646 ly costs ~30 s a look.
+-- The worlds a look from pos may see, and the truth with the ball it drew. Embedded:
+-- lab_source.queryStopTargets over the 32 rows and the embedded far field. Measured: every
+-- catalogue star's worlds and aged cell worlds within the imaging reach of pos, deduplicated
+-- (radio beyond the imaging ball comes from radioOnlyTargetsWith and farBeaconLayer).
 export pure func lookTargets(tr: Truth, seed: int, pos: Vec3, imgR: float, radR: float) -> (Truth, [Target]) =
   match tr.measured {
     None => (tr, queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imgR, radR, radR, tr.farPool)),
     Some(m) => {
       let m1 = ballFor(m, seed, tr.wParams, tr.preset.dial, pos, imgR);
-      if cellsRules(m1.cat) then ({ tr | measured: Some(m1) }, dedupTargets(m1.ball))
-      else {
-        let farBio = farLocalBiospheres(seed, tr.wParams, catalogueRadiusLy(m1.cat), pos, imgR, true);
-        let farNear = filter(\t. norm(sub(t.pos, pos)) <= radR, tr.farPool);
-        ({ tr | measured: Some(m1) }, dedupTargets(m1.ball ++ farBio ++ farNear))
-      }
+      ({ tr | measured: Some(m1) }, dedupTargets(m1.ball))
     }
   }
 
@@ -659,21 +642,19 @@ export pure func growCellPool(seed: int, p: WorldParams, cpo: Option[CellPool], 
     }
   }
 
--- The rare-candidate memo for cellsRules (loop-real-chart-cells §3, [C191]; Sol-centred where the
--- beacon list is long, loop-dish-physics-reach §4).
-pure func withCellPool(m: Measured, seed: int, p: WorldParams, pos: Vec3, radR: float, long: bool) -> (Measured, [Target]) =
-  if not cellsRules(m.cat) then (m, [])
-  else {
-    let need = if re3RadiusLy() < norm(pos) + radR then re3RadiusLy() else norm(pos) + radR;
-    let (cp1, list) = growCellPool(seed, p, m.cells, pos, radR, need, long);
-    ({ m | cells: Some(cp1) }, list)
-  }
+-- The rare-candidate memo for the measured sky (loop-real-chart-cells §3, [C191]; Sol-centred
+-- where the beacon list is long, loop-dish-physics-reach §4).
+pure func withCellPool(m: Measured, seed: int, p: WorldParams, pos: Vec3, radR: float, long: bool) -> (Measured, [Target]) = {
+  let need = if re3RadiusLy() < norm(pos) + radR then re3RadiusLy() else norm(pos) + radR;
+  let (cp1, list) = growCellPool(seed, p, m.cells, pos, radR, need, long);
+  ({ m | cells: Some(cp1) }, list)
+}
 
 -- The dish's list for a look from pos at galaxy time t (loop-real-chart-radio §1,
--- loop-real-chart-cells §3 [C191]): refreshes Measured.cells on demand under cellsRules,
--- then returns (updated truth, heard-now gate + heard-now cell worlds beyond imgR within
--- radR plus known worlds in (imgR, radR], deduplicated, minus world ids already in ts0).
--- On M1/M2 rules and embedded, returns tr unchanged and M1/M2's exact list.
+-- loop-real-chart-cells §3 [C191]): refreshes Measured.cells on demand, then returns
+-- (updated truth, heard-now gate + heard-now cell worlds beyond imgR within radR plus
+-- known and catalogued worlds in (imgR, radR], deduplicated, minus world ids already in ts0).
+-- On embedded (or None radio), returns tr unchanged and [].
 export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float, imgR: float, radR: float, ts0: [Target]) -> (Truth, [Target]) =
   match tr.measured {
     None => (tr, []),
@@ -681,7 +662,7 @@ export pure func radioOnlyTargetsWith(tr: Truth, seed: int, pos: Vec3, t: float,
       None => (tr, []),
       Some(gate) => {
         let (m1, cellPool) = withCellPool(m, seed, tr.wParams, pos, radR, longList(tr, radarHintReachLy(shipSuite())));
-        let tr1 = if cellsRules(m.cat) then { tr | measured: Some(m1) } else tr;
+        let tr1 = { tr | measured: Some(m1) };
         let heardRows = map(\gs. gs.row, filter(\gs. {
           let d = norm(sub(gs.row.pos, pos));
           d > imgR && d <= radR && {
@@ -715,7 +696,7 @@ export pure func farBeaconLayer(tr: Truth, seed: int, site: BeaconSite, ship: Ve
   match tr.measured {
     None => [],
     Some(m) =>
-      if not cellsRules(m.cat) || not farBeaconNeeded(site, radR) then []
+      if not farBeaconNeeded(site, radR) then []
       else {
         let memo = match m.cells { Some(cp) => filter(\w. inFarRegion(w.pos, ship, site, radR), cp.pool), None => [] };
         let rows = match m.radio {
@@ -748,7 +729,7 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   -- that answers both the dish and the far beacon layer; both then filter it.
   let tr1g = match tr1.measured {
     Some(m) =>
-      if cellsRules(m.cat) && longList(tr1, radioR) then {
+      if longList(tr1, radioR) then {
         let (cpG, _) = growCellPool(seed, tr1.wParams, m.cells, pos, radioR, farNeedLy(site, pos, radioR), true);
         { tr1 | measured: Some({ m | cells: Some(cpG) }) }
       } else tr1,
@@ -920,10 +901,7 @@ pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: 
     if general then lifePossibleWith(seed, tr.wParams, ages, r, obs) else mindsPossibleWith(seed, tr.wParams, ages, r, obs)
   }, near);
   let real = populated(seed, tr.wParams, tr.preset.dial, m.cat.planetList, live, hole, radiusLy);
-  let beyond = if cellsRules(m.cat) then
-    filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy))
-  else
-    filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
+  let beyond = filter(\t. t.hostClass == HostFGK, cellCandidatesNearAged(seed, tr.wParams, hole, radiusLy));
   real ++ beyond
 }
 
