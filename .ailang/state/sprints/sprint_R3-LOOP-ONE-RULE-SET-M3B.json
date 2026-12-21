@@ -4,7 +4,7 @@
   "sprint_plan": "design_docs/planned/r3/loop-one-rule-set-m3b-sprint.md",
   "charter_row": "LL-21",
   "iteration": 198,
-  "status": "planned",
+  "status": "implemented",
   "root": "/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198",
   "branch": "mission/stapledon-iter198-ll21m3b",
   "base": "07284c80",
@@ -97,7 +97,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "B",
@@ -116,7 +116,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "C",
@@ -135,7 +135,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "D",
@@ -154,7 +154,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "E",
@@ -173,7 +173,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "F",
@@ -194,7 +194,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "G",
@@ -216,7 +216,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "run": "H",
@@ -239,7 +239,7 @@
         "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter198 && export PATH=$PWD/runtime/bin:$PATH && unset CI AI_LIVE LONG LOOP_TEST_FLAGS && ( (while sleep 60; do echo running; done) & hb=$!; trap 'kill \"$hb\" 2>/dev/null || true' EXIT; perl -e 'alarm shift; exec @ARGV' 900 make play-quick )"
       ],
       "checkpoint": "Complete the focused mutation proofs first. Remove temporary entries. Require all listed gates green before controller commit.",
-      "status": "pending"
+      "status": "completed"
     }
   ],
   "velocity": {
@@ -612,11 +612,11 @@
       "estimated_loc": 145,
       "estimate_min": 25,
       "snapshot": "/tmp/i198/ll21/A/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-20T19:08:01+01:00",
+      "notes": "5e0b93c9 · See #571 and iteration 198 for gates and drills."
     },
     {
       "id": "S2",
@@ -662,11 +662,11 @@
       "estimated_loc": 149,
       "estimate_min": 27,
       "snapshot": "/tmp/i198/ll21/B/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-20T19:22:06+01:00",
+      "notes": "66e89a41 · See #571 and iteration 198 for gates and drills."
     },
     {
       "id": "S3",
@@ -719,11 +719,11 @@
       "estimated_loc": 138,
       "estimate_min": 28,
       "snapshot": "/tmp/i198/ll21/C/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-20T19:33:19+01:00",
+      "notes": "6d5b9b51 · See #571 and iteration 198 for gates and drills."
     },
     {
       "id": "S4",
@@ -779,11 +779,11 @@
       "estimated_loc": 142,
       "estimate_min": 28,
       "snapshot": "/tmp/i198/ll21/D/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-20T19:44:01+01:00",
+      "notes": "4b83e0bc · See #571 and iteration 198 for gates and drills."
     },
     {
       "id": "S5",
@@ -838,11 +838,11 @@
       "estimated_loc": 149,
       "estimate_min": 28,
       "snapshot": "/tmp/i198/ll21/E/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-20T19:47:16+01:00",
+      "notes": "459795df · See #571 and iteration 198 for gates and drills."
     },
     {
       "id": "S6",
@@ -892,11 +892,11 @@
       "estimated_loc": 143,
       "estimate_min": 26,
       "snapshot": "/tmp/i198/ll21/F/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-21T01:48:39+01:00",
+      "notes": "a35ab61d · P B I W T X J Q passed, 57 chart and 117 quick checks. Both obsolete probe mutations caught."
     },
     {
       "id": "S7",
@@ -957,11 +957,11 @@
       "estimated_loc": 144,
       "estimate_min": 28,
       "snapshot": "/tmp/i198/ll21/G/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-21T01:59:18+01:00",
+      "notes": "466fde2f · P B I W T S R J Q passed, 58 chart and 117 quick checks. OR-16 caught membership and formatter mutations. Shell also caught the wrong refusal path."
     },
     {
       "id": "S8",
@@ -1021,11 +1021,11 @@
       "estimated_loc": 137,
       "estimate_min": 27,
       "snapshot": "/tmp/i198/ll21/H/",
-      "status": "pending",
-      "passes": false,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-21T02:09:41+01:00",
+      "notes": "8417351e · P B I W T S R Z J Q passed, 58 chart and 117 quick checks. Embedded pool, memo and retired-name mutations caught. Controller repeated checks with all ten locked packages available."
     }
   ],
   "test_protocol": {
@@ -1138,5 +1138,13 @@
   "questions_for_controller": [],
   "out_of_scope": [
     "M3a, OR-15, changing rule outcomes, Setup or GameState fields, View and screen changes, fixture updates, save migration, packages, Godot, publishing and executor Git writes."
-  ]
+  ],
+  "implementation": {
+    "iteration": 200,
+    "branch": "mission/stapledon-iter200-ll21m3b2",
+    "parent": "f47f0078",
+    "scope": "S1–S5 merged in #571. S6 and S7 recovered from iteration 199. S8 completed in iteration 200. Implementation checkpoints below cover per-slice gates. See the mission log and PR for host acceptance, evaluation and CI.",
+    "kernel": "loop-kernel-0.2.0",
+    "fingerprint": "a529491958e80445"
+  }
 }
