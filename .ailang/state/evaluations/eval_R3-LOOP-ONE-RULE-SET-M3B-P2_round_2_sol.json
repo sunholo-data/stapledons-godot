@@ -1,0 +1,441 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M3B-P2",
+  "evaluation_round": 2,
+  "timestamp": "2026-12-21T05:01:37.176274+00:00",
+  "iteration": 201,
+  "pr": 572,
+  "head_sha": "5f6ccbbe1bd5eede1510a0515cf55a05caa7812c",
+  "base_sha": "f47f0078",
+  "judge_model": "codex:gpt-6.2-sol",
+  "generator_model": "agy:gemini-4-neon-high",
+  "scope": "S6–S8 and OR-16 followup; unattended independent evaluation",
+  "design_doc": "design_docs/planned/r3/loop-one-rule-set.md",
+  "sprint_plan": "design_docs/planned/r3/loop-one-rule-set-m3b-sprint.md",
+  "total_score": 93,
+  "pass_threshold": 70,
+  "result": "pass",
+  "verdict": "PASS",
+  "provisional": false,
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 30,
+    "code_quality": 13,
+    "documentation": 10,
+    "design_fidelity": 10
+  },
+  "hard_fails": [],
+  "automated_checks": {
+    "tests_pass": true,
+    "tests_output": "loop-stars-test rc 0 (2 valid controls, 4 invalid inputs, zero asset/wrapper calls, exact diagnostic and exit 2); loop-chart-test rc 0 (58/58 strict VM, 0 failed/skipped; 164.15 s test runtime).",
+    "lint_clean": true,
+    "lint_output": "loop-one-rule rc 0; loop-firewall rc 0 (63 controls including R10/R11); ailang check for chart probe and real sweep rc 0, no errors; git diff --check rc 0. Scoped gates substitute for generic full-repo tests and lint.",
+    "gate_source": "independent local targeted headless gates",
+    "baseline_failures": [],
+    "test_results": [
+      {
+        "command": "make loop-stars-test",
+        "rc": 0,
+        "result": "2 valid spy controls and 4 rejections, no asset/wrapper calls, exact diagnostic and recipe exit 2"
+      },
+      {
+        "command": "make loop-one-rule",
+        "rc": 0,
+        "result": "all retained structural guards and both OR-16 positive controls pass; zero retired matches"
+      },
+      {
+        "command": "make loop-firewall",
+        "rc": 0,
+        "result": "63 failing controls caught, D-68, R10 and R11 pass"
+      },
+      {
+        "command": "ailang check sim/tools/loop_chart_probe.ail",
+        "rc": 0,
+        "result": "no errors"
+      },
+      {
+        "command": "ailang check sim/tools/loop_sweep_real.ail",
+        "rc": 0,
+        "result": "no errors"
+      },
+      {
+        "command": "make loop-chart-test (500 s cap)",
+        "rc": 0,
+        "result": "strict VM, 58 passed, 0 failed, 0 skipped",
+        "test_runtime_seconds": 164.150728961
+      },
+      {
+        "command": "git diff --check f47f0078..HEAD",
+        "rc": 0,
+        "result": "clean"
+      },
+      {
+        "command": "sh -n tools/loop_stars_test.sh; sh -n tools/loop_one_rule.sh",
+        "rc": 0,
+        "result": "clean"
+      }
+    ],
+    "new_oversized_files": 0,
+    "todo_hack_count": 0
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "S6",
+      "criterion": "AC-8",
+      "met": true,
+      "evidence": "Independent firewall passes 63 controls including R10/R11. Probe is an offline measurement, kernel/client boundaries retain their original roles.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S6",
+      "criterion": "AC-10",
+      "met": true,
+      "evidence": "58/58 strict chart checks on exact head; probe check clean. Scoped X guard both positive controls and both planted production regressions verified. Hunt/Counsel gates reserved.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S6",
+      "criterion": "AC-13",
+      "met": true,
+      "evidence": "45 GameState fields, 11 Setup fields, version/fingerprint unchanged.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S6",
+      "criterion": "AC-11",
+      "met": true,
+      "evidence": "Retained -4 real recipe, pairs, EX-13 pin, header/replay and clean-name assertions are intact. Probe uses hydrated cat4. Host real-data equality and engine parity reserved.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S7",
+      "criterion": "AC-8",
+      "met": true,
+      "evidence": "Firewall green; catalogue continues to carry observations, no world history; exact two-name shell boundary before asset access.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S7",
+      "criterion": "AC-10",
+      "met": true,
+      "evidence": "OR-16 registered in chartVm and named test; independent compiling membership and formatter mutations fail, direct stderr/status correct after restoration. Spy harness tests two valid controls and four rejections. Sweep type check clean.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S7",
+      "criterion": "AC-13",
+      "met": true,
+      "evidence": "No Setup/GameState shape or wire/header edits; 45/11 fields, unchanged pins.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S7",
+      "criterion": "AC-11",
+      "met": true,
+      "evidence": "Measured play/replay/adopt/step and real sweep require checked archive attachment; fixture load tests and chart checks green. Host transcript and parity reserved.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S8",
+      "criterion": "AC-8",
+      "met": true,
+      "evidence": "D-68/R10/R11 independent firewall pass, truth-only helpers remain internal.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S8",
+      "criterion": "AC-10",
+      "met": true,
+      "evidence": "58 strict chart passes; RG-7/RG-9, EX-2 and CC-6 focused compiling drills red and restored green. Source guard controls, planted tracked hits and grep failure proven.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S8",
+      "criterion": "AC-13",
+      "met": true,
+      "evidence": "45/11 fields, unchanged pin literals; five committed goldens identical to M2 sprint base and PR base.",
+      "scope": "independently verified"
+    },
+    {
+      "feature_id": "S8",
+      "criterion": "AC-11",
+      "met": true,
+      "evidence": "Measured data and embedded branches preserve current selected arms. Full chart suite and focused mutation evidence corroborate integrity; host transcript and parity reserved.",
+      "scope": "independent judge component; controller-only gate reserved"
+    },
+    {
+      "feature_id": "S8",
+      "criterion": "AC-14",
+      "met": true,
+      "evidence": "Independent M2 base..HEAD code diff: 14 files +757/-905 net -148; PR base..HEAD sim/mk/tools +385/-280 net +105. Controller owns measured play-quick elapsed comparison.",
+      "scope": "independent judge component; controller-only gate reserved"
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "examples_created": false,
+    "design_doc_status": "Approved design remains in planned pending controller landing. Updated CONTRACT.md, shell help, implementation ledger and changelog accurately describe the two supported skies, refusal, retained D-68/R10/R11 and pins.",
+    "points": "5 changelog + 5 design/contract implementation documentation + 0 standalone runnable example (no example artifact added in this refactor)."
+  },
+  "design_fidelity": {
+    "score": 10,
+    "notes": "Matches M3b two-catalogue contract and D-224; old compatibility branches removed, measured consumers hydrated, explicit embedded controls intact, no current rule or header shape change detected in independent scope. M3a/OR-15 intentionally deferred under approved plan."
+  },
+  "feedback": [
+    {
+      "file": "sim/tools/loop_chart_probe.ail",
+      "line": 300,
+      "function": "measure4",
+      "category": "code_quality",
+      "issue": "Function remains 55 lines over the 50-line soft guideline, with EX-13 logic mixed into truth/targets/radio dispatch.",
+      "suggestion": "Extract the EX-13 planetcheck calculation and rendering into a focused pure helper using the already-drawn targets and radio list. Retain the exact pin.",
+      "severity": "low"
+    }
+  ],
+  "notes": "Independent unattended evaluation of exact pinned HEAD. All six required local commands pass, all four focused mutation groups demonstrate intended red and restoration green, no baseline failure or hard fail. Full diff and followup independently walked. No product edits or Git writes. Controller gates remain the controller responsibility.",
+  "diff_review": {
+    "full_paths": 16,
+    "full_diff_matches_supplied": true,
+    "followup_paths": [
+      ".ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET-M3B.json",
+      "changelogs/unreleased/2026-12-20-loop-one-rule-set-m3b.md",
+      "mk/loop-tui.mk",
+      "tools/loop_stars_test.sh"
+    ],
+    "followup_diff_matches_supplied_for": "70bdca1b..5f6ccbbe",
+    "prior_judged_to_head_paths_same": true,
+    "omissions": [],
+    "full_paths_reviewed": [
+      ".ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET-M3B.json",
+      "changelogs/unreleased/2026-12-20-loop-one-rule-set-m3b.md",
+      "mk/loop-chart.mk",
+      "mk/loop-tui.mk",
+      "mk/loop.mk",
+      "sim/loop/CONTRACT.md",
+      "sim/loop/catalogue.ail",
+      "sim/loop/chart_test.ail",
+      "sim/loop/knowledge.ail",
+      "sim/loop/truth.ail",
+      "sim/loop/types.ail",
+      "sim/tools/loop_chart_probe.ail",
+      "sim/tools/loop_play.ail",
+      "sim/tools/loop_sweep_real.ail",
+      "tools/loop_one_rule.sh",
+      "tools/loop_stars_test.sh"
+    ],
+    "followup_coverage": "All four files in 5f6ccbbe and the full 8417351e..HEAD range reviewed. Supplied followup.diff is exactly 70bdca1b..HEAD; the preceding checkpoint changes only the sprint JSON and is included in full.diff. No omitted paths or hunks.",
+    "full_diff_stat": "16 files, +479/-332",
+    "scoped_sim_mk_tools_diff": "14 files, +385/-280 (net +105, includes 164-line new spy harness)",
+    "commit_review": [
+      {
+        "commit": "a35ab61d",
+        "milestone": "S6",
+        "assessment": "Old game recipes and probes deleted, retained real -4 and EX-13 pin unchanged, narrow X guard proven red and green."
+      },
+      {
+        "commit": "466fde2f",
+        "milestone": "S7",
+        "assessment": "Two-name membership and exact refusal, hydrate every measured consumer, retain embedded and loader checks."
+      },
+      {
+        "commit": "8417351e",
+        "milestone": "S8",
+        "assessment": "Predicate branches collapse on previously reachable 000/111 states. Embedded far pool, radio and cell integrity verified; controlled scan fails closed."
+      },
+      {
+        "commit": "70bdca1b",
+        "milestone": "checkpoint",
+        "assessment": "Ledger status, completed timestamps and evidence; no product changes."
+      },
+      {
+        "commit": "5f6ccbbe",
+        "milestone": "OR-16 followup",
+        "assessment": "Exact-known case encloses measured starmap prep, pictures has-all/fetch/bake and live wrapper. New spy target is wired to ci-loop and checks valid controls plus retired and empty names in both voice modes."
+      }
+    ]
+  },
+  "integrity": {
+    "kernel_version": "loop-kernel-0.2.0",
+    "rules_fingerprint": "a529491958e80445",
+    "game_state_fields": 45,
+    "setup_fields": 11,
+    "five_goldens_byte_identical_to_sprint_base": true,
+    "sprint_base_code_diff": "14 files, 757 insertions, 905 deletions, net -148",
+    "head_verified": true,
+    "unchanged_tracked_production": true,
+    "mutation_copies_restored": true
+  },
+  "approved_sprint_id": "R3-LOOP-ONE-RULE-SET-M3B",
+  "caller_audit": [
+    {
+      "file": "sim/loop/catalogue.ail",
+      "evidence": "measuredOf creates the intermediate -4 object with empty planet fields. Its only consumers are measuredCatalogue and chart_test.fixture. withPlanets still validates version, snapshot pin, stars.json checksum and host membership; all success paths needing measured truth receive its result."
+    },
+    {
+      "file": "sim/tools/loop_play.ail",
+      "evidence": "catalogueFor rejects unknown or empty before fileExists/readFile, returns embedded immediately, and requires both registry and archive on measured success. play, replay, adopt and step share it; all subsequent startIn calls receive that catalogue. Direct diagnostic and spy tests verify the shell boundary."
+    },
+    {
+      "file": "sim/tools/loop_chart_probe.ail",
+      "evidence": "load is intentionally decode-only, pairs separately reads star rows; all other dispatch receives cat4 from withPlanets. truth/targets/radio, records, scan/learn/believe, game/session/frame/hole and farbeacons/farcost use it. gateExact uses mindsPossibleWith and observedFor with archive-aware rows. hosts34 uses synthetic rowOfStar plus [] only as EX-14 reference, while measured truth uses cat4; cell-only probes use embedded truth parameters and cell builders, sessionE/chartkeyE explicitly embedded. Retired probe names no longer map to records."
+    },
+    {
+      "file": "sim/tools/loop_sweep_real.ail",
+      "evidence": "loadCatalogue checks all five files, decodes stars and requires withPlanets before Some; missing/invalid returns exit 1. gateCheck compares full draw with cat.planetList against mindsPossibleWith per host. Embedded disc comparison retains newGame, measured truth and FGK rows use hydrated cat."
+    },
+    {
+      "file": "sim/loop/chart_test.ail",
+      "evidence": "fixture is used only by c4Res and EX-2 loader error/empty-base controls. All retained measured scenarios receive successful c4Res; RG-7/RG-9/embedded unchanged use embedded. EX-2 independently verifies 12 catalogued worlds, 4 hosts, Some radio, None initial cells, six failure cases."
+    },
+    {
+      "file": "sim/loop/truth.ail",
+      "evidence": "newTruthIn uses loop rows/ages and entire farFieldTechPool for embedded; measured uses navRows/ages, empty far pool, catalogued targets, Some radio and deferred cells. Some measured arms preserve cell ball deduplication, memo threading, far-beacon reach/list gates and aged FGK sweep. None arms and Option radio handling stay intact."
+    }
+  ],
+  "acceptance_summary": {
+    "scoped_sprint_rows_met": 13,
+    "scoped_sprint_rows_total": 13,
+    "score": 30,
+    "scope_note": "Milestones S6–S8 only. External parity, full host play runs, timings, real transcript comparison and CI are controller gates under the supplied assignment. No double-counting of those as independent runs and no deduction for their reservation."
+  },
+  "mutation_evidence": [
+    {
+      "group": "OR-16 membership and diagnostic",
+      "milestone": "S7",
+      "mutations": [
+        {
+          "location": "sim/loop/catalogue.ail:40",
+          "change": "Add fragmented retired -3 to catalogueKnown",
+          "guard": "checkOneMeasuredId strict entry",
+          "red": "AILANG rc 0, CHECK FAIL (assertion rejects result)",
+          "restored": "AILANG rc 0, CHECK ok"
+        },
+        {
+          "location": "sim/loop/catalogue.ail:43",
+          "change": "Omit embedded from formatter",
+          "guard": "checkOneMeasuredId and direct play stderr",
+          "red": "strict entry rc 0 CHECK FAIL; direct play rc 2 produces shortened diagnostic, exact two-name assertion fails",
+          "restored": "strict entry CHECK ok; direct rc 2 exact full stderr"
+        },
+        {
+          "location": "sim/tools/loop_play.ail:559",
+          "change": "Return missing-catalogue diagnostic before FS for unknown ID",
+          "guard": "direct play stderr and rc",
+          "red": "rc 2 with missing-catalogue diagnostic; exact OR-16 stderr assertion fails",
+          "restored": "rc 2 exact two-name stderr"
+        }
+      ]
+    },
+    {
+      "group": "OR-16 shell preparation",
+      "milestone": "S7 followup",
+      "mutations": [
+        {
+          "location": "mk/loop-tui.mk:87–88",
+          "change": "Move only picture has-all/fetch and bake outside exact known-case",
+          "guard": "make loop-stars-test; spy harness, default pictures",
+          "red": "make rc 2; positive controls pass, retired-default calls picture has-all, fetch and bake-missing before rejection",
+          "restored": "make rc 0, 2 valid controls and 4 rejections with zero asset/wrapper calls, exact diagnostic and exit 2"
+        },
+        {
+          "location": "mk/loop-tui.mk:86",
+          "change": "Move only live wrapper initialization before known-case",
+          "guard": "make loop-stars-test; spy harness",
+          "red": "make rc 2; positive controls and retired-default pass, retired-live calls loop_voices.sh before rejection",
+          "restored": "make rc 0, 2 valid controls and 4 rejections, zero calls and exact diagnostic"
+        }
+      ],
+      "excluded_attempt": "Initial judge picture edit lacked a shell separator and failed the valid control. Discarded as uninformative; corrected compiling picture mutant and restored green supersede it. No credit for the syntax error."
+    },
+    {
+      "group": "source guard",
+      "milestones": [
+        "S6",
+        "S8"
+      ],
+      "mutations": [
+        {
+          "guard": "S6 X scoped to mk/loop-chart.mk and sim/tools/loop_chart_probe.ail",
+          "red": "Retired truth2 restored in actual probe list (mk/loop-chart.mk:67), then retired -3 in probe description (sim/tools/loop_chart_probe.ail:8); both planetcheck positive grep controls remain rc 0, forbidden grep rc 0, gate rc 1 in each mutant",
+          "restored": "Both positives rc 0, forbidden grep rc 1, gate rc 0 after each"
+        },
+        {
+          "guard": "S8 noLegacyBranches",
+          "red": "Change isMeasured or -4 positive needle individually to absent; named positive-control failure rc 1. Plant retired identifiers in original tracked scratch worktree files, all rejected with path and line. Invalid PCRE returns guard rc 128, never clean.",
+          "restored": "Original positives, no retired matches and all older structural checks rc 0 after each."
+        }
+      ],
+      "tracked_scope": "Original Git index and original tracked-file list, with read-only alternate worktree pointed at scratch copies. No index change."
+    },
+    {
+      "group": "embedded and measured integrity",
+      "milestone": "S8",
+      "mutations": [
+        {
+          "location": "sim/loop/truth.ail:190",
+          "change": "Filter all targets out of embedded farFieldTechPool, leaving measured arm empty",
+          "guard": "checkRg7 && checkRg9, plus separate checkRg9 strict entry",
+          "red": "Each focused run completes rc 0 with CHECK FAIL; complete pool or inner positive witness lost",
+          "restored": "CHECK ok in each focused entry"
+        },
+        {
+          "location": "sim/loop/truth.ail:213",
+          "change": "Set measured radio to None",
+          "guard": "checkEx2 strict entry",
+          "red": "rc 0 CHECK FAIL; required Some radio missing in hydrated fixture",
+          "restored": "CHECK ok"
+        },
+        {
+          "location": "sim/loop/truth.ail:650",
+          "change": "Drop threaded cell memo and list in withCellPool",
+          "guard": "checkCc6 strict entry",
+          "red": "rc 0 CHECK FAIL; dish/cell memo integrity fails",
+          "restored": "CHECK ok"
+        }
+      ]
+    }
+  ],
+  "mutation_summary": {
+    "groups_passed": 4,
+    "groups_total": 4,
+    "strict_vm_assertion_protocol": "Compilation/runtime process rc 0 required. CHECK FAIL is the named focused assertion red; CHECK ok baseline and restoration. Shell mutant rc 2 from make is accepted only with named spy failure and passing positive controls. No compilation or syntax failure credited.",
+    "restoration": "All edits to focused scratch copies restored in finally and compared byte-for-byte with original via cmp. Original tracked production tree has no diffs against HEAD. Restored same focused checks all green.",
+    "all_required_mutants_killed": true,
+    "independent_evidence_files": [
+      ".godot/tmp/i201/sol-round2/drill-results.json",
+      ".godot/tmp/i201/sol-round2/picture-retry.json",
+      ".godot/tmp/i201/sol-round2/s6-results.json",
+      ".godot/tmp/i201/sol-round2/extra-drill-results.json",
+      ".godot/tmp/i201/sol-round2/source-remainder-results.json"
+    ]
+  },
+  "code_quality": {
+    "score": 13,
+    "deductions": [
+      {
+        "points": 2,
+        "file": "sim/tools/loop_chart_probe.ail",
+        "function": "measure4",
+        "lines": 55,
+        "reason": "Still exceeds the 50-line soft function guideline, also 55 lines at PR base. Extract EX-13 planetcheck formatting and independent compiled-archive comparison into a focused pure helper when touching this measurement again."
+      }
+    ],
+    "notes": "No new oversized files or TODO/HACK/FIXME. Existing large modules are baseline structure, out of scope for churn. measure dispatch is substantially shortened. S6–S8 status completed, passes true, completed timestamps and notes present. Sprint-level implemented status is appropriate pending controller landing; controller owns timing metrics."
+  },
+  "limitations": {
+    "sandbox_denials": [],
+    "uninformative_under_sandbox": [],
+    "controller_gates_reserved": [
+      "host strict/interpreter parity",
+      "host real-data transcript comparison and real play/replay",
+      "host TUI/Sol/Canon/Views/Archive/Hunt/Counsel",
+      "play-quick timing comparison",
+      "GitHub CI"
+    ],
+    "supplied_evidence": "Read supplied gate and drill logs as background. Host chart log records 58 passes, firewall 63 controls, TUI goldens and real-data log records pairs-ok 29, successful -4 self-replay and EX-13 counts. These host logs are separate controller evidence, not independent exact-head runs. No claim of fresh parity, parent real transcript comparison, times or CI status."
+  },
+  "conditional_rubric": {
+    "regression_surface_coverage": "not triggered, no compilation infrastructure changes",
+    "performance_verification": "not triggered, rule-set cleanup with controller-owned timing observation and no optimization/profile deliverable"
+  }
+}

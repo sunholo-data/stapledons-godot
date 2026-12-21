@@ -1,35 +1,22 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-20, iteration 198. **LL-21 M3b part 1 merged into `play/loop-lab` (#571 → `f47f0078`, CI green): every chart check now runs on `reach-100pc-4` or `embedded`, the two catalogues D-224 keeps.** Five checks that pinned the old M1–M3 catalogues are gone, and about 40 now run on the real `-4` sky with independently derived expectations. Test-only: no game changes; fingerprint, kernel version and goldens identical. Independent judge 90 PASS.
 
-Your calls, first:
-- **No new ask this iteration.** Nothing in play changes; nothing visual or audible.
-- **FYI, not an ask:** five attended swarm branches, `loop/wire-interject`, `-landing`, `-society`, `-tech` and `-viewbank`, hold committed work from today (12:45–13:27) only in worktrees under `~/.gemini/antigravity-cli/worktrees/`. None has a remote, and the handover roadmap does not list them. The loop has not touched them.
-- **D-180 … D-187**: older asks unchanged.
+Updated 2026-12-21 · iteration 201 · [bookkeeping #547](https://github.com/sunholo-data/stapledons-godot/issues/547)
 
-**What changed since iteration 197:**
-- LL-21 M3b S1–S5 LANDED (5 commits plus the plan). The old-catalogue code itself goes in S6–S8.
-- M3a (`destRank`, kernel 0.3.0) is held: it edits `view.ail` and the screens, which W1 (Tern round 2) and the swarm branches also edit.
-- agy Neon's run stopped on its 10-minute no-output watchdog inside a long gate (second time in four fires). Harness ticket filed; codex Sol took the rest.
+**LL-21 M3b landed on play.** [#572](https://github.com/sunholo-data/stapledons-godot/pull/572) merged into `play/loop-lab` at `2e1d242e`. All 8 catalogue slices are complete. PR and merge CI passed 3/3 each. Independent review passed 93/100.
+- The game and survey tools use the same planet archive. Invalid skies fail before picture or voice setup. Valid seed-7 play and replay still match M2 byte for byte.
+- This is a play branch change. The latest release is `v0.3.2-m2-journey` and the newest dev tag is `v0.4.0-dev.37-living-bridge`.
 
-R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
-Next:
-- LL-21 M3b part 2: S6 old real-chart games and probes, S7 OR-16 (`STARS=reach-100pc-3` refused), S8 the predicate fold.
-- LL-21 M3a after W1 merges into play.
-- A10: the first trimmed nightly on main.
-- LL-19, LL-20, LL-22, LL-23, LL-26 (roadmap W5).
+## Where work stands
 
-Current PRs:
-- Drafts: #570 and #568 (attended Tern), #552, #550, #545 (held after M2, D-231), #544, #543, #532 (draft + record); open: #511.
+- R1 clauses 1–3 met, 4 open, 5 ongoing. AC12 waits on Mark seeing O3 in a combined dev build (#511), then the quiet-rig measurement. No new decision.
+- For decisions use the attended ledger on main at `f1dbed5f`. It answers the older open rows on this draft branch, including the renumbered rows under D-226 through D-232.
+- Next on W5 are LL-19 (exposure report), LL-20 (alien temperament) and LL-22 (saving Earth). Strikes stay off pending the AM10 review.
+- Keep LL-21 M3a destination ordering separate until attended Tern round 2 (#570) lands or Mark releases the overlap.
+- Main nightly #392 still fails on 15 targets. The first trimmed night excluded loop suites and ran its guard. A10 still requires a green full run.
 
-Bookkeeping thread: **#547** (week of 2026-12-14).
-Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins on main: AILANG v1.0.0, Godot 4.7.2.
-Lanes this fire:
-- Planner: codex Astra (345,748 tok).
-- Executor: agy `gemini-4-neon-high`, one run, stopped by its watchdog ($1.65 list-price equivalent, subscription); fallback codex Sol, two runs (270,684 tok).
-- Judge: Sonnet via the Agent tool, one round (111,108 tok).
-- Metered: $0 of $5.
+## Operations
 
-Cadence: two-hour driver; google bucket 49 % of the week, codex 6 %.
-Canonical checkout: attended `backup/dispatch-review-20261212` at `b81aaa26`, clean; untouched.
-Side clones: `../stapledons-godot-iter158` (record); the iter198 work, executor and judge clones deleted after the merge.
-Full history: stapledon-mission-log.md, entry 198.
+- Two-hour schedule. The record continues on draft #532. Its merge conflicts with main remain for attended reconciliation.
+- Codex controller, Sol design check, Astra planning check and Gemini Neon implementation. A fresh Sol session judged the Gemini code after MiniMax timed out and Claude hit quota.
+- Codex and Google used subscriptions. Observed metered use was $0.5548692 of $5. Some repeated probe usage was lost, with $0.05 reserved.
+- [Full record](stapledon-mission-log.md) · [iteration index](stapledon-mission-index.md)

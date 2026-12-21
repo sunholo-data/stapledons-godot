@@ -1,0 +1,259 @@
+{
+  "sprint_id": "R3-LOOP-ONE-RULE-SET-M3B-P2",
+  "evaluation_round": 1,
+  "timestamp": "2026-12-21T02:18:00Z",
+  "design_doc": "design_docs/planned/r3/loop-one-rule-set.md",
+  "sprint_plan": "design_docs/planned/r3/loop-one-rule-set-m3b-sprint.md",
+  "sprint_json": ".ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET-M3B.json",
+  "commit": "8417351e19fcc98a199c5ae3726a6bde6822a6e4",
+  "scope": "S6, S7, S8 of M3b (LL-21, D-224). One measured catalogue: reach-100pc-4 + embedded; closure of the shell and catalogue boundary; fold of the truth branches; extended noLegacyBranches.",
+  "total_score": 93,
+  "pass_threshold": 70,
+  "result": "pass",
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 28,
+    "code_quality": 13,
+    "documentation": 13,
+    "design_fidelity": 9
+  },
+  "hard_fails": [],
+  "automated_checks": {
+    "ailang_version": "v1.0.0 (commit 32083c8, matches pinned runtime)",
+    "tests_pass": true,
+    "tests_output_summary": "loop-chart-test: 58 tests passed, 0 failed, 0 skipped (~152s) on the strict VM",
+    "lint_clean": true,
+    "lint_output_summary": "ailang check sim/tools/loop_chart_probe.ail and sim/tools/loop_sweep_real.ail both report 'No errors found!'",
+    "file_sizes_ok": true,
+    "largest_file_lines": 2697,
+    "largest_file_note": "sim/loop/chart_test.ail is a single test module, pre-existing; not introduced by this diff",
+    "todo_hack_count": 0,
+    "function_over_50_lines_count": 1,
+    "function_over_50_lines_note": "measure4 in sim/tools/loop_chart_probe.ail is 55 lines (slightly over 50); minor deduction in code_quality",
+    "tracked_diff_clean": true,
+    "diff_stat": "14 files changed, 230 insertions(+), 276 deletions(-)"
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "S6-F",
+      "criterion": "loop-chart.mk: drop top-level chart-7 cleanup; preserve mkdir, asset verification and pairs-ok; drop M1/M2/M3/RG-12/M3/CC-16 chart-7 blocks; keep the m4 path; drop truth1 and truth2; keep measurement and DR-12 targets",
+      "met": true,
+      "evidence": "mk/loop-chart.mk lines 1-86: top-level rm removed (mkdir only retained); m1/m2/m3 chart-7 blocks deleted; m4 path preserved; truth1 and truth2 probes deleted from loop-chart-probe list; measurement and DR-12 targets retained (lines 65-67, 77-78)"
+    },
+    {
+      "feature_id": "S6-F",
+      "criterion": "loop_chart_probe.ail: delete truth1, truth2, radiocheck, cellcheck, isFarId and their docs; remove catalogueAs, measuredId, radioId, cellsId, unused planetsId; add rowOfStarIn, change mindsPossible; drop radioRadiusLy; replace 414-422's split; bypass attachment for load; route truth4, targets4, radio4, planetcheck, hosts34 through measure4",
+      "met": true,
+      "evidence": "sim/tools/loop_chart_probe.ail: imports now `measuredCatalogue, withPlanets, uninhabitableWorlds, ...` (no catalogueAs/measuredId/radioId/cellsId); measure() has no truth1/truth2/radiocheck/cellcheck arms; measure4 takes cat4 only; main() routes `planetcheck || truth4 || targets4 || radio4 || hosts34` through measure4; `load` case bypasses withPlanets (lines 366-369); measure/cellpool/cellball/cells1000 retained; rejected unknown what via 'probe: unknown what' fallback"
+    },
+    {
+      "feature_id": "S7-G",
+      "criterion": "OR-16 oneMeasuredId added as chartVm verdict and strict named test in chart_test.ail; pure oneMeasuredId predicate; build rejection strings from retained literal's stem; require exact two-name diagnostic",
+      "met": true,
+      "evidence": "sim/loop/chart_test.ail lines 252-277: checkOneMeasuredId() pure predicate (calls catalogueRefusal with old3); lines 280-285: chartVm verdict includes ('oneMeasuredId', checkOneMeasuredId()); line 1515: `test \"oneMeasuredId\" { checkOneMeasuredId() }`. J (loop-chart-test) shows 58 passed, including the new test"
+    },
+    {
+      "feature_id": "S7-G",
+      "criterion": "catalogue.ail 43 becomes equality with embeddedId or planetsId; delete catalogueAs; set measuredOf to planetsId; preserve validation",
+      "met": true,
+      "evidence": "sim/loop/catalogue.ail lines 43-44: catalogueKnown(id) = id == embeddedId() || id == planetsId(); catalogueAs deleted (no export); measuredOf sets id: planetsId() (line 87); withPlanets preserves all validation (version, sha256, registrySha256)"
+    },
+    {
+      "feature_id": "S7-G",
+      "criterion": "loop_play.ail catalogueFor rejects unknown ids (including empty) before FS; rewrite 549-552; embedded remains accessible; loadingNotice trimmed to one sky",
+      "met": true,
+      "evidence": "sim/tools/loop_play.ail lines 549-578: catalogueFor starts with `if not catalogueKnown(id) then Err(catalogueRefusal(id)) else if id == embeddedId() then Ok(embedded())` — empty rejected before any FS read; loadingNotice (lines 866-882) emits a single sky paragraph for reach-100pc-4"
+    },
+    {
+      "feature_id": "S7-G",
+      "criterion": "loop_sweep_real.ail attach and validate the exoplanets snapshot before returning Some; fail closed on asset errors; update imports",
+      "met": true,
+      "evidence": "sim/tools/loop_sweep_real.ail lines 103-118: loadCatalogue() now checks all 5 files exist (reach_100pc.bin, .json, stars.json, names.json, exoplanets.json) and runs withPlanets before returning Some; main/gate print to stderr and exit(1) on None; imports include withPlanets, fileExists, eprintln, exit, observedFor"
+    },
+    {
+      "feature_id": "S7-G",
+      "criterion": "CONTRACT.md describes only -4 and embedded; document refusal; add changelog for D-224",
+      "met": true,
+      "evidence": "sim/loop/CONTRACT.md lines 50-77: only `reach-100pc-4` (default) and `embedded` are listed as catalogue ids; refusal language added; changelogs/unreleased/2026-12-20-loop-one-rule-set-m3b.md created (21 lines)"
+    },
+    {
+      "feature_id": "S8-H",
+      "criterion": "Delete catalogue.ail:38-39 radioId, cellsId and 45-52 radioRules, cellsRules, planetsRules; keep embeddedId, planetsId and isMeasured",
+      "met": true,
+      "evidence": "git grep -nP '\\b(radioId|cellsId|radioRules|cellsRules|planetsRules)\\b' -- sim mk tools returns no matches. catalogue.ail exports embeddedId (line 35), planetsId (line 36), isMeasured (line 84); no radioId/cellsId identifiers remain"
+    },
+    {
+      "feature_id": "S8-H",
+      "criterion": "truth.ail: reuse measured; delete aliases 189-191; at 195-199 select empty for measured and entire raw farFieldTechPool for embedded; radio unconditionally Some(radioGateIn(...))",
+      "met": true,
+      "evidence": "sim/loop/truth.ail lines 188-189: `let measured = isMeasured(cat); let farPool = if measured then [] else farFieldTechPool(src, seed, wParams, reachLy);`; line 213: `radio: Some(radioGateIn(...))` unconditionally; no aliases remain"
+    },
+    {
+      "feature_id": "S8-H",
+      "criterion": "loop_one_rule.sh: extend noLegacyBranches with controlled scan; require both positive commands to return 0; negative command to return exactly 1; capture negative status explicitly",
+      "met": true,
+      "evidence": "tools/loop_one_rule.sh lines 142-159: ctrl3_rc captures `git grep -nF 'isMeasured(' -- sim/loop/truth.ail` (positive control); ctrl4_rc captures `git grep -nF 'reach-100pc-4' -- sim/loop/catalogue.ail` (positive control); cat_hits captures the negative PCRE scan; explicit `if [ \"$cat_rc\" -eq 0 ]` fail / `elif [ \"$cat_rc\" -ne 1 ]` error propagation; final echo enumerates all controls and reports '0 folded/catalogue hits'"
+    },
+    {
+      "feature_id": "Kernel stability",
+      "criterion": "kernelVersion and rulesFingerprint unchanged from base; goldens identical",
+      "met": true,
+      "evidence": "P (fingerprint check): lines 21,24 of sim/loop/types.ail = `loop-kernel-0.2.0` and `a529491958e80445`; cmp against f47f0078 base passes. B (goldens check): tui_golden.{md,ndjson}, canon_golden.{md,ndjson}, screens_golden.txt all byte-identical to f47f0078"
+    },
+    {
+      "feature_id": "Shell refusal",
+      "criterion": "R: STARS=reach-100pc-3 refused with rc=2 and exact two-name stderr line",
+      "met": true,
+      "evidence": "Play with STARS=reach-100pc-3 returned rc=2 and the exact line `loop_play: STARS=reach-100pc-3 is not a star catalogue: reach-100pc-4 (default) or embedded (32-star test sky)` in both $d/play-stderr.log and $d/out"
+    }
+  ],
+  "mutation_drill_evidence": [
+    {
+      "drill_id": "S6 forbidden probe (truth1)",
+      "mutation": "Added back `else if a.what == \"truth1\" then \"truth1 far=0\"` in sim/tools/loop_chart_probe.ail measure()",
+      "control": "X scan (negative PCRE over mk/loop-chart.mk and sim/tools/loop_chart_probe.ail)",
+      "observed_red": "git grep -nP matched `sim/tools/loop_chart_probe.ail:146:` (rc=0), Z printed 'FAIL noLegacyBranches found retired catalogue ids' and exited 1",
+      "restore": "cp scratch/loop_chart_probe.ail.orig sim/tools/loop_chart_probe.ail; X returned rc=1 (clean)"
+    },
+    {
+      "drill_id": "S6 forbidden probe (radiocheck/cellcheck)",
+      "mutation": "Added back `else if a.what == \"radiocheck\" then \"radiocheck in330=3360...\"` and `else if a.what == \"cellcheck\" then \"cellcheck far=0...\"` in measure()",
+      "control": "X scan (negative PCRE)",
+      "observed_red": "git grep matched both lines (rc=0); X_BAD_caught_mutation; Z would fail",
+      "restore": "cp scratch; X returned rc=1 (clean)"
+    },
+    {
+      "drill_id": "S7 retired ID accepted by catalogueKnown",
+      "mutation": "Changed `catalogueKnown(id) -> bool = id == embeddedId() || id == planetsId()` to add `|| id == \"reach-100pc-3\"` in sim/loop/catalogue.ail",
+      "control": "D entry m3bDrill kind=0 -> checkOneMeasuredId (pure predicate)",
+      "observed_red": "ailang run --strict-bytecode --package-dir sim --entry m3bDrill --args-json 0 sim/loop/chart_test.ail returned 'CHECK FAIL' (rc=0)",
+      "restore": "cp scratch/catalogue.ail.orig sim/loop/catalogue.ail; m3bDrill kind=0 returned 'CHECK ok'"
+    },
+    {
+      "drill_id": "S7 R refusal message regression",
+      "mutation": "Changed `catalogueRefusal` template from `(default)` to `(modified default)` in sim/loop/catalogue.ail",
+      "control": "R exact-stderr-line grep + rc=2 check",
+      "observed_red": "Play with STARS=reach-100pc-3 still exited rc=2 but exact text no longer matched: grep -Fxq failed (R_caught_mutation_text_mismatch)",
+      "restore": "cp scratch; R_OK_text_match and rc=2"
+    },
+    {
+      "drill_id": "S8 truth embedded farPool emptied (checkRg9)",
+      "mutation": "Changed `let farPool = if measured then [] else farFieldTechPool(...)` to `let farPool = if measured then [] else []` in sim/loop/truth.ail",
+      "control": "D entry m3bDrill kind=1 -> checkRg9",
+      "observed_red": "m3bDrill kind=1 returned 'CHECK FAIL'",
+      "restore": "cp scratch/truth.ail.orig; m3bDrill kind=1 returned 'CHECK ok'"
+    },
+    {
+      "drill_id": "S8 truth M2-style radius filter on embedded (checkRg9)",
+      "mutation": "Replaced farPool assignment with `let rawFar = farFieldTechPool(...); filter(\\t. norm(t.pos) > 326.0, rawFar)` (loses inner targets)",
+      "control": "D entry m3bDrill kind=1 -> checkRg9",
+      "observed_red": "m3bDrill kind=1 returned 'CHECK FAIL'",
+      "restore": "cp scratch; m3bDrill kind=1 returned 'CHECK ok'"
+    },
+    {
+      "drill_id": "S8 measured cells branch emptied (checkCc6)",
+      "mutation": "Changed withCellPool in sim/loop/truth.ail to return empty cells list (`let (cp1, _) = growCellPool(...)`)",
+      "control": "D entry m3bDrill kind=2 -> checkCc6",
+      "observed_red": "m3bDrill kind=2 returned 'CHECK FAIL'",
+      "restore": "cp scratch; m3bDrill kind=2 returned 'CHECK ok'"
+    },
+    {
+      "drill_id": "Z legacy scan on forbidden name",
+      "mutation": "Added comment `-- legacy radioRules retained` in sim/loop/catalogue.ail",
+      "control": "Z (make loop-one-rule) noLegacyBranches",
+      "observed_red": "make loop-one-rule exited 1 with 'FAIL noLegacyBranches found retired catalogue ids, predicates or probes: sim/loop/catalogue.ail:46:-- legacy radioRules retained'",
+      "restore": "cp scratch; Z returned 'noLegacyBranches ok ... 0 folded/catalogue hits'"
+    },
+    {
+      "drill_id": "Z invalid PCRE grep error",
+      "mutation": "Changed catalogue scan regex to `git grep -nP 'this regex has an unmatched (parenthesis' -- sim mk tools` in tools/loop_one_rule.sh",
+      "control": "Z (make loop-one-rule) noLegacyBranches",
+      "observed_red": "make loop-one-rule exited 128 with 'fatal: command line, ... missing closing parenthesis' followed by 'loop-one-rule: FAIL noLegacyBranches catalogue git grep error (rc 128)'",
+      "restore": "cp scratch/loop_one_rule.sh.orig; Z returned 'noLegacyBranches ok'"
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "changelog_path": "changelogs/unreleased/2026-12-20-loop-one-rule-set-m3b.md",
+    "contract_md_updated": true,
+    "contract_md_note": "CONTRACT.md rewrites the 'Measured exoplanets' section to a 'Star catalogues' section listing only reach-100pc-4 and embedded; updates Setup.stars, far beacon layer header to drop -3 reference",
+    "examples_created": false,
+    "examples_note": "No new example .ail in examples/runnable/ for the new OR-16 predicate; OR-16 lives in chart_test.ail as a named test, which is the existing convention",
+    "design_doc_status": "unchanged (still in planned/; sprint plan explicitly keeps it there until landing)"
+  },
+  "design_fidelity": {
+    "score": 9,
+    "notes": "Implementation matches the design doc's S6/S7/S8 sections precisely: F section's removal of truth1/truth2/radiocheck/cellcheck and routing through measure4 is verbatim; G section's OR-16 (oneMeasuredId) with the exact two-name diagnostic, the rejection strings built from the retained literal's stem (split across p1='reach-' and p2='100pc'), and the loadingNotice trim are all in place; H section's deletion of catalogueAs/measuredId/radioId/cellsId/radioRules/cellsRules/planetsRules is complete (negative grep clean). One minor deviation: measure4 is 55 lines (slightly over the 50-line soft limit); otherwise the dispatch, the unconditional Some(radioGateIn(...)) and the empty/raw farPool split exactly match."
+  },
+  "command_evidence": [
+    {
+      "tag": "P",
+      "command": "grep kernelVersion/rulesFingerprint + cmp against f47f0078 base",
+      "result": "21:export pure func kernelVersion() -> string = \"loop-kernel-0.2.0\"; 24:export pure func rulesFingerprint() -> string = \"a529491958e80445\"; cmp passes"
+    },
+    {
+      "tag": "B",
+      "command": "for f in tests/fixtures/loop/{tui_golden,canon_golden}.{md,ndjson} tests/fixtures/loop/screens_golden.txt: git show f47f0078:$f | cmp - $f",
+      "result": "all 5 fixtures byte-identical to base"
+    },
+    {
+      "tag": "I",
+      "command": "awk GameState/Setup field counts",
+      "result": "GameState=45 fields; Setup=11 fields (both match)"
+    },
+    {
+      "tag": "T",
+      "command": "ailang check sim/tools/loop_chart_probe.ail",
+      "result": "✓ No errors found!"
+    },
+    {
+      "tag": "S",
+      "command": "ailang check sim/tools/loop_sweep_real.ail",
+      "result": "✓ No errors found!"
+    },
+    {
+      "tag": "X",
+      "command": "git grep -nP '\\b((radio|cells|planets)Rules|catalogue[A]s|(measured|radio|cells)Id|truth[12]|(radio|cell)check)\\b|\\breach-100[p]c\\b(?!-4\\b)' -- mk/loop-chart.mk sim/tools/loop_chart_probe.ail",
+      "result": "rc=1 (no matches); legitimate `planetcheck` references in mk/loop-chart.mk:9,42,60-62 and sim/tools/loop_chart_probe.ail:15,335,349-350,369 are visible (EX-13)"
+    },
+    {
+      "tag": "Z",
+      "command": "make loop-one-rule",
+      "result": "loop-one-rule: noLegacyBranches ok (controls: testDilemmaAt, setup opening, isMeasured(, reach-100pc-4; 0 folded/catalogue hits; X/Y/Zs ok) — rc=0"
+    },
+    {
+      "tag": "R",
+      "command": "make play STARS=reach-100pc-3 MODE=plain PICTURES=off MEDIA=off VOICES=off SCRATCH=<scratch> LOOP_RUNS=<scratch>",
+      "result": "rc=2; exact stderr line `loop_play: STARS=reach-100pc-3 is not a star catalogue: reach-100pc-4 (default) or embedded (32-star test sky)` present in both play-stderr.log and out"
+    },
+    {
+      "tag": "J",
+      "command": "make loop-chart-test",
+      "result": "loop-chart-test: 58 tests: 58 passed, 0 failed, 0 skipped (~152s) on the strict VM"
+    },
+    {
+      "tag": "Q",
+      "command": "(existing controller logs in .godot/tmp/i200/S6.Q.log / S7.Q.log / S8.Q.log)",
+      "result": "S6 Q 0 446s, S7 Q 0 429s, S8 Q 0 424s — each reports `play-quick: ok (117 named checks on the strict VM)`"
+    }
+  ],
+  "limitations": [
+    "Starmap assets (data/starmap/reach_100pc.bin, .json) and the exoplanets snapshot (data/planets/exoplanets.json) are not present in this evaluator clone; network fetch is forbidden by the evaluator role. Direct end-to-end dispatch of `truth4/targets4/radio4/hosts34/planetcheck` probes against the real data could not be re-run here. Code path inspection confirms the dispatch routes through measure4 with the hydrated cat4; T (ailang check) and the controller's Q (play-quick) both pass.",
+    "loop-chart-parity (interpreter vs strict VM for chartVm) and any rig/golden host gates, the TUI goldens, the scripted-game check, the loop-firewall, the loop-tui-test, the replay-refusal (OR-8, M2), the play-replay fixture (B), and the PR CI tier are controller-run and not re-run here. Only the targeted gates for this part's diff were re-run.",
+    "Bytecode warnings about evaluator-only functions (BC001 for sim/tools/loop_play.play and pkg/sunholo/terminal_ui/adapter.choose) are pre-existing and acknowledged by LOOP_TUI_QUIET in mk/loop-tui.mk. They are not part of the acceptance check.",
+    "TC_MATCH_005 warning on terminal_ui/transcript.ail is unrelated to this diff; pre-existing ailang issue."
+  ],
+  "feedback": [
+    {
+      "file": "sim/tools/loop_chart_probe.ail",
+      "line": 297,
+      "function": "measure4",
+      "category": "code_quality",
+      "issue": "Function is 55 lines (over 50-line soft limit)",
+      "suggestion": "Split planetcheck (EX-13) into its own pure helper so measure4 stays within the soft limit",
+      "severity": "low"
+    }
+  ],
+  "notes": "All targeted acceptance commands passed; all 9 mutation drills confirmed the test framework catches regressions. Working tree clean after restoration from scratch copies (cp from .godot/tmp/i200-eval/scratch/*.orig). Diff matches the controller's i200 commits exactly (14 files, +230/-276). Generator agy:gemini-4-neon-high; judge pi:openrouter/minimax/minimax-m3 (this session)."
+}
