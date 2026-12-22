@@ -1032,3 +1032,34 @@ Append-only. One entry per iteration, newest at the bottom.
   No shared skill edit.
 - **Record:** STATUS 211 added; 208 archived. Row 7bs BUILT, new rows 7co and 7cp, D-245 filed. Dashboard and index updated. Evaluation report filed.
 - **Next:** 7cm (a) and (b), 7bq (D-183 A), then LL-20. If D-244 or D-245 is answered A, merge #582 or #583 first; after D-245, row 7co.
+
+## 212 — 2026-12-22 — 7cm (a) and (b) LANDED on main (#584): the no-twitch test starts aboard and sweeps the opening too, 10 failures to 4; what one press of M may do in the opening is D-246. Sonnet 89 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. R1 goal unmoved. Definition-of-done gate 1 (main's nightly): `no-twitch-test` goes from 10 failures to 4 and stays red.
+- **Pick:** 7cm (a) and (b), iteration 211's Next. No routable row moves clause 4 (AC12 waits on Mark, #511).
+- **Preflight / observation:** armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797970132-15143` attempt 1. No directive on #574, inbox empty. Main `1ec3e9e5`, fast tier success (`checks=1`). The two crash notices on #547 are already in this log. All 14 skill files match ailang `origin/dev`. The controller's first command printed the `MISSION_` driver variables with their values, against the names-only rule; no credential was among them.
+- **Baseline, controller, `1ec3e9e5`:** `no-twitch: 26 passed, 10 failures`, the row's own numbers: NT1 3, NT2 2, NT4 3 from the opening; NT3 2 from row 7bt.
+- **Build:** `dc5cd5e9`, one file, `tests/test_no_twitch.gd`. The demo starts with `"opening_mode": "direct"`. Each NT1 sweep checks its state before the first input and after the last. New `sweep_opening`: 226 inputs, 47 of them buttons, each tried with the opening playing; an input that ends, pauses or advances it gets a fresh opening after it. No game code changed.
+- **Controller's correction before the judge:** the executor's version also failed on Y, 2, Acknowledge and Open Archive ending the opening. That is Wave 12's design (`96779c66`), asserted in `tests/test_spire_prologue.gd`, so those four are allowed to end it; a player intent from them still fails.
+- **Gates (`dc5cd5e9`):** `no-twitch-test` 50 passed, 4 failures, same lines from the controller and the judge; `uid-guard`, `python-guard`, `script-gate-lint` pass. No GPU gate applies.
+- **What stays red:** M, the radar's title button and the dock's navigation button each end the opening and send `crew_orders critical_only` recorded as the player's (2 checks, D-246). NT3 (2 checks, row 7bt, #582). No waiver was added.
+- **Evaluation:** Sonnet, one round, 89 PASS, nothing blocking. Seven of eight mutants killed; the survivor (an allowed key that also starts the guided voyage) is row 7cq (a). The executor's own three mutations were killed too. Report: `.ailang/state/evaluations/7cm-iter212.md`.
+- **CI:** fast tier success on `dc5cd5e9` in 33 min (run 51166948050). Merged as `de54b8fb`, same tree as the judged commit; merge run 51174110937: merge CI pending.
+- **Routing evidence**
+
+  base=1ec3e9e5c42ae662c0984fdce25efc2d76e87956@2026-12-22T21:26:15Z (Gate 4; unchanged since Gate 1). The shared checkout was not touched. Slots: exec-1 build, base-1 baseline, judge-1 judge, record-1 record. Record continues on draft #532.
+
+  - Controller `claude:claude-opus-5-6` (tok: not reported).
+  - Designer and planner: not spawned. A small test-only row, briefed directly, as in iterations 210 and 211.
+  - Executor `agent-tool opus declared:alias-pin`: 141,790 tok. The `agy:gemini-4-neon-high` lane was unusable at the start (probe rc 75) and the driver handed the role to opus.
+  - Evaluator `agent-tool sonnet declared:alias-pin`: 136,084 tok. **judge-independence: same vendor, different model** (Opus generated, Sonnet judged).
+  - No role failed to spawn. Metered tally $0 of $5.
+- **Upstream (clause 5):** nothing new.
+- **Ruled out:** a known-findings exception for M (it would hide a D-56 question that is Mark's). Failing the guide's own steps for ending the opening (tested design).
+- **Leftovers:** row 7cq; 7cm (d), one output file per run in `tests/test_ship_consoles.gd`. The opening sweep prints Godot "Lambda capture" engine errors when it drops a demo; no result depends on them.
+- **Retro:**
+  1. The brief asked for a check on anything that ends the opening without saying what the design allows. One search for the function's name in `tests/` settled it; do that search before briefing a new "nothing may do X" check.
+  2. The brief let two full test runs share one Godot user folder. The judge gave its runs separate folders; briefs should ask for that from the start.
+  No shared skill edit.
+- **Record:** STATUS 212 added; 209 archived. Row 7cm updated, new row 7cq, D-246 filed. Dashboard and index updated. Evaluation report filed.
+- **Next:** 7bq (D-183 A), then LL-20. If D-244 or D-245 is answered A, merge #582 or #583 first; D-246 A or B unblocks 7cm (c).
