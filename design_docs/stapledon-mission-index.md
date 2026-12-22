@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 210 | 2026-12-22 | 7bt BUILT, not merged (#582, D-228 A): Assign at the Crew console asks for a confirm; waits on Mark's dev-build OK (D-244). Sonnet 93 PASS in round... |
 | 209 | 2026-12-22 | 7cj LANDED on main (#579): the last hand-written numbers the display audits found are bindings; what still fails waits on D-241 (D-181 A). Sonnet 9... |
 | 208 | 2026-12-22 | 7ci part 1 LANDED on main (#577): the interlude display audit is clean; the crew audit waits on D-241 (D-181 A). Sonnet 72 FAIL, then 89 PASS [PROD... |
 | 207 | 2026-12-22 | 7bn LANDED on main (#576): the star finder's candidate count is a display binding the audit recounts (D-181 A). Sonnet 91 [PRODUCT] |
