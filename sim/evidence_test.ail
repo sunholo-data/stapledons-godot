@@ -5,7 +5,7 @@ module stapledons/sim/evidence_test
 -- and the interpreter. Distances that test a threshold sit one printed digit
 -- either side of the registry row (stapledons-design physics/observation.md).
 import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit, Radio, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
- Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
+ Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, observeInOrbit, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
  cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
  priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
@@ -101,6 +101,21 @@ pure func quietMinds() -> bool {
  && has(imaged,QPlanet,DirectImaging,true) && has(imaged,QLeakage,Radio,false) && not mentions(detections(imaged),QLeakage)
 }
 test "AC3 a quiet technological world at distance gives no technosignature detection; a known or imaged one records the silence" {quietMinds()}
+
+pure func localSurvey() -> bool {
+ let tx=twin("local",0.0,always(),quiet());
+ let records=observeInOrbit(suite(),tx,origin(),0.0);
+ let bio=observeInOrbit(suite(),twin("bio",0.0,living(),[0.0,0.0,0.0]),origin(),0.0);
+ let dead=twin("silent",0.0,sterile(),quiet());
+ has(records,QLeakage,Radio,true) && see(tx,look())==[]
+ && all(\o. o.snr>0.0 && o.snr-o.snr==0.0 && o.lastLightYear<0.0 && o.world=="local",records)
+ && mentions(bio,QRedEdge) && not mentions(bio,QLeakage)
+ && observeInOrbit(suite(),dead,origin(),0.0)==[]
+ && observeInOrbit(suite(),{tx | aAu:None},origin(),0.0)==[]
+ && observeInOrbit(suite(),{tx | aAu:Some(0.0)},origin(),0.0)==[]
+ && observeInOrbit(suite(),{tx | pos:at(1.0)},origin(),0.0)==[]
+}
+test "2.23 arrival measurements stay finite at the host origin. A living spectrum alone supplies no carrier" {localSurvey()}
 
 -- ---------- D-68 groundwork ----------
 pure func skyWith(far:History,farU:[float],inside:History) -> string = ledgerText(observeAtStop(suite(),look(),
@@ -278,7 +293,7 @@ test "RT2b AC4 (D-68): flipping unreachable world truth leaves the evidence wire
 
 export pure func evidenceD68() -> string = if d68WireClean() && unreachableFlipClean() && noSilentLeak() then "evidence-d68-ok" else "EVIDENCE-D68-FAIL"
 
-pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",belowNoise()),
+pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",belowNoise()),("localSurvey",localSurvey()),
  ("abioticOxygen",abioticOxygen(0.011) && abioticOxygen(0.1) && abioticOxygen(0.199)),("notesBlind",notesBlind()),("quietMinds",quietMinds()),
  ("unreachable",unreachableFlipClean()),("noSilentLeak",noSilentLeak()),("lightCone",lightCone()),("ob10",ob10()),("ob15",ob15()),("twinInTheLook",twinInTheLook()),("ob24",ob24()),
  ("ob51",ob51()),("ob52",ob52()),("transit",transit()),("measuredInclination",measuredInclination()),("cruise",cruise()),

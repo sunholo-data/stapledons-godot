@@ -40,8 +40,8 @@ const SERVICE_FILE := "ai/service.ail"
 const PROTO_MAJOR := 1
 const TOAST_TEXT := "Live voices unavailable: using the ship's archive"
 ## Lower runs first; avatar is an image like portrait.
-const PRIORITY := {"text": 0, "voice": 1, "portrait": 2, "avatar": 2}
-const TIMEOUT_MS := {"text": 30000, "voice": 60000, "portrait": 120000, "avatar": 120000}
+const PRIORITY := {"text": 0, "voice": 1, "portrait": 2, "avatar": 2, "plate": 2}
+const TIMEOUT_MS := {"text": 30000, "voice": 60000, "portrait": 120000, "avatar": 120000, "plate": 120000}
 const BACKOFF_MS := [1000, 4000, 16000]
 const HANDSHAKE_MS := 5000
 const FAIL_LIMIT := 3
@@ -69,13 +69,13 @@ const FD_SCRUB := 'for f in /dev/fd/*; do n=${f##*/}; case $n in [3-9]) eval "ex
 ## Live launch (design (a2) as amended by AI.5 and AI.9): the keys travel as
 ## key-file paths, never as text. The wrapper (run as `/bin/sh -c LIVE_WRAP
 ## <ailang> <gemini key file|""> <openrouter key file|""> <0|1> <home> run ...`)
-## execs `env -i` with only PATH, HOME, GOOGLE_APPLICATION_CREDENTIALS=/nonexistent
-## and, when allowed, AI_LIVE=1: nothing else of Godot's environment (other
+## execs `env -i` with PATH, HOME, the Vertex/ADC fences, and, when allowed,
+## AI_LIVE=1: nothing else of Godot's environment (other
 ## *_API_KEY variables, an inherited AI_LIVE or key) reaches the service. An
 ## inner sh reads each key file into its env var and execs ailang (same pid
 ## throughout), so `ps` shows only paths. AI_LIVE=1 passes only when
 ## `live_allowed` (the player's tick, AiSettings; never in automation).
-const LIVE_WRAP := """g=$1; o=$2; a=$3; h=$4; shift 4; l=; [ "$a" = 1 ] && l=AI_LIVE=1; exec /usr/bin/env -i PATH="$PATH" HOME="$h" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$0" "$@" """
+const LIVE_WRAP := """g=$1; o=$2; a=$3; h=$4; shift 4; l=; [ "$a" = 1 ] && l=AI_LIVE=1; exec /usr/bin/env -i PATH="$PATH" HOME="$h" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent GOOGLE_GENAI_USE_VERTEXAI=false CLOUDSDK_CONFIG=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$0" "$@" """
 const LIVE_HOSTS := "generativelanguage.googleapis.com,openrouter.ai"
 
 enum Phase { IDLE, LAUNCHING, HANDSHAKE, READY, BUSY }
@@ -244,6 +244,14 @@ func shutdown() -> void:
 ## Backoff before the launch that follows the n-th consecutive failure (n >= 1).
 func backoff_delay(n: int) -> int:
 	return backoff_ms[clampi(n - 1, 0, backoff_ms.size() - 1)]
+
+
+## A changed effective key can recover the service and keep queued requests.
+func reset_failures() -> void:
+	service_down = false
+	failure_times.clear()
+	_next_launch_at = 0
+	_consecutive = 0
 
 
 ## Lines completed by `chunk`, in order; a partial tail waits for the next call.

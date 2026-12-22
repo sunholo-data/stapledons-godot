@@ -36,7 +36,7 @@ import ./provider (Provider, Stub, Live, Ctx, Png, Act, WriteBlob, AppendUsage, 
 import ./spend (Ledger, ledgerFrom, spentError, parsePrices, ceilingError)
 import ./prompt (parseLore)
 import ./cache (writeBlob, appendUsage, reserveUsage)
-import ./adapters (geminiText, openRouterText, geminiImage, geminiVoice)
+import ./adapters (geminiText, openRouterText, geminiImage, geminiImageNetVia, geminiVoice, geminiBase)
 
 export type Config = { provider: string, keys_present: [string], text_only: bool, cache_dir: string, routing: string, fixtures: string }
 -- `spent` is spelled out, not [Spent]: an imported record alias inside a list
@@ -149,6 +149,11 @@ export pure func liveRefusal(req: [string], have: [string], aiLive: bool) -> Opt
     None => if have == [] then Some("config: live needs GOOGLE_API_KEY or OPENROUTER_API_KEY")
       else if !aiLive then Some("config: live provider refused: AI_LIVE=1 is not set (attended sessions only)") else None
   }
+-- The live image call, one dispatcher for the service and `make ai-loopback` (the lane passes a loopback base):
+-- a plate goes over Gemini Net (geminiImageNet, which reads a JPEG or a PNG); portraits and avatars stay on
+-- `legacy` (std/ai geminiImage, PNG only).
+export func liveImageAt(base: string, key: string, j: Job, legacy: Job -> Result[Image, string] ! {e}) -> Result[Image, string] ! {Net, e} =
+  if j.r.kind == "plate" then geminiImageNetVia(base, j, key, []) else legacy(j)
 func liveRun(c: Ctx, k: Keys, l: Ledger, j: Job) -> Step ! {Net, AI} {
   let prov = j.hop.provider;
   if j.r.kind == "text" then {
@@ -157,7 +162,7 @@ func liveRun(c: Ctx, k: Keys, l: Ledger, j: Job) -> Step ! {Net, AI} {
   } else if j.r.kind == "voice" then {
     let s = geminiVoice(j, k.gemini, castVoice(j.r), c.styles);
     match s.outcome { Ok(clip) => okVoice(l, j, prov, s.units, 0, clip), Err(code) => failed(l, j, prov, s.units, code) }
-  } else match geminiImage(j) {
+  } else match liveImageAt(geminiBase(), k.gemini, j, geminiImage) {
     Ok(img) => okImage(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img),
     Err(code) => failed(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, code)
   }

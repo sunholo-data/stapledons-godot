@@ -953,10 +953,10 @@ func _compass_stage_view() -> Dictionary:
 			"resonance_band": "attentive",
 			"speaker": "Orbital Arrival · Spire Compass",
 			"title": "Orbital Stand-Off Reached",
-			"directive": "Arrived in orbit · Open Contact [X] to study biosphere, decode Lincos primers, or transmit findings to Sol",
+			"directive": "Arrived in orbit · Open Contact [X] for the survey or Chart [M] to choose a course",
 			"directive_short": "Arrived in orbit · Open Contact [X]",
-			"body": "Braking burn complete. Open Contact [X] to examine live orbital spectra, decode Lincos primers, compose a light-only reply, or beam findings back toward Sol.",
-			"situation_note": "Orbital arrival · Contact [X] open",
+			"body": "Braking complete. Check the crew’s observations in Contact [X]. A possible sign of life and a signal we can answer are different discoveries.",
+			"situation_note": "Orbital arrival · Survey available",
 			"target_station": "contact",
 			"target_action_label": "Open Contact [X] →",
 			"target_hotkey": "X",
@@ -1176,10 +1176,14 @@ func should_show() -> bool:
 		return false
 	if consoles == null:
 		return true
+	if consoles.has_method("reading_survey") and consoles.reading_survey() and not is_intro_active():
+		return false
 	if not consoles.strategy_mode:
 		return false
 	var d: Node = consoles.demo
 	if d == null or not d.is_inside_tree():
+		return false
+	if not is_intro_active() and (consoles.get("focused") == "navigation" or (d.has_method("body_closeup_open") and d.body_closeup_open())):
 		return false
 	if d.benchmark != null and d.benchmark.running:
 		return false

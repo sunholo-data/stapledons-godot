@@ -794,6 +794,7 @@ available; no automation can spend; the shipped game carries the service.
    text-only toggle and `--text-only` flag; the indicator shows the running
    `meta.usd` per provider and the total, and `budget` →
    `ai_cancel{budget}`.
+   *Key precedence superseded for the interactive app by R3-WAVE16 W16-1.*
 3. `ui/settings/ai_settings.{tscn,gd}`, `ui/ai_indicator.{tscn,gd}` (own
    CanvasLayer; clicking it opens Settings; no `ui/galaxy_map.gd` change).
    The launch wrapper takes up to two key files (`GOOGLE_API_KEY="$(cat

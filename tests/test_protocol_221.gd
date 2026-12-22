@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wave-10 Slice 4 (W10-3) Live Sidecar Integration Test:
-## Drives a real SimBridge (SESSION_MINOR == 21, CIVIC_MINOR == 21) through:
+## Drives a real SimBridge (pinned historical CIVIC_MINOR == 21) through:
 ##   - hello(2.21) + new_game emitting full `world["civic"]`
 ##   - zero-dtau non-civic tick omitting `"civic"` (delta memoization fast path)
 ##   - civic_curriculum, civic_birth_policy, civic_beds, civic_festival
@@ -40,10 +40,10 @@ func _find_first_event(events_sec: Dictionary) -> Dictionary:
 
 func _run() -> void:
 	check("W10-3: SimBridge.CIVIC_MINOR == 21 and SESSION_MINOR >= CIVIC_MINOR",
-		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR == 21 and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
+		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
 
 	var sim := SimBridge.new()
-	sim.want_minor = SimBridge.SESSION_MINOR
+	sim.want_minor = SimBridge.CIVIC_MINOR
 	var started := sim.start()
 	check("W10-3: SimBridge starts and negotiates protocol 2.21",
 		started and int(sim.hello_reply.get("proto", {}).get("minor", 0)) == SimBridge.CIVIC_MINOR)
@@ -145,13 +145,38 @@ func _run() -> void:
 	var ev_id := str(ev.get("id", ""))
 	var ev_choices: Array = ev.get("choices", []) if ev.get("choices") is Array else []
 	var ch_id := str((ev_choices[0] as Dictionary).get("id", "")) if not ev_choices.is_empty() and ev_choices[0] is Dictionary else ""
-	var choice_ok := ev_id != "" and ch_id != "" and sim.civic_event_choice(ev_id, ch_id)
+	var deck := VoyageEventDeck.new()
+	root.add_child(deck)
+	deck.sync_civic(sim)
+	var key := "civic/" + ev_id
+	check("Civic order available through dispatches", deck.open_dispatch(key))
+	var previews: Array = deck.get_active_event().effects
+	var forecast: Dictionary = previews[0]
+	check("Before confirmation the card shows actual cohort counts", forecast.choice_id == ch_id and
+		(deck.find_child("ChoiceButton_" + ch_id, true, false) as Button).text.contains("content citizens"))
+	var sends := sim.send_count
+	var result := deck.select_choice(ch_id)
+	var choice_ok := not result.is_empty() and sim.send_count == sends + 1 and sim.last_refused.is_empty()
+	deck.open_dispatch(key)
+	var receipt: Dictionary = deck.get_active_event().get("receipt", {})
+	check("Receipt matches the preview after cohort clamps", receipt.get("content") == forecast.content and receipt.get("aligned") == forecast.aligned)
+	check("Acknowledged order cannot be sent twice", deck.select_choice(ch_id).is_empty() and sim.send_count == sends + 1)
+	# Exercise a refused order through the real transport without corrupting sim state.
+	var stale := ev.duplicate(true)
+	stale.id = "ev_pace_999999"
+	sim.civic = {"events":{"count":1, "pending":[{"event":stale, "effects":previews}]}}
+	deck.sync_civic(sim)
+	deck.open_dispatch("civic/" + str(stale.id))
+	check("A refused order stays open without a false receipt", deck.select_choice(ch_id).is_empty() and
+		deck.is_card_open() and deck.get_active_event().resolved_choice_id == "" and not sim.caller_refused().is_empty())
+	sim.civic = sim.world.civic
+	deck.free()
 	var resolved_found := false
 	for item in sim.world["civic"]["events"].get("recent", []):
 		if item is Dictionary and str((item as Dictionary).get("id", "")) == ev_id and str((item as Dictionary).get("resolved_choice_id", "")) == ch_id:
 			resolved_found = true
 	check("W10-3: civic_event_choice resolves live triggered VoyageEvent cleanly",
-		choice_ok and sim.last_refused.is_empty() and resolved_found)
+		choice_ok and resolved_found)
 
 	# 7. Mixed core + civic intents preserve exact original refusal indices!
 	var mixed_ok := sim.send([

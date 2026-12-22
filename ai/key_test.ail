@@ -46,7 +46,14 @@ pure func checkKeyValidation() -> bool =
   parseRefused("text/medic/-/x/-", "bad_key:age_stage") && parseRefused("text/medic/-/-1/-", "bad_key:age_stage") &&
   parseRefused("text/Medic/-/0/-", "bad_key:entity_id")
 
-export pure func keyChecks() -> bool = checkKeyRoundTrip() && checkKeyValidation()
+pure func checkPlateMediaKey() -> bool {
+  let plate = k("plate", "orb_proxima_0123abcd", "-", 0, "2");
+  keyError(plate) == None && roundTrips(plate) &&
+  refusedAs({plate | variant: "lincos_decoded"}, "bad_key:variant")
+}
+
+export pure func keyChecks() -> bool = checkKeyRoundTrip() && checkKeyValidation() && checkPlateMediaKey()
 
 test "AI.4 cache key canonical string round trips" { checkKeyRoundTrip() }
 test "AI.4 cache key validation refuses each bad field" { checkKeyValidation() }
+test "plate media key uses decimal variant" { checkPlateMediaKey() }

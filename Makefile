@@ -28,6 +28,9 @@ kerr-oracle:
 	sh tools/test_kerr_oracle.sh
 
 include mk/constellations.mk
+include mk/voyage-rewrite-runtime.mk
+include mk/voyage-trace.mk
+include mk/voyage-compare.mk
 include mk/home-tiers.mk
 include mk/deck-layout.mk
 include mk/sound.mk
@@ -66,6 +69,8 @@ include mk/reach.mk
 include mk/reach-cells.mk
 include mk/ship-finish.mk
 include mk/kerr-exoplanet-arrival.mk
+include mk/arrival-course.mk
+include mk/arrival-contact.mk
 include mk/playable-voyage.mk
 include mk/inner-outer-ui.mk
 include mk/content.mk
@@ -417,6 +422,7 @@ m4-smoke:          ## M4.2 AC14 smoke half (headless, real sim): on each BUNDLE 
 	@for b in $(BUNDLE); do n=$$(echo $$b | tr '/' '_'); \
 	  $(GODOT_SIM) --headless --path . -- --m4-smoke --bundle=$$b --record=$(CURDIR)/$(SCRATCH)/m4-smoke-$$n.ndjson > $(SCRATCH)/m4-smoke-$$n.log 2>&1; rc=$$?; \
 	  grep -E '^(m4-smoke|interior):' $(SCRATCH)/m4-smoke-$$n.log; \
+	  if grep -E '^(SCRIPT ERROR|ERROR: String formatting error)' $(SCRATCH)/m4-smoke-$$n.log; then rc=1; fi; \
 	  test $$rc = 0 && grep -q '^m4-smoke: OK$$' $(SCRATCH)/m4-smoke-$$n.log || { echo "m4-smoke: FAILED on $$b (exit $$rc; log $(SCRATCH)/m4-smoke-$$n.log)"; exit 1; }; done
 
 interior-test:     ## M4.2 composite order and pan factors, one tonemap, glow CPU mirror vs the package probe, WALK_, the captain, bundle fields, parallax clamp, export staging
@@ -862,7 +868,9 @@ export-smoke:      ## run the exported .app's capture with NO ailang on PATH; mu
 	@# M4.2: the interior slice from inside the .app (the bridge bundle staged as areas_bundle/*.bin in the .pck)
 	exe=$$(defaults read "$(CURDIR)/$(APP)/Contents/Info.plist" CFBundleExecutable); \
 	env -i PATH=/usr/bin:/bin HOME="$(CURDIR)/$(SCRATCH)/export-smoke-home" "$(APP)/Contents/MacOS/$$exe" --headless -- --m4-smoke > $(SCRATCH)/export-smoke/m4-smoke.log 2>&1; \
-	grep -E '^(m4-smoke|interior):' $(SCRATCH)/export-smoke/m4-smoke.log; grep -q 'interior: bundle res://areas_bundle/bridge' $(SCRATCH)/export-smoke/m4-smoke.log && grep -q '^m4-smoke: OK$$' $(SCRATCH)/export-smoke/m4-smoke.log && echo "export-smoke: interior OK from the staged bundle"
+	rc=$$?; grep -E '^(m4-smoke|interior):' $(SCRATCH)/export-smoke/m4-smoke.log; \
+	if grep -E '^(SCRIPT ERROR|ERROR: String formatting error)' $(SCRATCH)/export-smoke/m4-smoke.log; then exit 1; fi; \
+	test $$rc = 0 && grep -q 'interior: bundle res://areas_bundle/bridge' $(SCRATCH)/export-smoke/m4-smoke.log && grep -q '^m4-smoke: OK$$' $(SCRATCH)/export-smoke/m4-smoke.log && echo "export-smoke: interior OK from the staged bundle"
 
 DEV_BUCKET ?= stapledons-voyage-dev-builds
 
@@ -1483,6 +1491,18 @@ ship-console-test: import ship-baseline ## AC6, 8, 9, 10, 14a: stations from shi
 	@$(SCRIPT_GATE) ship-console-test $(SCRATCH)/ship-consoles.log 600 '^ship-consoles: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_ship_consoles.gd
 sim-pipeline-test: import ## performance pass: pipelined heartbeat ticks end in the same world, journal and crew as synchronous ones, and free the main thread
 	@$(SCRIPT_GATE) sim-pipeline-test $(SCRATCH)/sim-pipeline.log 600 '^sim-pipeline: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_sim_pipeline.gd
+.PHONY: late-reply-test
+LATE_REPLY_LOG ?= $(SCRATCH)/late-reply.log
+LATE_REPLY_KEEP ?= $(SCRATCH)/late-reply-red
+late-reply-test: import
+	@$(SCRIPT_GATE) late-reply-test "$(LATE_REPLY_LOG)" 600 '^sim-late-reply: [1-9][0-9]* passed, 0 failures$$' -- python3 tests/fixtures/fake_sim.py poll_watchdog env $(GODOT_SIM) --headless --path . --script tests/test_sim_late_reply.gd \
+	  || { k="$(LATE_REPLY_KEEP)/late-reply-$$(date -u +%Y%m%dT%H%M%SZ)-$$$$.log"; \
+	       load=$$(sysctl -n vm.loadavg 2>/dev/null || { test -r /proc/loadavg && cut -d' ' -f1-3 /proc/loadavg; } || LC_ALL=C uptime | sed -nE 's/^.*load averages?:[[:space:]]*(.*)$$/\1/p'); \
+	       head=$$(git rev-parse --short HEAD); \
+	       if mkdir -p "$(LATE_REPLY_KEEP)" && cp "$(LATE_REPLY_LOG)" "$$k" && \
+	          printf 'late-reply-red: load=%s head=%s\n' "$${load:-unavailable}" "$$head" >> "$$k"; then \
+	           echo "late-reply-test: red log kept at $$k"; \
+	       else echo "late-reply-test: failed to keep red log at $$k" >&2; fi; exit 1; }
 frame-check-test: import ## B frame check: measures play in any launch, changes nothing, reports the sim's share (Mark 2026-10-14)
 	@$(SCRIPT_GATE) frame-check-test $(SCRATCH)/frame-check.log 600 '^frame-check: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_frame_check.gd
 no-twitch-test: import ## AC4, 5 (NT1, NT2): no decision from any key, click or gesture in four states; no deadlines over 600 s of fake time

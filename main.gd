@@ -196,6 +196,20 @@ func _route_now(route: String) -> void:
 			get_tree().quit()
 
 
+## Opt-in developer rehearsal. Plain launches and New Game keep their normal seed and route.
+func _start_orbit_review(which: String) -> void:
+	set_process(false)
+	var review = preload("res://demos/orbit_review.gd").new()
+	var error: String = await review.start(self,which)
+	if not error.is_empty():
+		printerr("review-orbit: refused ",error)
+		get_tree().quit(2)
+	elif DisplayServer.get_name() == "headless":
+		get_tree().quit(0)
+	else:
+		queue_free()
+
+
 func _run_ship_finish_review(output: String) -> void:
 	var result: Dictionary = await load("res://demos/ship_finish_review.gd").new().run(self, output)
 	print("ship-finish-review: ", "OK" if result.ok else "REFUSED "+str(result.errors))
@@ -203,6 +217,11 @@ func _run_ship_finish_review(output: String) -> void:
 
 func _ready() -> void:
 	var args := _user_args()
+	if args.has("dispatch-review"):
+		set_process(false)
+		set_process_unhandled_key_input(false)
+		add_child(preload("res://ui/dispatch_review.gd").new())
+		return
 	if args.has("ship-finish-review"):
 		_run_ship_finish_review.call_deferred(str(args["ship-finish-review"]))
 		return
@@ -223,6 +242,9 @@ func _ready() -> void:
 	SoundMix.apply(sound_settings)
 	if args.has("sound-smoke"): # R2-SOUND AC13 (make sound-export-smoke): the export loads and plays its sounds
 		await _sound_smoke()
+		return
+	if args.size() == 1 and args.has("review-orbit"):
+		_start_orbit_review.call_deferred(str(args["review-orbit"]))
 		return
 	if launch_route(args) == "title":
 		_show_title()
@@ -552,9 +574,11 @@ func _out_dir(dir: String) -> String:
 	return out
 
 
-func _user_args() -> Dictionary:
+static func _user_args() -> Dictionary:
 	var out := {}
 	for a in OS.get_cmdline_user_args():
+		if a == "--voyage-trace" or a == "--voyage-control":
+			continue
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		out[kv[0]] = kv[1] if kv.size() > 1 else ""
 	return out

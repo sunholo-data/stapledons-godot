@@ -1,5 +1,5 @@
 module stapledons/sim/protocol_worlds_test
-import ./protocol_worlds (encodeWorlds)
+import ./protocol_worlds (encodeWorlds,encodeWorldsFor)
 import ./worlds_registry (CatalogueRow)
 import ./tools/exoplanets (curatedPlanets)
 import std/string (contains)
@@ -14,6 +14,18 @@ pure func projection() -> bool {
  && not contains(remote,"history") && not contains(remote,"luck") && not contains(remote,"preset")
 }
 test "AC17 target includes measured planets, system is proximity-only, hosts/meta full-state-only" {projection()}
+
+pure func hostIdentity() -> bool {
+ let a=alphaRow();
+ let b={a | id:"Gaia DR3 5853498713190525696"};
+ let ps=curatedPlanets([]);
+ let old=encodeWorlds(4,a.pos,b.id,[a,b],ps,[],false);
+ let current=encodeWorldsFor(4,a.pos,b.id,[a,b],ps,[],false,true);
+ not contains(old,"\"host_id\"") &&
+ contains(current,"\"host_id\":\"CNS5:3627\"") && contains(current,"\"host_id\":\"Gaia DR3 5853498713190525696\"") &&
+ not contains(current,"history") && not contains(current,"preset")
+}
+test "2.23 the local projection distinguishes neighbouring hosts even as the chart changes" {hostIdentity()}
 pure func synthetic() -> bool {
  let row={alphaRow() | id:"synthetic-only"};
  let remote=encodeWorlds(41,{x:0.0,y:0.0,z:0.0},row.id,[],[],[row],true);
@@ -28,4 +40,4 @@ pure func assumptionOnWire() -> bool {
   "radius and mass assumed Earth-like (1 R_Earth, 1 M_Earth), not measured or sampled from Chen-Kipping"),range(0,64))
 }
 test "2.17 local HZ planets disclose Earth-twin radius/mass assumptions in their citation" {assumptionOnWire()}
-export pure func protocolWorldsVm() -> string = if projection() && synthetic() && assumptionOnWire() then "protocol-worlds-ok" else "PROTOCOL-WORLDS-FAIL"
+export pure func protocolWorldsVm() -> string = if projection() && synthetic() && assumptionOnWire() && hostIdentity() then "protocol-worlds-ok" else "PROTOCOL-WORLDS-FAIL"

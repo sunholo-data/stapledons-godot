@@ -123,7 +123,7 @@ const COMMIT_ROWS := [
 	["Ship time (you)", "journey.plan.ship_years", "sci ship-yr"],
 	["Earth time (home)", "journey.plan.earth_years", "%.3f Earth-yr"],
 	["Arrival", "journey.plan.arrive_year", "Earth +%.3f yr"],
-	["Years left (placeholder)", "journey.plan.years_left", "%.2f yr"],
+	["100-year budget left", "journey.plan.years_left", "%.2f yr"],
 ]
 ## Transit readout while committed: phase, both clocks advancing, progress.
 const TRANSIT_ROWS := [
@@ -209,7 +209,10 @@ var selected_body := ""
 var paused := false
 var progress_bar := ProgressBar.new()
 var dialog := PanelContainer.new()
+var _review_scroll := ScrollContainer.new()
+var _review_parts := BoxContainer.new()
 var _dialog_box := VBoxContainer.new()
+var _commit_hint := ComposedBinding.new()
 var dialog_title := ComposedBinding.new()
 var dialog_grid := GridContainer.new()
 var hold_button := Button.new()
@@ -237,6 +240,9 @@ var finder_toggle := CheckButton.new()
 var reason_card_button := Button.new()
 var reason_card_sheet := PanelContainer.new()
 var reason_card := ReasonCard.new()
+var _reason_scroll := ScrollContainer.new()
+var _reason_title := ComposedBinding.new()
+var _lead_summary := ComposedBinding.new()
 var reason_profile_row := HBoxContainer.new()
 var reason_profile_buttons := {}
 var reason_plot_button := Button.new()
@@ -247,13 +253,12 @@ var discovery_spotlight_label := Label.new()
 var discovery_spotlight_button := Button.new()
 var _spotlight_candidate_index := -1
 var commit_reason_card := ReasonCard.new()
-var _selected_candidate_index := -1
+var _course_lead := {} # {host, world, located, local} from a deliberate selection, never an array offset.
 ## R3-REASONS RT6: Arrival Hindsight Card (commit light-cone belief vs t_arrive reality).
 var hindsight_button := Button.new()
 var hindsight_card_sheet := PanelContainer.new()
 var hindsight_card := HindsightCard.new()
-var _committed_candidate_snapshot: Dictionary = {}
-var _committed_epoch := 0.0
+var _committed_lead := {}
 var _arrival_hindsight: Dictionary = {}
 ## R3-REACH RE1d4: 100 pc (326 ly) columnar star registry, leaf-grouped LOD points,
 ## <= 2 ms cell picking, probable-binary badges, plan-by-id & beyond_surveyed_medium notice.
@@ -320,6 +325,8 @@ var _catalogue_coverage: Dictionary = {}
 var _last_view: Dictionary = {} # sim world plus catalogue/pacing source data; never shown text
 var _pending: Dictionary = {}
 var _queue: Array = [] # commit / cancel intents for the next tick
+var _review_requested := {} # the exact plot requested from the open Reason Card
+var _plot_rejected := false
 var _refusal_note := "" # the sim's refusal of the last player intent (sticky)
 var _holding := false
 var _accum := 0.0
@@ -753,16 +760,44 @@ func _build() -> void:
 ## The commit dialog (D-12), centred over the map: both clocks and the years
 ## left, a hold-to-commit button with its progress, and Back.
 func _build_dialog(layer: CanvasLayer) -> void:
+	# The Finder and Reason Card can raise themselves above siblings. Give the
+	# decision its own layer below the telescope, including a pointer shield.
+	var review := CanvasLayer.new()
+	review.layer = 30
+	add_child(review)
+	layer.visibility_changed.connect(func() -> void: review.visible = layer.visible)
+	var shade := ColorRect.new()
+	shade.color = Color(StapledonTheme.NIGHT, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	shade.mouse_force_pass_scroll_events = false
+	shade.visible = false
+	review.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var centre := CenterContainer.new()
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	review.add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dialog.visible = false
-	dialog.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	dialog.offset_left = 60.0
-	dialog.offset_top = -170.0
-	dialog.custom_minimum_size = Vector2(460, 0)
 	dialog.theme = StapledonTheme.theme()
 	dialog.theme_type_variation = "HUDDialog"
-	layer.add_child(dialog)
+	centre.add_child(dialog)
+	dialog.visibility_changed.connect(func() -> void:
+		shade.visible = dialog.visible
+		if dialog.visible:
+			_review_scroll.scroll_horizontal = 0
+			_review_scroll.scroll_vertical = 0
+			_fit_review())
+	dialog.add_child(_review_scroll)
+	_review_scroll.follow_focus = true
+	_review_scroll.add_child(_review_parts)
+	_review_parts.add_theme_constant_override("separation", 20)
+	_review_parts.minimum_size_changed.connect(_fit_review)
+	centre.resized.connect(_fit_review)
+	_dialog_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_dialog_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dialog_box.add_theme_constant_override("separation", 10)
-	dialog.add_child(_dialog_box)
+	_review_parts.add_child(_dialog_box)
+	dialog_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog_title.add_theme_font_size_override("font_size", 21)
 	_dialog_box.add_child(dialog_title)
 	dialog_grid.columns = 2
@@ -774,12 +809,11 @@ func _build_dialog(layer: CanvasLayer) -> void:
 			l.theme_type_variation = "HUDCaption"
 		dialog_grid.add_child(l)
 	_dialog_box.add_child(dialog_grid)
-	var warn := ComposedBinding.new()
-	warn.record_context = true
-	warn.compose(["A commitment cannot be undone. Hold Space or the button for ", ["client.map.hold_s", "%.1f"], " s.\nPress-twice mode: Space twice. Esc backs out."])
-	warn.update_from({"client": {"map": {"hold_s": HOLD_S}}})
-	warn.theme_type_variation = "HUDWarn"
-	_dialog_box.add_child(warn)
+	_commit_hint.record_context = true
+	_commit_hint.theme_type_variation = "HUDWarn"
+	_commit_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialog_box.add_child(_commit_hint)
+	_update_commit_hint()
 	hold_bar.show_percentage = false
 	hold_bar.step = 0.0
 
@@ -803,8 +837,20 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	row.add_child(hold_button)
 	row.add_child(back_button)
 	_dialog_box.add_child(row)
+	# The interior removes and reattaches this map between visits. Let the
+	# container own the card throughout, including when there is no evidence.
 	commit_reason_card.visible = false
-	commit_reason_card.custom_minimum_size = Vector2(720, 420)
+	_review_parts.add_child(commit_reason_card)
+
+
+func _fit_review() -> void:
+	if not dialog.visible or not dialog.is_inside_tree():return
+	# Keep the clocks and actions first on a narrow chart. The evidence card
+	# draws at a minimum of 1000 by 520, so scroll excess at its real size.
+	var room := (dialog.get_viewport_rect().size - Vector2(56, 44)).max(Vector2.ZERO)
+	_review_parts.vertical = room.x < 440 + 20 + ReasonCard.MIN_SIZE.x
+	_dialog_box.custom_minimum_size.x = minf(440., maxf(0., room.x - 20.))
+	_review_scroll.custom_minimum_size = room.min(_review_parts.get_combined_minimum_size())
 
 
 func _configure_icon_button(btn: Button, icon_name: String, title: String, hotkey: String, desc: String, min_sz := Vector2(36.0, 34.0), glyph_px := 20.0, disable_focus := true, keep_text := "") -> void:
@@ -1009,6 +1055,8 @@ func set_engineering_expanded(expanded: bool) -> void:
 func launch_or_review_journey() -> bool:
 	if sim == null or guided_read_only or survey_context:
 		return false
+	if reason_card_sheet.visible:
+		return plot_and_review_reason_candidate()
 	if mode != "helm":
 		enable_helm_plotting()
 	if journey_state() != "planned":
@@ -1038,18 +1086,18 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	reason_card_sheet.name = "ReasonCardSheet"
 	reason_card_sheet.theme = StapledonTheme.theme()
 	reason_card_sheet.theme_type_variation = "HUDCard"
-	reason_card_sheet.position = Vector2(24, 90)
 	reason_card_sheet.visible = false
 	layer.add_child(reason_card_sheet)
 	var card_box := VBoxContainer.new()
 	card_box.add_theme_constant_override("separation", 6)
 	reason_card_sheet.add_child(card_box)
 	var bar := HBoxContainer.new()
-	var card_title := Label.new()
-	card_title.text = "REASON CARD"
-	card_title.theme_type_variation = "HUDCaption"
-	card_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(card_title)
+	_reason_title.name = "DestinationEvidence"
+	_reason_title.theme_type_variation = "HUDCaption"
+	_reason_title.clip_text = true
+	_reason_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sentence(_reason_title, ["DESTINATION EVIDENCE"])
+	bar.add_child(_reason_title)
 	var close_btn := Button.new()
 	close_btn.text = "Close"
 	close_btn.theme_type_variation = "HUDFlat"
@@ -1058,8 +1106,18 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 		if reason_window != null: reason_window.sync_host_closed())
 	bar.add_child(close_btn)
 	card_box.add_child(bar)
-	reason_window = MovableHudWindow.attach(reason_card_sheet, "Reason Card", bar, {"minimize_insert_index": 1})
-	card_box.add_child(reason_card)
+	reason_window = MovableHudWindow.attach(reason_card_sheet, "Reason Card", bar, {"minimize_insert_index": 1, "on_dragged": _fit_reason_sheet})
+	_reason_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_reason_scroll.follow_focus = true
+	_reason_scroll.mouse_force_pass_scroll_events = false
+	card_box.add_child(_reason_scroll)
+	_reason_scroll.add_child(reason_card)
+	_lead_summary.record_context = true
+	_lead_summary.compose([["lead.name", "text"], "  ·  ", ["lead.host", "text"], "\n", ["lead.channel", "text"]])
+	_lead_summary.theme_type_variation = "HUDLabel"
+	_lead_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lead_summary.visible = false
+	card_box.add_child(_lead_summary)
 	var decision_box := VBoxContainer.new()
 	decision_box.name = "ReasonCourseDecisionBar"
 	decision_box.add_theme_constant_override("separation", 6)
@@ -1089,27 +1147,35 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	action_row.name = "ReasonActionFooter"
 	action_row.add_theme_constant_override("separation", 8)
 	reason_plot_button.name = "ReasonPlotReviewButton"
-	reason_plot_button.text = "Plot & Review Journey →"
-	reason_plot_button.tooltip_text = "Plot this course immediately and open the Commit Review dialog"
+	reason_plot_button.text = "Review Course  [Enter]  →"
+	reason_plot_button.tooltip_text = "Check both clocks and the mass cost before deciding whether to depart."
 	reason_plot_button.theme_type_variation = "HUDSelected"
 	reason_plot_button.focus_mode = Control.FOCUS_NONE
 	reason_plot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reason_plot_button.pressed.connect(plot_and_review_reason_candidate)
 	action_row.add_child(reason_plot_button)
 	reason_browse_button.name = "ReasonKeepBrowsingButton"
-	reason_browse_button.text = "Keep Browsing Map"
+	reason_browse_button.text = "Back to Chart"
 	reason_browse_button.theme_type_variation = "HUDButton"
 	reason_browse_button.focus_mode = Control.FOCUS_NONE
 	reason_browse_button.pressed.connect(func() -> void: reason_card_sheet.visible = false)
 	action_row.add_child(reason_browse_button)
 	decision_box.add_child(action_row)
 	reason_computing_label.name = "ReasonComputingLabel"
-	reason_computing_label.text = "Computing relativistic trajectory & arrival belief…"
 	reason_computing_label.theme_type_variation = "HUDAccent"
-	reason_computing_label.add_theme_font_size_override("font_size", 11)
+	reason_computing_label.add_theme_font_size_override("font_size", 13)
+	reason_computing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reason_computing_label.visible = false
 	decision_box.add_child(reason_computing_label)
+	decision_box.move_child(reason_computing_label, action_row.get_index())
 	card_box.add_child(decision_box)
+	reason_card_sheet.visibility_changed.connect(func() -> void:
+		if not reason_card_sheet.visible:
+			_review_requested = {}
+			return
+		_fit_reason_sheet())
+	reason_card_sheet.minimum_size_changed.connect(_fit_reason_sheet)
+	_overlay.resized.connect(_fit_reason_sheet)
 	discovery_spotlight.name = "DiscoverySpotlightBanner"
 	discovery_spotlight.theme = StapledonTheme.theme()
 	discovery_spotlight.theme_type_variation = "HUDCard"
@@ -1191,41 +1257,83 @@ func set_finder_visible(on: bool) -> void:
 	_overlay.queue_redraw()
 
 
-func toggle_reason_card() -> void:
-	var idx := _active_candidate_index()
+## Size against the embedded chart viewport. The header, burn choices and
+## review action stay on screen. Only the full resolution evidence scrolls.
+func _fit_reason_sheet() -> void:
+	if not reason_card_sheet.visible or not reason_card_sheet.is_inside_tree():
+		return
+	var available := reason_card_sheet.get_viewport_rect().size
+	var room := (available - Vector2(24, 20)).max(Vector2.ZERO)
+	var chrome := reason_card_sheet.get_combined_minimum_size()
+	var height := chrome.y + (reason_card.custom_minimum_size.y if _reason_scroll.visible else 0.0)
+	reason_card_sheet.size = room.min(Vector2(ReasonCard.MIN_SIZE.x + 48.0, height))
+	var slack := (available - reason_card_sheet.size).max(Vector2.ZERO)
+	reason_card_sheet.position = reason_card_sheet.position.clamp(Vector2.ZERO, slack) if reason_window.has_custom_position else (slack * 0.5).floor()
+
+
+func _show_course_reason() -> void:
+	_reason_scroll.scroll_horizontal = 0
+	_reason_scroll.scroll_vertical = 0
+	if reason_window.is_minimized:
+		reason_window.restore()
+	reason_card_sheet.show()
+	_refresh_course_reason(_active_candidate_index())
+	reason_window.raise_window()
+	_fit_reason_sheet()
+	_update_burn_profile_buttons()
+	_sync_computing_indicator()
+
+
+func _refresh_course_reason(idx: int) -> void:
+	_reason_scroll.visible = idx >= 0
+	_lead_summary.visible = idx < 0
 	if idx < 0:
-		reason_card_sheet.visible = false
+		_sentence(_reason_title, ["DESTINATION EVIDENCE"])
 		return
 	reason_card.refresh(_last_view, idx)
-	reason_card_sheet.visible = not reason_card_sheet.visible
+	var finding := "Planet candidate · No evidence of life or a transmitter"
+	match FinderOverlay.classify_signal(reason_card.candidate()):
+		"bio": finding = "Possible biosignature"
+		"techno": finding = "Possible technology"
+		"dormant_bh": finding = "Dark mass candidate"
+	var section := "finder" if _last_view.has("finder") else "evidence"
+	_sentence(_reason_title, [["%s.candidates.%d.name" % [section, idx], "text"], "  ·  ", finding])
 
 
-func _candidate_index_for_host(host_id: String) -> int:
+func toggle_reason_card() -> void:
+	var idx := _active_candidate_index()
+	if reason_card_sheet.visible or (idx < 0 and _course_lead.is_empty()):
+		reason_card_sheet.visible = false
+		return
+	_show_course_reason()
+
+
+func _candidate_index_for_host(host_id: String, world_id := "") -> int:
 	if host_id == "":
 		return -1
 	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	var sole := -1
 	for i in cands.size():
 		var c: Variant = cands[i]
-		if c is Dictionary and (str(c.get("host", "")) == host_id or str(c.get("id", "")) == host_id):
-			return i
-	return -1
+		if not c is Dictionary or str(c.get("host", c.get("id", ""))) != host_id:
+			continue
+		if not world_id.is_empty():
+			if str(c.get("id", "")) == world_id: return i
+		elif sole == -1:
+			sole = i
+		else:
+			return -1 # A star alone cannot identify one of several planets.
+	return sole
 
 
 func _active_candidate_index() -> int:
-	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
-	var target_host := ""
-	if selected_index >= 0 and selected_index < catalogue.size():
-		target_host = str(catalogue[selected_index].get("id", ""))
-	elif selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
-		target_host = reach_registry.id_of(selected_reach_index)
-	elif sim != null:
+	if not _course_lead.is_empty():
+		return _candidate_index_for_host(_course_lead.host, _course_lead.world) if _course_lead.local else -1
+	var target_host := selected_star_id
+	if target_host.is_empty() and sim != null:
 		var t: Variant = field_value(sim.world, "journey.plan.target")
 		if t is Dictionary:
 			target_host = str(t.get("id", ""))
-	if _selected_candidate_index >= 0 and _selected_candidate_index < cands.size():
-		var sel_c: Dictionary = cands[_selected_candidate_index]
-		if target_host == "" or str(sel_c.get("host", "")) == target_host or str(sel_c.get("id", "")) == target_host:
-			return _selected_candidate_index
 	return _candidate_index_for_host(target_host)
 
 
@@ -1238,38 +1346,49 @@ func _candidate_world_pos(c: Dictionary) -> Variant:
 		var ridx := reach_registry.index_of_id(hid)
 		if ridx >= 0:
 			return reach_registry.world_position(ridx)
-	if c.has("pos"):
-		var pv: Variant = c["pos"]
-		if pv is Dictionary:
-			return _map_position(pv as Dictionary)
-		if pv is Array and (pv as Array).size() >= 3:
-			var pa: Array = pv
-			return Starfield.galactic_to_world(Vector3(float(pa[0]), float(pa[1]), float(pa[2])))
+	var p := TelescopePanel.survey_position(c)
+	if not p.is_empty():
+		return Starfield.galactic_to_world(Vector3(p[0], p[1], p[2]))
 	return null
 
 
-func _on_finder_candidate_picked(cand_idx: int, c: Dictionary) -> void:
-	_selected_candidate_index = cand_idx
-	var hid := str(c.get("host", c.get("star_id", c.get("id", ""))))
-	var star_idx := index_of(hid)
-	if star_idx >= 0:
-		select(star_idx)
-		frame_star(star_idx)
-	elif reach_registry != null and reach_registry.index_of_id(hid) >= 0:
-		var ridx := reach_registry.index_of_id(hid)
-		select_reach_star(ridx)
-		frame_reach_star(ridx)
-	elif c.has("pos"):
-		select_sky_lead(c, false)
-		var wp: Variant = _candidate_world_pos(c)
-		if wp is Vector3:
+func _on_finder_candidate_picked(_cand_idx: int, c: Dictionary) -> void:
+	var ref := c.duplicate(false)
+	ref["star_id"] = str(c.get("host", c.get("star_id", c.get("id", ""))))
+	ref["world_id"] = str(c.get("world_id", "" if c.get("survey_synced", false) else c.get("id", "")))
+	_focus_course_lead(ref)
+
+
+func _forget_course_lead() -> void:
+	if _course_lead.is_empty(): return
+	_course_lead = {}
+	reason_card_sheet.hide()
+	reason_window.sync_host_closed()
+
+
+func _focus_course_lead(ref: Dictionary) -> bool:
+	var host := str(ref.get("star_id", ""))
+	var body := str(ref.get("world_id", ""))
+	var local := not body.is_empty() and _candidate_index_for_host(host, body) >= 0
+	var located := false
+	if not guided_read_only and journey_state() != "committed" and _queue.is_empty():
+		_pending = {}
+		_review_requested = {}
+		located = select_sky_lead(ref)
+	_course_lead = {"host": host, "world": body, "located": located, "local": local}
+	if located:
+		var point: Variant = _candidate_world_pos(ref)
+		if point is Vector3:
 			var ship: Variant = ship_world_pos()
-			_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, wp as Vector3]))
-	reason_card.refresh(_last_view, cand_idx)
-	reason_card_sheet.visible = true
-	_update_burn_profile_buttons()
-	_sync_computing_indicator()
+			_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, point as Vector3]))
+	_lead_summary.update_from({"lead":{
+		"name": ref.get("label", ref.get("name", host)),
+		"host": host,
+		"channel": ref.get("channel", "Survey lead"),
+	}})
+	_show_course_reason()
 	_overlay.queue_redraw()
+	return located
 
 
 func burn_profile_phi(kind: String) -> float:
@@ -1312,18 +1431,17 @@ func _update_burn_profile_buttons() -> void:
 	for bid: String in reason_profile_buttons:
 		var rb: Button = reason_profile_buttons[bid]
 		rb.theme_type_variation = "HUDSelected" if bid == best_id else "HUDButton"
-		rb.disabled = locked
-	reason_plot_button.disabled = sim == null or guided_read_only or survey_context or journey_state() == "committed"
+		rb.disabled = locked or (not _course_lead.is_empty() and not _course_lead.located)
 
 
 func _on_enable_course_plotting() -> bool:
 	return enable_helm_plotting()
 
 
-func enable_helm_plotting() -> bool:
+func enable_helm_plotting(carry_selection := true) -> bool:
 	if guided_read_only:
 		return false
-	set_mode("helm", true)
+	set_mode("helm", carry_selection)
 	if is_inside_tree():
 		var win := get_window()
 		if win != null and win != get_tree().root:
@@ -1340,21 +1458,11 @@ func _custom_target_plan_intent() -> Dictionary:
 	var sid := str(selected_custom_target.get("star_id", selected_custom_target.get("id", "")))
 	if sid.is_empty():
 		return {}
-	var p: Variant = selected_custom_target.get("pos", [])
-	var px := 0.0
-	var py := 0.0
-	var pz := 0.0
-	if p is Array and (p as Array).size() >= 3:
-		px = float(p[0]); py = float(p[1]); pz = float(p[2])
-	elif p is Dictionary:
-		px = float((p as Dictionary).get("x", 0.0))
-		py = float((p as Dictionary).get("y", 0.0))
-		pz = float((p as Dictionary).get("z", 0.0))
-	else:
-		return {}
+	var p := TelescopePanel.survey_position(selected_custom_target)
+	if p.is_empty(): return {}
 	return {
 		"k": "plan",
-		"target": {"index": 0, "id": sid, "pos": {"x": px, "y": py, "z": pz}},
+		"target": {"index": 0, "id": sid, "pos": {"x": p[0], "y": p[1], "z": p[2]}},
 		"cruise_phi": cruise_phi,
 	}
 
@@ -1362,12 +1470,10 @@ func _custom_target_plan_intent() -> Dictionary:
 func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
 	if survey_context or (observation_panel != null and observation_panel.visible):
 		return false
-	var sid := str(ref.get("star_id", ref.get("id", ref.get("host", ""))))
+	var sid := str(ref.get("star_id", ref.get("host", ref.get("id", ""))))
 	if sid.is_empty():
 		return false
 	var lbl := str(ref.get("label", ref.get("name", "")))
-	if not lbl.is_empty():
-		_names_by_id[sid] = lbl
 	var idx := index_of(sid)
 	if idx >= 0:
 		if not select(idx):
@@ -1383,22 +1489,13 @@ func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
 			if auto_tick_now and sim != null and not _pending.is_empty():
 				tick()
 			return true
-	var p: Variant = ref.get("pos", [])
-	var px := 0.0
-	var py := 0.0
-	var pz := 0.0
-	var has_pos := false
-	if p is Array and (p as Array).size() >= 3:
-		px = float(p[0]); py = float(p[1]); pz = float(p[2])
-		has_pos = true
-	elif p is Dictionary and (p as Dictionary).has("x"):
-		px = float((p as Dictionary).get("x", 0.0))
-		py = float((p as Dictionary).get("y", 0.0))
-		pz = float((p as Dictionary).get("z", 0.0))
-		has_pos = true
-	if not has_pos:
+	var p := TelescopePanel.survey_position(ref)
+	if p.is_empty():
 		return false
-	var dist_ly := float(ref.get("distance_ly", sqrt(px * px + py * py + pz * pz)))
+	_forget_course_lead()
+	if not lbl.is_empty():
+		_names_by_id[sid] = lbl
+	var dist_ly := float(ref.get("distance_ly", sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])))
 	selected_index = -1
 	selected_reach_index = -1
 	selected_star_id = sid
@@ -1411,7 +1508,7 @@ func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
 		norm["label"] = sid
 	else:
 		norm["label"] = lbl
-	norm["pos"] = [px, py, pz]
+	norm["pos"] = p
 	norm["distance_ly"] = dist_ly
 	selected_custom_target = norm
 	observation_selection = norm.duplicate(true)
@@ -1427,32 +1524,37 @@ func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
 
 
 func plot_and_review_reason_candidate() -> bool:
-	if sim == null or guided_read_only or journey_state() == "committed":
+	if not _course_blocker().is_empty():
+		_sync_reason_status()
 		return false
 	if mode != "helm":
-		set_mode("helm", true)
+		if not enable_helm_plotting(): return false
 	var cand_idx := _active_candidate_index()
 	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	var hid := str(_course_lead.get("host", ""))
 	if cand_idx >= 0 and cand_idx < cands.size() and cands[cand_idx] is Dictionary:
 		var c: Dictionary = cands[cand_idx]
-		var hid := str(c.get("host", ""))
-		var current_tid := str(field_value(sim.world, "journey.plan.target.id") if field_value(sim.world, "journey.plan.target.id") != null else "")
-		if not hid.is_empty() and (current_tid != hid or journey_state() != "planned"):
-			if not select_by_id(hid):
-				if c.has("pos") and c["pos"] is Dictionary:
-					plan_target({"index": 0, "id": hid, "pos": c["pos"]})
-	if not _pending.is_empty():
-		tick()
-	elif journey_state() != "planned":
+		hid = str(c.get("host", c.get("id", "")))
+	if _pending.is_empty() and (journey_state() != "planned" or _plot_rejected or (not hid.is_empty() and field_value(sim.world, "journey.plan.target.id") != hid)):
 		if selected_index >= 0:
 			_pending = plan_intent(selected_index)
-			tick()
 		elif selected_reach_index >= 0 and reach_registry != null:
 			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
-			tick()
+		elif not selected_custom_target.is_empty():
+			_pending = _custom_target_plan_intent()
+	if not _pending.is_empty():
+		if not hid.is_empty() and _pending.target.id != hid:return false
+		# A skipped boundary leaves the request attached to this plot. Changing
+		# the selection or closing the sheet cancels the automatic review.
+		_review_requested = _pending
+		var ok := tick()
+		_sync_reason_status()
+		return ok and dialog.visible
+	if not hid.is_empty() and field_value(sim.world, "journey.plan.target.id") != hid:return false
+	if not open_commit_dialog():return false
 	reason_card_sheet.visible = false
 	_sync_computing_indicator()
-	return open_commit_dialog()
+	return true
 
 
 func focus_spotlight_discovery() -> bool:
@@ -1463,7 +1565,7 @@ func focus_spotlight_discovery() -> bool:
 	if not (c is Dictionary):
 		return false
 	if mode != "helm" and not guided_read_only:
-		_on_enable_course_plotting()
+		enable_helm_plotting(false)
 	_on_finder_candidate_picked(_spotlight_candidate_index, c as Dictionary)
 	if sim != null and not _pending.is_empty():
 		tick()
@@ -1471,18 +1573,20 @@ func focus_spotlight_discovery() -> bool:
 
 
 func focus_sky_detection(reference: Dictionary, auto_plot := true) -> bool:
-	var sid := str(reference.get("star_id", reference.get("id", reference.get("host", ""))))
+	var sid := str(reference.get("star_id", reference.get("host", reference.get("id", ""))))
 	if sid.is_empty():
 		return false
-	var lbl := str(reference.get("label", reference.get("name", "")))
-	if not lbl.is_empty():
-		_names_by_id[sid] = lbl
-	observation_selection = reference.duplicate(true)
 	set_survey_context(false)
 	if auto_plot and not guided_read_only and journey_state() != "committed":
 		if mode != "helm":
-			_on_enable_course_plotting()
-		select_sky_lead(reference, true)
+			enable_helm_plotting(false)
+		var lead := reference.duplicate(true)
+		lead["star_id"] = sid
+		var located := _focus_course_lead(lead)
+		observation_selection = lead
+		if located and sim != null and not _pending.is_empty(): tick()
+		return located
+	observation_selection = reference.duplicate(true)
 	var idx := index_of(sid)
 	if idx >= 0:
 		frame_star(idx)
@@ -1511,15 +1615,49 @@ func focus_sky_detection(reference: Dictionary, auto_plot := true) -> bool:
 	return false
 
 
+func _course_blocker() -> String:
+	if guided_read_only: return "Course changes are unavailable during a guided voyage."
+	if sim == null: return "Open the helm in a voyage to plot this course."
+	if journey_state() == "committed": return "Wait for braking to finish before plotting another course."
+	if survey_context: return "Return to the star chart to plot this course."
+	if not _queue.is_empty(): return "Waiting for the previous order."
+	if not _course_lead.is_empty():
+		if not _course_lead.located:
+			return "No coordinates for this star in the current chart. Choose another destination."
+		if selected_star_id != _course_lead.host or (not _pending.is_empty() and _pending.get("target", {}).get("id") != _course_lead.host):
+			return "The selected course has changed. Choose the destination again."
+	return ""
+
+
+func _sync_reason_status() -> void:
+	var message := _course_blocker()
+	reason_plot_button.disabled = not message.is_empty()
+	if not reason_card_sheet.visible: return
+	if message.is_empty():
+		if not _pending.is_empty():
+			message = "Calculating course…"
+			if is_same(_review_requested, _pending):
+				message = "Calculating course… Review will open when the route is ready."
+				reason_plot_button.disabled = true
+		elif _plot_rejected:
+			message = _refusal_note.trim_prefix("refused: ") if not _refusal_note.is_empty() else "The course could not be calculated. Try again."
+		elif _course_lead.get("local", false) and _active_candidate_index() < 0:
+			message = "The observation is no longer visible. You can still review the route to its star."
+	reason_computing_label.text = message
+	reason_computing_label.visible = not message.is_empty()
+
+
 func _sync_computing_indicator() -> void:
 	var busy := not _pending.is_empty() and planning()
+	commit_button.disabled = not _ready_to_commit()
+	if dialog.visible and (commit_button.disabled or dialog_plan_id != int(sim.world.journey.plan_id)):
+		close_commit_dialog()
 	computing_banner.visible = busy
-	reason_computing_label.visible = busy and reason_card_sheet.visible
+	_sync_reason_status()
 	if busy:
 		var dots := int(floor(_computing_anim * 4.0)) % 3
 		var msg := "Computing relativistic trajectory & arrival belief" + ("." if dots == 0 else (".." if dots == 1 else "…"))
 		computing_label.text = msg
-		reason_computing_label.text = msg
 
 
 func _refresh_discovery_spotlight() -> void:
@@ -1543,8 +1681,10 @@ func _refresh_discovery_spotlight() -> void:
 	var caution := " · caution: red-dwarf abiotic O2 ambiguity" if (cls == "bio" and (sure == "hint" or host_cls.contains("red") or host_cls.contains("m"))) else ""
 	if cls == "bio":
 		discovery_spotlight_label.text = "★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at %s (%.1f ly · SNR %.1f)%s" % [cname, dist_ly, snr, caution]
+	elif cls == "dormant_bh":
+		discovery_spotlight_label.text = "◉ DARK MASS DETECTED — %s (%.1f ly · SNR %.1f)" % [cname, dist_ly, snr]
 	else:
-		discovery_spotlight_label.text = "◈ ARTIFICIAL SIGNAL DETECTED — %s (%.1f ly · SNR %.1f)" % [cname, dist_ly, snr]
+		discovery_spotlight_label.text = "◈ POSSIBLE TECHNOLOGY — %s (%.1f ly · SNR %.1f)" % [cname, dist_ly, snr]
 	discovery_spotlight.visible = true
 
 
@@ -1812,6 +1952,7 @@ func display_name(i: int) -> String:
 func attach(bridge: SimBridge) -> void:
 	_build()
 	sim = bridge
+	observation_panel.update_world(sim.world)
 	_bind_observation_pack()
 	var params: Dictionary = sim.world["params"]
 	phi_min = params["cruise_phi_min"]
@@ -1874,6 +2015,7 @@ func select_reach_star(row_idx: int) -> bool:
 		return false
 	if reach_registry == null or row_idx < 0 or row_idx >= reach_registry.count:
 		return false
+	_forget_course_lead()
 	selected_index = -1
 	selected_reach_index = row_idx
 	selected_star_id = reach_registry.id_of(row_idx)
@@ -1925,6 +2067,7 @@ func preselect(i: int) -> bool:
 	if survey_context or (observation_panel != null and observation_panel.visible): return false
 	if i < 0 or i >= catalogue.size():
 		return false
+	_forget_course_lead()
 	selected_index = i
 	selected_reach_index = -1
 	selected_star_id = str(catalogue[i]["id"])
@@ -2007,6 +2150,8 @@ func open_observation(reference: Dictionary = {}, preferred := "", field_id := "
 	observation_panel.configure(observation_index, observation_star_info, observer_world if not observer_world.is_empty() else (sim.world if sim != null else {}), observer_system_view, observation_metadata)
 	var opened: bool = observation_panel.open_reference(chosen, preferred)
 	if opened:
+		if observation_panel.mode == "sky_survey" and _course_lead.get("local", false):
+			observation_panel.select_sky_detection(_course_lead.host, _course_lead.world)
 		if not field.is_empty(): observation_panel.select_plate(field)
 		_map_canvas.hide()
 		observation_opened.emit()
@@ -2095,9 +2240,11 @@ func system_bodies() -> Array:
 ## 0.99c (navigation.bodyPhiMax, the value the params echo's cruise_phi_default holds).
 func plan_body(id: String) -> void:
 	if not planning():return
+	_forget_course_lead()
 	observation_selection = {"kind": "body", "id": id}
 	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_custom_target = {};home_highlight = false;selected_body = id
 	_pending = SimBridge.body_plan(id, minf(cruise_phi, phi_default), {"mode": "stop"})
+	_sync_computing_indicator()
 	_overlay.queue_redraw()
 
 func _refresh_system_list() -> void:
@@ -2137,6 +2284,7 @@ var home_highlight := false
 
 func plan_home() -> void:
 	if not planning():return
+	_forget_course_lead()
 	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_custom_target = {};selected_body = ""
 	home_highlight = true
 	plan_target(HOME)
@@ -2166,19 +2314,32 @@ func in_transit() -> bool:
 	return journey_state() in ["committed", "arrived"]
 
 
+func _ready_to_commit() -> bool:
+	return planning() and _pending.is_empty() and not _plot_rejected \
+		and journey_state() == "planned" and field_value(sim.world, "journey.plan") != null \
+		and (_course_lead.is_empty() or (_course_blocker().is_empty() and field_value(sim.world, "journey.plan.target.id") == _course_lead.host))
+
+
+func _review_still_current() -> bool:
+	if not dialog.visible:return false
+	if _ready_to_commit() and dialog_plan_id == int(sim.world.journey.plan_id):return true
+	close_commit_dialog()
+	return false
+
+
 ## Open the commit dialog on the sim's current plan. Nothing is sent.
 func open_commit_dialog() -> bool:
-	if not planning():return false
-	if journey_state() != "planned" or field_value(sim.world, "journey.plan") == null:
-		return false
+	if not _ready_to_commit():return false
 	dialog_plan_id = int(sim.world["journey"]["plan_id"])
 	release_commit()
+	disarm()
 	dialog.visible = true
 	refresh()
 	return true
 
 
 func close_commit_dialog() -> void:
+	_review_requested = {}
 	dialog.visible = false
 	release_commit()
 	disarm()
@@ -2187,9 +2348,7 @@ func close_commit_dialog() -> void:
 ## Accumulate hold time (real or fake clock). At HOLD_S the commit for the
 ## plan shown is queued for the next tick and the dialog closes; true then.
 func hold_commit(delta: float) -> bool:
-	if not planning():return false
-	if not dialog.visible:
-		return false
+	if not _review_still_current():return false
 	hold_s += delta
 	hold_bar.value = minf(hold_s, HOLD_S)
 	if hold_s < HOLD_S:
@@ -2200,22 +2359,26 @@ func hold_commit(delta: float) -> bool:
 
 ## The confirmed commit for the plan the dialog shows: queued for the next tick.
 func _commit_now() -> void:
-	var cand_idx := _active_candidate_index()
-	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
-	if cand_idx >= 0 and cand_idx < cands.size() and cands[cand_idx] is Dictionary:
-		_committed_candidate_snapshot = (cands[cand_idx] as Dictionary).duplicate(true)
-		_committed_epoch = float(field_value(sim.world, "clock.year")) if sim != null and field_value(sim.world, "clock.year") != null else 0.0
-	else:
-		_committed_candidate_snapshot = {}
+	_committed_lead = _course_lead.duplicate() if _course_lead.get("local", false) else {}
+	close_hindsight_card()
+	_arrival_hindsight = {}
 	_queue.append({"k": "commit", "plan_id": dialog_plan_id})
 	close_commit_dialog()
+	_sync_computing_indicator()
+
+
+## A journey targets a host star. Carry the explicitly chosen planet alongside
+## that order, independent of later chart browsing and evidence reordering.
+func committed_world_id(host_id: String) -> String:
+	if host_id.is_empty() or _committed_lead.get("host") != host_id:
+		return ""
+	return _committed_lead.world
 
 
 ## Press-twice confirm (§C4): the first press arms and relabels, the second commits. Any
 ## interval between them, no deadline; Back, Esc or closing the dialog disarms.
 func confirm_press() -> bool:
-	if not planning() or not dialog.visible:
-		return false
+	if not _review_still_current():return false
 	if not armed:
 		armed = true
 		hold_button.text = "Confirm: commit to %s" % target_name()
@@ -2233,11 +2396,18 @@ func set_confirm_twice(on: bool) -> void:
 	confirm_twice = on
 	release_commit()
 	disarm()
+	_update_commit_hint()
+
+
+func _update_commit_hint() -> void:
+	var instruction := ["Press Space or the button twice."] if confirm_twice else ["Hold Space or the button for ", ["client.map.hold_s", "%.1f"], " s."]
+	_commit_hint.compose(["You cannot undo departure. Esc takes you back.\n"] + instruction)
+	_commit_hint.update_from({"client": {"map": {"hold_s": HOLD_S}}})
 
 
 ## True where planning is allowed: the helm, outside a guided voyage.
 func planning() -> bool:
-	return mode == "helm" and not guided_read_only and not survey_context and (observation_panel == null or not observation_panel.visible)
+	return mode == "helm" and not guided_read_only and not survey_context and (observation_panel == null or not observation_panel.visible) and _queue.is_empty()
 
 
 func set_mode(m: String, carry_selection := true) -> void:
@@ -2252,6 +2422,7 @@ func set_mode(m: String, carry_selection := true) -> void:
 	if not helm:
 		close_commit_dialog()
 		_pending = {}
+		_review_requested = {}
 	elif carry_selection and planning():
 		var cur_tid := str(field_value(sim.world, "journey.plan.target.id") if sim != null and field_value(sim.world, "journey.plan.target.id") != null else "")
 		if selected_index >= 0 and cur_tid != str(catalogue[selected_index]["id"]):
@@ -2278,6 +2449,7 @@ func press_cancel() -> void:
 	if not planning():return
 	close_commit_dialog()
 	_queue.append({"k": "cancel"})
+	_sync_computing_indicator()
 
 
 ## One sim tick carrying any pending plan, commit or cancel: at the fixed host
@@ -2285,16 +2457,25 @@ func press_cancel() -> void:
 func tick() -> bool:
 	if sim == null:
 		return false
-	if not sim.drain(): # a pipelined heartbeat (SimBridge.pipelined): decide on the current world
+	var d := sim.drain_tick()
+	if d == SimBridge.DRAIN_LATE:
+		return true
+	if d != SimBridge.DRAIN_OK:
 		return false
 	# A commit confirmed at the helm goes out even if the helm closed before this tick.
 	# Observation disables new decisions, while already-authorised queued work still goes out.
-	var intents := ([] if guided_read_only else _queue.duplicate()) if mode != "helm" or guided_read_only else ([] if _pending.is_empty() else [_pending]) + _queue
+	var intents := [] if guided_read_only else _queue.duplicate()
+	var plotting := mode == "helm" and not guided_read_only and intents.is_empty() and not _pending.is_empty()
+	var previous_id := int(sim.world.get("journey", {}).get("plan_id", 0)) if plotting else 0
+	var review := plotting and is_same(_review_requested, _pending) and reason_card_sheet.visible
+	if plotting:intents.append(_pending)
+	_review_requested = {}
 	_pending = {}
 	_queue = []
-	for intent in intents:
-		if intent.get("k", "") == "plan": _last_plan = intent.duplicate(true)
-	_replan_body_commit(intents)
+	if _confirmed_plot(intents) and field_value(sim.world, "journey.plan.target_kind") == "body":
+		if not _refresh_confirmed_plot(intents):
+			refresh()
+			return false
 	var state := journey_state()
 	var dtau := TRANSIT_DTAU if state == "committed" else HOST_DTAU
 	if live_pacing:
@@ -2307,44 +2488,62 @@ func tick() -> bool:
 		dtau = 0.0
 		pacing.rate=0.0
 	var sent := sim.send(intents, dtau, true) # a heartbeat may be pipelined (the live game; nothing below reads it unless intents went out)
+	if plotting:
+		_plot_rejected = not sent or not _remember_plot(intents[0], previous_id)
 	if sent and _stale_commit(intents):
 		# R1-SHIP-UI: a hold takes 1.5 s of host ticks, and the sim refuses a commit whose plan
 		# was not made from the ship's present state (core.ail stale_plan). Recreate the same
 		# plan now and commit that, in the same frame, as the guided tour does.
-		var replanned := sim.send([_last_plan], 0.0) and sim.last_refused.is_empty()
-		if replanned:
-			sent = sim.send([{"k": "commit", "plan_id": int(sim.world["journey"]["plan_id"])}], pacing.step(sim.world, true, HOST_DTAU, TICK_HZ) if live_pacing else dtau)
+		sent = _refresh_confirmed_plot(intents)
+		if sent and not intents.is_empty():
+			sent = sim.send(intents, pacing.step(sim.world, true, HOST_DTAU, TICK_HZ) if live_pacing else dtau)
 	if sent and not intents.is_empty():
 		_refusal_note = "" if sim.last_refused.is_empty() else "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"]))))
+		if plotting and _plot_rejected and _refusal_note.is_empty():_refusal_note = refusal_text("stale_plan")
 		_refusal_note += hold_note(sim.last_events)
 	elif sent and journey_state() != state:
 		_refusal_note = "" # a new journey state (arrival) supersedes the old refusal
 	if live_pacing and journey_state() != "committed":pacing.rate=0.0 if paused else 1.0/31557600.0
 	refresh()
+	if review and not _plot_rejected and open_commit_dialog():
+		reason_card_sheet.visible = false
 	return sent
 
 
-func _stale_commit(intents: Array) -> bool:
-	return not _last_plan.is_empty() and journey_state() == "planned" and intents.any(func(i): return i.get("k", "") == "commit") and sim.last_refused.any(func(r): return str(r.get("reason", "")) == "stale_plan")
-
-
-## A body plan (target_kind "body": an in-system body, or a D-54 free-navigation stop at
-## a finite star or at Earth for Sol) is epoch-sensitive: the sim refuses a commit once
-## galaxy time has moved on (stale_plan). Like the guided tour, recreate the plan from the
-## same position with zero elapsed time, then commit that plan's id in the same tick.
+## core.storePlanIsm allocates a fresh id. A refusal or an unchanged world
+## cannot become the plot used to refresh a later, unrelated commitment.
 var _last_plan := {}
-func _replan_body_commit(intents: Array) -> void:
-	if _last_plan.is_empty() or field_value(sim.world, "journey.plan.target_kind") != "body" or journey_state() != "planned":return
-	if intents.any(func(i): return i.get("k", "") == "plan"):return
-	for intent in intents.duplicate():
-		if intent.get("k", "") != "commit":continue
-		var ok := sim.send([_last_plan], 0.0)
-		if ok and sim.last_refused.is_empty():intent["plan_id"] = int(sim.world["journey"]["plan_id"])
-		else:
-			# The body moved on and the same plan is now refused (a leg that grazes a planet):
-			# say why, and do not send a commit the sim would refuse as stale.
-			intents.erase(intent)
-			_refusal_note = "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"])))) if ok else "replan failed"
+var _last_plan_id := -1
+func _remember_plot(intent: Dictionary, previous_id: int) -> bool:
+	if journey_state() != "planned" or int(sim.world.journey.plan_id) <= previous_id:return false
+	if field_value(sim.world, "journey.plan.target.id") != intent.target.id:return false
+	if sim.last_refused.any(func(r): return int(r.get("i", 0)) == 0):return false
+	_last_plan = intent.duplicate(true)
+	_last_plan_id = int(sim.world.journey.plan_id)
+	return true
+
+
+func _confirmed_plot(intents: Array) -> bool:
+	return intents.size() == 1 and intents[0].get("k") == "commit" and not _last_plan.is_empty() \
+		and journey_state() == "planned" and int(intents[0].plan_id) == _last_plan_id and int(sim.world.journey.plan_id) == _last_plan_id
+
+
+func _stale_commit(intents: Array) -> bool:
+	return _confirmed_plot(intents) and sim.last_refused.any(func(r): return int(r.get("i", 0)) == 0 and r.get("reason") == "stale_plan")
+
+
+## Body intercepts and stale epochs need a fresh solution with zero elapsed
+## time. If the route is now unsafe, keep the reason and withhold the commit.
+## A failed exchange ends the tick without sending any further request.
+func _refresh_confirmed_plot(intents: Array) -> bool:
+	var sent := sim.send([_last_plan], 0.0)
+	_plot_rejected = not sent or not _remember_plot(_last_plan, _last_plan_id)
+	if _plot_rejected:
+		intents.clear()
+		_refusal_note = refusal_text("stale_plan") if sim.last_refused.is_empty() else "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"]))))
+	else:
+		intents[0].plan_id = _last_plan_id
+	return sent
 
 static func refusal_text(reason: String) -> String:
 	match reason:
@@ -2378,11 +2577,6 @@ func _process(delta: float) -> void:
 		_accum -= 1.0 / TICK_HZ
 		tick()
 	_overlay.queue_redraw()
-
-
-func _exit_tree() -> void:
-	if is_instance_valid(commit_reason_card) and commit_reason_card.get_parent() == null:
-		commit_reason_card.free()
 
 
 ## Losing window focus releases the hold (the button-up may never arrive).
@@ -2616,13 +2810,12 @@ func refresh() -> void:
 		is_pbin = reach_registry.is_probable_binary(selected_reach_index)
 	_probable_binary_badge.visible = is_pbin and not survey_context
 	_unsurveyed_medium_notice.visible = field_value(sim.world, "journey.plan.beyond_surveyed_medium") == true and not survey_context
-	if journey_state() == "arrived" and not _committed_candidate_snapshot.is_empty() and _arrival_hindsight.is_empty():
-		var t_arr := float(field_value(sim.world, "clock.year")) if field_value(sim.world, "clock.year") != null else _committed_epoch
-		_arrival_hindsight = HindsightCard.from_commit_and_arrival(_committed_candidate_snapshot, "complex", _committed_epoch, t_arr)
+	# A departure prediction is evidence from the past. Only a supplied
+	# arrival report may claim what is there now (open_hindsight_card).
 	hindsight_button.visible = not _arrival_hindsight.is_empty() and not survey_context
 	home_button.disabled = guided_read_only or survey_context
 	_status.text = status_text()
-	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
+	commit_button.disabled = not _ready_to_commit()
 	commit_button.theme_type_variation = "HUDButton" if commit_button.disabled else "HUDSelected"
 	var has_plan: bool = field_value(_last_view, "journey.plan") is Dictionary
 	for hero_spec: Array in [
@@ -2684,7 +2877,9 @@ func refresh() -> void:
 		_sentence(_speed, ["Cruise ", ["journey.plan.cruise_beta", "%.6f"], "c  ·  gamma ", ["journey.plan.cruise_gamma", "%.4f"]])
 	else: _sentence(_speed, ["Cruise speed: select a star to see the sim's value"])
 	if dialog.visible:
-		_sentence(dialog_title, ["Commit to "] + name_parts + ["?"])
+		var commit_cand := _active_candidate_index()
+		var withdrawn: bool = _course_lead.get("local", false) and commit_cand < 0
+		_sentence(dialog_title, ["Commit to "] + name_parts + ["?\nEarlier observation no longer visible." if withdrawn else "?"])
 		var drows := dialog_rows()
 		for i in dialog_grid.get_child_count():
 			var l: Label = dialog_grid.get_child(i)
@@ -2694,14 +2889,9 @@ func refresh() -> void:
 				binding.bind(drows[i / 2].field, drows[i / 2].fmt)
 				binding.record_context = true
 				binding.update_from(_last_view)
-		var commit_cand := _active_candidate_index()
 		commit_reason_card.visible = commit_cand >= 0
 		if commit_cand >= 0:
-			if commit_reason_card.get_parent() != _dialog_box:
-				_dialog_box.add_child(commit_reason_card)
 			commit_reason_card.refresh(_last_view, commit_cand)
-		elif commit_reason_card.get_parent() == _dialog_box:
-			_dialog_box.remove_child(commit_reason_card)
 	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
 	finder_overlay.refresh(_last_view)
 	var show_finder := has_finder and finder_toggle.button_pressed and not survey_context
@@ -2709,11 +2899,10 @@ func refresh() -> void:
 		finder_window.sync_host_closed()
 	finder_overlay.visible = show_finder and (finder_window == null or not finder_window.is_minimized)
 	var active_cand := _active_candidate_index()
-	reason_card_button.visible = active_cand >= 0 and not survey_context
-	if reason_card_sheet.visible and active_cand >= 0:
-		reason_card.refresh(_last_view, active_cand)
-	elif active_cand < 0:
-		reason_card_sheet.visible = false
+	reason_card_button.visible = (active_cand >= 0 or not _course_lead.is_empty()) and not survey_context
+	if reason_card_sheet.visible:
+		if reason_card_button.visible: _refresh_course_reason(active_cand)
+		else: reason_card_sheet.hide()
 	enable_helm_button.visible = (mode == "chart") and not guided_read_only
 	_update_burn_profile_buttons()
 	_sync_computing_indicator()
@@ -3009,6 +3198,7 @@ static func hold_note(events: Array) -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dialog.visible: return
 	if observation_panel != null and observation_panel.visible: return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_D \
 			and not (event as InputEventKey).is_command_or_control_pressed():
@@ -3075,6 +3265,10 @@ func _input(event:InputEvent)->void:
 	var key:=event as InputEventKey
 	if key.is_command_or_control_pressed() or key.alt_pressed:return
 	if key.keycode in [KEY_ENTER,KEY_KP_ENTER] and key.pressed and not key.echo:
+		if reason_card_sheet.visible and not dialog.visible:
+			plot_and_review_reason_candidate()
+			_accept()
+			return
 		if not planning() and mode == "chart" and not guided_read_only:
 			launch_or_review_journey()
 			_accept()

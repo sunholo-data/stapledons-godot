@@ -147,6 +147,7 @@ var discovery_spotlight := PanelContainer.new()
 var discovery_spotlight_label := Label.new()
 var discovery_spotlight_button := Button.new()
 var _spotlight_star_id := ""
+var _spotlight_detection_index := -1
 var source_picker := PopupMenu.new()
 var _backing := ColorRect.new()
 var _content_row := HBoxContainer.new()
@@ -199,6 +200,7 @@ var roman_dr4_manifest: Dictionary = {}
 var roman_wfi_detections: Array = []
 var gaia_dr4_detections: Array = []
 var active_detection_index := 0
+var _survey_rows_shown: Array = []
 var _detection_buttons: Array = []
 var _detection_cards: Array = []
 var _hits: Array = []
@@ -1170,18 +1172,33 @@ static func _evidence_channel_label(c: Dictionary, cls: String) -> String:
 			parts.append("O2 + CH4")
 		elif sigs.has("o2") or rec_qs.has("o2"):
 			parts.append("O2 A-band")
-		if sigs.has("red_edge") or rec_qs.has("red_edge"):
+		elif sigs.has("ch4") or rec_qs.has("ch4"):
+			parts.append("CH4")
+		if sigs.has("red_edge") or sigs.has("edge") or rec_qs.has("red_edge"):
 			parts.append("Red edge")
-		return " / ".join(parts) if not parts.is_empty() else "Atmospheric biosignature"
+		return " / ".join(parts) if not parts.is_empty() else "Possible biosignature"
 	if cls == "techno":
 		if sigs.has("beacon") or rec_qs.has("beacon"):
 			return "Targeted beacon"
-		if sigs.has("leakage") or meths.has("radio") or rec_qs.has("leakage"):
+		if sigs.has("leakage") or rec_qs.has("leakage"):
 			return "Radio leakage"
-		return "10 um thermal excess"
+		return str(c.get("channel", "Possible technology"))
 	if meths.has("transit") or sigs.has("transit") or rec_qs.has("transit"):
-		return "Transit HZ"
-	return "Habitable-zone census"
+		return "Transit"
+	return "Planet candidate"
+
+
+## A measured range alone does not determine where to steer. Nearby catalogue
+## entries can omit coordinates and let the chart resolve the host by ID.
+static func survey_position(row: Dictionary) -> Array:
+	var p: Variant = row.get("pos")
+	if p is Dictionary and p.has_all(["x", "y", "z"]):
+		p = [p.x, p.y, p.z]
+	if not p is Array or p.size() < 3: return []
+	for i in 3:
+		if not (p[i] is float or p[i] is int) or not is_finite(float(p[i])): return []
+	if p[0] == 0 and p[1] == 0 and p[2] == 0: return []
+	return [float(p[0]), float(p[1]), float(p[2])]
 
 
 func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
@@ -1189,9 +1206,11 @@ func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
 		return
 	if not _has_live_evidence(snapshot):
 		sky_detections.clear()
-		for det: Dictionary in DEFAULT_SKY_DETECTIONS:
-			sky_detections.append(det.duplicate(true))
+		if snapshot.is_empty():
+			for det: Dictionary in DEFAULT_SKY_DETECTIONS:
+				sky_detections.append(det.duplicate(true))
 		return
+	var current := current_sky_detection() if observatory_instrument == "euclid_vis" else {}
 	var sec: Dictionary = snapshot["evidence"] if snapshot.get("evidence") is Dictionary else snapshot["finder"]
 	var derived: Array = []
 	var seen_hosts := {}
@@ -1208,15 +1227,12 @@ func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
 		var belief: Dictionary = c.get("belief", {}) if c.get("belief") is Dictionary else {}
 		var snr := FinderOverlay.candidate_snr(c)
 		var light_age := float(belief.get("light_age_years", dist_ly))
-		var pos_arr: Array = c.get("pos", []) if c.get("pos") is Array else []
-		if pos_arr.size() < 3:
-			pos_arr = [dist_ly, 0.0, 0.0]
-		var mapped_kind := "biosignature" if cls == "bio" else ("technosignature" if cls == "techno" else ("dormant_bh" if cls == "dormant_bh" else "hz"))
+		var mapped_kind := "biosignature" if cls == "bio" else ("technosignature" if cls == "techno" else ("dormant_bh" if cls == "dormant_bh" else "census"))
 		var det := {
 			"star_id": sid,
 			"world_id": str(c.get("id", c.get("world", sid))),
 			"label": str(c.get("name", sid)),
-			"pos": pos_arr,
+			"pos": survey_position(c),
 			"distance_ly": dist_ly,
 			"channel": _evidence_channel_label(c, cls),
 			"kind": mapped_kind,
@@ -1227,7 +1243,7 @@ func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
 			"observatory": "euclid_vis",
 			"signals": (c.get("signals", []) as Array).duplicate(true) if c.get("signals") is Array else [],
 			"methods": (c.get("methods", []) as Array).duplicate(true) if c.get("methods") is Array else [],
-			"ambiguity": str(c.get("seen", "Surveyed habitable-zone candidate.")),
+			"ambiguity": str(c.get("seen", "Planet candidate. Further observations needed.")),
 		}
 		if c.has("dark_mass_msun"):
 			det["dark_mass_msun"] = float(c.get("dark_mass_msun", 0.0))
@@ -1247,7 +1263,7 @@ func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
 		derived.append({
 			"star_id": rsid,
 			"label": str(r.get("name", rsid)),
-			"pos": r.get("pos", [rdist, 0.0, 0.0]),
+			"pos": survey_position(r),
 			"distance_ly": rdist,
 			"channel": _evidence_channel_label(r, rcls),
 			"kind": rkind,
@@ -1258,13 +1274,16 @@ func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
 			"ambiguity": str(r.get("seen", "Observed record in local survey sphere.")),
 		})
 		seen_hosts[rsid] = true
-	# Only keep far-field (> 326.156 ly) bow-survey leads alongside live local-sphere evidence;
-	# never inject local-sphere fallback rows (like hardcoded Alpha Cen A O2) into a live sim world.
-	for det: Dictionary in DEFAULT_SKY_DETECTIONS:
-		if float(det.get("distance_ly", 0.0)) > LOCAL_SPHERE_LY:
-			derived.append(det.duplicate(true))
+	# All default rows are demonstration data, even the distant beacons.
 	sky_detections = derived
+	if observatory_instrument != "euclid_vis": return
 	active_detection_index = 0
+	if current.is_empty(): return
+	var rows := visible_sky_detections()
+	for i in rows.size():
+		if rows[i].get("star_id") == current.get("star_id") and rows[i].get("world_id") == current.get("world_id"):
+			active_detection_index = i
+			return
 
 
 func export_sync_detections() -> Array:
@@ -1277,40 +1296,25 @@ func export_sync_detections() -> Array:
 		var cls := classify_sky_detection(det)
 		var eff_snr := effective_detection_snr(det)
 		var sid := str(det.get("star_id", ""))
-		var sigs: Array = []
-		var meths: Array = []
-		var offer := {"compute": 0.2}
-		if cls == "dormant_bh":
-			sigs = ["dormant_bh", "dark_mass"]
-			meths = ["astrometry_bh"]
-		elif cls == "bio":
-			sigs = ["o2_ch4"]
-			meths = ["direct"]
-			offer = {"garden": 0.35, "water": 0.25}
-		elif cls == "techno":
-			sigs = ["beacon"]
-			meths = ["radio"]
-			offer = {"signal": 0.65}
-		else:
-			sigs = ["transit"]
-			meths = ["transit"]
+		# A classification is not a measurement. A mid-IR excess, for
+		# example, doesn't imply a radio beacon or a resource offer.
 		var entry := {
 			"id": sid,
 			"host": sid,
 			"star_id": sid,
+			"world_id": str(det.get("world_id", "")),
 			"name": str(det.get("label", sid)),
 			"label": str(det.get("label", sid)),
-			"kind": "dormant_bh" if cls == "dormant_bh" else ("bio" if cls == "bio" else ("technosignature" if cls == "techno" else "hz")),
+			"kind": "dormant_bh" if cls == "dormant_bh" else ("bio" if cls == "bio" else ("technosignature" if cls == "techno" else "census")),
 			"channel": str(det.get("channel", "")),
-			"signals": sigs,
-			"methods": meths,
-			"pos": det.get("pos", [0.0, 0.0, 0.0]),
+			"signals": det.get("signals", []),
+			"methods": det.get("methods", []),
+			"pos": survey_position(det),
 			"distance_ly": dist_ly,
 			"snr": eff_snr,
 			"observatory": observatory_instrument,
-			"cost": {"earth_years": dist_ly / 0.99, "ship_years": dist_ly / 7.09},
 			"belief": {"light_age_years": float(det.get("light_age_yr", dist_ly)), "snr": eff_snr},
-			"offer": offer,
+			"offer": det.get("offer", {}),
 		}
 		if det.has("dark_mass_msun"):
 			entry["dark_mass_msun"] = float(det.get("dark_mass_msun", 0.0))
@@ -1414,9 +1418,9 @@ static func classify_sky_detection(det: Dictionary) -> String:
 static func sky_detection_badge(det: Dictionary) -> String:
 	match classify_sky_detection(det):
 		"dormant_bh": return "[◉ DARK MASS · GAIA DR4]"
-		"bio": return "[★ BIO · LIVING AIR]"
-		"techno": return "[◈ TECH · ARTIFICIAL]"
-		_: return "[◌ TRANSIT]"
+		"bio": return "[★ BIO · POSSIBLE]"
+		"techno": return "[◈ TECH · POSSIBLE]"
+		_: return "[" + compact_signal_badge(det) + "]"
 
 
 static func compact_signal_badge(det: Dictionary) -> String:
@@ -1424,7 +1428,7 @@ static func compact_signal_badge(det: Dictionary) -> String:
 		"dormant_bh": return "◉ DARK MASS"
 		"bio": return "★ BIO"
 		"techno": return "◈ TECH"
-		_: return "◌ TRANSIT"
+		_: return "◌ TRANSIT" if str(det.get("channel", "")).to_lower().contains("transit") else "◌ PLANET"
 
 
 static func snr_confidence_label(snr: float) -> String:
@@ -1438,7 +1442,7 @@ static func snr_confidence_label(snr: float) -> String:
 
 
 static func _detection_tooltip_text(det: Dictionary, eff_snr: float) -> String:
-	var pos: Array = det.get("pos", [0.0, 0.0, 0.0])
+	var pos := survey_position(det)
 	var lines: Array[String] = [
 		"%s  (%s)" % [str(det.get("label", "")), str(det.get("star_id", ""))],
 		"Signal: %s · %s" % [compact_signal_badge(det), str(det.get("channel", ""))],
@@ -1448,12 +1452,9 @@ static func _detection_tooltip_text(det: Dictionary, eff_snr: float) -> String:
 			eff_snr,
 			snr_confidence_label(eff_snr),
 		],
-		"Coordinates: [%.1f, %.1f, %.1f] ly" % [
-			float(pos[0]) if pos.size() > 0 else 0.0,
-			float(pos[1]) if pos.size() > 1 else 0.0,
-			float(pos[2]) if pos.size() > 2 else 0.0,
-		],
 	]
+	if not pos.is_empty():
+		lines.append("Coordinates [%.1f, %.1f, %.1f] ly" % pos)
 	var amb := str(det.get("ambiguity", "")).strip_edges()
 	if not amb.is_empty():
 		lines.append("Spectroscopic / Observatory Notes:\n%s" % amb)
@@ -1504,7 +1505,7 @@ func effective_detection_snr(det: Dictionary) -> float:
 	return snr
 
 
-func select_sky_detection(index_or_id: Variant) -> bool:
+func select_sky_detection(index_or_id: Variant, world_id := "") -> bool:
 	var vis := visible_sky_detections()
 	if vis.is_empty():
 		return false
@@ -1517,7 +1518,7 @@ func select_sky_detection(index_or_id: Variant) -> bool:
 		return true
 	var want := str(index_or_id)
 	for i in vis.size():
-		if str(vis[i].get("star_id", "")) == want:
+		if str(vis[i].get("star_id", "")) == want and (world_id.is_empty() or str(vis[i].get("world_id", "")) == world_id):
 			active_detection_index = i
 			_refresh_sky_survey()
 			return true
@@ -1545,18 +1546,13 @@ func examine_selected_on_chart() -> Dictionary:
 	if det.is_empty():
 		return {}
 	var sid := str(det.get("star_id", ""))
-	var p: Array = det.get("pos", [0.0, 0.0, 0.0])
-	var pos64: Array[float] = [
-		float(p[0]) if p.size() > 0 else 0.0,
-		float(p[1]) if p.size() > 1 else 0.0,
-		float(p[2]) if p.size() > 2 else 0.0,
-	]
+	var pos64 := survey_position(det)
 	var ref := {
 		"kind": "syn1" if sid.begins_with("syn1:") else "catalogue",
 		"id": sid,
 		"star_id": sid,
 		"label": str(det.get("label", sid)),
-		"pos": pos64,
+		"world_id": str(det.get("world_id", "")),
 		"distance_ly": float(det.get("distance_ly", 0.0)),
 		"channel": str(det.get("channel", "")),
 		"snr": float(det.get("snr", 0.0)),
@@ -1566,6 +1562,8 @@ func examine_selected_on_chart() -> Dictionary:
 		"signal_class": classify_sky_detection(det),
 		"plot_course": true,
 	}
+	if not pos64.is_empty():
+		ref["pos"] = pos64
 	if det.has("dark_mass_msun"):
 		ref["dark_mass_msun"] = float(det.get("dark_mass_msun", 0.0))
 		ref["kerr_spin"] = float(det.get("kerr_spin", 0.0))
@@ -1648,6 +1646,17 @@ func _refresh_sky_survey() -> void:
 	else:
 		active_detection_index = clampi(active_detection_index, 0, vis.size() - 1)
 
+	_refresh_detection_cards(vis)
+	_refresh_discovery_spotlight(vis)
+	_refresh_active_detection(is_deep)
+
+
+func _refresh_detection_cards(vis: Array) -> void:
+	# Do not free a hovered or held button just because the sim delivered
+	# another frame. Include the visible settings so genuine changes repaint.
+	var shown := [observatory_instrument, active_detection_index, active_instruments.duplicate(), vis]
+	if _survey_rows_shown == shown: return
+	_survey_rows_shown = shown
 	_detection_buttons.clear()
 	_detection_cards.clear()
 	for c in _survey_detections_box.get_children():
@@ -1676,7 +1685,7 @@ func _refresh_sky_survey() -> void:
 				_survey_detections_box.add_child(HSeparator.new())
 			var mhdr := Label.new()
 			mhdr.name = "SkyMajorDiscoveriesHeader"
-			mhdr.text = "★ LIFE & SIGNAL DISCOVERIES"
+			mhdr.text = "★ LIFE & SIGNAL LEADS"
 			mhdr.theme_type_variation = "HUDCardTitle"
 			mhdr.add_theme_font_size_override("font_size", 11)
 			_survey_detections_box.add_child(mhdr)
@@ -1747,8 +1756,9 @@ func _refresh_sky_survey() -> void:
 		_survey_detections_box.add_child(card)
 		_detection_buttons.append(b)
 		_detection_cards.append(card)
-	_refresh_discovery_spotlight(vis)
 
+
+func _refresh_active_detection(is_deep: bool) -> void:
 	var det := current_sky_detection()
 	examine_chart_button.disabled = det.is_empty()
 	if det.is_empty():
@@ -2011,10 +2021,12 @@ func is_activity_visible() -> bool:
 
 func _refresh_discovery_spotlight(vis: Array) -> void:
 	_spotlight_star_id = ""
+	_spotlight_detection_index = -1
 	var best: Dictionary = {}
 	var best_rank := -1
 	var best_snr := -1.0
-	for det: Dictionary in vis:
+	for i in vis.size():
+		var det: Dictionary = vis[i]
 		var cls := classify_sky_detection(det)
 		if cls == "census":
 			continue
@@ -2030,6 +2042,7 @@ func _refresh_discovery_spotlight(vis: Array) -> void:
 			best_rank = rank
 			best_snr = snr
 			best = det
+			_spotlight_detection_index = i
 	if best.is_empty():
 		discovery_spotlight.visible = false
 		return
@@ -2050,13 +2063,13 @@ func _refresh_discovery_spotlight(vis: Array) -> void:
 	elif cls == "bio":
 		discovery_spotlight_label.text = "★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at %s (%.1f ly · SNR %.1f)%s" % [lbl, dist_ly, best_snr, caution]
 	else:
-		discovery_spotlight_label.text = "◈ ARTIFICIAL SIGNAL DETECTED — %s (%.1f ly · SNR %.1f · %s)" % [lbl, dist_ly, best_snr, str(best.get("channel", ""))]
+		discovery_spotlight_label.text = "◈ POSSIBLE TECHNOLOGY — %s (%.1f ly · SNR %.1f · %s)" % [lbl, dist_ly, best_snr, str(best.get("channel", ""))]
 	discovery_spotlight.visible = mode == "sky_survey"
 
 
 func focus_spotlight_on_chart() -> Dictionary:
-	if not _spotlight_star_id.is_empty():
-		select_sky_detection(_spotlight_star_id)
+	if _spotlight_detection_index < 0 or not select_sky_detection(_spotlight_detection_index):
+		return {}
 	return examine_selected_on_chart()
 
 

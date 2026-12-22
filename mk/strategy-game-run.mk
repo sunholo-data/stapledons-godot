@@ -21,11 +21,15 @@ strategy-game-run: import strategy-runs-viewer-check ## AC8: run 3-leg headless 
 	@$(SCRIPT_GATE) strategy-game-run $(SCRATCH)/strategy-game-run.log 600 '^strategy-game-bot-test: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_strategy_game_bot.gd -- --out=$(BOT_RUN_OUT)
 	@set -e; \
 	  arch=$$(uname -m); case "$$arch" in aarch64) arch=arm64;; amd64) arch=x86_64;; esac; \
-	  $(AILANG) run --quiet --bytecode --package-dir sim --caps IO --entry main sim/ship.ail < $(BOT_RUN_OUT)/session.ndjson > $(BOT_RUN_OUT)/vm_check.ndjson; \
+	  reach_flag=; set -- --caps IO --entry main; \
+	  if test -f data/starmap/reach_100pc.bin && test -f data/starmap/reach_100pc.json; then \
+	    reach_flag=--with-reach; set -- --caps IO,FS --entry mainReach --args-json '{"bin":"data/starmap/reach_100pc.bin","sidecar":"data/starmap/reach_100pc.json","starsJson":"data/starmap/stars.json"}'; \
+	  fi; \
+	  $(AILANG) run --quiet --bytecode --package-dir sim "$$@" sim/ship.ail < $(BOT_RUN_OUT)/session.ndjson > $(BOT_RUN_OUT)/vm_check.ndjson; \
 	  live_last=$$(jq -r '.final_state_line' $(BOT_RUN_OUT)/live_replay_check.json); \
 	  vm_last=$$(tail -n 1 $(BOT_RUN_OUT)/vm_check.ndjson); \
 	  test -n "$$live_last" && test "$$live_last" = "$$vm_last" || { echo "strategy-game-run: FAIL live SimBridge final state != standalone VM replay"; exit 1; }; \
 	  sha=$$(shasum -a 256 $(BOT_RUN_OUT)/vm_check.ndjson | awk '{print $$1}'); \
 	  echo "$$sha  session.state.ndjson" > $(BOT_RUN_OUT)/session.state.$${arch}.sha256; \
-	  AILANG=$(AILANG) python3 tools/replay.py --sim-only --vm-only --scratch $(SCRATCH)/bot-replay --session $(BOT_RUN_OUT)/session.ndjson; \
+	  AILANG=$(AILANG) python3 tools/replay.py --sim-only --vm-only $$reach_flag --scratch $(SCRATCH)/bot-replay --session $(BOT_RUN_OUT)/session.ndjson; \
 	  echo "strategy-game-run: PASS (3-leg StrategyDock+SimBridge bot, 0 hidden-truth reads, live==VM replay sha256=$$sha)"

@@ -1,0 +1,122 @@
+{
+  "sprint_id": "R3-ARRIVAL-CONTACT",
+  "created": "2026-12-13",
+  "started_at": "2026-12-13T17:58:46Z",
+  "status": "in_progress",
+  "approved": "Mark approved implementation and private --dev after checks on 2026-12-13",
+  "base": "10596284",
+  "branch": "backup/dispatch-review-20261212",
+  "design_doc": "design_docs/planned/r3/arrival-and-contact.md",
+  "sprint_plan": "design_docs/planned/r3/arrival-and-contact-sprint.md",
+  "velocity": {
+    "estimated_total_loc": 3200,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 300,
+    "loc_basis": "Last 7 days include generated files. Use gate and real flight time as checkpoints."
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "sunholo/relativity",
+      "action": "depend",
+      "reason": "Consume existing route calculations."
+    },
+    {
+      "milestone": "M2",
+      "package": "sunholo/worlds",
+      "action": "depend",
+      "reason": "Keep seeded body data and model attributes."
+    },
+    {
+      "milestone": "M3",
+      "package": "sunholo/observe",
+      "action": "depend",
+      "reason": "Use existing observation evidence and contact_network timing."
+    },
+    {
+      "milestone": "M4",
+      "package": "sunholo/observe",
+      "action": "depend",
+      "reason": "Read reported evidence without inferring truth."
+    },
+    {
+      "milestone": "M5",
+      "package": "sunholo/relativity",
+      "action": "depend",
+      "reason": "Retain pinned physics, compare the observed flight clocks."
+    }
+  ],
+  "features": [
+    {
+      "id": "M1",
+      "description": "Reachable course review",
+      "estimated_loc": 430,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Measure actual viewport hit testing at 1280×720 and 1401×757. Preserve host and planet, reachable footer, explicit refusals, delayed review and separate commitment. Run make arrival-course-test voyage-rewrite-boundaries."
+      ],
+      "passes": true,
+      "status": "complete",
+      "notes": "69 real hit and state checks plus 67 boundary checks. Finder duration formats retain fractional ship years. Nav and telescope 64, reason card 109. F6 also transfers focus from the navigation window.",
+      "completed": "2026-12-13T18:57:30Z"
+    },
+    {
+      "id": "M2",
+      "description": "Survey and one consistent body",
+      "estimated_loc": 620,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Run make arrival-survey-test. Show observed facts only, matching lighting, rings and identity, bounded optional artwork and usable offline inspection."
+      ],
+      "passes": true,
+      "status": "complete",
+      "notes": "17 survey cases. Reviewed native sky, live inspector, day side, rings and map at 1401 by 757. AI stub, adapter, strict and local loopback exercise explicit illustration requests and their failure paths.",
+      "completed": "2026-12-13T18:57:30Z"
+    },
+    {
+      "id": "M3",
+      "description": "Authoritative exchange",
+      "estimated_loc": 950,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Run make contact-reply-test strict parity-v2 replay with real 2.23 requests and old sessions. Verify evidence, missing fields, idempotency, due-time visibility, trust and one dispatch."
+      ],
+      "passes": true,
+      "status": "complete",
+      "notes": "2.23 live contact and report, distinct from legacy replay contracts. Interpreter and strict VM agreed. Bridge 62 checks. Forwarding a received plan now verifies the signed message and uses the moving ship’s current location. CI strict, parity and replay gates passed for AILANG 1.0.0 on arm64.",
+      "completed": "2026-12-13T18:57:30Z"
+    },
+    {
+      "id": "M4",
+      "description": "Arrival, action feedback and first reply",
+      "estimated_loc": 850,
+      "dependencies": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "acceptance_criteria": [
+        "Run make arrival-contact-test. Present one survey with next actions, show correct speaker, explicit waiting or refusal and one readable first response. Reopening must preserve the state."
+      ],
+      "passes": true,
+      "status": "complete",
+      "notes": "31 interaction checks. Both catalogue variants flew at 4x. Added station interrupts and a second case for moving before the first answer. A real Proxima → Alpha crossing passed 44 checks including receipt review and the report to Earth.",
+      "completed": "2026-12-13T18:57:30Z"
+    },
+    {
+      "id": "M5",
+      "description": "Playtest and private download",
+      "estimated_loc": 350,
+      "dependencies": [
+        "M4"
+      ],
+      "acceptance_criteria": [
+        "Check make arrival-flight-test ci-fast strategy-guardrails strategy-illumination-check strategy-game-run, real captures, independent review and staged macOS archive before publishing and verifying private --dev."
+      ],
+      "passes": false,
+      "status": "in_progress",
+      "notes": "First staged signed Mac app passed cold start and return to orbit. Round 1 withheld approval after two new live cases. Repeating the checks against the fixes before the second independent review.",
+      "completed": null
+    }
+  ]
+}

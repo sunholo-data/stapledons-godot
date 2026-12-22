@@ -21,7 +21,7 @@ module stapledons/sim/voyage_events
 --   4. Strictly in-world diegetic voice (D-67/D-68): zero fourth-wall words and zero hidden-truth
 --      spoilers in any authored title, narrative, reaction, or choice.
 
-import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution, beatName)
+import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution, beatName, parseDirectorReply)
 import ./town_governance (
   FeaturedVoice, CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
   Generation, GenFounders, GenShipBorn, GenShipNative,
@@ -30,7 +30,7 @@ import ./town_governance (
   initialVoices, guildId, curriculumId
 )
 import ./rng (Rng, SAi, draw, unit53, zeroRng)
-import ./ai (validEntityId)
+import ./ai (validEntityId, Line)
 import std/option (Option, Some, None, getOrElse)
 import std/result (Result, Ok, Err)
 import std/list (map, filter, foldl, length as listLen, nthOr)
@@ -122,7 +122,10 @@ export type EventCooldown = {
   readyShipYear: float
 } deriving (Eq)
 
+export type EchoOrder = { source: string, year: float, recorded: bool, afterReq: int } deriving (Eq)
+
 export type VoyageEventState = {
+  echo: Option[EchoOrder],
   nextSeq: int,
   lastEventShipYear: float,
   cooldowns: [EventCooldown],
@@ -221,6 +224,7 @@ pure func round2(x: float) -> float =
   intToFloat(floatToInt(x * 100.0 + 0.5)) / 100.0
 
 export pure func initialEventState() -> VoyageEventState = {
+  echo: None,
   nextSeq: 1,
   lastEventShipYear: 0.0 - 10.0,
   cooldowns: [],
@@ -494,6 +498,15 @@ pure func reactionLineFor(v: FeaturedVoice, topic: string, curr: TownCurriculum,
       GuildLinguists => "People describe the tone as calm rather than alarming, like a tuning fork held in another room.",
       GuildNavigators => "The harmonic peaked right as our velocity crossed the new astrometric waypoint."
     }
+  else if topic == "read_trace" then
+    if v.guild == GuildLinguists then "Let us compare the watch entry with the sensor clock before we seal it."
+    else "I promised the next watch they could put that sound behind them."
+  else if topic == "reopen_bus" then
+    if v.guild == GuildEngineers then "A short test would tell us if the conduit is still quiet."
+    else "We finally sleep through the change of watch. Please leave it alone."
+  else if topic == "watch_debrief" then
+    if v.guild == GuildEngineers then "The crew deserve to hear exactly what we know."
+    else "It is hard to calm a room when we still cannot explain what happened."
   else if topic == "spire_archive_crosstalk" then
     match v.guild {
       GuildEngineers => "The Archive bus logged a parity echo along the basalt Spire conduit before any fault sensor tripped. We can run a damping pass or leave diagnostics open.",
@@ -1506,8 +1519,8 @@ export pure func pacedEventLibrary() -> [PacedTemplate] = [
     id: "spire_archive_crosstalk",
     category: EvCatSpireArchive,
     eyebrow: "SPIRE · ARCHIVE BUS",
-    title: "Archive Memory Cross-Talk on Basalt Bus",
-    summary: "Engineers caught a brief parity echo along the basalt Spire bus where the Archive cross-referenced a watch entry before any diagnostic sensor fired. You can damp the conduit or leave diagnostics open to inspect the pattern.",
+    title: "Keep listening to the Spire?",
+    summary: "The Archive logged a fault before the instruments detected it. Engineering can quiet the conduit now or keep recording through the next watch.",
     tickerLine: "◇ Archive bus cross-talk · basalt conduit parity echo",
     badgeKind: "spire",
     isModal: true,
@@ -1521,8 +1534,8 @@ export pure func pacedEventLibrary() -> [PacedTemplate] = [
     choices: [
       {
         id: "damp_basalt_conduit",
-        label: "Engage Basalt Conduit Damping",
-        stakesTag: "Steady Instruments · Reassures skeptical Engineers; quiets Spire bus",
+        label: "Damp the conduit",
+        stakesTag: "Steady the watch. Lose this chance to record the echo.",
         moodDelta: 4,
         trustDelta: 6,
         resourceNote: "Applies conservative bus damping",
@@ -1530,20 +1543,11 @@ export pure func pacedEventLibrary() -> [PacedTemplate] = [
       },
       {
         id: "leave_diagnostics_open",
-        label: "Leave Diagnostics Open & Observe",
-        stakesTag: "Deep Inquiry · Gathers rare Archive telemetry; unnerves watch",
+        label: "Keep recording",
+        stakesTag: "Preserve the trace for study. The watch loses confidence.",
         moodDelta: -4,
         trustDelta: -2,
         resourceNote: "Captures full Spire bus trace",
-        followUpAction: ""
-      },
-      {
-        id: "joint_archive_review",
-        label: "Convene Joint Engineer-Linguist Audit",
-        stakesTag: "+Mutual Trust · Transparent review; spends 1 Archive compute shift",
-        moodDelta: 4,
-        trustDelta: 8,
-        resourceNote: "Aligns guild confidence in Archive",
         followUpAction: ""
       }
     ]
@@ -1740,7 +1744,79 @@ pure func instantiatePacedEvent(tpl: PacedTemplate, seqNum: int, ctx: PacingCont
 
 -- Advances the beat-coupled pacing clock. Never triggers while an active modal awaits captain choice,
 -- and enforces beat-dependent minimum spacing so voyages have natural rhythm with zero event spam.
-export pure func stepPacedEvents(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult {
+export pure func stepPacedEvents(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult =
+  stepPacedRecorded(seed, ctx, state, [])
+
+-- The watch can always meet. A technical inquiry needs a steady crew and a living witness.
+export pure func echoCandidates(order: EchoOrder, ctx: PacingContext) -> [string] =
+  if ctx.moodPct < 60 || listLen(livingVoices(ctx.voices)) == 0 then ["watch_debrief"]
+  else [if order.recorded then "read_trace" else "reopen_bus", "watch_debrief"]
+
+-- Keep cached selections distinct across different public orders with the
+-- same occurrence number. The key must fit the 32-character AI wire bound.
+export pure func echoKey(order: EchoOrder) -> string =
+  concat(["echo_", substring(sha256Hex(concat([order.source, "|", formatFixed(order.year, 2),
+    if order.recorded then "|record" else "|damp"])), 0, 24)])
+
+pure func echoPick(order: EchoOrder, allowed: [string], lines: [Line], seed: int) -> string {
+  let fallback = nthOr(allowed, seed % 2, "watch_debrief");
+  let key = echoKey(order);
+  let replies = filter(\l. l.req > order.afterReq && l.entityId == key, lines);
+  match replies {
+    [reply] => match reply.segments {
+      [seg] => {
+        let parsed = parseDirectorReply(seg.text);
+        let clean = trim(seg.text);
+        let exact = clean == parsed.candidateId || clean == concat([parsed.candidateId, " ", parsed.resonanceTag]);
+        if exact && memberStr(parsed.candidateId, allowed) then parsed.candidateId else fallback
+      },
+      _ => fallback
+    },
+    _ => fallback
+  }
+}
+
+pure func echoFollowUp(order: EchoOrder, ctx: PacingContext, state: VoyageEventState, picked: string) -> EventStepResult {
+  let trace = picked == "read_trace";
+  let testBus = picked == "reopen_bus";
+  let title = if trace then "Break the seal on the recording?" else if testBus then "Reopen the conduit?" else "What should the watch hear?";
+  let prior = if order.recorded then "you kept the recorder running. The watch has a trace." else "you damped the conduit. No recording survives.";
+  let question = if trace then "The linguists want to compare the clocks." else if testBus then "Engineering requests a single test pulse." else "The watch asks for a public account.";
+  let summary = concat(["In ship year ", formatFixed(order.year, 2), " ", prior, " ", question]);
+  let investigate: EventChoice = {
+    id: if trace then "study_trace" else if testBus then "test_conduit" else "open_hearing",
+    label: if trace then "Compare the timestamps" else if testBus then "Send one test pulse" else "Hold an open hearing",
+    stakesTag: if trace || testBus then "Obtain a reading. Disturb the watch again." else "Earn trust by sharing the log. Unsettle the watch.",
+    moodDelta: -4, trustDelta: if trace || testBus then -2 else 4,
+    resourceNote: "", followUpAction: ""
+  };
+  let standDown: EventChoice = {
+    id: "close_inquiry", label: "Stand down the watch",
+    stakesTag: "Let the crew rest. Close the inquiry without an answer.",
+    moodDelta: 4, trustDelta: -2, resourceNote: "", followUpAction: ""
+  };
+  let ev: VoyageEvent = {
+    id: concat(["ev_pace_", intToStr(state.nextSeq)]), templateId: picked,
+    stream: StreamPacing, category: EvCatSpireArchive, eyebrow: "SPIRE · NEXT WATCH",
+    title: title, summary: summary, tickerLine: title, badgeKind: "spire", isModal: true,
+    shipYear: round2(ctx.shipYear), starId: ctx.activeStarId,
+    reactions: buildReactions(ctx.voices, [GuildEngineers, GuildLinguists], picked, "curious", ctx.primaryCurriculum, ctx.activeStarId, 2),
+    choices: [investigate, standDown], resolvedChoiceId: "", origin: "authored",
+    model: "authored-canon", promptVersion: "v1", contentSha256: sha256Hex(summary)
+  };
+  { state: { state | echo: None, nextSeq: state.nextSeq + 1, lastEventShipYear: ctx.shipYear,
+      eventLog: takeN(ev :: state.eventLog, 32), activeModal: Some(ev) }, triggered: Some(ev) }
+}
+
+export pure func stepPacedRecorded(seed: int, ctx: PacingContext, state: VoyageEventState, lines: [Line]) -> EventStepResult =
+  match (state.activeModal, state.echo) {
+    (None, Some(order)) =>
+      if ctx.shipYear - order.year < minSpacingForBeat(ctx.beat) then { state: state, triggered: None }
+      else echoFollowUp(order, ctx, state, echoPick(order, echoCandidates(order, ctx), lines, seed)),
+    _ => stepRegularEvents(seed, ctx, state)
+  }
+
+pure func stepRegularEvents(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult {
   match state.activeModal {
     Some(_) => { state: state, triggered: None },
     None => {
@@ -1802,7 +1878,11 @@ export pure func resolveEventChoice(
   match findChoice(ev.choices, choiceId) {
     None => { state: state, resolvedEvent: ev, appliedChoice: None },
     Some(ch) => {
-      let resolved: VoyageEvent = { ev | resolvedChoiceId: ch.id };
+      let finding = if ch.id == "study_trace" then " The timestamp on the watch entry precedes the sensor pulse. Both clocks agree."
+        else if ch.id == "test_conduit" then " The pulse returned once. The earlier echo remains unexplained."
+        else if ch.id == "open_hearing" then " The watch log is now open to the Commons."
+        else if ch.id == "close_inquiry" then " The inquiry is closed." else "";
+      let resolved: VoyageEvent = { ev | resolvedChoiceId: ch.id, summary: concat([ev.summary, finding]) };
       let nextModal = match state.activeModal {
         Some(m) => if m.id == ev.id then None else Some(m),
         None => None
@@ -1810,6 +1890,9 @@ export pure func resolveEventChoice(
       let nextState: VoyageEventState = {
         state |
         activeModal: nextModal,
+        echo: if ev.templateId == "spire_archive_crosstalk" && (ch.id == "leave_diagnostics_open" || ch.id == "damp_basalt_conduit")
+          then Some({ source: ev.id, year: ev.shipYear, recorded: ch.id == "leave_diagnostics_open", afterReq: 0 })
+          else state.echo,
         eventLog: updateEventInLog(state.eventLog, resolved),
         moodAdjustTotal: state.moodAdjustTotal + ch.moodDelta,
         trustAdjustTotal: state.trustAdjustTotal + ch.trustDelta

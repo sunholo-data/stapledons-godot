@@ -70,6 +70,9 @@ var mini_star_map: Control = null
 var panel_window: MovableHudWindow = null
 var _bound_ai_indicator: AiIndicator = null
 var _event_deck_enabled := false
+var _orbital_place: Dictionary = {}
+var _pending_arrival_id := ""
+var _delivered_exchanges: Array = []
 var _event_deck_paused_by_us := false
 var _announced_discoveries: Dictionary = {}
 var _last_pacing_tau := -1.0
@@ -530,7 +533,7 @@ func focus(id: String, mesh_name := "") -> void:
 
 
 ## Step back: the camera eases back to the remembered level and sector view; the panel closes.
-func leave() -> void:
+func leave(keep_call := false) -> void:
 	if command.visible:
 		command.close()
 		return
@@ -541,9 +544,10 @@ func leave() -> void:
 	focused = ""
 	interaction_origin = "station"
 	_cancel_confirm()
-	if id == "crew" and crew_console != null: # stepping back ends a call and disarms (V3)
+	if id == "crew" and crew_console != null:
 		crew_console.armed = ""
-		crew_console.call_id = ""
+		if not keep_call: # an arriving dispatch should not end a conversation
+			crew_console.call_id = ""
 	_close_panel(id)
 	if resource_top_bar != null:
 		resource_top_bar.advance()
@@ -611,6 +615,12 @@ func open_strategy_station(id: String) -> bool:
 		elif id == "contact":
 			var cc := _ensure_contact_console()
 			_sync_contact_voices()
+			_refresh_contact(_civic_sim())
+			if cc.flight != null:
+				if demo.ship_hud != null and demo.ship_hud.has_card("arrival"):
+					demo.dismiss_arrival()
+				cc.flight.viewing_log = false
+				cc.flight._render()
 			cc.open_panel()
 	else:
 		if id == "comms":
@@ -1522,35 +1532,163 @@ func _forward_town_policy_to_sim(change: Dictionary) -> void:
 			sb.civic_festival(str(change.get("ritual", "founding_day")))
 
 
+func _refresh_contact(sb: SimBridge) -> void:
+	if contact_console == null or sb == null:
+		return
+	var current: Dictionary = sb.civic.get("contact",{})
+	if not current.has("transmission_seq"):
+		return
+	var voices: Array = sb.civic.get("town",{}).get("voices",[])
+	contact_console.present_flight(_orbital_place,current,voices)
+	var panel := contact_console.flight
+	panel.submitted = sb.contact_order_pending
+	var holds: Array = sb.crew.get("holds",[])
+	panel.hold_reason = ""
+	if not holds.is_empty():
+		panel.hold_reason = "%s %s" % [holds[0].name, holds[0].line]
+	if not panel.resolve_hold.is_connected(_open_contact_hold):
+		panel.resolve_hold.connect(_open_contact_hold)
+	panel.inbox_button.visible = _event_deck_enabled and voyage_event_deck != null and voyage_event_deck.has_dispatches()
+	panel._render()
+
+
+func _open_contact_hold() -> void:
+	var sb := _civic_sim()
+	if sb == null:
+		return
+	var holds: Array = sb.crew.get("holds",[])
+	if holds.is_empty():
+		_refresh_contact(sb)
+		return
+	if open_strategy_station("crew") and crew_console != null:
+		crew_console.press("call:"+str(holds[0].actor))
+
+
 func _forward_contact_action_to_sim(act: Dictionary) -> void:
 	var sb := _civic_sim()
-	if sb == null or contact_console == null:
+	if contact_console == null:
 		return
-	var kind := str(act.get("kind", ""))
-	var host := str(act.get("target", contact_console.target_star_id))
-	if host.is_empty():
-		host = "sol_orbit"
+	var kind := str(act.get("kind",""))
+	if kind == "inspect_body_closeup":
+		return
+	if sb == null:
+		contact_console.flight_failed("Ship link unavailable")
+		return
+	var info: Dictionary = sb.civic.get("contact",{})
+	var host := str(act.get("target", ""))
+	var live := contact_console.flight != null
+	if sb.contact_order_pending:
+		return
+	var ok := false
+	var feedback := ""
+	var order := {}
+	var duration := 0.0
 	match kind:
 		"beam_earth":
-			var payload := "alien_gr_science"
-			if contact_console.picked_payloads is Dictionary:
-				if bool(contact_console.picked_payloads.get("star_map", false)):
-					payload = "habitable_maps_and_drives"
-				elif bool(contact_console.picked_payloads.get("earth_threat_warning", false)):
-					payload = "archive_warning_hope"
-				elif bool(contact_console.picked_payloads.get("relay_sol_aid", false)):
-					payload = "megastructure_physics"
-				elif bool(contact_console.picked_payloads.get("town_philosophy", false)):
-					payload = "biosphere_second_genesis"
-			sb.civic_beam_earth(payload)
+			if live and not host.is_empty():
+				order = SimBridge.civic_contact_action_intent(host,"beam_exchange",str(act.get("tx_id","")))
 		"decode_assign":
-			sb.civic_contact_action(host, "decode", "deep")
-		"biosphere_study":
-			sb.civic_contact_action(host, "decode", "biosphere")
-		"pretech_action":
-			sb.civic_contact_action(host, "stance", str(act.get("mode", "witness")))
+			if live and host == info.get("carrier_host_id") and not host.is_empty():
+				order = SimBridge.civic_contact_action_intent(host,"decode","deep")
+				duration = float(info.get("decode_dtau",0.0))
+				feedback = "Linguists completed %d days of work." % int(info.get("decode_days",0))
 		"compose_send":
-			sb.civic_contact_action(host, "stance", "share_map")
+			var ids: Array = act.get("payload_ids",[])
+			if live and ids.size() == 1 and not host.is_empty():
+				order = SimBridge.compose_contact_intent(host,str(act.get("body_id","")),
+					str(act.get("tx_id","")),str(ids[0]),str(act.get("speaker_id","")),bool(act.get("hedged",false)))
+		"wait_for_reply":
+			if live and not host.is_empty():
+				order = SimBridge.civic_contact_action_intent(host,"wait_for_reply",str(act.get("tx_id","")))
+	if not live:
+		return
+	if not order.is_empty() and sb.begin_contact_order(order,duration):
+		var result := SimBridge.DRAIN_LATE
+		while result == SimBridge.DRAIN_LATE:
+			await demo.get_tree().process_frame
+			if not is_instance_valid(demo) or sb != _civic_sim():
+				return
+			result = sb.poll_contact_order()
+		ok = result == SimBridge.DRAIN_OK
+	_refresh_contact(sb)
+	var refused := sb.caller_refused()
+	if not ok:
+		contact_console.flight_failed(sb.last_error if not sb.last_error.is_empty() else "Channel unavailable")
+	elif not refused.is_empty():
+		contact_console.flight_failed(str(refused[0].get("reason","Order refused")))
+	else:
+		contact_console.flight.report(feedback)
+		if demo.journey_map != null:
+			demo.journey_map.refresh()
+		demo._apply_journey_world()
+		_sync_event_deck_visibility()
+
+
+## Give a dispatch the keyboard as well as a visible card. A chart has its
+## own child window, so rendering a card above the station alone is insufficient.
+func _focus_dispatch() -> void:
+	if demo.sky_only:
+		demo.toggle_sky_only()
+	if demo.body_closeup_open():
+		demo.close_body_closeup()
+	if command != null and command.visible:
+		command.close()
+	if not focused.is_empty():
+		leave(true)
+	if demo.navigation_window != null and demo.navigation_window.visible:
+		demo.close_navigation()
+	voyage_event_deck.station_open = false
+
+
+func dispatch_shortcut(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.is_command_or_control_pressed():
+		return false
+	if event.keycode != KEY_F6 and event.physical_keycode != KEY_F6:
+		return false
+	if not strategy_mode or not _event_deck_enabled or voyage_event_deck == null or not voyage_event_deck.has_dispatches():
+		return false
+	if demo.crossing_review != null and demo.crossing_review.visible:
+		return false
+	_open_contact_inbox()
+	return true
+
+
+func _open_contact_inbox() -> void:
+	if voyage_event_deck == null or not voyage_event_deck.has_dispatches():
+		return
+	_focus_dispatch()
+	_sync_event_deck_visibility()
+	if not voyage_event_deck.is_card_open() and not voyage_event_deck.open_pending_alert():
+		voyage_event_deck.open_dispatch(str(voyage_event_deck._ordered_dispatches()[0].id))
+	if voyage_event_deck._orbital_brief():
+		voyage_event_deck.complete_stream()
+	_sync_event_deck_visibility()
+
+func _show_contact_receipts(sb: SimBridge) -> void:
+	if sb == null or voyage_event_deck == null:
+		return
+	var state: Dictionary = sb.civic.get("contact",{})
+	var exchanges: Array = state.get("exchanges",[])
+	if exchanges.is_empty() or is_same(exchanges,_delivered_exchanges):
+		return
+	var pending := false
+	for packet: Dictionary in exchanges:
+		if str(packet.get("event_json","")).is_empty() or voyage_event_deck.has_contact_reply(packet):
+			continue
+		if packet.get("first_contact",false):
+			if voyage_event_deck.is_card_open():
+				pending = true
+				continue
+			_focus_dispatch()
+		if voyage_event_deck.accept_contact_reply(packet):
+			var bp := str(packet.get("blueprint_id",""))
+			var reg: Dictionary = sb.civic.get("town",{}).get("blueprints",{})
+			if not bp.is_empty() and bp in reg.get("discovered",[]) and bp not in reg.get("fabricated",[]):
+				_ensure_town_council().apply_blueprint_registry(reg)
+				notify_prologue("blueprint_discovered")
+			_refresh_contact(sb)
+	if not pending:
+		_delivered_exchanges = exchanges
 
 
 func _ensure_town_council() -> TownCouncilPanel:
@@ -1576,6 +1714,7 @@ func _ensure_contact_console() -> ContactConsole:
 		contact_console.closed.connect(func() -> void:
 			if focused == "contact": leave())
 		contact_console.contact_action.connect(_forward_contact_action_to_sim)
+		contact_console.inbox_requested.connect(_open_contact_inbox)
 		contact_console.blueprint_discovered.connect(func(bp: Dictionary) -> void:
 			_ensure_town_council().add_discovered_blueprint(bp)
 			notify_prologue("blueprint_discovered"))
@@ -1613,6 +1752,7 @@ func _on_blueprint_fabricated(bp_id: String) -> void:
 				if str(bp.get("id", "")) == bp_id:
 					bp_title = str(bp.get("name", bp_id))
 					break
+		voyage_event_deck.sync_civic(sb)
 		voyage_event_deck.announce_blueprint_completed(bp_id, bp_title, _event_deck_context())
 		_sync_event_deck_visibility()
 	if contact_console != null:
@@ -1744,6 +1884,10 @@ func _on_observation_open_map(ref: Dictionary) -> void:
 		return
 	if focused != "navigation":
 		open_strategy_station("navigation")
+	# The chart's own plot handler already selected the precise host and body.
+	# A second star-only focus here would silently change that selection.
+	if bool(ref.get("plot_course", false)):
+		return
 	if demo.journey_map != null:
 		var kind := str(ref.get("kind", ""))
 		if kind == "catalogue":
@@ -1797,12 +1941,39 @@ func _sync_event_deck_visibility() -> void:
 	if not _event_deck_enabled or not strategy_mode or demo == null or not demo.is_inside_tree():
 		voyage_event_deck.visible = false
 		return
-	if demo.sky_only or (demo.benchmark != null and demo.benchmark.running) or (command != null and command.visible) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
+	if (demo.benchmark != null and demo.benchmark.running) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
+		voyage_event_deck.visible = false
+		return
+	voyage_event_deck.station_open = not focused.is_empty() or (demo.navigation_window != null and demo.navigation_window.visible)
+	var session := _civic_sim()
+	voyage_event_deck.sync_civic(session)
+	if not _pending_arrival_id.is_empty() and not voyage_event_deck.is_card_open():
+		var id := _pending_arrival_id
+		_pending_arrival_id = ""
+		_focus_dispatch()
+		if voyage_event_deck.open_dispatch(id):
+			voyage_event_deck.complete_stream()
+			demo.dismiss_arrival()
+	_show_contact_receipts(session)
+	if demo.sky_only or (command != null and command.visible):
+		voyage_event_deck.visible = false
+		return
+	if voyage_event_deck.station_open and voyage_event_deck.is_card_open() and voyage_event_deck.get_active_event().has("order_id"):
+		voyage_event_deck.dismiss_card()
+	if voyage_event_deck.station_open and not voyage_event_deck.is_card_open():
 		voyage_event_deck.visible = false
 		return
 	var has_alert := voyage_event_deck.has_method("is_alert_active") and bool(voyage_event_deck.call("is_alert_active"))
-	var has_content := voyage_event_deck.is_card_open() or has_alert or not voyage_event_deck.get_event_log().is_empty()
+	var has_content := voyage_event_deck.is_card_open() or has_alert or voyage_event_deck.has_dispatches()
 	voyage_event_deck.visible = has_content
+
+
+func orbital_brief_open() -> bool:
+	return voyage_event_deck != null and voyage_event_deck.visible and voyage_event_deck.is_card_open() and voyage_event_deck._orbital_brief()
+
+
+func reading_survey() -> bool:
+	return orbital_brief_open() or (focused == "contact" and contact_console != null and contact_console.flight != null and contact_console.flight.is_visible_in_tree())
 
 
 func _on_event_deck_pause_requested(want_pause: bool) -> void:
@@ -1825,17 +1996,11 @@ func _on_event_deck_pause_requested(want_pause: bool) -> void:
 			demo.toggle_tour_pause()
 
 
-func _on_event_deck_choice_selected(event_id: String, choice_id: String, follow_up_action: String) -> void:
-	var sb := _civic_sim()
-	if sb != null and not event_id.is_empty() and not choice_id.is_empty():
-		var events_sec: Variant = sb.civic.get("events", null)
-		if not (events_sec is Dictionary) and sb.world is Dictionary:
-			events_sec = (sb.world as Dictionary).get("civic", {}).get("events", null)
-		var active_modal: Variant = (events_sec as Dictionary).get("active_modal", null) if events_sec is Dictionary else null
-		if active_modal is Dictionary and str((active_modal as Dictionary).get("id", "")) == event_id:
-			sb.civic_event_choice(event_id, choice_id)
+func _on_event_deck_choice_selected(_event_id: String, _choice_id: String, follow_up_action: String) -> void:
 	_sync_event_deck_visibility()
 	var act := follow_up_action.strip_edges()
+	if _choice_id == "begin_orbital_survey" and act == "focus_star:"+str(_orbital_place.get("star_id","")):
+		act = "open_contact"
 	if not act.is_empty():
 		if act.begins_with("focus_star:"):
 			var star_id := act.trim_prefix("focus_star:").strip_edges()
@@ -1853,7 +2018,11 @@ func _on_event_deck_choice_selected(event_id: String, choice_id: String, follow_
 				"open_town":
 					open_strategy_station("town")
 				"open_contact":
-					open_strategy_station("contact")
+					if open_strategy_station("contact") and _choice_id == "read_exchange" and contact_console.flight != null:
+						for entry in voyage_event_deck.get_event_log():
+							if entry.id == _event_id and entry.get("template_id") in ["first_contact_reply","contact_follow_up"]:
+								contact_console.flight.review_exchange(entry)
+								break
 				"beam_earth", "open_comms":
 					open_strategy_station("comms")
 				"open_crew":
@@ -1903,27 +2072,34 @@ func _handle_non_sol_arrival() -> void:
 		return
 	if star_id.is_empty():
 		star_id = str(last_chart_handoff.get("star_id", star_name))
-	var orbital_regime := "technological"
-	var handoff_ch := str(last_chart_handoff.get("channel", "")).to_lower()
-	if handoff_ch.contains("o2") or handoff_ch.contains("bio") or handoff_ch.contains("red_edge"):
-		orbital_regime = "biosphere"
-	elif handoff_ch.contains("pretech"):
-		orbital_regime = "pretech"
-	elif handoff_ch.contains("remnant") or handoff_ch.contains("ecocide"):
-		orbital_regime = "remnant"
-	var is_bh_arrival := low_name.begins_with("gaia bh") or low_id.begins_with("dr4:") or str(last_chart_handoff.get("kind", "")).to_lower() == "dormant_bh"
+	var sb := _civic_sim()
+	var contact: Dictionary = sb.civic.get("contact",{}) if sb != null else {}
+	var actual_host := str(contact.get("survey_host_id",""))
+	var is_bh_arrival: bool = low_name.begins_with("gaia bh") or low_id.begins_with("dr4:") or (last_chart_handoff.get("star_id") == star_id and last_chart_handoff.get("kind") == "dormant_bh")
 	if is_bh_arrival and demo.has_method("show_dormant_black_hole"):
 		demo.call("show_dormant_black_hole", {"name": star_name, "id": star_id, "distance_ly": dist_ly})
 	var cc := _ensure_contact_console()
-	if cc.has_method("set_orbital_target"):
-		cc.set_orbital_target({
-			"star_id": star_id,
-			"name": star_name,
-			"distance_ly": dist_ly,
-			"orbital_regime": orbital_regime,
-		})
+	if not contact.has("transmission_seq"):
+		# A historical replay has no local receiver. It must not enable a transmission.
+		cc.present_flight({},contact,[])
+		return
+	if not actual_host.is_empty() and actual_host != star_id:
+		return
+	var view: ExoplanetArrivalView = demo.exoplanet_arrival_view
+	_orbital_place = {}
+	if view != null and view.is_active() and view.target_id == star_id:
+		_orbital_place = view.survey.duplicate(true)
+	else:
+		_orbital_place = {"unresolved":true, "is_black_hole":is_bh_arrival}
+	if not plan is Dictionary:
+		plan = {}
+	_orbital_place.merge({"star_id":star_id,"name":star_name,"distance_ly":dist_ly,
+		"ship_years":float(plan.get("ship_years",0.0)), "earth_years":float(plan.get("earth_years",0.0))},true)
+	_refresh_contact(sb)
 	if _event_deck_enabled and voyage_event_deck != null:
-		voyage_event_deck.announce_orbital_arrival(star_id, star_name, orbital_regime, _event_deck_context())
+		voyage_event_deck.sync_civic(sb)
+		var brief := cc.flight.arrival_summary()
+		_pending_arrival_id = voyage_event_deck.describe_orbital_arrival(_orbital_place,brief)
 		_sync_event_deck_visibility()
 
 
@@ -2297,6 +2473,10 @@ func _advance_prologue_hooks(dt: float) -> void:
 			var live_now := bool(demo.live_journey)
 			if live_now and not _prologue_was_live_journey:
 				_prologue_was_live_journey = true
+				_orbital_place = {}
+				_pending_arrival_id = ""
+				if contact_console != null and contact_console.flight != null:
+					_refresh_contact(_civic_sim())
 				notify_prologue("journey_committed")
 			elif not live_now and _prologue_was_live_journey:
 				_prologue_was_live_journey = false
@@ -2318,7 +2498,11 @@ func _advance_prologue_hooks(dt: float) -> void:
 				elif tau > _last_pacing_tau + 0.01:
 					var delta_tau := tau - _last_pacing_tau
 					_last_pacing_tau = tau
-					voyage_event_deck.advance_pacing(delta_tau, _event_deck_context())
+					# Keep library stories in quiet intervals between civic orders.
+					var civic_sim := _civic_sim()
+					var pending: Array = civic_sim.civic.get("events", {}).get("pending", []) if civic_sim != null else []
+					if pending.is_empty():
+						voyage_event_deck.advance_pacing(delta_tau, _event_deck_context())
 	spire_prologue.advance(dt)
 	_sync_event_deck_visibility()
 
@@ -2368,6 +2552,11 @@ func _fit_reading(c: Control) -> void:
 func follow(sim: SimBridge) -> void:
 	if sim != null and not sim.stepped.is_connected(_on_sim_stepped):
 		sim.stepped.connect(_on_sim_stepped)
+		_orbital_place = {}
+		_delivered_exchanges = []
+		_pending_arrival_id = ""
+		if voyage_event_deck != null:
+			voyage_event_deck.reset_contact_log()
 		_reading()
 		legacy_screen.fold(sim.world) # the new game's own entries came before any step
 

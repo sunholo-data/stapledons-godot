@@ -33,6 +33,7 @@ func _cleanup_temp_dir() -> void:
 func _initialize() -> void:
 	_cleanup_temp_dir()
 	test_shipped_library_and_layout()
+	test_order_recovery()
 	test_biosignature_modal_portraits_and_choice()
 	test_technosignature_and_console_ticker_flow()
 	test_living_only_voices_and_deterministic_pacing()
@@ -621,7 +622,7 @@ func test_w13_collapsible_dispatch_pill() -> void:
 		and absf(ticker.custom_minimum_size.x - 228.0) < 1.0
 		and absf(ticker.offset_right - 242.0) < 1.0
 		and absf(ticker.offset_bottom - (-54.0)) < 1.0
-		and title_l != null and title_l.text == "◈ Dispatches (2)"
+		and title_l != null and title_l.text == "Dispatches [F6]" and deck.get_pending_decision_count() == 2
 		and toggle_btn != null and toggle_btn.text == "▴"
 		and rows_box != null and not rows_box.visible
 		and row0 != null)
@@ -679,9 +680,26 @@ func test_w13_collapsible_dispatch_pill() -> void:
 	ke.physical_keycode = KEY_2
 	ke.pressed = true
 	deck._unhandled_input(ke)
+	check("Outstanding orders stay ahead of the resolved one", (deck.find_child("TickerRow_0", true, false) as Button).text.contains("[DECIDE]"))
+	(deck.find_child("NextDispatchPage", true, false) as Button).pressed.emit()
 	check("W14-3 Pressing KEY_2 resolves option [2] directly and marks inbox row resolved",
 		not deck.is_card_open()
 		and picked_ids.size() == 1 and picked_ids[0] == "verify_spectrum"
 		and (deck.find_child("TickerRow_0", true, false) as Button).text.begins_with("✓ "))
 
 	deck.queue_free()
+
+
+func test_order_recovery() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+	var order := {"id":"old", "ticker_line":"Repair the relay", "choices":[{"id":"repair", "label":"Repair", "stakes_tag":"Use reserves"}]}
+	deck.push_event_dict(order)
+	deck.open_dispatch("old")
+	deck.dismiss_card()
+	for i in 9:
+		deck.push_event_dict({"id":"news_%d" % i, "title":"News"})
+	deck.set_ticker_expanded(true)
+	var row := deck.find_child("TickerRow_0", true, false) as Button
+	check("A deferred order survives nine newer reports", row != null and row.text.contains("Repair the relay"))
+	deck.free()

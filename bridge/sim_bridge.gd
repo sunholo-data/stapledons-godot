@@ -85,11 +85,14 @@ const REACH_MINOR := 20
 ## town governance, blueprint fabrication, two-way Earth R&D beam, galactic contact network, and
 ## beat-coupled voyage events) plus additive `civic_*` intents, delta-memoized.
 const CIVIC_MINOR := 21
+## 2.22 is reserved. The 2.23 live receiver and transmission receipts use
+## the Wave 16 civic protocol. Older replays keep their negotiated behaviour.
+const CHARTER_MINOR := 23
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 21
+const SESSION_MINOR := 23
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -109,6 +112,18 @@ var last_line := ""
 ## Frame check (B): wall time the main thread spends in send(), cumulative, for FrameCheck to sample.
 var send_count := 0
 var send_ms_total := 0.0
+## Optional local timing sink. Keep all request and reply contents private.
+var trace_reply := Callable():
+	set(value):
+		trace_reply = value
+		_trace_sent = -1
+		_trace_queued_at = -1
+var _trace_sent := -1
+var _trace_queued_at := -1
+var _trace_queue_us := -1
+var _trace_intents := 0
+var _trace_bytes := 0
+var _trace_parse_us := 0
 ## The sim's hello reply (proto, sim, relativity, rng).
 var hello_reply: Dictionary = {}
 ## `refused` and `events` of the last accepted input.
@@ -165,6 +180,7 @@ var reach: Dictionary = {}
 ## 2.21: the `civic` section (`town`, `contact`, `events`); {} below 2.21 or in black-hole mode.
 var civic: Dictionary = {}
 var _line_bytes := PackedByteArray()
+var _line_scan_at := 0
 ## R1-SHIP-UI record seam (record only; nothing sent changes): with record_sent on, every
 ## send() appends {tick, source, intents} to sent_log. `source` says who originated the
 ## line: "player" (a captain's console choice), "tour" (the guided itinerary's own legs,
@@ -210,7 +226,8 @@ func start() -> bool:
 		_record = FileAccess.open(record_path, FileAccess.WRITE)
 		if _record == null:
 			push_error("cannot record to %s" % record_path)
-	return hello(started + bootstrap_budget_ms(OS.has_feature("template"), not launch_override.is_empty()))
+	var budget := bootstrap_budget_ms(OS.has_feature("template"), not launch_override.is_empty(), launch.get("cold", false))
+	return hello(started + budget)
 
 
 ## The loading jump (ui/loading_jump.gd) starts the sim a title route will ask for on a
@@ -264,17 +281,20 @@ func _adopt_warm() -> bool:
 	state = w.state
 	last_line = w.last_line
 	_line_bytes = w._line_bytes
+	_line_scan_at = w._line_scan_at
 	w._pid = -1 # the child is this bridge's now
 	w._pipe = null
 	w._stderr = null
 	return true
 
 
-## Normal source has no compiled cache on first launch. A measured cold compile
-## exceeded 9 s; allow 30 s for normal source/exported bootstrap. Explicit fixture
-## launches retain 5 s; new_game/input deadlines and child cleanup are unchanged.
-static func bootstrap_budget_ms(exported: bool, overridden: bool) -> int:
-	return 5000 if overridden else 30000
+## An unpacked v1.0.0 runtime took 41.2 s to compile on a loaded Studio,
+## 8.8 s cached. Only an uncached export gets extra time for the first hello.
+## This does not extend new_game or input deadlines.
+static func bootstrap_budget_ms(exported: bool, overridden: bool, cold := false) -> int:
+	if overridden:
+		return 5000
+	return 75000 if exported and cold else 30000
 
 
 ## Send `hello` and accept only an integer protocol major of 2.
@@ -308,10 +328,18 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	if not archive_rows.is_empty():
 		msg["archive"] = archive_rows
 	drain() # a heartbeat still in flight answers first; then the new game replaces the world
+	if _pid < 0:
+		return false
 	_write(encode(msg))
 	var ng_timeout := 10000 if (want_minor >= REACH_MINOR and launch_override.is_empty()) else 2000
 	if not _read_state(Time.get_ticks_msec() + ng_timeout, "step_timeout"):
 		return false
+	return _accept_initial(seed)
+
+
+## Shared with the offline playback control. A recording starts with the same
+## full-state validation as the process-backed session.
+func _accept_initial(seed: int) -> bool:
 	if state.get("type") != "state":
 		return _fail("bad_response")
 	if state.get("status") != "ok":
@@ -343,8 +371,9 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 ## returns false with the sim's reason in `last_error`; the child keeps
 ## running. Nothing is sent before new_game has been answered.
 func send(intents: Array, dtau: float, pipelined_ok := false) -> bool:
+	var drained := drain() # drain() accounts for its own time, including on failure.
 	var t0 := Time.get_ticks_usec()
-	var ok := drain() and _send(intents, dtau, pipelined_ok)
+	var ok := drained and _send(intents, dtau, pipelined_ok)
 	send_count += 1
 	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
 	return ok
@@ -360,6 +389,30 @@ func send(intents: Array, dtau: float, pipelined_ok := false) -> bool:
 ## one tick in flight until drained.
 var pipelined := false
 var _inflight := -1
+var _inflight_at := 0
+var _inflight_progress_at := -1
+## A full linguist shift advances sixty days of crew activity. Keep its one
+## transaction on the wire and poll while rendering. Ordinary ticks and
+## timeouts keep their existing budgets. Queued work belongs to the next tick.
+const CONTACT_ORDER_TIMEOUT_MS := 30000
+var contact_order_pending := false
+
+## O3 (row 7av, D-172 C): bounded reply work at the existing tick boundaries.
+const DRAIN_OK := 1
+const DRAIN_LATE := 0
+const DRAIN_FAIL := -1
+const STEP_LATE_AFTER_MS := 2000
+const POLL_PASS_BYTES := 192 * 1024
+const POLL_RETRY_US := 2000
+const REPLY_COMPLETION_US := 50000
+const TICK_BOUNDARY_MS := 50
+var late_skips := 0
+## Nominal 1× tick duration summed across misses. This counts 50 ms slots
+## even at 4×. Measure wall delay using receipt timestamps instead.
+var late_ms_total := 0
+## Local R0 comparison only. Keep the pre-O3 blocking heartbeat policy
+## selectable without changing protocol, session content or installed app.
+var blocking_control := OS.get_cmdline_user_args().has("--voyage-control")
 
 
 func in_flight() -> bool:
@@ -369,14 +422,79 @@ func in_flight() -> bool:
 ## Take the in-flight tick's reply, waiting for it if the sim has not finished. True when nothing
 ## is in flight or the reply was applied.
 func drain() -> bool:
+	if contact_order_pending:
+		return false
 	if _inflight < 0:
 		return true
+	var now := Time.get_ticks_msec()
+	var deadline := _inflight_at + STEP_LATE_AFTER_MS
+	# A pause or a suspended window can outlast the deadline while a complete
+	# reply is waiting in the pipe. Use the same bounded final read as drain_tick.
+	if now >= deadline:
+		return _poll_inflight() == DRAIN_OK
 	var tick := _inflight
 	_inflight = -1
+	_inflight_progress_at = -1
 	var t0 := Time.get_ticks_usec()
-	var ok := _read_state(Time.get_ticks_msec() + 2000, "step_timeout") and _finish(tick)
+	var ok := _read_state(deadline, "step_timeout") and _finish(tick)
 	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
 	return ok
+
+
+func drain_tick() -> int:
+	if contact_order_pending:
+		return DRAIN_LATE
+	if _inflight < 0:
+		return DRAIN_OK
+	if blocking_control:
+		return DRAIN_OK if drain() else DRAIN_FAIL
+	return _poll_inflight()
+
+
+func begin_contact_order(order: Dictionary, dtau: float) -> bool:
+	if order.get("k") != "civic_contact_action" or contact_order_pending or not drain():
+		return false
+	contact_order_pending = true
+	if not _send([order],dtau,true):
+		contact_order_pending = false
+		return false
+	send_count += 1
+	return true
+
+
+func poll_contact_order() -> int:
+	if not contact_order_pending or _inflight < 0:
+		return DRAIN_FAIL
+	var result := _poll_inflight(CONTACT_ORDER_TIMEOUT_MS)
+	if result != DRAIN_LATE:
+		contact_order_pending = false
+	return result
+
+
+func _poll_inflight(budget_ms := STEP_LATE_AFTER_MS) -> int:
+	var t0 := Time.get_ticks_usec()
+	var deadline_us := (_inflight_at + budget_ms) * 1000
+	var expired := t0 >= deadline_us
+	var poll_until := t0 + POLL_RETRY_US
+	if not expired:
+		poll_until = mini(poll_until, deadline_us)
+	var r := poll_reply(POLL_PASS_BYTES, poll_until)
+	if r.status == REPLY_PENDING:
+		var can_skip := not expired
+		if can_skip:
+			send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
+			if not contact_order_pending:
+				late_skips += 1
+				late_ms_total += TICK_BOUNDARY_MS
+			return DRAIN_LATE
+		if r.new_bytes > 0:
+			r = complete_reply(POLL_PASS_BYTES, t0 + REPLY_COMPLETION_US)
+	var tick := _inflight
+	_inflight = -1
+	_inflight_progress_at = -1
+	var ok := _accept_reply(r.status, "step_timeout") and _finish(tick)
+	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
+	return DRAIN_OK if ok else DRAIN_FAIL
 
 
 func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
@@ -388,22 +506,31 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 	var tick := int(world["tick"]) + 1
 	relay_intents = []
 	queued_from = intents.size()
-	last_queued = queued
-	if not queued.is_empty():
+	last_queued = [] if contact_order_pending else queued
+	if not contact_order_pending and not queued.is_empty():
 		intents = intents + queued
 		queued = []
 	relay_from = intents.size()
-	if ai_relay != null:
+	if ai_relay != null and not contact_order_pending:
 		relay_intents = ai_relay.take_intents()
 		intents = intents + relay_intents
 	var source := intent_source if not intent_source.is_empty() else ("tick" if intents.is_empty() else "player")
 	intent_source = ""
 	if record_sent:
 		sent_log.append({"tick": tick, "source": source, "intents": intents.duplicate(true)})
-	_write(encode({"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": intents}))
-	if pipelined and pipelined_ok and intents.is_empty():
+	var line := encode({"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": intents})
+	if trace_reply.is_valid():
+		_trace_intents = intents.size()
+		_trace_sent = Time.get_ticks_usec()
+		_trace_queue_us = _trace_sent - _trace_queued_at if _trace_queued_at >= 0 and not last_queued.is_empty() else -1
+		_trace_queued_at = -1
+	if contact_order_pending or (pipelined and pipelined_ok and intents.is_empty()):
 		_inflight = tick
+		_inflight_progress_at = -1
+		_inflight_at = Time.get_ticks_msec()
+		_write(line)
 		return true
+	_write(line)
 	if not _read_state(Time.get_ticks_msec() + 2000, "step_timeout"):
 		return false
 	return _finish(tick)
@@ -411,6 +538,7 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 
 ## Apply a tick's reply (the state line already read into `state`).
 func _finish(tick: int) -> bool:
+	var apply_started := Time.get_ticks_usec() if trace_reply.is_valid() else 0
 	if state.get("type") != "state" or typeof(state.get("changes")) != TYPE_DICTIONARY:
 		return _fail("bad_response")
 	if state.get("status") != "ok":
@@ -432,8 +560,14 @@ func _finish(tick: int) -> bool:
 	world["status"] = "ok"
 	last_refused = state.get("refused", [])
 	last_events = state.get("events", [])
+	if trace_reply.is_valid() and _trace_sent >= 0:
+		var applied := Time.get_ticks_usec()
+		trace_reply.call(tick, _trace_intents, _trace_sent, applied, _trace_bytes, _trace_parse_us, applied - apply_started, _trace_queue_us)
+		_trace_sent = -1
 	if ai_relay != null:
 		ai_relay.on_events(last_events)
+		if ai_relay.has_method("on_refused") and not last_refused.is_empty():
+			ai_relay.call("on_refused", last_refused, relay_intents, relay_from)
 	stepped.emit(last_events)
 	return true
 
@@ -523,7 +657,7 @@ func _launch_plan() -> Dictionary:
 		return {}
 	var args := PackedStringArray(["HOME=" + root.path_join("home")])
 	args.append_array(_run_args(root.path_join("runtime/bin/ailang"), root.path_join("sim")))
-	return {"bin": "/usr/bin/env", "args": args}
+	return {"bin": "/usr/bin/env", "args": args, "cold": not DirAccess.dir_exists_absolute(root.path_join("sim/.ailang/cache"))}
 
 
 ## Runtime cache identity includes simulation source and dependency pins. A new
@@ -587,29 +721,103 @@ static func _copy_tree(src: String, dst: String) -> bool:
 	return true
 
 
+enum { REPLY_PENDING, REPLY_READY, REPLY_EOF, REPLY_BAD }
+
+class ReplyPass:
+	var status := REPLY_PENDING
+	var new_bytes := 0
+	var empty := false
+
+
 func _read_state(deadline: int, timeout_code: String) -> bool:
-	while Time.get_ticks_msec() < deadline:
-		var end := _line_bytes.find(10)
-		if end < 0:
-			var chunk := _pipe.get_buffer(4096)
+	var until := deadline * 1000
+	while Time.get_ticks_usec() < until:
+		var r := complete_reply(POLL_PASS_BYTES, until)
+		if r.status != REPLY_PENDING:
+			return _accept_reply(r.status, timeout_code)
+	return _accept_reply(REPLY_PENDING, timeout_code)
+
+
+func _accept_reply(status: int, timeout_code: String) -> bool:
+	match status:
+		REPLY_READY: return true
+		REPLY_EOF: return _fail("child_eof")
+		REPLY_BAD: return _fail("bad_response")
+		_: return _fail(timeout_code)
+
+
+func poll_reply(allowance: int, until: int) -> ReplyPass:
+	return _consume_reply(allowance, until, false)
+
+
+func complete_reply(allowance: int, until: int) -> ReplyPass:
+	return _consume_reply(allowance, until, true)
+
+
+func _consume_reply(allowance: int, until: int, wait_on_empty: bool) -> ReplyPass:
+	var r := ReplyPass.new()
+	while allowance > 0 and Time.get_ticks_usec() < until:
+		if _line_scan_at < _line_bytes.size():
+			var scan_end := mini(_line_bytes.size(), _line_scan_at + allowance)
+			var end := -1
+			if scan_end == _line_bytes.size():
+				end = _line_bytes.find(10, _line_scan_at)
+			else:
+				for i in range(_line_scan_at, scan_end):
+					if _line_bytes[i] == 10:
+						end = i
+						break
+			var next := end + 1 if end >= 0 else scan_end
+			allowance -= next - _line_scan_at
+			_line_scan_at = next
+			if end >= 0:
+				r.status = _parse_reply_line(end)
+				if r.status != REPLY_PENDING:
+					return r
+			continue
+		var size := mini(4096, allowance)
+		var chunk := _pipe.get_buffer(size)
+		if chunk.is_empty() and not _child_running():
+			# The child may have flushed and exited after the empty read.
+			chunk = _pipe.get_buffer(size)
 			if chunk.is_empty():
-				if not OS.is_process_running(_pid):
-					return _fail("child_eof")
-				OS.delay_msec(2)
-				continue
+				r.status = REPLY_EOF
+				return r
+		if not chunk.is_empty():
 			_line_bytes.append_array(chunk)
-			continue
-		var line := _line_bytes.slice(0, end).get_string_from_utf8().strip_edges()
-		_line_bytes = _line_bytes.slice(end + 1)
-		if not line.begins_with("{"):
-			continue
-		var parsed = JSON.parse_string(line)
-		if typeof(parsed) != TYPE_DICTIONARY:
-			return _fail("bad_response")
-		state = parsed
-		last_line = line
-		return true
-	return _fail(timeout_code)
+			r.new_bytes += chunk.size()
+			allowance -= chunk.size()
+			if _inflight >= 0:
+				_inflight_progress_at = Time.get_ticks_usec()
+		elif wait_on_empty:
+			OS.delay_usec(clampi(until - Time.get_ticks_usec(), 0, POLL_RETRY_US))
+		elif r.new_bytes == 0:
+			r.empty = true
+			break
+	return r
+
+## Row 7bk: the liveness check of the dying-child re-read, overridable so the late-reply test can
+## land a child's final flush and exit between the empty read and this check (judge mutation M3).
+func _child_running() -> bool:
+	return OS.is_process_running(_pid)
+
+
+func _parse_reply_line(end: int) -> int:
+	var parse_started := Time.get_ticks_usec() if trace_reply.is_valid() else 0
+	var line := _line_bytes.slice(0, end).get_string_from_utf8().strip_edges()
+	_line_bytes = _line_bytes.slice(end + 1)
+	_line_scan_at = 0
+	if not line.begins_with("{"):
+		return REPLY_PENDING
+	var parsed = JSON.parse_string(line)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return REPLY_BAD
+	state = parsed
+	last_line = line
+	if trace_reply.is_valid():
+		_trace_bytes = end + 1
+		_trace_parse_us = Time.get_ticks_usec() - parse_started
+	return REPLY_READY
 
 # ------------------------------------------------------------ 2.3 system (M5.1b)
 # Parse-only: the sim computed every number; this checks the shape and keeps it.
@@ -812,6 +1020,13 @@ static func civic_fabricate_intent(blueprint_id: String) -> Dictionary:
 static func civic_beam_earth_intent(payload_id: String) -> Dictionary:
 	return {"k": "civic_beam_earth", "payload_id": payload_id}
 
+static func compose_contact_intent(host_id: String, body_id: String, tx_id: String, payload_id: String, speaker_id: String, hedged: bool) -> Dictionary:
+	return {
+		"k":"civic_contact_action", "action":"compose_send", "host_id":host_id, "body_id":body_id,
+		"tx_id":tx_id, "payload_ids":[payload_id], "speaker_id":speaker_id, "hedged":hedged,
+	}
+
+
 static func civic_contact_action_intent(host_id: String, action: String, arg: String = "") -> Dictionary:
 	return {"k": "civic_contact_action", "host_id": host_id, "action": action, "arg": arg}
 
@@ -845,6 +1060,8 @@ func civic_event_choice(event_id: String, choice_id: String, dtau: float = 0.0) 
 
 ## R2-CREW C6: queue intents for the next tick (after the caller's own, before the relay's).
 func queue(list: Array) -> void:
+	if trace_reply.is_valid() and queued.is_empty() and not list.is_empty():
+		_trace_queued_at = Time.get_ticks_usec()
 	queued.append_array(list)
 
 
@@ -938,6 +1155,11 @@ func _cleanup() -> void:
 		OS.kill(_pid)
 	_pid = -1
 	_game = false
+	contact_order_pending = false
+	_inflight = -1
+	_inflight_progress_at = -1
+	_line_bytes.clear()
+	_line_scan_at = 0
 
 
 ## 2.18: file a tick's earth_log_tail into world.earth_log.records by from_frame: the open record

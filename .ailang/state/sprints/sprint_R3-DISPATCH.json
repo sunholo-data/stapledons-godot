@@ -1,0 +1,69 @@
+{
+  "sprint_id": "R3-DISPATCH",
+  "velocity": {
+    "target_loc_per_day": 1050,
+    "estimated_total_loc": 1050,
+    "estimated_days": 1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "A",
+      "action": "none",
+      "reason": "Existing bridge protocol"
+    },
+    {
+      "milestone": "B",
+      "action": "none",
+      "reason": "Godot controls"
+    },
+    {
+      "milestone": "C",
+      "action": "depend",
+      "reason": "Existing crew_core and social_dynamics pins"
+    }
+  ],
+  "features": [
+    {
+      "id": "A",
+      "description": "Authoritative civic orders",
+      "estimated_loc": 260,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "A1 bridge acknowledgement and refusal"
+      ],
+      "passes": true,
+      "notes": "19 bridge checks, 18 parity replies, 11 pure civic tests including logged ninth. Local and refusal paths covered separately. Transport is synchronous."
+    },
+    {
+      "id": "B",
+      "description": "Visible tradeoffs and inbox",
+      "estimated_loc": 290,
+      "dependencies": [
+        "A"
+      ],
+      "acceptance_criteria": [
+        "B1 controls",
+        "B2 review"
+      ],
+      "passes": null,
+      "notes": "22 visible control assertions, 32 with captures, 51 deck and 99 HUD checks passed. B2 human combined build pending."
+    },
+    {
+      "id": "C",
+      "description": "Consequences on a later watch",
+      "estimated_loc": 500,
+      "dependencies": [
+        "B"
+      ],
+      "acceptance_criteria": [
+        "C1 replay",
+        "C2 personas",
+        "C3 visible runs"
+      ],
+      "passes": null,
+      "notes": "8 simulation tests, VM parity, 4 review paths, 3-leg replay and persona sweep passed. Controlled schedules only. Blind review and complete C1 mutation coverage outstanding."
+    }
+  ],
+  "updated_at": "2026-12-11T22:03:03Z",
+  "report": "design_docs/reports/dispatch-consequences.md"
+}

@@ -121,6 +121,10 @@ func _run() -> void:
 	# formats: formatting only
 	check("formats", ReasonCard.format("finder_kg", 1200.0) == "1,200 kg" and ReasonCard.format("finder_years", 43.7) == "43.7 years"
 		and ReasonCard.format("finder_sure", "hint") == "A hint" and ReasonCard.format("finder_years", null) == "-")
+	check("small mass still visible", ReasonCard.format("finder_kg",5.27)=="5.3 kg" and ReasonCard.format("finder_kg",0.029)=="<0.1 kg")
+	check("short crossings remain visible", ReasonCard.format("finder_years", 0.0257) == "0.026 years"
+		and ReasonCard.format("finder_ago", 0.0356) == "0.036 years ago"
+		and ReasonCard.format("finder_years", 0.0002) == "<0.001 years")
 	# True and Processed
 	card.set_processed(true)
 	check("Processed is a mode of the same card", card.processed and card._toggle_processed.button_pressed and not card._toggle_true.button_pressed)

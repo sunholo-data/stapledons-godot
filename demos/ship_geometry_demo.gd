@@ -161,10 +161,15 @@ var settings_dir := "user://" # where the title screen keeps settings.cfg (tests
 var menu_button := Button.new()
 var ai_keys_button := Button.new() ## AI.9: the live AI keys panel, beside Main menu (Mark 2026-10-30: "in game I can't find it")
 var ai_keys_panel: PanelContainer = null ## the panel when no AiSession runs yet (the voyage's session has its own)
+var _local_trace := OS.get_cmdline_user_args().has("--voyage-trace")
+signal navigation_input_started(event: InputEvent, window: Window)
 func _ready() -> void:
+	if _local_trace: frame_check.upload_enabled = false # B also stays local during private reviews.
 	add_child(frame_check)
 	frame_check.status_changed.connect(note)
 	setup(setup_options)
+	if ready_ok and _local_trace:
+		add_child(preload("res://demos/voyage_trace.gd").new())
 	if OS.get_cmdline_user_args().has("--ship-demo-smoke"):_export_smoke.call_deferred()
 	if OS.get_cmdline_user_args().has("--civic-playtest-smoke"):_civic_playtest_smoke.call_deferred()
 	if OS.get_cmdline_user_args().has("--ship-identification-smoke"):_identification_smoke.call_deferred()
@@ -348,7 +353,8 @@ func _hud() -> void:
 	var row:=HBoxContainer.new();dev.add_child(row) # the developer presets Z1-Z3 (D-93)
 	for pair in [["Close [1]",1],["Deck [2]",2],["Whole level [3]",3]]:
 		var button:=Button.new();button.text=pair[0];button.pressed.connect(func()->void:director.set_level(pair[1]));row.add_child(button)
-	var benchmark_button:=Button.new();benchmark_button.text="Scripted benchmark at 1920×1080 (uploads public summary)";benchmark_button.pressed.connect(func() -> void: await benchmark.run(self));dev.add_child(benchmark_button)
+	if not _local_trace:
+		var benchmark_button:=Button.new();benchmark_button.text="Scripted benchmark at 1920×1080 (uploads public summary)";benchmark_button.pressed.connect(func() -> void: await benchmark.run(self));dev.add_child(benchmark_button)
 	audit_local.text="Show local audit in Finder"
 	audit_local.pressed.connect(func()->void:OS.shell_show_in_file_manager(ProjectSettings.globalize_path(Benchmark.OUTPUT)))
 	dev.add_child(audit_local)
@@ -691,6 +697,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if benchmark.running:return
 	if body_closeup_open() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 		close_body_closeup();get_viewport().set_input_as_handled();return
+	if consoles != null and consoles.dispatch_shortcut(event):
+		get_viewport().set_input_as_handled()
+		return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
 		get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_T or event.keycode == KEY_T) and at_helm_closeup() and (consoles == null or not consoles.strategy_mode):
@@ -1200,11 +1209,11 @@ func _place_navigation(rect: Rect2) -> void:
 	# The map's own panel needs about 700 units of height: scale its content to the host.
 	navigation_window.content_scale_factor=clampf(rect.size.y/600.,.56,1.)
 	navigation_window.show();navigation_window.grab_focus()
-func _create_navigation(scenario:String, initialise_plan := true) -> void:
+func _create_navigation(scenario:String, initialise_plan := true, playback:SimBridge=null) -> void:
 	if benchmark.running:return
 	if journey_map==null:
 		show_loading_banner("Initialising star chart & 100 pc Gaia ephemeris…")
-		journey_sim=SimBridge.new();journey_sim.want_minor=SimBridge.SESSION_MINOR # R3-COMMS-V2: 2.18 (the received-frame log, the history wall); R3-EARTH-LINK: 2.16 (Earth's link, the comms station); D-113: 2.15 (the Archive's Memory Health for the spire's sound); R2-STAR-SURFACES: 2.13; R2-HOME-TIERS: 2.12; R2-CREW C4: the crew aboard (2.9); R2-INTERLUDE: the chunked crossing (2.10); R2-CREW-CONSOLE-V2: the console (2.11)
+		journey_sim=playback if playback!=null else SimBridge.new();journey_sim.want_minor=SimBridge.SESSION_MINOR # R3-COMMS-V2: 2.18 (the received-frame log, the history wall); R3-EARTH-LINK: 2.16 (Earth's link, the comms station); D-113: 2.15 (the Archive's Memory Health for the spire's sound); R2-STAR-SURFACES: 2.13; R2-HOME-TIERS: 2.12; R2-CREW C4: the crew aboard (2.9); R2-INTERLUDE: the chunked crossing (2.10); R2-CREW-CONSOLE-V2: the console (2.11)
 		# D-66 H1: setup_options["record"] tees this session's NDJSON (M4.5's playthrough audit
 		# replays it). A recording session never adopts the loading jump's prefetched sim
 		# (SimBridge._adopt_warm), so the tee opens with the real start().
@@ -1247,12 +1256,7 @@ func _create_navigation(scenario:String, initialise_plan := true) -> void:
 		# over the navigation station's panel at the helm.
 		navigation_window.force_native=false;navigation_window.own_world_3d=true;navigation_window.transient=true
 		navigation_window.close_requested.connect(_navigation_key.bind(KEY_ESCAPE))
-		navigation_window.window_input.connect(func(event:InputEvent)->void:
-			if consoles != null and consoles.command.visible and consoles.command.key(event):
-				navigation_window.set_input_as_handled();return
-			if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.key(event, true):
-				navigation_window.set_input_as_handled();return
-			if event is InputEventKey and event.pressed and not event.echo:_navigation_key(event.physical_keycode))
+		navigation_window.window_input.connect(_navigation_input)
 		add_child(navigation_window)
 		journey_map=load("res://ui/galaxy_map.tscn").instantiate()
 		journey_map.observation_opened.connect(func():
@@ -1359,6 +1363,21 @@ func close_navigation() -> void:
 	# A chair tab change is display-only: a deliberate selection already waiting for the
 	# next tick remains pending. The hidden window cannot receive player input.
 	if journey_map.mode=="helm" and not (consoles != null and consoles.command.visible):journey_map.set_mode("chart")
+func _navigation_input(event: InputEvent) -> void:
+	# Record the prior view before a shortcut can handle the press or hide the chart.
+	navigation_input_started.emit(event, navigation_window)
+	if consoles != null and consoles.dispatch_shortcut(event):
+		navigation_window.set_input_as_handled()
+		return
+	if consoles != null and consoles.command.visible and consoles.command.key(event):
+		navigation_window.set_input_as_handled()
+		return
+	if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.key(event, true):
+		navigation_window.set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		_navigation_key(event.physical_keycode)
+
 ## Keys inside the map window: M / Esc close the chart; at the helm E / Esc step back (an
 ## armed press-twice confirm backs out first). V, J, H stay instant.
 func _navigation_key(key: int) -> void:
@@ -1366,6 +1385,7 @@ func _navigation_key(key: int) -> void:
 	if key==KEY_ESCAPE and journey_map.close_observation():return
 	if key==KEY_ESCAPE and journey_map.armed:journey_map.disarm();return
 	if key==KEY_ESCAPE and journey_map.dialog.visible:journey_map.close_commit_dialog();return
+	if key==KEY_ESCAPE and journey_map.reason_card_sheet.visible:journey_map.reason_card_sheet.hide();return
 	if journey_map.mode=="chart":
 		if key in [KEY_M,KEY_ESCAPE]:close_navigation()
 	elif key in [KEY_E,KEY_ESCAPE]:
@@ -1393,6 +1413,8 @@ func _open_observation_host() -> bool:
 	return journey_map != null
 func journey_tick() -> bool:
 	if journey_map==null:return false
+	if journey_sim.contact_order_pending:return true
+	var late_before := journey_sim.late_skips
 	if escape_controller!=null and escape_controller.is_active():
 		var player_committing:bool=journey_map._queue.any(func(q:Dictionary)->bool:return str(q.get("k",""))=="commit")
 		if player_committing:
@@ -1401,6 +1423,7 @@ func journey_tick() -> bool:
 			var map_ok:bool=journey_map.tick()
 			if not map_ok:
 				refuse("Navigation step failed: "+journey_sim.last_error);return false
+			if journey_sim.late_skips != late_before:return true
 			_apply_journey_world()
 			return true
 		else:
@@ -1414,6 +1437,9 @@ func journey_tick() -> bool:
 	var ok:bool=solar_tour.step() if solar_tour!=null else journey_map.tick()
 	if not ok:
 		refuse("Navigation step failed: "+journey_sim.last_error);return false
+	# No world or tour time advanced at a skipped boundary. In particular,
+	# counting it as a finale tick could leave the last stop early.
+	if journey_sim.late_skips != late_before:return true
 	if solar_tour!=null:journey_map.refresh()
 	_apply_journey_world()
 	_show_interlude()
@@ -1706,6 +1732,10 @@ func _update_hud(delta: float, details: String) -> void:
 	ship_hud.set_prompt(prompt)
 	ship_hud.advance(delta)
 	ship_hud.update(view)
+	var reading_survey := consoles.reading_survey()
+	ship_hud.column.visible = not (reading_survey or body_closeup_open())
+	if reading_survey or body_closeup_open():
+		ship_hud.set_prompt("")
 	consoles.refresh_view(view) # R3-EARTH-LINK EL3: the comms panes from this frame's view
 	var esc_busy := escape_controller != null and escape_controller.is_active()
 	_monitor_refresh_accum += delta
@@ -1771,7 +1801,7 @@ func _update_cards(view: Dictionary) -> void:
 				ship_hud.show_card("notice", "Final approach", 8.0)
 				_notice_text("Final approach to %s" % (solar_tour.leg_name() if solar_tour != null else stop_name()))
 	# Arrival: the M4.3a arrival card; dismissed (Enter, Esc, click) or by the next commit.
-	if state == "arrived" and _hud_state == "committed":
+	if state == "arrived" and _hud_state == "committed" and not consoles.orbital_brief_open():
 		ship_hud.hide_card("arrival")
 		ship_hud.show_card("arrival", "Arrived")
 		var body := ship_hud.card_body("arrival")
@@ -1903,7 +1933,8 @@ func toggle_tour_pause() -> void:
 		escape_controller.toggle_pause()
 	elif journey_map!=null:
 		journey_map.paused=not journey_map.paused
-		note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
+		if not consoles.reading_survey():
+			note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
 	else:
 		_strategy_paused = not _strategy_paused
 	if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
@@ -1991,7 +2022,7 @@ func _consoles_setup() -> void:
 ## centre (the I card's own pick, read only) with its distance and "I · details".
 func _update_dwell(delta: float) -> void:
 	# Not at Sgr A*: its stars are the Sol sky lensed (design OQ5), so a name and distance mislead.
-	if not dwell_on or black_hole!=null or camera_mode!="player" or star_identification==null or star_identification.held or star_identification.suppressed or sky_only or star_identification.card.visible or (crossing_review!=null and crossing_review.visible):
+	if not dwell_on or black_hole!=null or camera_mode!="player" or star_identification==null or star_identification.held or star_identification.suppressed or sky_only or star_identification.card.visible or (crossing_review!=null and crossing_review.visible) or body_closeup_open() or (consoles!=null and consoles.reading_survey()):
 		_dwell_done=false;ship_hud.set_dwell("",Vector2.ZERO);return
 	var pose:Transform3D=camera.global_transform
 	if not pose.is_equal_approx(_dwell_pose):
@@ -2422,8 +2453,9 @@ func show_arrival_exoplanet(world: Dictionary, target_id := "", target_name := "
 		exoplanet_arrival_view = ExoplanetArrivalView.new()
 		sky.add_child(exoplanet_arrival_view)
 		sky.system_view.set_meta("exoplanet_arrival_view", exoplanet_arrival_view)
-	var spec := ExoplanetArrivalView.derive_arrival_spec(world, target_id, target_name, int(setup_options.get("seed", 424242)))
-	if spec.is_empty() or bool(spec.get("is_sol", false)):
+	var body_id := journey_map.committed_world_id(target_id) if journey_map != null else ""
+	var spec := ExoplanetArrivalView.derive_arrival_spec(world, target_id, target_name, int(setup_options.get("seed", 424242)), body_id)
+	if spec.is_empty() or bool(spec.get("is_sol", false)) or bool(spec.get("unresolved", false)):
 		exoplanet_arrival_view.clear()
 		return false
 	if bool(spec.get("is_black_hole", false)):
@@ -2516,6 +2548,7 @@ func open_body_closeup(spec: Dictionary = {}) -> bool:
 		add_child(_body_closeup_layer)
 		body_closeup_inspector = BodyCloseUpInspector.new()
 		body_closeup_inspector.closed.connect(_sync_pointer)
+		body_closeup_inspector.visibility_changed.connect(_sync_survey_under_inspector)
 		body_closeup_inspector.open_contact_requested.connect(_on_closeup_open_contact)
 		body_closeup_inspector.open_telescope_requested.connect(_on_closeup_open_telescope)
 		_body_closeup_layer.add_child(body_closeup_inspector)
@@ -2524,9 +2557,13 @@ func open_body_closeup(spec: Dictionary = {}) -> bool:
 		_sync_pointer()
 	return ok
 
+func _sync_survey_under_inspector() -> void:
+	if consoles != null and consoles.focused == "contact" and consoles.contact_console != null:
+		consoles.contact_console.visible = not body_closeup_open()
+
 func _on_closeup_open_contact(_spec: Dictionary) -> void:
 	close_body_closeup()
-	if consoles != null:
+	if consoles != null and consoles.focused != "contact":
 		if consoles.strategy_dock != null:
 			consoles.strategy_dock.trigger("contact")
 		else:

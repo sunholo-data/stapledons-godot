@@ -1143,7 +1143,13 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	demo._process(0.05)
 	check("Compass 1-click opens ContactConsole [X] and clears just_arrived",
 		c.focused == "contact" and c.contact_console != null and c.contact_console.visible and not ov.just_arrived)
+	# Clicking a retired mock action at a planned target cannot grant science.
 	c.contact_console.run_biosphere_spectroscopy()
+	check("No discovery from merely planning a route", not ov.has_unfabricated_blueprint)
+	# Isolate the compass handler here. The real reply and registry are checked
+	# end to end in test_arrival_flight.gd.
+	c.contact_console.blueprint_discovered.emit({"id":"bp_phased_array_1km2"})
+	c.leave()
 	demo._process(0.05)
 	check("Blueprint discovered in ContactConsole updates Stage 6 Compass to Town [G] Fabrication Bay",
 		ov.has_unfabricated_blueprint and ov.directive_label.text.contains("Fabrication Bay"))
@@ -1177,8 +1183,12 @@ func test_cross_slice_integration_hooks() -> void:
 	var deck: VoyageEventDeck = c.voyage_event_deck
 
 	# Hook A: Opening Crew in strategy mode defaults CrewConsole to "decisions" (Situation -> Portrait Assignment).
-	check("VoyageEventDeck mounted on ShipConsoles and starts unobtrusively hidden with 0 dispatches",
-		deck != null and deck.get_parent() == c.panel_layer and not deck.visible and deck.get_event_log().is_empty())
+	var initial_orders: Array = demo.journey_sim.civic.get("events",{}).get("pending",[])
+	check("The deck starts with only actual ship orders and no invented pop-ups",
+		deck != null and deck.get_parent() == c.panel_layer and not deck.is_card_open()
+		and deck.get_event_log().size() == initial_orders.size()
+		and deck.get_event_log().all(func(e):return e.has("order_id"))
+		and deck.visible == (not initial_orders.is_empty()))
 	check("Opening Crew via strategy dock opens CrewConsole on 'decisions' view",
 		c.open_strategy_station("crew")
 		and c.crew_console != null
@@ -1215,7 +1225,8 @@ func test_cross_slice_integration_hooks() -> void:
 	obs.queue_free()
 	await process_frame
 
-	# Hook C: Non-Sol orbital arrival automatically transitions ContactConsole out of Earth-Orbit Standby.
+	# Hook C: A renderer transition alone must never invent a local carrier or
+	# issue an orbital order for a merely planned star.
 	var cc := c._ensure_contact_console()
 	check("Hook C: ContactConsole starts in Earth-Orbit Standby before non-Sol arrival",
 		not cc.has_active_alien_target)
@@ -1231,11 +1242,9 @@ func test_cross_slice_integration_hooks() -> void:
 		if str(ev.get("template_id", "")) == "disc_orbital_arrival":
 			saw_arrival_event = true
 			break
-	check("Hook C: Non-Sol arrival flips ContactConsole to active orbital target & logs arrival dispatch",
-		cc.has_active_alien_target
-		and not cc.target_name.is_empty()
-		and cc.target_name.to_lower() != "earth"
-		and saw_arrival_event)
+	check("Hook C: planning Barnard without travelling gives no carrier and no arrival",
+		not cc.has_active_alien_target and not saw_arrival_event
+		and not cc.flight.send_button.visible and not cc.flight.decode_button.visible)
 
 	demo.queue_free()
 	await process_frame
