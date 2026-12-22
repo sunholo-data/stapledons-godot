@@ -18,10 +18,10 @@ import std/string (compare, startsWith)
 import std/list (map, sortBy)
 import std/math (round, floatToInt, floor)
 
-export pure func kernelVersion() -> string = "loop-kernel-0.2.0"
+export pure func kernelVersion() -> string = "loop-kernel-0.3.0"
 
 -- The rules probe fingerprint (LL-21, D-224).
-export pure func rulesFingerprint() -> string = "a529491958e80445"
+export pure func rulesFingerprint() -> string = "a043fdc7059280cf"
 
 -- ------------------------------------------------------------------ setup
 
@@ -308,9 +308,51 @@ export type Clocks = {
   newestLightAgeYears: float
 }
 
+-- R3-LOOP-LANDING-CONTACT M9 (D-21, D-68, D-203, D-204, D-205): read-only projection of one rest
+-- weight preset and the D-21 landing & altitude card. ZERO ActEvidence, struck events, or truth fields.
+export type WeightOptionView = {
+  id: string,
+  label: string,
+  mult: float,
+  meffKg: float,
+  netWeightN: float,
+  socketDepthM: float,
+  heldWindMs: float
+} deriving (Eq)
+
+export type LandingCardView = {
+  world: string,
+  worldName: string,
+  site: int,
+  siteKind: string,
+  stayDays: float,
+  weightOptions: [WeightOptionView],
+  selectedWeight: WeightOptionView,
+  crushSubject: string,
+  crushHeightM: float,
+  crushRadiusM: float,
+  crushAreaHa: float,
+  waterDraftM: float,
+  onWater: bool,
+  deorbitMassKg: float,
+  climbMassKg: float,
+  roundTripMassKg: float,
+  ladderSteps: int,
+  descentTimeS: float,
+  stayTimeS: float,
+  climbTimeS: float,
+  floatAltitudeM: float,
+  floatModelNote: string,
+  visibilitySummary: string,
+  heatSummary: string,
+  cdCaveat: string,
+  refusal: Option[string]
+} deriving (Eq)
+
 -- The ship. at: the star the ship rests at ("" in flight); atName its name. radiatorK: the
 -- radiators' temperature now (300 K); hotRadiatorsAt: reserved None field (D-197 removed the
 -- radiator project); baskKgPerYear: the drive energy a year of rest here keeps now (0 in flight); baskedKg: what every rest has kept so far (loop-lab §1.4).
+-- altitude/meffKg/onWater/canLand/landingCard: read-only landing & altitude state (R3-LOOP-LANDING-CONTACT M9, D-68 safe).
 export type ShipView = {
   at: string,
   atName: string,
@@ -330,7 +372,12 @@ export type ShipView = {
   radiatorK: float,
   hotRadiatorsAt: Option[float],
   baskKgPerYear: float,
-  baskedKg: float
+  baskedKg: float,
+  altitude: string,
+  meffKg: float,
+  onWater: bool,
+  canLand: bool,
+  landingCard: Option[LandingCardView]
 }
 
 -- finder.shipNeeds, flattened: ranked resource tightness and the crew's need.
@@ -895,5 +942,6 @@ export type View = {
   hole: Option[HoleView],
   finds: [FindView],
   voyage: Option[VoyageView],
-  hunt: Option[HuntView]
+  hunt: Option[HuntView],
+  tech: TechView
 }

@@ -1,0 +1,359 @@
+module stapledons/sim/loop/landing_screens
+
+-- R3-LOOP-LANDING-CONTACT M9 (design_docs/planned/r3/loop-landing-contact.md §§2.6-2.7, §3.1,
+-- §10-§11; AC14, AC18; D-21, D-68, D-203, D-204, D-205): pure terminal and Tern TSP renderer for
+-- the compact altitude strip, the D-21 landing & altitude card, and the rung 10 surface caption.
+--
+-- THE FIREWALL (D-68, R13). Imports ONLY ./types, ./draw, and std/*. NEVER imports landing.ail,
+-- state.ail, truth.ail, society.ail, or any kernel/truth module. Every line is strictly clamped
+-- with draw.fit so widths 48, 60, 80, 100, and 160 cells never overflow. No judging language (AC9).
+
+import ./types (View, Action, ShipView, LandingCardView, WeightOptionView)
+import ./draw (
+  Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key,
+  Span, sp, tx, fit, keycap, padText, fixed
+)
+import std/list (map, find, any)
+import std/option (Option, Some, None)
+import std/string (repeat, formatFixed, startsWith)
+import std/math (maxInt, minInt)
+import std/json (Json, jo, ja, kv, js, jb)
+
+-- Single-char card key helpers (mirrors hunt_screens.ail: L opens the card in u.lens; single keys
+-- select an option, y/Enter commits, x/Esc cancels — safe for native raw-key play and phone tap bar).
+export pure func isLandingCardKey(k: string) -> bool =
+  startsWith(k, "alt.") || startsWith(k, "land.") || startsWith(k, "lift.") || startsWith(k, "sig.")
+
+pure func firstLegal(v: View, keys: [string]) -> string =
+  match keys {
+    [] => "",
+    k :: rest => if any(\a. a.key == k, v.actions) then k else firstLegal(v, rest)
+  }
+
+export pure func landingDefault(v: View) -> string =
+  if v.ship.altitude == "ground" then firstLegal(v, ["sig.light", "lift.1000", "lift.400"])
+  else firstLegal(v, ["land.2", "alt.400", "alt.float", "alt.1000", "land.1", "land.3"])
+
+export pure func landingKeyOfChar(v: View, k: string) -> string =
+  if v.ship.altitude == "ground" then (
+    if k == "1" then "lift.400"
+    else if k == "2" then "lift.1000"
+    else if k == "s" then "sig.light"
+    else ""
+  ) else (
+    if k == "1" then "land.1"
+    else if k == "2" then "land.2"
+    else if k == "3" then "land.3"
+    else if k == "4" then "alt.400"
+    else if k == "0" then "alt.1000"
+    else if k == "f" then "alt.float"
+    else ""
+  )
+
+-- Single-cell glyphs used by this module (all cellOf == 1, no emoji, no East Asian Wide).
+export pure func landingGlyphs() -> [string] = ["●", "○", "▸", "─", "│", "≈", "·"]
+
+-- Whether the ship is at a visited non-Sol, non-hole world where the altitude strip should show.
+export pure func shouldShowAltitudeStrip(s: ShipView) -> bool =
+  s.at != "" && s.at != "Sol" && s.at != "sol" && s.at != "hole" &&
+    (s.canLand || s.altitude != "orbit1000" || match s.landingCard { Some(_) => true, None => false })
+
+pure func fmtMeff(kg: float) -> string =
+  if kg >= 1.0e6 then "${formatFixed(kg / 1.0e6, 2)} kt"
+  else if kg >= 1.0e3 then "${formatFixed(kg / 1.0e3, 1)} t"
+  else "${formatFixed(kg, 0)} kg"
+
+pure func rungLabel(alt: string, onWater: bool) -> string =
+  if alt == "ground" then (if onWater then "rung 10 · sea" else "rung 10 · ground")
+  else if alt == "float" then "rung 9 · float"
+  else if alt == "orbit400" then "orbit 400 km"
+  else if alt == "descending" then "ladder descent"
+  else "orbit 1,000 km"
+
+pure func nodeSpan(label: string, current: string, key: string) -> Span =
+  if current == key then sp(Key, "● ${label}")
+  else sp(Dim, "○ ${label}")
+
+-- Compact altitude strip (orbit1000 / orbit400 / float / ground, plus m_eff and status) at 48-160 cols.
+export pure func altitudeStrip(s: ShipView, width: int) -> [[Span]] = {
+  let w = maxInt(48, width)
+  let alt = if s.altitude == "" then "orbit1000" else s.altitude
+  let status = if alt == "ground" && s.onWater then "on water"
+    else if alt == "ground" then "landed"
+    else if alt == "descending" then "descending"
+    else if alt == "float" then "buoyant float"
+    else if s.canLand then "landable"
+    else "no landing"
+  let statusTone = if alt == "ground" || alt == "float" then Good
+    else if s.canLand then Ship
+    else Warn
+  if w >= 88 then
+    [
+      fit([
+        sp(Title, " ALT "),
+        nodeSpan("1000km", alt, "orbit1000"), sp(Dim, " ─ "),
+        nodeSpan("400km", alt, "orbit400"), sp(Dim, " ─ "),
+        nodeSpan("float", alt, "float"), sp(Dim, " ─ "),
+        nodeSpan(if s.onWater then "sea" else "ground", alt, "ground"),
+        sp(Dim, "  │  m_eff "), sp(Mass, fmtMeff(s.meffKg)),
+        sp(Dim, "  ·  "), sp(statusTone, status),
+        sp(Dim, "  ·  ${rungLabel(alt, s.onWater)}")
+      ], w)
+    ]
+  else if w >= 60 then
+    [
+      fit([
+        sp(Title, " ALT "),
+        nodeSpan("1000", alt, "orbit1000"), sp(Dim, "─"),
+        nodeSpan("400", alt, "orbit400"), sp(Dim, "─"),
+        nodeSpan("float", alt, "float"), sp(Dim, "─"),
+        nodeSpan(if s.onWater then "sea" else "gnd", alt, "ground"),
+        sp(Dim, " │ "), sp(Mass, fmtMeff(s.meffKg)),
+        sp(Dim, " · "), sp(statusTone, status)
+      ], w)
+    ]
+  else
+    [
+      fit([
+        sp(Title, " ALT "),
+        sp(Key, "● ${alt}"),
+        sp(Dim, " · "), sp(Mass, fmtMeff(s.meffKg)),
+        sp(Dim, " · "), sp(statusTone, status)
+      ], w)
+    ]
+}
+
+pure func fmtMg(kg: float) -> string =
+  if kg >= 1.0e6 then "${formatFixed(kg / 1.0e6, 2)} kt"
+  else if kg >= 1.0e3 then "${formatFixed(kg / 1.0e3, 1)} t"
+  else "${formatFixed(kg, 0)} kg"
+
+pure func weightRow(selId: string, o: WeightOptionView, w: int) -> [Span] = {
+  let mark = if o.id == selId then sp(Key, "▸") else sp(Dim, " ")
+  let lblTone = if o.id == selId then Strong else Plain
+  let idPart = padText(o.label, 12)
+  if w >= 72 then
+    fit([
+      tx(" "), mark, tx(" "), sp(lblTone, idPart),
+      sp(Dim, " m_eff "), sp(Mass, padText(fmtMeff(o.meffKg), 8)),
+      sp(Dim, " net "), tx("${formatFixed(o.netWeightN / 1000.0, 1)} kN"),
+      sp(Dim, " sock "), tx("${formatFixed(o.socketDepthM, 1)} m"),
+      sp(Dim, " wind "), tx("${formatFixed(o.heldWindMs, 0)} m/s")
+    ], w)
+  else
+    fit([
+      tx(" "), mark, tx(" "), sp(lblTone, idPart),
+      sp(Mass, fmtMeff(o.meffKg)),
+      sp(Dim, " · "), tx("${formatFixed(o.socketDepthM, 1)}m"),
+      sp(Dim, " · "), tx("${formatFixed(o.heldWindMs, 0)}m/s")
+    ], w)
+}
+
+-- Full D-21 landing & altitude card: weight presets, crush/water line, ladder/climb times,
+-- mass costs, visibility/heat caveats, C_d = 2 note, and refusal reasons for airless/hot worlds.
+export pure func landingCardView(c: LandingCardView, width: int) -> [[Span]] = {
+  let w = maxInt(48, width)
+  let ruleW = minInt(w, 80)
+  let head = fit([
+    sp(Title, " LANDING "),
+    sp(Strong, c.worldName),
+    sp(Dim, " · site ${show(c.site)} (${c.siteKind}) · stay ${formatFixed(c.stayDays, 0)} d")
+  ], w)
+  let sep = fit([sp(Dim, repeat("─", ruleW))], w)
+  let refLines = match c.refusal {
+    Some(r) => [fit([sp(Warn, " refused: "), tx(r)], w)],
+    None => []
+  }
+  let wtHead = fit([sp(Dim, " rest weight presets (m_eff ceiling: max of contents and 2x air):")], w)
+  let wtRows = map(\o. weightRow(c.selectedWeight.id, o, w), c.weightOptions)
+  let surfaceLine =
+    if c.onWater then
+      fit([sp(Ship, " water "), tx("draft ${formatFixed(c.waterDraftM, 1)} m · drifts free · cannot dive")], w)
+    else
+      fit([
+        sp(Dim, " crush "),
+        tx("${c.crushSubject} (${formatFixed(c.crushHeightM, 0)} m): r ${formatFixed(c.crushRadiusM, 1)} m (${formatFixed(c.crushAreaHa, 2)} ha)")
+      ], w)
+  let timeLine = fit([
+    sp(Dim, " times "),
+    sp(Ship, "ladder ${show(c.ladderSteps)} steps (${formatFixed(c.descentTimeS / 3600.0, 1)} h)"),
+    sp(Dim, " · stay ${formatFixed(c.stayDays, 0)} d · "),
+    sp(Earth, "climb ${formatFixed(c.climbTimeS / 60.0, 0)} min")
+  ], w)
+  let massLine = fit([
+    sp(Dim, " mass  "),
+    sp(Mass, "${fmtMg(c.roundTripMassKg)} round trip"),
+    sp(Dim, " (de-orbit ${fmtMg(c.deorbitMassKg)} + climb ${fmtMg(c.climbMassKg)}; 0 kg ladder)")
+  ], w)
+  let floatLine = fit([
+    sp(Dim, " float "),
+    tx("${formatFixed(c.floatAltitudeM / 1000.0, 1)} km · ${c.floatModelNote}")
+  ], w)
+  let visLine = fit([sp(Dim, " seen  "), tx(c.visibilitySummary)], w)
+  let heatLine = fit([sp(Dim, " heat  "), tx(c.heatSummary)], w)
+  let cdLine = fit([sp(Dim, " drag  "), tx(c.cdCaveat)], w)
+  let keysLine = match c.refusal {
+    Some(_) => fit([tx(" "), keycap("4"), tx(" 400km  "), keycap("0"), tx(" 1000km  "), keycap("y"), sp(Bad, " take  "), keycap("x"), tx(" back")], w),
+    None =>
+      if w >= 72 then
+        fit([tx(" "), keycap("1-3"), tx(" land  "), keycap("4"), tx(" 400km  "), keycap("0"), tx(" 1000km  "), keycap("f"), tx(" float  "), keycap("s"), tx(" light  "), keycap("y"), sp(Bad, " take  "), keycap("x"), tx(" back")], w)
+      else
+        fit([tx(" "), keycap("1-3"), tx(" land "), keycap("4"), tx(" 400 "), keycap("f"), tx(" flt "), keycap("y"), tx(" ok "), keycap("x"), tx(" no")], w)
+  }
+  [head, sep] ++ refLines ++ [wtHead] ++ wtRows ++ [surfaceLine, timeLine, massLine, floatLine, visLine, heatLine, cdLine, keysLine]
+}
+
+-- Open landing & altitude card (key L) highlighting the currently selected kernel action key.
+export pure func landingOpenCard(v: View, openKey: string, width: int) -> [[Span]] = {
+  let w = maxInt(48, width)
+  let selOpt = find(\a. a.key == openKey, v.actions)
+  let pickedLine = match selOpt {
+    Some(a) => [fit([sp(Warn, " ▸ selected "), sp(Strong, a.label), sp(Dim, " (${a.key})")], w)],
+    None => []
+  }
+  let groundKeys =
+    if w >= 72 then
+      fit([tx(" "), keycap("1"), tx(" lift 400km  "), keycap("2"), tx(" lift 1000km  "), keycap("s"), tx(" signal light  "), keycap("y"), sp(Bad, " take  "), keycap("x"), tx(" back")], w)
+    else
+      fit([tx(" "), keycap("1"), tx(" 400 "), keycap("2"), tx(" 1000 "), keycap("s"), tx(" sig "), keycap("y"), tx(" ok "), keycap("x"), tx(" no")], w)
+  let strip = altitudeStrip(v.ship, w)
+  let body = match v.ship.landingCard {
+    None => [],
+    Some(lc) => {
+      let wtId = if openKey == "land.1" then "light" else if openKey == "land.2" then "standard" else if openKey == "land.3" then "heavy" else lc.selectedWeight.id
+      let selWt = match find(\o. o.id == wtId, lc.weightOptions) { Some(o) => o, None => lc.selectedWeight }
+      let card = { lc | selectedWeight: selWt }
+      let rows = landingCardView(card, w)
+      if v.ship.altitude == "ground" then
+        (match rows { [] => [], _ => takeInit(rows) ++ [groundKeys] })
+      else rows
+    }
+  }
+  strip ++ pickedLine ++ body
+}
+
+pure func takeInit(xs: [[Span]]) -> [[Span]] =
+  match xs {
+    [] => [],
+    [_] => [],
+    x :: rest => x :: takeInit(rest)
+  }
+
+-- Rung 10 surface view caption helper (M9, AC14, AC18, loop-landing-contact §2.7).
+-- Purely ship-recorded fields; zero seed, zero name leaks into keys, zero judging text.
+export pure func rung10Caption(worldName: string, site: int, siteKind: string, earthYears: float, near: string, light: string, onWater: bool) -> string = {
+  let where = if onWater then "on the sea at ${worldName}" else "on the ground at ${worldName}"
+  "${where} (site ${show(site)}, ${siteKind}), Earth year ${fixed(earthYears, 0)} · ${light} · near: ${near}"
+}
+
+-- ------------------------------------------------------------------ Tern TSP native nodes
+
+pure func tnode(id: string, k: string, props: [{key: string, value: Json}], kids: [Json]) -> Json =
+  jo([kv("id", js(id)), kv("k", js(k)), kv("p", jo(props))] ++ (if kids == [] then [] else [kv("c", ja(kids))]))
+
+pure func tspan(t: string, s: string) -> Json = if s == "" then js(t) else jo([kv("t", js(t)), kv("s", js(s))])
+
+pure func tbadge(id: string, text: string, tone: string) -> Json =
+  tnode(id, "badge", [kv("text", js(text)), kv("tone", js(tone))], [])
+
+pure func tbtn(id: string, text: string, act: string, variant: string, keyLabel: string) -> Json =
+  tnode(id, "button",
+    [kv("text", js(text)), kv("variant", js(variant)), kv("actions", jo([kv("click", js(act))]))] ++
+    (if keyLabel == "" then [] else [kv("keys", ja([js(keyLabel)]))]), [])
+
+-- Compact native Tern altitude strip with a real clickable Landing & Altitude button.
+export pure func altitudeStripNodes(s: ShipView) -> [Json] =
+  if not shouldShowAltitudeStrip(s) then [] else {
+    let alt = if s.altitude == "" then "orbit1000" else s.altitude
+    let status = if alt == "ground" && s.onWater then "on water"
+      else if alt == "ground" then "landed"
+      else if alt == "descending" then "descending"
+      else if alt == "float" then "buoyant float"
+      else if s.canLand then "landable"
+      else "no landing"
+    let tone = if alt == "ground" || alt == "float" then "success" else if s.canLand then "info" else "warning"
+    let btnLabel = if alt == "ground" then "Lift / Signal" else "Landing & Altitude"
+    let altMark = \key lbl. tbadge("alt.${key}", "${if alt == key then "● " else "○ "}${lbl}", if alt == key then "info" else "muted")
+    [tnode("alt", "card", [kv("head", ja([tspan("Altitude · ", "strong"), tspan(s.atName, "info")])), kv("meta", js("m_eff ${fmtMeff(s.meffKg)} · ${rungLabel(alt, s.onWater)}"))], [
+      tnode("alt.r", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [
+        altMark("orbit1000", "1000 km"),
+        altMark("orbit400", "400 km"),
+        altMark("float", "Float"),
+        altMark("ground", if s.onWater then "Sea" else "Ground"),
+        tbadge("alt.status", status, tone),
+        tnode("alt.sp", "spacer", [], []),
+        tbtn("alt.open", btnLabel, "landing=open", if alt == "ground" || alt == "float" then "primary" else "secondary", "L")
+      ])
+    ])]
+  }
+
+-- Full native Tern D-21 Landing & Float Altitude card modal with clickable actions.
+export pure func landingCardNodes(v: View, openKey: string) -> [Json] = {
+  let hasAction = \k. any(\a. a.key == k, v.actions)
+  let pickBtn = \id label key.
+    if hasAction(key) then [tbtn(id, label, "landing_pick=${key}", if openKey == key then "primary" else "secondary", "")]
+    else []
+  let selOpt = find(\a. a.key == openKey, v.actions)
+  let selLine = match selOpt {
+    Some(a) => [tnode("lnd.sel", "text", [kv("spans", ja([tspan("Selected: ", "muted"), tspan(a.label, "strong"), tspan(" (${a.key})", "dim")]))], [])],
+    None => []
+  }
+  let cardKids = match v.ship.landingCard {
+    None => [],
+    Some(c) => {
+      let wtId = if openKey == "land.1" then "light" else if openKey == "land.2" then "standard" else if openKey == "land.3" then "heavy" else c.selectedWeight.id
+      let refRow = match c.refusal {
+        Some(r) => [tnode("lnd.ref", "badge", [kv("text", js("Refused: ${r}")), kv("tone", js("warning"))], [])],
+        None => []
+      }
+      let wtRows = map(\o. tnode("lnd.w.${o.id}", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [
+        tbadge("lnd.wb.${o.id}", if o.id == wtId then "▸ ${o.label}" else o.label, if o.id == wtId then "info" else "muted"),
+        tnode("lnd.wt.${o.id}", "text", [kv("spans", ja([
+          tspan("m_eff ${fmtMeff(o.meffKg)}", "success"),
+          tspan(" · net ${formatFixed(o.netWeightN / 1000.0, 1)} kN · sock ${formatFixed(o.socketDepthM, 1)} m · wind ${formatFixed(o.heldWindMs, 0)} m/s", "muted")
+        ]))], [])
+      ]), c.weightOptions)
+      let surfaceTxt = if c.onWater
+        then "Water: draft ${formatFixed(c.waterDraftM, 1)} m · drifts free · cannot dive"
+        else "Crush (${c.crushSubject}, ${formatFixed(c.crushHeightM, 0)} m): r ${formatFixed(c.crushRadiusM, 1)} m (${formatFixed(c.crushAreaHa, 2)} ha)"
+      let facts = [
+        tnode("lnd.f1", "text", [kv("spans", ja([tspan(surfaceTxt, "")]))], []),
+        tnode("lnd.f2", "text", [kv("spans", ja([
+          tspan("Times: ", "muted"),
+          tspan("ladder ${show(c.ladderSteps)} steps (${formatFixed(c.descentTimeS / 3600.0, 1)} h)", "info"),
+          tspan(" · stay ${formatFixed(c.stayDays, 0)} d · ", "muted"),
+          tspan("climb ${formatFixed(c.climbTimeS / 60.0, 0)} min", "warning")
+        ]))], []),
+        tnode("lnd.f3", "text", [kv("spans", ja([
+          tspan("Mass: ", "muted"),
+          tspan("${fmtMg(c.roundTripMassKg)} round trip", "success"),
+          tspan(" (de-orbit ${fmtMg(c.deorbitMassKg)} + climb ${fmtMg(c.climbMassKg)}; 0 kg ladder)", "muted")
+        ]))], []),
+        tnode("lnd.f4", "text", [kv("spans", ja([tspan("Float: ${formatFixed(c.floatAltitudeM / 1000.0, 1)} km · ${c.floatModelNote}", "muted")]))], []),
+        tnode("lnd.f5", "text", [kv("spans", ja([tspan("Seen: ${c.visibilitySummary} · Heat: ${c.heatSummary}", "muted")]))], []),
+        tnode("lnd.f6", "text", [kv("spans", ja([tspan("Drag: ${c.cdCaveat}", "dim")]))], [])
+      ]
+      refRow ++ wtRows ++ facts
+    }
+  }
+  let optBtns =
+    if v.ship.altitude == "ground" then
+      pickBtn("lnd.b.l400", "Lift to 400 km", "lift.400") ++
+      pickBtn("lnd.b.l1000", "Lift to 1000 km", "lift.1000") ++
+      pickBtn("lnd.b.sig", "Signal light", "sig.light")
+    else
+      pickBtn("lnd.b.land1", "Land light", "land.1") ++
+      pickBtn("lnd.b.land2", "Land std", "land.2") ++
+      pickBtn("lnd.b.land3", "Land heavy", "land.3") ++
+      pickBtn("lnd.b.a400", "400 km", "alt.400") ++
+      pickBtn("lnd.b.a1000", "1000 km", "alt.1000") ++
+      pickBtn("lnd.b.flt", "Float", "alt.float") ++
+      pickBtn("lnd.b.sig", "Signal light", "sig.light")
+  let confirmRow = [tnode("lnd.act", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))],
+    optBtns ++
+    (if hasAction(openKey) then [tbtn("lnd.ok", "Confirm", "key=y", "primary", "y")] else []) ++
+    [tbtn("lnd.no", "Close", "key=x", "ghost", "x")])]
+  let title = if v.ship.altitude == "ground" then "Surface & Lift-Off" else "Landing & Float Altitude"
+  [tnode("lnd", "card", [kv("head", ja([tspan("◈ ${title}", "strong")])), kv("meta", js("at ${v.ship.atName} · ${v.ship.altitude}")), kv("tone", js("info"))],
+    selLine ++ cardKids ++ confirmRow)]
+}

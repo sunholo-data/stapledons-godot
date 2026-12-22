@@ -19,6 +19,8 @@ import ./types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, Foun
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault, watchCard, coverageLines)
+import ./landing_screens (shouldShowAltitudeStrip, altitudeStrip, isLandingCardKey, landingDefault, landingOpenCard)
+import ./tech_screens (TechUiState, initialTechUi, renderTechBody, techBarHint, techReadyCount)
 import ./chat (emptyChatState)
 import ./chat_screens (ChatUiState, initialChatUi, crewCallTextLines, chatsLogTextLines, earthThreadTextLines, interjectCardTextLines, interjectLogTextLines)
 import ./advice (stripFor, counselHere)
@@ -380,7 +382,9 @@ pure func navShort(ks: [(string, string)]) -> [Span] = [sp(Dim, join(" ", map(\k
 -- a decision's and a survey's options, the end, the Archive. Each has its colour.
 pure func groupOfKind(kind: string) -> string = match kind {
   "plan" => "GO", "home" => "GO", "hole" => "GO", "holewatch" => "REST", "commit" => "GO", "cancel" => "GO",
+  "altitude" => "GO", "land" => "GO", "lift" => "GO", "signal" => "LOOK",
   "wait" => "REST", "stare" => "LISTEN", "ask" => "ASK",
+  "build" => "LOOK",
   "choose" => "DECIDE", "survey" => "SURVEY", "end" => "END",
   _ => "LOOK"
 }
@@ -667,6 +671,17 @@ export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height:
 export pure func renderPagedWithChat(p: Profile, u: UiView, v: View, cui: ChatUiState, width: int, height: int, page: int) -> { lines: [[Span]], last: int } =
   renderPagedCore(laidOutWithChat(p, u, v, cui, true, width, height), u, height, page)
 
+export pure func renderWithOverlays(p: Profile, u: UiView, v: View, cui: ChatUiState, techUi: TechUiState, width: int, height: int) -> [[Span]] =
+  (renderPagedWithOverlays(p, u, v, cui, techUi, width, height, 0)).lines
+
+export pure func renderPagedWithOverlays(p: Profile, u: UiView, v: View, cui: ChatUiState, techUi: TechUiState, width: int, height: int, page: int) -> { lines: [[Span]], last: int } =
+  if not techUi.open then renderPagedWithChat(p, u, v, cui, width, height, page)
+  else {
+    let base = laidOutWithChat(p, u, v, cui, true, width, height);
+    let techBody = renderTechBody(v.tech, techUi.selected, base.w) ++ [[], [tx(" "), keycap("u"), tx("/"), keycap("Enter"), tx(" build  "), keycap("↑↓"), tx(" choose  "), keycap("B"), tx("/"), keycap("Esc"), tx(" close")]];
+    renderPagedCore({ base | body: techBody }, u, height, page)
+  }
+
 pure func renderPagedCore(l: Laid, u: UiView, height: int, page: int) -> { lines: [[Span]], last: int } = {
   let shown = if onFinds(u) && u.chart.find != "" then findsPageOf(l.body, l.room, page) else pageOf(l.body, l.room, page)
   { lines: map(\r. fit(r, l.w), l.top ++ shown ++ l.bottom), last: if height <= 0 then 0 else pageCount(length(l.body), l.room) }
@@ -916,6 +931,11 @@ pure func shortLabel(acts: [Action], a: Action) -> string = match a.kind {
   "wait" => spanYears(a.cost.shipYears),
   "stare" => spanDays(a.cost.shipYears),
   "study" => "study ${spanYears(a.cost.shipYears)}",
+  "altitude" => if a.choice == "orbit400" then "400km" else if a.choice == "orbit1000" then "1000km" else "float",
+  "land" => if a.key == "land.1" then "1.2x" else if a.key == "land.2" then "1.5x" else "2.0x",
+  "lift" => if a.choice == "orbit400" then "to 400km" else "to 1000km",
+  "signal" => "light",
+  "build" => lessVerb(a.label),
   _ => lessVerb(a.label)
 }
 
@@ -986,12 +1006,20 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel does not step before. While the card is open the bar offers exactly those two.
 export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
 
-pure func lensCardItems(u: UiView, v: View) -> [HomeItem] = if isWatchCardKey(u.lens) then watchCardItems(u, v) else
+pure func lensCardItems(u: UiView, v: View) -> [HomeItem] = if isWatchCardKey(u.lens) then watchCardItems(u, v) else if isLandingCardKey(u.lens) then landingCardItems(u, v) else
   map(\n. { let a = speedName(v, hopKey(hopBase(u.lens), n)); { key: show(n), label: "speed: ${a}", short: a, group: "LOOK", action: "" } },
     filter(\n. hopKey(hopBase(u.lens), n) != u.lens && legalHere(v, hopKey(hopBase(u.lens), n)), hopSpeedsShown(v, u.lens))) ++
   (if isSweepKey(u.lens) then map(\a. { key: substring(a.key, 1, 2), label: "preset ${a.key}", short: "preset ${a.key}", group: "LOOK", action: "" }, filter(\a. a.kind == "deepsurvey" && a.key != u.lens, v.actions)) else []) ++
   [{ key: "y", label: if startsWith(u.lens, "G") then "take the deep survey (final)" else "take the lens look (final)", short: "take it (final)", group: "LOOK", action: "" },
    { key: "x", label: "back out", short: "back out", group: "LOOK", action: "" }]
+
+pure func landingCardItems(u: UiView, v: View) -> [HomeItem] = {
+  let add = \key actionKey short label. if actionKey != u.lens && legalHere(v, actionKey) then [{ key: key, label: label, short: short, group: "GO", action: "" }] else []
+  let opts = if v.ship.altitude == "ground"
+    then add("1", "lift.400", "400km", "lift off to 400 km orbit") ++ add("2", "lift.1000", "1000km", "lift off to 1000 km orbit") ++ add("s", "sig.light", "light", "signal with light")
+    else add("1", "land.1", "1.2x", "land light") ++ add("2", "land.2", "1.5x", "land standard") ++ add("3", "land.3", "2.0x", "land heavy") ++ add("4", "alt.400", "400km", "400 km orbit") ++ add("0", "alt.1000", "1000km", "1000 km orbit") ++ add("f", "alt.float", "float", "descend to float")
+  opts ++ [{ key: "y", label: "take it", short: "take", group: "GO", action: "" }, { key: "x", label: "close", short: "close", group: "GO", action: "" }]
+}
 
 pure func watchCardItems(u: UiView, v: View) -> [HomeItem] =
   map(\a. { key: if a.key == "H1" then "1" else if a.key == "H5" then "2" else "3", label: "watch ${a.key}", short: a.key, group: "REST", action: "" }, filter(\a. a.kind == "holewatch" && a.key != u.lens, v.actions)) ++
@@ -1068,6 +1096,7 @@ pure func lensCardKeys() -> [Span] = [tx("   "), keycap("y"), sp(Bad, " take it:
 -- deep survey's, short on a short terminal.
 pure func openCard(v: View, k: string, asked: bool, w: int, short: bool) -> [[Span]] =
   if isWatchCardKey(k) then (match v.hunt { Some(h) => watchCard(v, h, k, asked, faceGlyph, w) ++ [[]], None => [] })
+  else if isLandingCardKey(k) then landingOpenCard(v, k, w) ++ [[]]
   else if short then lensCardShort(v, k) else lensCard(v, k)
 
 -- A short terminal (compactBody): the card leads with the choice, its keys, then its reasons.
@@ -1082,8 +1111,15 @@ pure func lensCardShort(v: View, k: string) -> [[Span]] = match find(\a. a.key =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", short: "commit (final)", group: "GO", action: "y" }, { key: "x", label: "cancel the plan", short: "cancel", group: "GO", action: "x" }])
-  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart" && a.kind != "holewatch", v.actions))
-  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ surveyItems(v) ++ rest ++ watchItems(v)
+  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart" && a.kind != "holewatch" && a.kind != "altitude" && a.kind != "land" && a.kind != "lift" && a.kind != "signal" && a.kind != "build", v.actions))
+  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ surveyItems(v) ++ landingBarItems(v) ++ rest ++ watchItems(v)
+}
+
+pure func landingBarItems(v: View) -> [HomeItem] = {
+  let k = landingDefault(v)
+  if k == "" then [] else
+    [{ key: "L", label: if v.ship.altitude == "ground" then "lift off / signal" else "landing & altitude",
+       short: if v.ship.altitude == "ground" then "lift" else "land", group: "GO", action: k }]
 }
 
 -- D-196: one short [G] survey in the LOOK group; the card G opens shows the tour or, at the hole,
@@ -2170,11 +2206,13 @@ pure func orbitScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
     Some(c) => card ++ cruiseRows(v, c, w) ++ heldRows(v, w) ++ lastArrivalRows(v),
     None => {
       let head = [[sp(Title, if v.phase == "survey" then "arrived at " else "orbiting "), sp(Strong, hereName(v)), sp(Dim, " · ${fixed(v.ship.distanceFromSolLy, 1)} ly from Sol")]]
+      let altLine = if shouldShowAltitudeStrip(v.ship) then altitudeStrip(v.ship, w) ++ [[]] else []
       let report = match hereReport(v) { Some(h) => reportRows(v, h, w) ++ [[]], None => (if holeFacts(v) == [] then [] else holeFacts(v) ++ [[]]) }
       let survey = if v.phase == "survey" then (match v.decision { Some(d) => decisionCard(v, d, w) ++ counselStrip(u, v, w) ++ [[]], None => [] }) else []
       let acts = hereActionRows(v, w, true)
       let here = if acts == [] then [] else [[sp(Title, "here"), sp(Dim, "  what the ship can do at ${hereName(v)}")]] ++ acts ++ [[]]
-      card ++ head ++ lifeHereLines(v) ++ [[]] ++ report ++ survey ++ heldRows(v, w) ++ planRows(v, w) ++ here ++ leaveRows(v)
+      let techHint = [techBarHint(v.tech)]
+      card ++ head ++ altLine ++ lifeHereLines(v) ++ [[]] ++ report ++ survey ++ heldRows(v, w) ++ planRows(v, w) ++ here ++ techHint ++ [[]] ++ leaveRows(v)
     }
   }
 }
@@ -2515,7 +2553,8 @@ pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
   helpNow(u, v) ++ helpSources(v) ++
   [[sp(Title, "keys"), sp(Dim, "   the action bar at the bottom always lists what you can do now, and every key in it works from any panel")],
    [tx("   "), keycap("b"), tx(" bridge: the ship  "), keycap("o"), tx(" orbit: where the ship is, its report and what it can do there  "), keycap("m"), tx(" chart: where to go, the burns and the plan")],
-   [tx("   "), keycap("f"), tx(" crew  "), keycap("l"), tx(" log: all, chats, events, stops and notes ("), keycap("L"), tx(" filters)")],
+   [tx("   "), keycap("f"), tx(" crew  "), keycap("l"), tx(" log: all, chats, events, stops and notes ("), keycap("L"), tx(" filters on Log)")],
+   [tx("   "), keycap("L"), tx(" landing & float altitude card on Orbit (from any screen except Log)  "), keycap("B"), tx(" tech & beams overlay (any screen; "), keycap("u"), tx(" builds, "), keycap("Esc"), tx(" closes)")],
    [tx("   the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their card; every option shows what it does to them first")],
    [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" pick a star; 10+: both digits together (on one line, or quickly)   "), keycap("↑"), keycap("↓"), tx(" step through")],
    [tx("   during a decision or a survey the digits answer it (the action bar); the chart then has no keys")],

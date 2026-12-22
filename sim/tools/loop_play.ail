@@ -40,8 +40,10 @@ import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolve
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, Accept, Cancel, Erase, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown)
-import stapledons/sim/loop/screens (render, renderPaged, renderWithChat, renderPagedWithChat, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
-import stapledons/sim/loop/tui (uiView, ribbonRows, onChatUiKey)
+import stapledons/sim/loop/screens (render, renderPaged, renderWithChat, renderPagedWithChat, renderPagedWithOverlays, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
+import stapledons/sim/loop/tui (uiView, ribbonRows, onChatUiKey, onTechUiKey)
+import stapledons/sim/loop/landing_screens (isLandingCardKey)
+import stapledons/sim/loop/tech_screens (TechUiState, initialTechUi, toggleTech, closeTech)
 import stapledons/sim/loop/interject (defaultTriggerCtx)
 import stapledons/sim/loop/chat (recordEarthSent)
 import stapledons/sim/loop/chat_screens (
@@ -61,7 +63,7 @@ import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, picture
 import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart, Crew, Log, chartLensesIn)
 import stapledons/sim/loop/draw (cells, clip, years)
 import stapledons/sim/loop/scope (viewMessage)
-import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, pageKidsWithChat, dockKids, portraitsWanted, portraitsWantedWithChat, loadingCard, revealOps, busyKids, busyBar)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, pageKidsWithChat, pageKidsWithOverlays, dockKids, portraitsWanted, portraitsWantedWithChat, loadingCard, revealOps, busyKids, busyBar)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -623,17 +625,20 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {IO, FS} =
 
 func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} = drawChat(ctx, s, initialChatUi(), cols, rows)
 
-func drawChat(ctx: Ctx, s: Session, cui: ChatUiState, cols: int, rows: int) -> () ! {IO, FS} {
+func drawChat(ctx: Ctx, s: Session, cui: ChatUiState, cols: int, rows: int) -> () ! {IO, FS} =
+  drawOverlays(ctx, s, cui, initialTechUi(), cols, rows)
+
+func drawOverlays(ctx: Ctx, s: Session, cui: ChatUiState, techUi: TechUiState, cols: int, rows: int) -> () ! {IO, FS} {
   let last = match artNow(ctx, s, rows) {
     None => {
-      let fr = renderPagedWithChat(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, cols, rows, s.ui.page)
+      let fr = renderPagedWithOverlays(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, techUi, cols, rows, s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J"))
       fr.last
     },
     Some(art) => {
       -- D-193: the panel gives up its last rows to the picture, drawn below it (the transcript
       -- keeps the caption line; nothing here reaches the run).
-      let fr = renderPagedWithChat(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, cols, rows - artRows(), s.ui.page)
+      let fr = renderPagedWithOverlays(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, techUi, cols, rows - artRows(), s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J\n"))
       print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s, cols)))))
       fr.last
@@ -706,20 +711,20 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
 -- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
 pure func digitWindowMs() -> int = 600
 
-func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopPC(ctx, session, s, initialChatUi(), cols, rows, None)
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopPCT(ctx, session, s, initialChatUi(), initialTechUi(), cols, rows, None)
 
-func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} = nativeLoopPC(ctx, session, s, initialChatUi(), cols, rows, pend)
+func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} = nativeLoopPCT(ctx, session, s, initialChatUi(), initialTechUi(), cols, rows, pend)
 
 -- pend: the step just taken and its wall-clock time, logged once the next frame is drawn (timing).
-func nativeLoopPC(ctx: Ctx, session: TerminalSession, s: Session, cui0: ChatUiState, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
-  if s.ui.quit then s else if isWaiting(s) then nativeLoopPC(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cui0, cols, rows, pend)
+func nativeLoopPCT(ctx: Ctx, session: TerminalSession, s: Session, cui0: ChatUiState, techUi0: TechUiState, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
+  if s.ui.quit then s else if isWaiting(s) then nativeLoopPCT(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cui0, techUi0, cols, rows, pend)
   else if wantedPicture(s) != None && not needsRibbon(s) then {
     let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
     sendPicture(ctx, pictured.s)
     -- view-bank M1: a key pressed while the picture was painting goes on to the game.
     match pictured.key {
-      None => nativeLoopPC(ctx, session, pictured.s, cui0, cols, rows, pend),
-      Some(ev) => onEventC(ctx, session, pictured.s, cui0, ev, cols, rows)
+      None => nativeLoopPCT(ctx, session, pictured.s, cui0, techUi0, cols, rows, pend),
+      Some(ev) => onEventCT(ctx, session, pictured.s, cui0, techUi0, ev, cols, rows)
     }
   }
   else if needsRibbon(s) then {
@@ -728,12 +733,12 @@ func nativeLoopPC(ctx: Ctx, session: TerminalSession, s: Session, cui0: ChatUiSt
     let settled = settle(driven)
     save(ctx, settled)
     let cui1 = evalInterjectIfMoved(cui0, settled)
-    nativeLoopPC(ctx, session, settled, cui1, c2, r2, pend)
+    nativeLoopPCT(ctx, session, settled, cui1, techUi0, c2, r2, pend)
   } else {
     -- view-bank M1: each tick adopts a paint that landed late (never mid-number).
     let sent = sendCues(ctx, if digitsPending(s) then s else adoptLanded(ctx, s), false)
     let t0 = now()
-    drawChat(ctx, sent, cui0, cols, rows)
+    drawOverlays(ctx, sent, cui0, techUi0, cols, rows)
     logTiming(ctx, pend, now() - t0)
     let got = if digitsPending(sent) then { s: sent, ev: readKey(session, digitWindowMs()) }
       else if idleWork(ctx, sent) then idleWait(ctx, session, sent, picturePolls(), bakeMissing(ctx, sent))
@@ -741,41 +746,50 @@ func nativeLoopPC(ctx: Ctx, session: TerminalSession, s: Session, cui0: ChatUiSt
     let after = got.s
     match got.ev {
       None => { after | ui: { after.ui | quit: true } },
-      Some(e) => onEventC(ctx, session, after, cui0, e, cols, rows)
+      Some(e) => onEventCT(ctx, session, after, cui0, techUi0, e, cols, rows)
     }
   }
 
 -- A key (or resize, or the digit boundary) read by the loop goes to the game.
-func onEventC(ctx: Ctx, session: TerminalSession, sent: Session, cui0: ChatUiState, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
+func onEventCT(ctx: Ctx, session: TerminalSession, sent: Session, cui0: ChatUiState, techUi0: TechUiState, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
   Sized(c, r) => {
     resend(ctx, sent)
-    nativeLoopPC(ctx, session, sent, cui0, c, r, None)
+    nativeLoopPCT(ctx, session, sent, cui0, techUi0, c, r, None)
   },
-  NoInput => if digitsPending(sent) then nativeLoopPC(ctx, session, feed(sent, NoInput), cui0, cols, rows, None) else nativeLoopPC(ctx, session, sent, cui0, cols, rows, None),
+  NoInput => if digitsPending(sent) then nativeLoopPCT(ctx, session, feed(sent, NoInput), cui0, techUi0, cols, rows, None) else nativeLoopPCT(ctx, session, sent, cui0, techUi0, cols, rows, None),
   -- PgDn and PgUp page a screen taller than the terminal (Mark, 2026-12-17): the shell's own, never
   -- fed to the game nor logged, so a run and its replay are the same with or without them.
   Input(FollowingPage) => {
-    let last = (renderPagedWithChat(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cui0, cols, panelRows(ctx, sent, rows), 0)).last
-    nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cui0, cols, rows, None)
+    let last = (renderPagedWithOverlays(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cui0, techUi0, cols, panelRows(ctx, sent, rows), 0)).last
+    nativeLoopPCT(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cui0, techUi0, cols, rows, None)
   },
-  Input(PriorPage) => nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cui0, cols, rows, None),
-  ev => match onChatUiKey(sent.ui, view(sent), cui0, ev, length(sent.inputs)) {
-    Some(nextCui) => nativeLoopPC(ctx, session, sent, nextCui, cols, rows, None),
-    None => match busyFor(sent, ev) {
-      None => {
-        let next = feed(sent, ev)
-        saveIfChanged(ctx, sent, next)
-        let nextCui = syncChatUiAfterStep(cui0, sent, next)
-        nativeLoopPC(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, cols, rows, None)
-      },
-      Some(b) => {
-        busyLine(b.text, cols, rows)
-        let t0 = now()
-        let next = feed(sent, ev)
-        let ms = now() - t0
-        saveIfChanged(ctx, sent, next)
-        let nextCui = syncChatUiAfterStep(cui0, sent, next)
-        nativeLoopPC(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+  Input(PriorPage) => nativeLoopPCT(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cui0, techUi0, cols, rows, None),
+  ev => match (if cui0.composing then None else onTechUiKey(sent.ui, view(sent), techUi0, ev)) {
+    Some((nextTech, None)) => nativeLoopPCT(ctx, session, sent, cui0, nextTech, cols, rows, None),
+    Some((nextTech, Some(buildKey))) => {
+      let next = feed(sent, Input(Character(buildKey)))
+      saveIfChanged(ctx, sent, next)
+      let nextCui = syncChatUiAfterStep(cui0, sent, next)
+      nativeLoopPCT(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, nextTech, cols, rows, None)
+    },
+    None => match onChatUiKey(sent.ui, view(sent), cui0, ev, length(sent.inputs)) {
+      Some(nextCui) => nativeLoopPCT(ctx, session, sent, nextCui, techUi0, cols, rows, None),
+      None => match busyFor(sent, ev) {
+        None => {
+          let next = feed(sent, ev)
+          saveIfChanged(ctx, sent, next)
+          let nextCui = syncChatUiAfterStep(cui0, sent, next)
+          nativeLoopPCT(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, techUi0, cols, rows, None)
+        },
+        Some(b) => {
+          busyLine(b.text, cols, rows)
+          let t0 = now()
+          let next = feed(sent, ev)
+          let ms = now() - t0
+          saveIfChanged(ctx, sent, next)
+          let nextCui = syncChatUiAfterStep(cui0, sent, next)
+          nativeLoopPCT(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, techUi0, cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+        }
       }
     }
   }
@@ -874,7 +888,7 @@ type VoicePend = { req: int, left: int, speaker: string, name: string, emotion: 
 type TalkPend = { req: int, left: int, crewId: string, turnIndex: int, ask: VoiceAsk }
 -- Chunked advance playback (W1 item 2): shows "ship year X → Y" progress while keeping reading live.
 type Advancing = { shown: int, total: int, curY: float, toY: float } deriving (Eq)
-type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], talkPend: Option[TalkPend], advancing: Option[Advancing], slide: int, chatUi: ChatUiState }
+type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], talkPend: Option[TalkPend], advancing: Option[Advancing], slide: int, chatUi: ChatUiState, techUi: TechUiState }
 
 -- Evaluate W3.6 unasked advisor interjection triggers whenever ship time advances (UI-only, zero GameState fields).
 -- Also records explicit commit transmissions with their emission distance (`before.ship.distanceFromSolLy`)
@@ -951,7 +965,7 @@ func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { 
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setup, args.universe), cat, args.profile), args.voices != ""), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
       let cui0 = evalInterjectIfMoved(initialChatUi(), s0)
-      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, talkPend: None, advancing: None, slide: 0, chatUi: cui0 }, true)
+      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, talkPend: None, advancing: None, slide: 0, chatUi: cui0, techUi: initialTechUi() }, true)
       let tf = settleVoiceOffline(ctx, t)
       print(closeMsg())
       flush()
@@ -1011,6 +1025,18 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
       let nextS = { t.s | ui: { t.s.ui | screen: Log, chart: { t.s.ui.chart | logFilter: "events" }, digits: "", message: "" } }
       ternLoop(ctx, { t | s: nextS }, true)
     } else ternLoop(ctx, t, false),
+  Act("tech", cmd) =>
+    if cmd == "close" then ternLoop(ctx, { t | techUi: closeTech(t.techUi) }, true)
+    else ternLoop(ctx, { t | techUi: toggleTech(t.techUi) }, true),
+  Act("tech_build", key) => ternLoop(ctx, { t | queue: [Input(Character(key))] }, false),
+  Act("landing", _) =>
+    if isLandingCardKey(t.s.ui.lens) then ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("x"))] }, false)
+    else if t.s.ui.screen == Log then ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("o")), Input(Character("L"))] }, false)
+    else ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("L"))] }, false),
+  Act("landing_pick", key) => {
+    let mapped = landingCharForKey(view(t.s).ship.altitude, key)
+    if mapped != "" then ternLoop(ctx, { t | queue: [Input(Character(mapped))] }, false) else ternLoop(ctx, t, false)
+  },
   Act(a, v) => ternLoop(ctx, { t | queue: keysForAct(a, v) }, false),
   Pick("lenses", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target) }, false),
   Pick("logf", target) => ternLoop(ctx, { t | queue: logFilterKeys(t.s.ui.chart.logFilter, target) }, false),
@@ -1048,9 +1074,17 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
     Input(Accept) => ternDoTalk(ctx, t, t.chatUi.callCrew, t.chatUi.draft),
     Input(Character(ch)) => { t | chatUi: appendDraft(t.chatUi, ch) },
     _ => t
-  } else match (ev, t.chatUi.activeCard, t.s.ui.field == None && not t.s.ui.watching) {
-    (Input(Character("X")), Some(_), true) => { t | chatUi: dismissInterject(t.chatUi) },
-    _ => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
+  } else match onTechUiKey(t.s.ui, view(t.s), t.techUi, ev) {
+    Some((nextTech, None)) => { t | techUi: nextTech },
+    Some((nextTech, Some(buildKey))) => {
+      let next = feed(t.s, Input(Character(buildKey)))
+      saveIfChanged(ctx, t.s, next)
+      let nextCui = syncChatUiAfterStep(t.chatUi, t.s, next)
+      { t | s: next, techUi: nextTech, chatUi: nextCui }
+    },
+    None => match (ev, t.chatUi.activeCard, t.s.ui.field == None && not t.s.ui.watching) {
+      (Input(Character("X")), Some(_), true) => { t | chatUi: dismissInterject(t.chatUi) },
+      _ => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
       Some(nextSlide) => { t | slide: nextSlide },
       None => {
         let uiOnly = isUiOnlyKey(t.s, ev)
@@ -1071,6 +1105,7 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
         }
       }
     }
+  }
   }
 }
 
@@ -1207,7 +1242,7 @@ func ternDraw(ctx: Ctx, t0: Tern, busy0: string) -> Tern ! {IO, FS, Clock} = {
   let ports = ternPortraits(pic.t, portraitsWantedWithChat(u, view(s), pic.t.chatUi))
   let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits, slide: ports.slide }
   let v = view(s)
-  let rawPg = pageKidsWithChat(s.profile, u, v, x, ports.chatUi)
+  let rawPg = pageKidsWithOverlays(s.profile, u, v, x, ports.chatUi, ports.techUi)
   let voicedPg = match t.voicePend { Some(vp) => withPendingVoice(rawPg, pendingVoiceNode(vp.speaker, vp.name, vp.emotion, vp.text, x)), None => rawPg }
   let pg = busyKids(busy, voicedPg)
   let bar = busyBar(busy, dockKids(u, v, x))
@@ -1544,9 +1579,27 @@ export type StepArgs = { run: string, key: string, seed: int, setup: string, pro
 
 type Offer = { key: string, kind: string, label: string }
 
+pure func landingCharForKey(alt: string, key: string) -> string =
+  if alt == "ground" then (
+    if key == "lift.400" then "1"
+    else if key == "lift.1000" then "2"
+    else if key == "sig.light" then "s"
+    else ""
+  ) else (
+    if key == "land.1" then "1"
+    else if key == "land.2" then "2"
+    else if key == "land.3" then "3"
+    else if key == "alt.400" then "4"
+    else if key == "alt.1000" then "0"
+    else if key == "alt.float" then "f"
+    else if key == "sig.light" then "s"
+    else ""
+  )
+
 pure func lookOffers() -> [Offer] = [
   { key: "b", kind: "look", label: "Bridge" }, { key: "o", kind: "look", label: "Orbit" }, { key: "m", kind: "look", label: "Chart" },
   { key: "f", kind: "look", label: "Crew" }, { key: "T", kind: "look", label: "Talk" }, { key: "l", kind: "look", label: "Log" },
+  { key: "B", kind: "look", label: "Tech" }, { key: "L", kind: "look", label: "Landing" },
   { key: "?", kind: "look", label: "Help" }]
 
 -- A star's number opens its reason card (a look; it changes nothing). Offered while docked or

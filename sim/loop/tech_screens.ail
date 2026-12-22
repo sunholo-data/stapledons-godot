@@ -9,15 +9,16 @@ module stapledons/sim/loop/tech_screens
 -- KEYBINDING NOTE: key `k` (and `K`) are already bound to the Chart lens & sort bar on
 -- play/loop-lab, and `T` is reserved for Transmit (L3). This panel uses `B` (Beams & Tech).
 
-import ./types (BeamView, TechItemView, TechView)
+import ./types (View, BeamView, TechItemView, TechView)
 import ./draw (
   Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap,
   Span, sp, tx, fit, padText, bar, keycap, lineCells, renderLines, thousands, kilograms, fixed
 )
-import std/list (map, filter, length, drop, foldl, flatMap, enumerate)
+import std/list (map, filter, length, drop, foldl, flatMap, enumerate, any)
 import std/option (Option, Some, None)
 import std/string (formatFixed, repeat, join)
 import std/math (maxInt, minInt)
+import std/json (Json, jo, ja, kv, js, jb)
 
 export pure func techPanelKey() -> string = "B"
 
@@ -207,15 +208,22 @@ pure func zipPane(left: [[Span]], right: [[Span]], lw: int, rw: int, rows: int) 
 -- Full Tech & Beams panel renderer for 48 to 160 columns.
 export pure func renderTechPanel(tv: TechView, selected: int, width: int) -> [[Span]] = {
   let w = if width < 48 then 48 else width;
+  let sep = fit([sp(Dim, repeat("─", w))], w);
+  let footer = fit([tx(" "), keycap("u"), tx(" build  "), keycap("↑↓"), tx(" choose  "), keycap("Esc"), tx(" close")], w);
+  renderTechBody(tv, selected, w) ++ [sep, footer]
+}
+
+-- Body-only renderer for embedding inside screens.ail's frame (no duplicate bottom footer).
+export pure func renderTechBody(tv: TechView, selected: int, width: int) -> [[Span]] = {
+  let w = if width < 48 then 48 else width;
   let nItems = length(tv.items);
   let selIdx = if nItems == 0 then 0 else ((selected % nItems) + nItems) % nItems;
   let selOpt = match drop(selIdx, tv.items) { x :: _ => Some(x), [] => None };
   let selId = match selOpt { Some(x) => x.id, None => "" };
-  let header = fit([sp(Title, " ${techPanelKey()} Tech · what the ship knows"), sp(Dim, "   "), sp(Mass, "free ${kilograms(tv.freeMassKg)}")], w);
+  let header = fit([sp(Title, " ${techPanelKey()} Tech & Beams · what the ship knows"), sp(Dim, "   "), sp(Mass, "free ${kilograms(tv.freeMassKg)}")], w);
   let beams = renderBeamsStrip(tv.beams, tv.mindsBelieved, w);
   let sep = fit([sp(Dim, repeat("─", w))], w);
   let noLine = fit([sp(Dim, " no: ${join(", ", tv.notInTree)}")], w);
-  let footer = fit([tx(" "), keycap("u"), tx(" build  "), keycap("↑↓"), tx(" choose  "), keycap("Esc"), tx(" Bridge")], w);
   let body =
     if w >= 88 then {
       let leftW = (w - 3) / 2;
@@ -239,5 +247,118 @@ export pure func renderTechPanel(tv: TechView, selected: int, width: int) -> [[S
       sectionLines(tv, "not_found", "NOT YET FOUND", sp(Dim, "○"), selId, w) ++
       [sep] ++
       (match selOpt { Some(it) => renderTechDetail(it, w), None => [] });
-  [header] ++ beams ++ [sep] ++ body ++ [noLine, sep, footer]
+  [header] ++ beams ++ [sep] ++ body ++ [noLine]
 }
+
+-- ------------------------------------------------------------------ UI overlay state (mirrors ChatUiState)
+
+export type TechUiState = { open: bool, selected: int } deriving (Eq)
+
+export pure func initialTechUi() -> TechUiState = { open: false, selected: 0 }
+
+export pure func toggleTech(tui: TechUiState) -> TechUiState =
+  if tui.open then { tui | open: false } else { open: true, selected: 0 }
+
+export pure func closeTech(tui: TechUiState) -> TechUiState = { tui | open: false }
+
+export pure func moveTechSel(tui: TechUiState, tv: TechView, delta: int) -> TechUiState = {
+  let n = length(tv.items);
+  if n == 0 then tui else { tui | selected: ((tui.selected + delta) % n + n) % n }
+}
+
+export pure func techReadyCount(tv: TechView) -> int = countSection("can_build", tv.items, 0)
+
+export pure func techSelectedBuildKey(v: View, tui: TechUiState) -> Result[string, string] = {
+  let n = length(v.tech.items);
+  if n == 0 then Err("no technologies listed")
+  else {
+    let idx = ((tui.selected % n) + n) % n;
+    match drop(idx, v.tech.items) {
+      it :: _ =>
+        if it.buildKey != "" && any(\a. a.key == it.buildKey, v.actions) then Ok(it.buildKey)
+        else if it.section == "built" then Err("${it.name} is already built")
+        else if it.section == "coming" then Err("${it.name} is still arriving on Earth's beam")
+        else if it.buildKey != "" then Err("can't build ${it.name} now: not enough free mass")
+        else Err("${it.name} cannot be built yet"),
+      [] => Err("no technology selected")
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ Tern TSP native nodes
+
+pure func tnode(id: string, k: string, props: [{key: string, value: Json}], kids: [Json]) -> Json =
+  jo([kv("id", js(id)), kv("k", js(k)), kv("p", jo(props))] ++ (if kids == [] then [] else [kv("c", ja(kids))]))
+
+pure func tspan(t: string, s: string) -> Json = if s == "" then js(t) else jo([kv("t", js(t)), kv("s", js(s))])
+
+pure func tbadge(id: string, text: string, tone: string) -> Json =
+  tnode(id, "badge", [kv("text", js(text)), kv("tone", js(tone))], [])
+
+pure func tbtn(id: string, text: string, act: string, variant: string, keyLabel: string) -> Json =
+  tnode(id, "button",
+    [kv("text", js(text)), kv("variant", js(variant)), kv("actions", jo([kv("click", js(act))]))] ++
+    (if keyLabel == "" then [] else [kv("keys", ja([js(keyLabel)]))]), [])
+
+pure func beamNode(i: int, b: BeamView) -> Json = {
+  let dot = if b.inBeam then "● in beam" else "○ out (${b.reason})";
+  let tone = if b.inBeam then "success" else "warning";
+  let word = match b.lastWordArrivedYear { Some(wy) => "word reached Sol E.Y. ${formatFixed(wy, 0)}", None => "no word sent yet" };
+  let newsTxt = match b.news { Some(msg) => " · ${msg}", None => "" };
+  tnode("tech.bm.${show(i)}", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [
+    tbadge("tech.bmb.${show(i)}", "${b.senderGlyph} ${b.sender} ${dot}", tone),
+    tnode("tech.bmt.${show(i)}", "text", [kv("spans", ja([
+      tspan("D ${formatFixed(b.doppler, 2)}", "info"),
+      tspan(" · light E.Y. ${formatFixed(b.newestLightYear, 0)} · ${fmtRate(b.photonsPerS)} (${formatFixed(b.distanceLy, 0)} ly)", "muted"),
+      tspan(" · ${word}", "dim"),
+      tspan(newsTxt, "warning")
+    ]))], [])
+  ])
+}
+
+pure func secBadge(sec: string) -> (string, string) = match sec {
+  "built" => ("■ built", "success"),
+  "can_build" => ("◆ ready", "info"),
+  "coming" => ("◷ coming", "warning"),
+  _ => ("○ locked", "muted")
+}
+
+pure func techItemNode(v: View, i: int, it: TechItemView) -> Json = {
+  let (stLbl, stTone) = secBadge(it.section);
+  let canBuildNow = it.buildKey != "" && any(\a. a.key == it.buildKey, v.actions);
+  let pct = if it.section == "coming" then " · ${formatFixed(it.bitsShare * 100.0, 0)}%" else "";
+  let buildBtn = if canBuildNow then [tbtn("tech.bld.${it.id}", "Build (${kilograms(it.massKg)})", "tech_build=${it.buildKey}", "primary", "")] else [];
+  let metaLine = if it.effectNow != "" then it.effectNow else if it.effectNext != "" then it.effectNext else it.catchText;
+  tnode("tech.it.${show(i)}", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [
+    tbadge("tech.is.${show(i)}", "${stLbl}${pct}", stTone),
+    tnode("tech.in.${show(i)}", "text", [kv("spans", ja([
+      tspan("${it.sourceGlyph} ${it.name}", "strong"),
+      tspan(" · ${kilograms(it.massKg)}", "success"),
+      tspan(if metaLine == "" then "" else " · ${metaLine}", "muted")
+    ]))], []),
+    tnode("tech.isp.${show(i)}", "spacer", [], [])
+  ] ++ buildBtn)
+}
+
+-- Full native Tern Tech & Beams modal/panel card (rendered when tui.open is true).
+export pure func techPanelNodes(v: View, tui: TechUiState) -> [Json] =
+  if not tui.open then [] else {
+    let tv = v.tech;
+    let beams = map(\ib. match ib { (i, b) => beamNode(i, b) }, enumerate(tv.beams));
+    let items = map(\ix. match ix { (i, it) => techItemNode(v, i, it) }, enumerate(tv.items));
+    let noteRow = [tnode("tech.no", "text", [kv("spans", ja([
+      tspan("Not in tree: ", "dim"),
+      tspan(join(", ", tv.notInTree), "muted"),
+      tspan(if tv.notInTreeReason == "" then "" else " — ${tv.notInTreeReason}", "dim")
+    ]))], [])];
+    let headRow = [
+      tnode("tech.hdr", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))], [
+        tbadge("tech.free", "Free ${kilograms(tv.freeMassKg)}", "success"),
+        tbadge("tech.minds", "Minds believed ${show(tv.mindsBelieved)}", "info"),
+        tnode("tech.hsp", "spacer", [], []),
+        tbtn("tech.close", "Close", "tech=close", "ghost", "B")
+      ])
+    ];
+    [tnode("tech", "card", [kv("head", ja([tspan("◈ Tech & Beams", "strong")])), kv("meta", js("what the ship knows · B or Esc closes")), kv("tone", js("accent"))],
+      headRow ++ beams ++ items ++ noteRow)]
+  }

@@ -1,6 +1,6 @@
 # Stapledon's Voyage, loop lab: seed 7
 
-loop-kernel-0.2.0 · setup sol · screen profile default · 100 columns
+loop-kernel-0.3.0 · setup sol · screen profile default · 100 columns
 
 ## start
 
@@ -716,6 +716,8 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 arrived at Alpha Centauri A · world 2 · 4.3 ly from Sol                                             
+ ALT ● 1000km ─ ○ 400km ─ ○ float ─ ○ ground  │  m_eff 1 kg  ·  landable  ·  orbit 1,000 km         
+                                                                                                    
                                                                                                     
 ◉ Sterile · Sterile world, as the noise allowed                                                     
 A barren world, consistent with the unresolved remote readings. No biological or engineering        
@@ -748,6 +750,8 @@ decision Stopover Triage
                                                                                                     
 here  what the ship can do at Alpha Centauri A · world 2                                            
    [v] Ask the Archive           moves no clock                                                     
+                                                                                                    
+[B] tech ◆0 ◷5 ●☉                                                                                   
                                                                                                     
 leave  the burns open after the survey, their costs recalculated                                    
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
@@ -765,6 +769,8 @@ leave  the burns open after the survey, their costs recalculated
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 arrived at Alpha Centauri A · world 2 · 4.3 ly from Sol                                             
+ ALT ● 1000km ─ ○ 400km ─ ○ float ─ ○ ground  │  m_eff 1 kg  ·  landable  ·  orbit 1,000 km         
+                                                                                                    
                                                                                                     
 ◉ Sterile · Sterile world, as the noise allowed                                                     
 A barren world, consistent with the unresolved remote readings. No biological or engineering        
@@ -797,6 +803,8 @@ decision Stopover Triage
                                                                                                     
 here  what the ship can do at Alpha Centauri A · world 2                                            
    [v] Ask the Archive           moves no clock                                                     
+                                                                                                    
+[B] tech ◆0 ◷5 ●☉                                                                                   
                                                                                                     
 leave  the burns open after the survey, their costs recalculated                                    
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
@@ -875,9 +883,9 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
    0.70 │    4.45 │ ◌ The instruments finish their look  What the light shows is on the chart.      
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
- ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
- ✉ ASK     [v] Archive                    ←→ k V Esc n q                                            
+ ▶ GO      [1-12] star  [h] home  [L] land   ◉ LOOK    [1-12 g] lens  [G] survey                    
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch      ≈ LISTEN  [d] 1 day  [a] 30 d                          
+ ✉ ASK     [v] Archive                       ←→ k V Esc n q                                         
 ```
 
 ## 17 · after the crossing
@@ -910,9 +918,9 @@ sensors  ████▊░░░░░░░░░░░ calibrated 30%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
- ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
- ✉ ASK     [v] Archive                    ←→ k V n q                                                
+ ▶ GO      [1-12] star  [h] home  [L] land   ◉ LOOK    [1-12 g] lens  [G] survey                    
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch      ≈ LISTEN  [d] 1 day  [a] 30 d                          
+ ✉ ASK     [v] Archive                       ←→ k V n q                                             
 ```
 
 ## 18 · key `m`
@@ -945,9 +953,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home          ◉ LOOK    [1-12 g] lens  [G] survey                       
- ◷ REST    [w] 1 y  [W] 10 y  [O] watch   ≈ LISTEN  [d] 1 day  [a] 30 d                             
- ✉ ASK     [v] Archive                    ↑↓ ←→ k V Esc n q                                         
+ ▶ GO      [1-12] star  [h] home  [L] land   ◉ LOOK    [1-12 g] lens  [G] survey                    
+ ◷ REST    [w] 1 y  [W] 10 y  [O] watch      ≈ LISTEN  [d] 1 day  [a] 30 d                          
+ ✉ ASK     [v] Archive                       ↑↓ ←→ k V Esc n q                                      
 ```
 
 ## 19 · key `h`
@@ -986,7 +994,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens  [G] survey             
-           [s] cruise  [p] push                                                                     
+           [s] cruise  [p] push  [L] land                                                           
  ◷ REST    [w] 1 y  [W] 10 y  [O] watch             ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ ←→ k V C Esc n q                             
 ```
@@ -1223,7 +1231,9 @@ keys   the action bar at the bottom always lists what you can do now, and every 
   any panel                                                                                         
    [b] bridge: the ship  [o] orbit: where the ship is, its report and what it can do there  [m]     
      chart: where to go, the burns and the plan                                                     
-   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters)                             
+   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters on Log)                      
+   [L] landing & float altitude card on Orbit (from any screen except Log)  [B] tech & beams overlay
+     (any screen; [u] builds, [Esc] closes)                                                         
    the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
      card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   

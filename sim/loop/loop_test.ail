@@ -646,6 +646,9 @@ pure func otherShown(ls: [string], v: View) -> bool =
   all(\a. if a.kind == "plan" || a.kind == "lens" || a.kind == "chart" then true
     else if a.kind == "deepsurvey" then onOneLine(ls, ["[G] survey"])
     else if a.kind == "holewatch" then onOneLine(ls, ["[O] watch"])
+    else if a.kind == "altitude" || a.kind == "land" || a.kind == "lift" || a.kind == "signal" then
+      onOneLine(ls, ["[L] land"]) || onOneLine(ls, ["[L] lift"])
+    else if a.kind == "build" then true
     else onOneLine(ls, ["[${a.key}]", a.label]) || any(\it. it.key == a.key && onOneLine(ls, ["[${a.key}] ${it.short}"]), nowItems(v, 0)), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
