@@ -38,6 +38,7 @@ modules = [
   "stapledons/sim/loop/society", "stapledons/sim/loop/society_test",
   "stapledons/sim/loop/mind", "stapledons/sim/loop/mind_truth", "stapledons/sim/loop/mind_test",
   "stapledons/sim/loop/reading", "stapledons/sim/loop/temper_exposure", "stapledons/sim/loop/reading_test",
+  "stapledons/sim/loop/harm", "stapledons/sim/loop/harm_test",
   "stapledons/sim/loop/world_web", "stapledons/sim/loop/world_web_test",
   "stapledons/sim/loop/cohorts", "stapledons/sim/loop/cohorts_test",
   "stapledons/sim/loop/landing", "stapledons/sim/loop/landing_test",

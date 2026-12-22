@@ -1,0 +1,94 @@
+module stapledons/sim/tools/loop_harm
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM10 (design_docs/planned/r3/loop-alien-temperament.md §4.5, §7.1, §10):
+-- Headless AM10 report tool printing by year t: launches, arrivals, warnings, hits, lures,
+-- by galaxy darkness scenario, plus Earth's 90-164 ly analogue leak shell summary (AM11).
+--
+-- Offline evaluator: reads the hidden truth (sim/loop/harm.ail). Never imported by any client.
+-- W5 RULING: Strikes remain HEADLESS and OFF in live play until Mark reviews this report.
+-- OQ-A9 DEFAULT: Reflecting bubble wall rule is active pending OQ-A9.
+--
+-- Usage:
+--   ailang run --strict-bytecode --entry main --caps IO sim/tools/loop_harm.ail
+
+import std/io (println)
+import std/list (map)
+import std/string (join, padLeft, formatFixed)
+import std/math (intToFloat)
+import stapledons/sim/loop/harm (
+  HarmScenarioReport, HarmYearSnapshot, runHarmScenario,
+  bubbleWallRuleNote, livePlayStrikesEnabled,
+  earthStartYearAd, earthAnalogueShell2100, earthLeakHistory,
+  fateModifierName, EarthLeakClass,
+  kineticEnergyGtTnt, defaultSlugMassKg, defaultStrikeBeta
+)
+import stapledons/sim/loop/mind_truth (darkForestDarknessPpm)
+
+pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
+
+pure func fmtDelta(deltaPpm: int) -> string =
+  let d = intToFloat(deltaPpm) / 1000000.0 in
+  if deltaPpm > 0 then "+${formatFixed(d, 2)}" else formatFixed(d, 2)
+
+pure func snapLine(s: HarmYearSnapshot) -> string =
+  join(" | ", [
+    cell(5, show(s.yearT)),
+    cell(8, show(s.launches)),
+    cell(8, show(s.arrivals)),
+    cell(8, show(s.warnings)),
+    cell(6, show(s.hits)),
+    cell(6, show(s.lures)),
+    cell(11, fateModifierName(s.worstPreNFate))
+  ])
+
+pure func formatScenario(r: HarmScenarioReport) -> string =
+  let hdr = join(" | ", [
+    cell(5, "year"),
+    cell(8, "launches"),
+    cell(8, "arrivals"),
+    cell(8, "warnings"),
+    cell(6, "hits"),
+    cell(6, "lures"),
+    cell(11, "preN_fate")
+  ]) in
+  join("\n", [
+    "scenario: ${r.scenarioName} (delta=${fmtDelta(r.deltaPpm)}, seed=${show(r.seed)}, worlds=${show(r.worldCount)}, earthClockN=${formatFixed(r.earthClockN, 0)})",
+    "  responses: strike=${show(r.strikesCount)} lure=${show(r.luresCount)} hide_total=${show(r.hideCount)} reach_out=${show(r.reachOutCount)} watch=${show(r.watchCount)} caught_launches=${show(lengthList(r.caughtWarningIds))}",
+    "  ${hdr}",
+    "  ${join("\n  ", map(snapLine, r.snapshots))}"
+  ])
+
+pure func lengthList(xs: [string]) -> int = match xs {
+  [] => 0,
+  _ :: t => 1 + lengthList(t)
+}
+
+pure func leakClassLine(c: EarthLeakClass) -> string =
+  let stepNote = match c.dutyStepYearAd {
+    None => "",
+    Some(y) => " [duty step ${show(y)} -> ${show(c.dutyFactorAfterStepPpm / 10000)}%]"
+  } in
+  "  ${c.classId}: start=${show(c.startYearAd)} shell=${show(c.shellInnerLyAt2100)}-${show(c.shellOuterLyAt2100)} ly${stepNote}"
+
+export pure func renderHarmReport(seed: int, worldCount: int, earthClockN: float) -> string =
+  let (sIn, sOut) = earthAnalogueShell2100() in
+  let scenarios = [
+    ("bright_max", 350000),
+    ("neutral", 0),
+    ("mild_dark", 0 - 150000),
+    ("dark_forest", darkForestDarknessPpm()),
+    ("dark_max", 0 - 350000)
+  ] in
+  let reports = map(\p. match p { (name, d) => runHarmScenario(name, d, seed, worldCount, earthClockN) }, scenarios) in
+  let slugGt = formatFixed(kineticEnergyGtTnt(defaultSlugMassKg(), defaultStrikeBeta()), 3) in
+  join("\n", [
+    "R3-LOOP-ALIEN-TEMPERAMENT AM10 HARM REPORT (headless; seed=${show(seed)}, worlds=${show(worldCount)}/scenario, earthClockN=${formatFixed(earthClockN, 0)})",
+    "W5 status: livePlayStrikesEnabled=${show(livePlayStrikesEnabled())} (strikes stay headless and OFF in live play until Mark reviews this report).",
+    "Bubble rule: ${bubbleWallRuleNote()}",
+    "Baseline slug: 1 t at 0.5 c = ${slugGt} Gt TNT (AT-21 via sunholo/relativity); in-flight detection OFF (OQ-A10).",
+    "",
+    "AM11 Earth leak shell at AD ${show(earthStartYearAd())} (analogue shell: ${show(sIn)}-${show(sOut)} ly):"
+  ] ++ map(leakClassLine, earthLeakHistory()) ++ [""] ++ map(\r. "${formatScenario(r)}\n", reports))
+
+export func main() -> () ! {IO} =
+  println(renderHarmReport(7, 500, 300.0))

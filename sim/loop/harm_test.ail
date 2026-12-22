@@ -1,0 +1,356 @@
+module stapledons/sim/loop/harm_test
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM10 + AM11 + AM12 tests
+-- (design_docs/planned/r3/loop-alien-temperament.md §4.2.1-§4.2.2, §4.5, §7.1-§7.3, §10):
+--   - AT-21: relativistic kinetic energy (gamma - 1) m c^2 via sunholo/relativity
+--   - AT-22: light-cone causality (exact case + multi-case property sweep)
+--   - AT-23: caught-launch warning time d * (1/beta - 1)
+--   - AT-24: strike & hide shares over 18^4 midpoint lattice (dist 500/20 ly, Delta 0/-0.35/+0.35)
+--   - AT-25: Airy first-null spot diameter & sunlight power requirement at 10 ly
+--   - AT-28: Earth's per-class leak history, analogue end (2010), Arecibo step (2020), 90-164 ly shell
+--   - Reflecting bubble wall rule (OQ-A9 default) vs beams passing through & alternate rule
+--   - Salvo counts & pre-N Earth fate modifier tiers (wounded/broken/sterilised)
+--   - Lure tell detection & false-account contradiction flagging
+--   - AM12: sandboxed vs direct decode Archive Memory Health cost & contradiction flagging
+--   - AM10 scenario report smoke & causality invariant across darkness scenarios
+
+import std/list (length, all, find, foldl)
+import std/math (intToFloat)
+import std/option (Option, Some, None)
+import std/string (join)
+import stapledons/sim/loop/harm (
+  joulesPerGtTnt, defaultSlugMassKg, defaultStrikeBeta, projectileInFlightDetectable,
+  BubbleWallRule, BubbleReflects, BubblePenetrates, defaultBubbleWallRule, bubbleWallRuleNote,
+  livePlayStrikesEnabled,
+  kineticGamma, kineticEnergyJ, kineticEnergyGtTnt, salvoCount, salvoEnergyJ,
+  FateModifier, FateNone, FateWounded, FateBroken, FateSterilised,
+  fateModifierOfEnergy, worstFateModifier, earthFateImpactOf,
+  HarmDelivery, DeliveryKinetic, DeliveryBeam, DeliveryLure,
+  ProjectileRecord, warningYearsFromBeta, earliestCausalArrival, makeHarmRecord,
+  isCausalArrival, launchLightArrivalYear, earthWatchesStar,
+  TargetPosture, PostureEarth, PostureShipMoving, PostureShipResting, PostureShipLanded,
+  ImpactOutcome, ImpactHit, ImpactMissedMoving, ImpactReflectedByBubble, ImpactLureTrap,
+  resolveImpact,
+  beamDiffractionLimitM, beamAirySpotDiameterKm, beamAirySpotDiameterM,
+  beamPowerForFluxW, beamWasteHeatVisible, beamWarningYears,
+  LureRecord, lureTellDetected, isPotentialLure,
+  StrikeLatticeCounts, strikeLatticeAt,
+  earthStartYearAd, EarthLeakClass, earthLeakHistory,
+  shellOuterLyAt, shellInnerLyAt, earthAnalogueShell2100,
+  earthClassActiveFactorPpm, earthShellZoneAt2100,
+  DecodeMode, DecodeSandboxed, DecodeDirect, sandboxTimeMultiplier, directDeceiverHealthLoss,
+  IncomingMessage, KnownWorldRecord, FalseAccount, DecodeOutcome,
+  decodeMessage, flagAccountAgainstRecord, flagContradictions,
+  HarmScenarioReport, runHarmScenario
+)
+import stapledons/sim/rng (keyed, top53)
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func relNear(actual: float, expected: float, tolRel: float) -> bool =
+  let denom = if absF(expected) > 1.0e-30 then absF(expected) else 1.0 in
+  absF(actual - expected) / denom <= tolRel
+pure func absNear(actual: float, expected: float, tol: float) -> bool =
+  absF(actual - expected) <= tol
+
+pure func shareNear(count: int, total: int, expected: float, tol: float) -> bool =
+  absF(intToFloat(count) / intToFloat(total) - expected) <= tol
+
+-- ------------------------------------------------------------------ AT-21 kinetic energy
+
+pure func checkAt21() -> bool =
+  let g50 = kineticGamma(0.5) in
+  let e50 = kineticEnergyJ(1000.0, 0.5) in
+  let gt50 = kineticEnergyGtTnt(1000.0, 0.5) in
+  let e20 = kineticEnergyJ(1000.0, 0.2) in
+  relNear(g50, 1.1547005383792517, 1.0e-6)
+    && relNear(e50, 1.39038e19, 1.0e-4)
+    && relNear(gt50, 3.323, 1.0e-3)
+    && relNear(e20, 1.853e18, 1.0e-3)
+    && salvoCount(749999) == 0
+    && salvoCount(750000) == 1
+    && salvoCount(950000) == 1000
+    && salvoEnergyJ(750000, 1000.0, 0.5) == e50
+    && relNear(salvoEnergyJ(950000, 1000.0, 0.5), 1000.0 * e50, 1.0e-9)
+
+-- ------------------------------------------------------------------ AT-22 light-cone causality
+
+pure func checkCausalitySweep(idx: int, limit: int) -> bool =
+  if idx >= limit then true
+  else
+    let emitY = intToFloat((top53(keyed(99, 101, idx, 0)) % 400) - 200) in
+    let dHear = intToFloat(1 + (top53(keyed(99, 101, idx, 1)) % 1000)) in
+    let lag = intToFloat(top53(keyed(99, 101, idx, 2)) % 200) in
+    let dTgt = intToFloat(1 + (top53(keyed(99, 101, idx, 3)) % 1000)) in
+    let betaTenths = 1 + (top53(keyed(99, 101, idx, 4)) % 9) in
+    let beta = intToFloat(betaTenths) / 10.0 in
+    let pk = makeHarmRecord("p_${show(idx)}", "w", "t", emitY, dHear, lag, dTgt, 1, DeliveryKinetic(1000.0, beta)) in
+    let pb = makeHarmRecord("b_${show(idx)}", "w", "t", emitY, dHear, lag, dTgt, 1, DeliveryBeam) in
+    let pl = makeHarmRecord("l_${show(idx)}", "w", "t", emitY, dHear, lag, dTgt, 1, DeliveryLure) in
+    isCausalArrival(pk)
+      && isCausalArrival(pb)
+      && isCausalArrival(pl)
+      && pk.arrivalYear >= earliestCausalArrival(emitY, dHear, dTgt)
+      && pb.arrivalYear >= earliestCausalArrival(emitY, dHear, dTgt)
+      && pl.arrivalYear >= earliestCausalArrival(emitY, dHear, dTgt)
+      && pk.arrivalYear >= pk.launchYear + dTgt
+      && checkCausalitySweep(idx + 1, limit)
+
+pure func checkAt22() -> bool =
+  let p = makeHarmRecord("at22", "l1", "earth", 0.0, 20.0, 10.0, 20.0, 1, DeliveryKinetic(1000.0, 0.5)) in
+  let b = makeHarmRecord("at22b", "l1", "earth", 0.0, 20.0, 10.0, 20.0, 1, DeliveryBeam) in
+  absNear(p.hearYear, 20.0, 1.0e-9)
+    && absNear(p.launchYear, 30.0, 1.0e-9)
+    && absNear(p.arrivalYear, 70.0, 1.0e-9)
+    && isCausalArrival(p)
+    && absNear(b.arrivalYear, 50.0, 1.0e-9)
+    && isCausalArrival(b)
+    && checkCausalitySweep(0, 200)
+
+-- ------------------------------------------------------------------ AT-23 warning window
+
+pure func checkAt23() -> bool =
+  absNear(warningYearsFromBeta(10.0, 0.5), 10.0, 1.0e-9)
+    && absNear(warningYearsFromBeta(20.0, 0.5), 20.0, 1.0e-9)
+    && absNear(warningYearsFromBeta(100.0, 0.5), 100.0, 1.0e-9)
+    && absNear(warningYearsFromBeta(20.0, 0.2), 80.0, 1.0e-9)
+    && absNear(beamWarningYears(), 0.0, 1.0e-9)
+    && earthWatchesStar(20.0)
+    && not earthWatchesStar(20.1)
+    && not projectileInFlightDetectable()
+    && not livePlayStrikesEnabled()
+
+-- ------------------------------------------------------------------ AT-24 lattice shares
+
+pure func checkAt24() -> bool =
+  let n0_500 = strikeLatticeAt(500, 0) in
+  let n0_20 = strikeLatticeAt(20, 0) in
+  let d_500 = strikeLatticeAt(500, 0 - 350000) in
+  let d_20 = strikeLatticeAt(20, 0 - 350000) in
+  let b_500 = strikeLatticeAt(500, 350000) in
+  let b_20 = strikeLatticeAt(20, 350000) in
+  n0_500.totalCount == 104976
+    && shareNear(n0_500.hideCount, n0_500.totalCount, 0.1400, 0.001)
+    && shareNear(n0_500.strikeCount, n0_500.totalCount, 0.0072, 0.001)
+    && shareNear(n0_20.hideCount, n0_20.totalCount, 0.6391, 0.001)
+    && shareNear(n0_20.strikeCount, n0_20.totalCount, 0.0247, 0.001)
+    && shareNear(d_500.strikeCount, d_500.totalCount, 0.0359, 0.001)
+    && shareNear(d_20.strikeCount, d_20.totalCount, 0.1111, 0.001)
+    && b_500.strikeCount == 0
+    && b_20.strikeCount == 0
+
+-- ------------------------------------------------------------------ AT-25 directed-energy beams
+
+pure func checkAt25() -> bool =
+  let lam = 1.0e-6 in
+  let dAp = 10000.0 in
+  let s01 = beamAirySpotDiameterKm(lam, 0.1, dAp) in
+  let s1 = beamAirySpotDiameterKm(lam, 1.0, dAp) in
+  let s10 = beamAirySpotDiameterKm(lam, 10.0, dAp) in
+  let s10M = beamAirySpotDiameterM(lam, 10.0, dAp) in
+  let pSun10 = beamPowerForFluxW(1361.0, s10M) in
+  relNear(s01, 230.8, 1.0e-3)
+    && relNear(s1, 2308.4, 1.0e-3)
+    && relNear(s10, 23084.0, 1.0e-3)
+    && relNear(pSun10, 5.70e17, 1.0e-2)
+    && beamWasteHeatVisible(pSun10)
+    && not beamWasteHeatVisible(1.0e15)
+    && beamDiffractionLimitM(10000.0, 100.0, 1.0e-6) > 0.0
+
+-- ------------------------------------------------------------------ bubble wall rule & fate tiers
+
+pure func checkBubbleAndFate() -> bool =
+  let kin = DeliveryKinetic(1000.0, 0.5) in
+  let e1 = kineticEnergyJ(1000.0, 0.5) in
+  let eWound = 1.0e19 in
+  let eBroken = 5.0e20 in
+  let eSteril = 2.0e22 in
+  let preW = earthFateImpactOf(150.0, 300.0, eWound) in
+  let preB = earthFateImpactOf(150.0, 300.0, eBroken) in
+  let preS = earthFateImpactOf(150.0, 300.0, eSteril) in
+  let postS = earthFateImpactOf(300.0, 300.0, eSteril) in
+  defaultBubbleWallRule() == BubbleReflects
+    && resolveImpact(kin, PostureEarth, true, BubbleReflects) == ImpactHit
+    && resolveImpact(kin, PostureShipLanded, true, BubbleReflects) == ImpactHit
+    && resolveImpact(kin, PostureShipMoving(true), false, BubbleReflects) == ImpactMissedMoving
+    && resolveImpact(kin, PostureShipResting(true), false, BubbleReflects) == ImpactMissedMoving
+    && resolveImpact(kin, PostureShipResting(true), true, BubbleReflects) == ImpactReflectedByBubble
+    && resolveImpact(kin, PostureShipResting(true), true, BubblePenetrates) == ImpactHit
+    && resolveImpact(kin, PostureShipResting(false), true, BubbleReflects) == ImpactHit
+    -- Photons pass the bubble wall
+    && resolveImpact(DeliveryBeam, PostureShipResting(true), true, BubbleReflects) == ImpactHit
+    && resolveImpact(DeliveryBeam, PostureShipMoving(true), false, BubbleReflects) == ImpactMissedMoving
+    && resolveImpact(DeliveryLure, PostureShipResting(true), true, BubbleReflects) == ImpactLureTrap
+    -- Fate tiers
+    && fateModifierOfEnergy(e1) == FateWounded
+    && preW.beforeN && preW.modifier == FateWounded && preW.pausesBeam && not preW.stopsSending
+    && preB.beforeN && preB.modifier == FateBroken && preB.pausesBeam && preB.stopsSending
+    && preS.beforeN && preS.modifier == FateSterilised && preS.pausesBeam && preS.stopsSending
+    && not postS.beforeN && postS.modifier == FateNone && not postS.pausesBeam && not postS.stopsSending
+    && worstFateModifier(FateWounded, FateBroken) == FateBroken
+
+-- ------------------------------------------------------------------ AT-28 Earth's leak history
+
+pure func findClass(cid: string, xs: [EarthLeakClass]) -> Option[EarthLeakClass] =
+  find(\c. c.classId == cid, xs)
+
+pure func checkAt28() -> bool =
+  let hist = earthLeakHistory() in
+  let (shellIn, shellOut) = earthAnalogueShell2100() in
+  let tvOk = match findClass("tv_analogue", hist) {
+    Some(c) =>
+      shellOuterLyAt(2100, c) == 164
+        && shellInnerLyAt(2100, c) == 90
+        && earthClassActiveFactorPpm(c, 1935) == 0
+        && earthClassActiveFactorPpm(c, 1936) == 1000000
+        && earthClassActiveFactorPpm(c, 2009) == 1000000
+        && earthClassActiveFactorPpm(c, 2010) == 0,
+    None => false
+  } in
+  let milOk = match findClass("military_radar", hist) {
+    Some(c) => shellOuterLyAt(2100, c) == 160 && shellInnerLyAt(2100, c) == 0,
+    None => false
+  } in
+  let lunOk = match findClass("lunar_radar", hist) {
+    Some(c) => shellOuterLyAt(2100, c) == 154 && shellInnerLyAt(2100, c) == 0,
+    None => false
+  } in
+  let plaOk = match findClass("planetary_radar", hist) {
+    Some(c) =>
+      shellOuterLyAt(2100, c) == 139
+        && shellInnerLyAt(2100, c) == 0
+        && earthClassActiveFactorPpm(c, 2019) == 1000000
+        && earthClassActiveFactorPpm(c, 2020) == 500000,
+    None => false
+  } in
+  earthStartYearAd() == 2100
+    && length(hist) == 6
+    && shellIn == 90 && shellOut == 164
+    && tvOk && milOk && lunOk && plaOk
+    && earthShellZoneAt2100(50.0) == "quiet_interior"
+    && earthShellZoneAt2100(90.0) == "analogue_shell"
+    && earthShellZoneAt2100(164.0) == "analogue_shell"
+    && earthShellZoneAt2100(165.0) == "unreached"
+
+-- ------------------------------------------------------------------ AM12 lures & harmful decoding
+
+pure func checkLuresAndDecoding() -> bool =
+  let lure = {
+    lureId: "lure_1",
+    sourceWorldId: "w_trap",
+    targetId: "ship",
+    emitYear: 10.0,
+    decisionLagYears: 5.0,
+    launchYear: 15.0,
+    arrivesYear: 35.0,
+    aimsFalseBeacon: true,
+    sendsFalseAccounts: true,
+    worldHushedOrNeverLeaked: true,
+    answersQuestions: false,
+    lureText: "We are friends. The galactic library is attached."
+  } in
+  let msgBad = {
+    msgId: "m1",
+    senderWorldId: "w_trap",
+    isDeceiver: true,
+    claimsFriendly: true,
+    claimedFact: "open_benign",
+    receivedYear: 120.0
+  } in
+  let msgGood = {
+    msgId: "m2",
+    senderWorldId: "w_ok",
+    isDeceiver: false,
+    claimsFriendly: true,
+    claimedFact: "open_benign",
+    receivedYear: 130.0
+  } in
+  let dSand = decodeMessage(DecodeSandboxed, msgBad, 80) in
+  let dDirBad = decodeMessage(DecodeDirect, msgBad, 80) in
+  let dDirGood = decodeMessage(DecodeDirect, msgGood, 80) in
+  let dFloor = decodeMessage(DecodeDirect, msgBad, 5) in
+  let recMatch = { worldId: "w_trap", radioHushedOrAbsent: true, answeredQuestions: false, verifiedFact: "hushed", observedYear: 140.0 } in
+  let recOther = { worldId: "w_other", radioHushedOrAbsent: true, answeredQuestions: false, verifiedFact: "", observedYear: 140.0 } in
+  let flaggedOk = match dDirBad.plantedAccount {
+    Some(acc) =>
+      let f1 = flagAccountAgainstRecord(acc, recOther) in
+      let f2 = flagAccountAgainstRecord(acc, recMatch) in
+      let fs = flagContradictions([acc], [recMatch]) in
+      (not acc.contradicted)
+        && (not f1.contradicted)
+        && f2.contradicted
+        && f2.contradictionReason != ""
+        && length(fs) == 1
+        && all(\a. a.contradicted, fs),
+    None => false
+  } in
+  lureTellDetected(lure)
+    && isPotentialLure(true, true, true)
+    && isPotentialLure(true, false, false)
+    && not isPotentialLure(false, true, false)
+    && not isPotentialLure(true, false, true)
+    -- Sandboxed: x3 time, 0 health loss, no planted account
+    && dSand.crewTimeFactor == 3
+    && dSand.archiveHealthCost == 0
+    && dSand.archiveHealthAfter == 80
+    && dSand.plantedAccount == None
+    -- Direct deceiver: x1 time, health cost = directDeceiverHealthLoss() (15), account planted
+    && dDirBad.crewTimeFactor == 1
+    && dDirBad.archiveHealthCost == 15
+    && dDirBad.archiveHealthAfter == 65
+    -- Direct clean: x1 time, 0 cost, no planted account
+    && dDirGood.crewTimeFactor == 1
+    && dDirGood.archiveHealthCost == 0
+    && dDirGood.archiveHealthAfter == 80
+    && dDirGood.plantedAccount == None
+    -- Clamped floor at 0
+    && dFloor.archiveHealthAfter == 0
+    && dFloor.archiveHealthCost == 5
+    && flaggedOk
+
+-- ------------------------------------------------------------------ AM10 scenario report check
+
+pure func checkScenarioReport() -> bool =
+  let bright = runHarmScenario("bright", 350000, 7, 200, 300.0) in
+  let dark = runHarmScenario("dark_forest", 0 - 300000, 7, 200, 300.0) in
+  bright.strikesCount == 0
+    && dark.strikesCount >= bright.strikesCount
+    && dark.luresCount >= 0
+    && all(isCausalArrival, dark.projectiles)
+    && all(lureTellDetected, dark.lures)
+    && length(dark.snapshots) == 9
+    && length(bright.snapshots) == 9
+    && dark.bubbleRuleNote == bubbleWallRuleNote()
+
+-- ------------------------------------------------------------------ AILANG test blocks
+
+test "AM10 AT-21 kinetic energy via sunholo/relativity and salvo" { assert(checkAt21()) }
+test "AM10 AT-22 light-cone causality exact and 200-case sweep" { assert(checkAt22()) }
+test "AM10 AT-23 caught-launch warning time and W5/OQ-A10 flags" { assert(checkAt23()) }
+test "AM10 AT-24 strike and hide lattice shares" { assert(checkAt24()) }
+test "AM10 AT-25 directed-energy Airy spot and sunlight power" { assert(checkAt25()) }
+test "AM10 OQ-A9 reflecting bubble wall rule and fate tiers" { assert(checkBubbleAndFate()) }
+test "AM11 AT-28 Earth leak history, Arecibo step, 90-164 ly shell" { assert(checkAt28()) }
+test "AM12 lures, sandboxed vs direct decode, contradiction flagging" { assert(checkLuresAndDecoding()) }
+test "AM10 headless scenario report causality and darkness ordering" { assert(checkScenarioReport()) }
+
+-- ------------------------------------------------------------------ strict-VM runner helper
+
+pure func checkLines(pairs: [(string, bool)]) -> [string] = match pairs {
+  [] => [],
+  (name, ok) :: rest => (if ok then "${name} ok" else "${name} FAIL") :: checkLines(rest)
+}
+
+export pure func harmVm(_: int) -> string =
+  let checks = [
+    ("at21", checkAt21()),
+    ("at22", checkAt22()),
+    ("at23", checkAt23()),
+    ("at24", checkAt24()),
+    ("at25", checkAt25()),
+    ("bubbleAndFate", checkBubbleAndFate()),
+    ("at28", checkAt28()),
+    ("luresAndDecoding", checkLuresAndDecoding()),
+    ("scenarioReport", checkScenarioReport())
+  ] in
+  let allOk = all(\p. match p { (_, ok) => ok }, checks) in
+  join("\n", checkLines(checks) ++ [if allOk then "harm-ok" else "harm-FAIL"])
