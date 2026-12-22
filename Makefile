@@ -1642,6 +1642,7 @@ include mk/loop-views.mk
 include mk/loop-viewbank.mk
 include mk/loop-chart.mk
 include mk/loop-society.mk
+include mk/loop-mind.mk
 include mk/loop-landing.mk
 include mk/loop-tech.mk
 include mk/loop-interject.mk
