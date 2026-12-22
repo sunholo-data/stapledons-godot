@@ -1,0 +1,254 @@
+module stapledons/sim/loop/salvation_test
+
+-- R3-LOOP-SALVATION-BILLIARDS SB0 checks (design_docs/planned/r3/loop-salvation-billiards.md §7):
+-- cross-checks every closed-form row (SB-1..SB-16, SB-21, LC-1) and integer-safe milli-AU helpers
+-- in sim/loop/salvation.ail against tools/salvation_ref.py on the strict bytecode VM.
+--
+-- Usage:
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry salvationVm --args-json 0 sim/loop/salvation_test.ail
+--   make loop-salvation-test
+
+import stapledons/sim/loop/salvation (
+  gConstantSI, solarMassKg, solarLuminosityW,
+  jupiterMassKg, jupiterDensityKgM3, earthMassKg, earthOrbitSpeedMs,
+  holeMassKgCanon, holeSpinCanon, holeSpeedMsCanon, sunHoleMuM3S2,
+  brownDwarfDensityPc3, ffpJupiterDensityPc3, caplanAccelMs2,
+  slugMomentumNs, slugEnergyJ, holeDvPerSlugMs,
+  momentumPerJoulePhoton, momentumPerJouleSlug, momentumPerJouleEjecta,
+  hyperbolaA, impactFromPeri, periFromImpact, turnAngleRad, periSpeedMs,
+  leverShiftM, dvPerpForShiftMs, aimedShiftM, blindShiftM,
+  impactForTurnM, slingshotDvPerpMs, rocheRigidM, rocheFluidM,
+  spinEnergyJ, spinLeverMassKg, spinLeverEnergyJ, expectedBilliardsBodies,
+  caplanShiftM, caplanTimeYears, phaseShiftDvMs, phaseShiftEnergyJ,
+  einsteinRadiusMas,
+  consensusLagYears, lightConeArrivalYear, lightConeDeadlineYear,
+  lightConeSlackYears, meetsLightConeDeadline,
+  isqrtInt, impactMilliAu, periMilliAu, shiftAimedMilliAu, shiftBlindMilliAu,
+  deadlineYearsInt
+)
+import pkg/sunholo/observe/constants (auM, pi)
+import pkg/sunholo/relativity/medium (julianYearS)
+import std/list (all, map)
+import std/string (join)
+
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func nearRel(a: float, b: float, tol: float) -> bool = {
+  let denom = if absF(b) > 1.0e-30 then absF(b) else 1.0;
+  absF(a - b) / denom <= tol
+}
+
+pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
+pure func degOf(rad: float) -> float = rad * 180.0 / pi()
+pure func row(name: string, ok: bool) -> string = if ok then "${name} ok" else "${name} FAIL"
+
+-- SB-1: 1 t at 0.5 c: p = 1.7309e11 N·s, E = 1.3904e19 J
+pure func checkSB1() -> bool =
+  nearRel(slugMomentumNs(1000.0, 0.5), 1.73085e11, 1.0e-3) &&
+  nearRel(slugEnergyJ(1000.0, 0.5), 1.39038e19, 1.0e-3)
+
+-- SB-2: Δv on hole per slug: 10 M☉ -> 8.705e-21, 7.1 M☉ -> 1.226e-20 m/s
+pure func checkSB2() -> bool =
+  nearRel(holeDvPerSlugMs(1000.0, 0.5, holeMassKgCanon()), 8.7047e-21, 1.0e-3) &&
+  nearRel(holeDvPerSlugMs(1000.0, 0.5, 7.1 * solarMassKg()), 1.2260e-20, 1.0e-3)
+
+-- SB-3: 1 AU in 10,000 yr: Δv = 0.4740 m/s, 5.446e19 slugs, 7.572e38 J (62,679 yr of L☉)
+pure func checkSB3() -> bool = {
+  let dv = dvPerpForShiftMs(auM(), 10000.0);
+  let imp = holeMassKgCanon() * dv;
+  let slugs = imp / slugMomentumNs(1000.0, 0.5);
+  let energy = slugs * slugEnergyJ(1000.0, 0.5);
+  let sunYr = energy / (solarLuminosityW() * julianYearS());
+  nearRel(dv, 0.4740, 1.0e-3) &&
+  nearRel(slugs, 5.4459e19, 1.0e-3) &&
+  nearRel(energy, 7.5718e38, 1.0e-3) &&
+  nearRel(sunYr, 62679.0, 1.0e-3)
+}
+
+-- SB-4: momentum per joule: photon, 0.5 c slug, 10 km/s ejecta
+pure func checkSB4() -> bool =
+  nearRel(momentumPerJoulePhoton(), 3.3356e-9, 1.0e-3) &&
+  nearRel(momentumPerJouleSlug(0.5), 1.2449e-8, 1.0e-3) &&
+  nearRel(momentumPerJouleEjecta(10000.0), 2.0e-4, 1.0e-3)
+
+-- SB-5: Sun-hole |a_h| = 4.82 AU at 45 km/s
+pure func checkSB5() -> bool =
+  nearRel(hyperbolaA(sunHoleMuM3S2(), holeSpeedMsCanon()) / auM(), 4.8190, 2.0e-3)
+
+-- SB-6: b(q) at q = 5, 9, 11.5 AU + inverse round-trip periFromImpact
+pure func checkSB6() -> bool = {
+  let mu = sunHoleMuM3S2();
+  let v = holeSpeedMsCanon();
+  let au = auM();
+  let b5 = impactFromPeri(mu, v, 5.0 * au);
+  let b9 = impactFromPeri(mu, v, 9.0 * au);
+  let b115 = impactFromPeri(mu, v, 11.5 * au);
+  nearRel(b5 / au, 8.555, 1.0e-3) &&
+  nearRel(b9 / au, 12.952, 1.0e-3) &&
+  nearRel(b115 / au, 15.591, 1.0e-3) &&
+  nearRel(periFromImpact(mu, v, b9) / au, 9.0, 1.0e-9)
+}
+
+-- SB-7: turn angle 38.0 deg and periapsis speed 63.1 km/s at q = 10 AU
+pure func checkSB7() -> bool = {
+  let mu = sunHoleMuM3S2();
+  let v = holeSpeedMsCanon();
+  let q10 = 10.0 * auM();
+  let b10 = impactFromPeri(mu, v, q10);
+  nearRel(degOf(turnAngleRad(mu, v, b10)), 37.95, 2.0e-3) &&
+  nearRel(periSpeedMs(mu, v, q10) / 1000.0, 63.06, 1.0e-3)
+}
+
+-- SB-8: Δb aimed (4.39 AU) and blind (21.5 AU) for q 5 -> 9 AU
+pure func checkSB8() -> bool = {
+  let mu = sunHoleMuM3S2();
+  let v = holeSpeedMsCanon();
+  let au = auM();
+  let dbA = aimedShiftM(mu, v, 5.0 * au, 9.0 * au) / au;
+  let dbB = blindShiftM(mu, v, 5.0 * au, 9.0 * au) / au;
+  nearRel(dbA, 4.3964, 2.0e-3) &&
+  nearRel(dbB, 21.5066, 2.0e-3)
+}
+
+-- SB-9: Δv⊥ for SB-8 with 24k, 10k, 1k yr left + leverShiftM round-trip
+pure func checkSB9() -> bool = {
+  let db = aimedShiftM(sunHoleMuM3S2(), holeSpeedMsCanon(), 5.0 * auM(), 9.0 * auM());
+  let dv24 = dvPerpForShiftMs(db, 24000.0);
+  let dv10 = dvPerpForShiftMs(db, 10000.0);
+  let dv1 = dvPerpForShiftMs(db, 1000.0);
+  nearRel(dv24, 0.8684, 2.0e-3) &&
+  nearRel(dv10, 2.0841, 2.0e-3) &&
+  nearRel(dv1, 20.841, 3.0e-3) &&
+  nearRel(leverShiftM(dv24, 24000.0), db, 1.0e-9)
+}
+
+-- SB-10: Jupiter swing at 45 km/s, δ_b = 90 deg
+pure func checkSB10() -> bool = {
+  let mh = holeMassKgCanon();
+  let mj = jupiterMassKg();
+  let ratio = mj / (mh + mj);
+  let mu = gConstantSI() * (mh + mj);
+  let v = holeSpeedMsCanon();
+  let bb = impactForTurnM(mu, v, pi() / 2.0);
+  let dv = slingshotDvPerpMs(ratio, v, bb, mu);
+  let qp = periFromImpact(mu, v, bb);
+  nearRel(dv, 4.2953, 2.0e-3) &&
+  nearRel(bb / auM(), 4.3813, 2.0e-3) &&
+  nearRel(qp / auM(), 1.8148, 2.0e-3)
+}
+
+-- SB-11: Roche rigid (1.928e9 m) and fluid (3.733e9 m)
+pure func checkSB11() -> bool =
+  nearRel(rocheRigidM(holeMassKgCanon(), jupiterDensityKgM3()), 1.9275e9, 1.0e-3) &&
+  nearRel(rocheFluidM(holeMassKgCanon(), jupiterDensityKgM3()), 3.7326e9, 1.0e-3)
+
+-- SB-12: spin energy at a* = 0.9: 2.73e47 J
+pure func checkSB12() -> bool =
+  nearRel(spinEnergyJ(holeMassKgCanon(), holeSpinCanon()), 2.7286e47, 2.0e-3)
+
+-- SB-13: spin lever for SB-8 at Standard (24,000 yr)
+pure func checkSB13() -> bool = {
+  let db = aimedShiftM(sunHoleMuM3S2(), holeSpeedMsCanon(), 5.0 * auM(), 9.0 * auM());
+  let imp = holeMassKgCanon() * dvPerpForShiftMs(db, 24000.0);
+  nearRel(spinLeverMassKg(imp, 0.5), 9.9759e22, 1.0e-3) &&
+  nearRel(spinLeverEnergyJ(imp, 0.5), 1.3870e39, 3.0e-3)
+}
+
+-- SB-14: Caplan 10^-9 m/s^2: 332.9 AU in 10 kyr, 1,150 yr for 4.39 AU
+pure func checkSB14() -> bool = {
+  let db = aimedShiftM(sunHoleMuM3S2(), holeSpeedMsCanon(), 5.0 * auM(), 9.0 * auM());
+  nearRel(caplanShiftM(caplanAccelMs2(), 10000.0) / auM(), 332.85, 1.0e-3) &&
+  nearRel(caplanTimeYears(db, caplanAccelMs2()), 1149.3, 1.0e-2)
+}
+
+-- SB-15: phase timing 1/4 orbit in 10 kyr: 0.248 m/s, 4.41e28 J
+pure func checkSB15() -> bool =
+  nearRel(phaseShiftDvMs(0.25, 10000.0, earthOrbitSpeedMs()), 0.2482, 2.0e-3) &&
+  nearRel(phaseShiftEnergyJ(0.25, 10000.0, earthMassKg(), earthOrbitSpeedMs()), 4.4137e28, 2.0e-3)
+
+-- SB-16: Einstein radius θ_E: 10 M☉ @ 3.6 ly = 271.6 mas; 1 M_J @ 1 ly = 5.04 mas
+pure func checkSB16() -> bool =
+  nearRel(einsteinRadiusMas(10.0, 3.6), 271.63, 2.0e-3) &&
+  nearRel(einsteinRadiusMas(jupiterMassKg() / solarMassKg(), 1.0), 5.035, 2.0e-3)
+
+-- SB-21: expected usable billiards bodies, Standard (24 kyr), u = 100 m/s -> 2.007e-7
+pure func checkSB21() -> bool = {
+  let nTot = brownDwarfDensityPc3() + ffpJupiterDensityPc3();
+  let expB = expectedBilliardsBodies(nTot, 100.0, holeSpeedMsCanon(), 24000.0);
+  nearRel(expB, 2.007e-7, 1.0e-2)
+}
+
+-- LC-1: light-cone deadlines (§4.2 example)
+pure func checkLightCone() -> bool =
+  nearRel(lightConeDeadlineYear(24000.0, 2000.0, 1150.0), 20850.0, 1.0e-6) &&
+  nearRel(consensusLagYears(0.5), 31.6228, 1.0e-3) &&
+  nearRel(lightConeArrivalYear(17800.0, 0.5, 3000.0), 20831.6228, 1.0e-4) &&
+  meetsLightConeDeadline(17800.0, 0.5, 3000.0, 24000.0, 2000.0, 1150.0) &&
+  (meetsLightConeDeadline(17850.0, 0.5, 3000.0, 24000.0, 2000.0, 1150.0) == false) &&
+  lightConeSlackYears(17800.0, 0.5, 3000.0, 24000.0, 2000.0, 1150.0) > 18.0 &&
+  deadlineYearsInt(24000, 2000, 1150) == 20850
+
+-- Integer-safe milli-AU helpers (§6.5 SB3 readiness)
+pure func checkIntegerMilliAu() -> bool = {
+  let aH = 4819; -- 4.819 AU in milli-AU
+  let b5 = impactMilliAu(5000, aH);
+  let b9 = impactMilliAu(9000, aH);
+  let q9 = periMilliAu(b9, aH);
+  let dbA = shiftAimedMilliAu(5000, 9000, aH);
+  let dbB = shiftBlindMilliAu(5000, 9000, aH);
+  isqrtInt(0) == 0 &&
+  isqrtInt(1) == 1 &&
+  isqrtInt(100) == 10 &&
+  isqrtInt(99) == 9 &&
+  absInt(b5 - 8555) <= 2 &&
+  absInt(b9 - 12952) <= 2 &&
+  absInt(q9 - 9000) <= 2 &&
+  absInt(dbA - 4396) <= 2 &&
+  absInt(dbB - 21507) <= 2
+}
+
+export pure func salvationVm(_unused: int) -> string = {
+  let checks = [
+    ("sb1", checkSB1()),
+    ("sb2", checkSB2()),
+    ("sb3", checkSB3()),
+    ("sb4", checkSB4()),
+    ("sb5", checkSB5()),
+    ("sb6", checkSB6()),
+    ("sb7", checkSB7()),
+    ("sb8", checkSB8()),
+    ("sb9", checkSB9()),
+    ("sb10", checkSB10()),
+    ("sb11", checkSB11()),
+    ("sb12", checkSB12()),
+    ("sb13", checkSB13()),
+    ("sb14", checkSB14()),
+    ("sb15", checkSB15()),
+    ("sb16", checkSB16()),
+    ("sb21", checkSB21()),
+    ("lc1", checkLightCone()),
+    ("int_milli_au", checkIntegerMilliAu())
+  ];
+  let lines = map(\c. match c { (name, pass) => row(name, pass) }, checks);
+  let ok = all(\c. match c { (_, pass) => pass }, checks);
+  join("\n", lines ++ [if ok then "salvation-ok" else "salvation-FAIL"])
+}
+
+test "SB-1 slug momentum and energy" { assert checkSB1() }
+test "SB-2 hole dv per slug" { assert checkSB2() }
+test "SB-3 1 AU in 10 kyr slugs and energy" { assert checkSB3() }
+test "SB-4 momentum per joule" { assert checkSB4() }
+test "SB-5 Sun-hole semi-major magnitude" { assert checkSB5() }
+test "SB-6 hyperbolic impact parameter and inverse" { assert checkSB6() }
+test "SB-7 turn angle and periapsis speed at 10 AU" { assert checkSB7() }
+test "SB-8 aimed and blind impact shift 5->9 AU" { assert checkSB8() }
+test "SB-9 dv perp vs time remaining" { assert checkSB9() }
+test "SB-10 Jupiter slingshot at 90 deg" { assert checkSB10() }
+test "SB-11 Roche rigid and fluid limits" { assert checkSB11() }
+test "SB-12 Kerr spin energy at a*=0.9" { assert checkSB12() }
+test "SB-13 spin lever mass and energy" { assert checkSB13() }
+test "SB-14 Caplan shift and time" { assert checkSB14() }
+test "SB-15 Korycansky phase timing" { assert checkSB15() }
+test "SB-16 Einstein radius" { assert checkSB16() }
+test "SB-21 expected billiards bodies" { assert checkSB21() }
+test "LC-1 light-cone build deadlines" { assert checkLightCone() }
+test "integer milli-AU helpers" { assert checkIntegerMilliAu() }

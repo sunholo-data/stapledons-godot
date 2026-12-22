@@ -1,0 +1,240 @@
+module stapledons/sim/loop/salvation
+
+-- R3-LOOP-SALVATION-BILLIARDS SB0 (design_docs/planned/r3/loop-salvation-billiards.md §3, §4, §6.5, §7):
+-- pure, strict-VM closed-form encounter, lever, billiards, and light-cone deadline formulas,
+-- cross-checked against the independent Python oracle tools/salvation_ref.py (SB-1..SB-16, SB-21, LC-1).
+--
+-- Scope & graduation note (for SB1 / SB2 in sunholo-data/ailang-packages):
+--   - Closed-form encounter & lever exports below are candidates to graduate directly into
+--     `sunholo/observe` 0.13.0 `encounter` (SB1; note `observe 0.12.0` was already taken by LL-19):
+--       hyperbolaA, impactFromPeri, periFromImpact, turnAngleRad, periSpeedMs,
+--       slingshotDvPerpMs, impactForTurnM, leverShiftM, dvPerpForShiftMs,
+--       rocheRigidM, rocheFluidM, spinEnergyJ, slugMomentumNs, slugEnergyJ,
+--       momentumPerJoulePhoton, momentumPerJouleSlug, momentumPerJouleEjecta,
+--       phaseShiftDvMs, phaseShiftEnergyJ, caplanShiftM, caplanTimeYears,
+--       einsteinRadiusMas, expectedBilliardsBodies.
+--   - The RK4 3-body Sun-Earth-hole pass integrator (`integratePass`) and pinned fate table
+--     (`earthPassTable`) belong in `sunholo/celestial` 0.8.0 `flyby` and `sunholo/observe` 0.13.x
+--     (SB2). Here `tools/salvation_ref.py` provides the independent Python oracle and `--table-rows`.
+--   - Light-cone deadline helpers (consensusLagYears, lightConeArrivalYear, lightConeDeadlineYear,
+--     lightConeSlackYears, meetsLightConeDeadline) and integer-safe milli-AU helpers (isqrtInt,
+--     impactMilliAu, periMilliAu, shiftAimedMilliAu, shiftBlindMilliAu, deadlineYearsInt) stay in
+--     sim/loop/salvation.ail for SB3 / SB5 / SB6.
+--
+-- Pure: zero IO, zero truth imports, zero GameState edits.
+
+import pkg/sunholo/relativity/kinematics (gammaOfBeta)
+import pkg/sunholo/relativity/medium (cSI, julianYearS)
+import pkg/sunholo/observe/constants (auM, lightYearM, parsecM, pi)
+import pkg/sunholo/observe/lens (solarGmM3S2)
+import pkg/sunholo/observe/microlens (einsteinAngleMas, parallaxMas)
+import std/math (sqrt, sin, asin, tan, atan, pow)
+
+-- ------------------------------------------------------------------ constants (IAU 2015 B3 / NASA / hole.ail)
+
+export pure func gConstantSI() -> float = 6.67430e-11
+export pure func solarMassKg() -> float = 1.98841e30
+export pure func solarLuminosityW() -> float = 3.828e26
+export pure func jupiterMassKg() -> float = 1.89813e27
+export pure func jupiterDensityKgM3() -> float = 1326.0
+export pure func earthMassKg() -> float = 5.9722e24
+export pure func earthOrbitSpeedMs() -> float = 29780.0
+
+export pure func holeMassSunCanon() -> float = 10.0
+export pure func holeMassKgCanon() -> float = holeMassSunCanon() * solarMassKg()
+export pure func holeSpinCanon() -> float = 0.9
+export pure func holeSpeedMsCanon() -> float = 45000.0
+export pure func sunHoleMuM3S2() -> float = (1.0 + holeMassSunCanon()) * solarGmM3S2()
+
+-- Billiards number densities (doc §3.3: Reyle et al. 2021 + Sumi et al. 2023)
+export pure func brownDwarfDensityPc3() -> float = 0.026
+export pure func ffpJupiterDensityPc3() -> float = 0.0028
+
+-- Caplan-class stellar engine acceleration (secondary sources, doc §3.5, OQ-S4)
+export pure func caplanAccelMs2() -> float = 1.0e-9
+
+-- ------------------------------------------------------------------ relativistic slugs & propulsion (SB-1..SB-4)
+
+export pure func slugMomentumNs(massKg: float, beta: float) -> float =
+  gammaOfBeta(beta) * massKg * beta * cSI()
+
+export pure func slugEnergyJ(massKg: float, beta: float) -> float =
+  (gammaOfBeta(beta) - 1.0) * massKg * cSI() * cSI()
+
+export pure func holeDvPerSlugMs(slugMassKg: float, beta: float, targetMassKg: float) -> float =
+  slugMomentumNs(slugMassKg, beta) / targetMassKg
+
+export pure func momentumPerJoulePhoton() -> float = 1.0 / cSI()
+
+export pure func momentumPerJouleSlug(beta: float) -> float = {
+  let g = gammaOfBeta(beta);
+  (g * beta) / ((g - 1.0) * cSI())
+}
+
+export pure func momentumPerJouleEjecta(exhaustMs: float) -> float = 2.0 / exhaustMs
+
+-- ------------------------------------------------------------------ Sun-hole hyperbolic geometry (SB-5..SB-9)
+
+-- Positive semi-major magnitude |a| = mu / v_inf^2 (metres).
+export pure func hyperbolaA(muM3S2: float, vInfMs: float) -> float =
+  muM3S2 / (vInfMs * vInfMs)
+
+-- Impact parameter b(q) = sqrt(q^2 + 2 |a| q) (metres).
+export pure func impactFromPeri(muM3S2: float, vInfMs: float, periM: float) -> float = {
+  let a = hyperbolaA(muM3S2, vInfMs);
+  sqrt(periM * periM + 2.0 * a * periM)
+}
+
+-- Periapsis q(b) = sqrt(a^2 + b^2) - |a| (metres).
+export pure func periFromImpact(muM3S2: float, vInfMs: float, impactM: float) -> float = {
+  let a = hyperbolaA(muM3S2, vInfMs);
+  sqrt(a * a + impactM * impactM) - a
+}
+
+-- Hyperbolic turning angle delta = 2 arcsin(1 / e) (radians).
+export pure func turnAngleRad(muM3S2: float, vInfMs: float, impactM: float) -> float = {
+  let a = hyperbolaA(muM3S2, vInfMs);
+  let ratio = impactM / a;
+  let e = sqrt(1.0 + ratio * ratio);
+  2.0 * asin(1.0 / e)
+}
+
+-- Speed at periapsis v_p = sqrt(v_inf^2 + 2 mu / q) (m/s).
+export pure func periSpeedMs(muM3S2: float, vInfMs: float, periM: float) -> float =
+  sqrt(vInfMs * vInfMs + 2.0 * muM3S2 / periM)
+
+export pure func leverShiftM(dvPerpMs: float, yearsLeft: float) -> float =
+  dvPerpMs * yearsLeft * julianYearS()
+
+export pure func dvPerpForShiftMs(shiftM: float, yearsLeft: float) -> float =
+  shiftM / (yearsLeft * julianYearS())
+
+export pure func aimedShiftM(muM3S2: float, vInfMs: float, qFromM: float, qToM: float) -> float = {
+  let bFrom = impactFromPeri(muM3S2, vInfMs, qFromM);
+  let bTo = impactFromPeri(muM3S2, vInfMs, qToM);
+  let d = bTo - bFrom;
+  if d < 0.0 then 0.0 - d else d
+}
+
+export pure func blindShiftM(muM3S2: float, vInfMs: float, qFromM: float, qToM: float) -> float =
+  impactFromPeri(muM3S2, vInfMs, qFromM) + impactFromPeri(muM3S2, vInfMs, qToM)
+
+-- ------------------------------------------------------------------ billiards, Roche, spin lever (SB-10..SB-13, SB-21)
+
+export pure func impactForTurnM(muM3S2: float, vRelMs: float, turnRad: float) -> float =
+  muM3S2 / (vRelMs * vRelMs * tan(0.5 * turnRad))
+
+-- Transverse recoil on primary M when body m (massRatio = m / (M + m)) passes at b.
+export pure func slingshotDvPerpMs(massRatio: float, vRelMs: float, impactM: float, muM3S2: float) -> float = {
+  let delta = 2.0 * atan(muM3S2 / (impactM * vRelMs * vRelMs));
+  massRatio * vRelMs * sin(delta)
+}
+
+export pure func rocheRigidM(massKg: float, rhoKgM3: float) -> float =
+  1.26 * pow(3.0 * massKg / (4.0 * pi() * rhoKgM3), 1.0 / 3.0)
+
+export pure func rocheFluidM(massKg: float, rhoKgM3: float) -> float =
+  2.44 * pow(3.0 * massKg / (4.0 * pi() * rhoKgM3), 1.0 / 3.0)
+
+-- Extractable Kerr rotational energy (Christodoulou irreducible mass).
+export pure func spinEnergyJ(massKg: float, spinA: float) -> float = {
+  let c = cSI();
+  massKg * c * c * (1.0 - sqrt(0.5 * (1.0 + sqrt(1.0 - spinA * spinA))))
+}
+
+-- Mass thrown at speed beta to deliver impulseMs (kg) via the Penrose spin lever.
+export pure func spinLeverMassKg(impulseNs: float, beta: float) -> float =
+  impulseNs / (gammaOfBeta(beta) * beta * cSI())
+
+export pure func spinLeverEnergyJ(impulseNs: float, beta: float) -> float =
+  slugEnergyJ(spinLeverMassKg(impulseNs, beta), beta)
+
+-- Expected usable billiards bodies over clockYears: ∫_0^T n pi (u t)^2 v_rel dt = (1/3) n pi u^2 v_rel T^3.
+export pure func expectedBilliardsBodies(nPerPc3: float, uMs: float, vRelMs: float, clockYears: float) -> float = {
+  let pc = parsecM();
+  let nM3 = nPerPc3 / (pc * pc * pc);
+  let tS = clockYears * julianYearS();
+  (1.0 / 3.0) * nM3 * pi() * uMs * uMs * vRelMs * tS * tS * tS
+}
+
+-- ------------------------------------------------------------------ Caplan engine, phase timing, microlens (SB-14..SB-16)
+
+export pure func caplanShiftM(accelMs2: float, years: float) -> float = {
+  let t = years * julianYearS();
+  0.5 * accelMs2 * t * t
+}
+
+export pure func caplanTimeYears(shiftM: float, accelMs2: float) -> float =
+  sqrt(2.0 * shiftM / accelMs2) / julianYearS()
+
+-- One leg (start or stop) of a Korycansky phase timing shift over `years`.
+export pure func phaseShiftDvMs(orbitFraction: float, years: float, orbitSpeedMs: float) -> float = {
+  let daOverA = (2.0 / 3.0) * orbitFraction / years;
+  0.5 * daOverA * orbitSpeedMs
+}
+
+export pure func phaseShiftEnergyJ(orbitFraction: float, years: float, massKg: float, orbitSpeedMs: float) -> float = {
+  let daOverA = (2.0 / 3.0) * orbitFraction / years;
+  let orbitalE = 0.5 * massKg * orbitSpeedMs * orbitSpeedMs;
+  daOverA * orbitalE
+}
+
+-- Einstein angle (mas) for massSun at distLy, delegating to sunholo/observe microlens.
+export pure func einsteinRadiusMas(massSun: float, distLy: float) -> float = {
+  let distPc = distLy * lightYearM() / parsecM();
+  einsteinAngleMas(massSun, parallaxMas(distPc))
+}
+
+-- ------------------------------------------------------------------ light-cone build deadlines (§4.2)
+
+-- Consensus lag tau = 10^(0.7 + 1.6 k) years (loop-alien-temperament §3.3).
+export pure func consensusLagYears(cohesionK: float) -> float =
+  pow(10.0, 0.7 + 1.6 * cohesionK)
+
+-- Earth year an answer reaches Sol when a world at distLy hears the request at askYear.
+export pure func lightConeArrivalYear(askYear: float, cohesionK: float, distLy: float) -> float =
+  askYear + consensusLagYears(cohesionK) + distLy
+
+-- Latest Earth year Sol can receive a technique and still finish B + R before N.
+export pure func lightConeDeadlineYear(clockYears: float, buildYears: float, runYears: float) -> float =
+  clockYears - buildYears - runYears
+
+export pure func lightConeSlackYears(askYear: float, cohesionK: float, distLy: float, clockYears: float, buildYears: float, runYears: float) -> float =
+  lightConeDeadlineYear(clockYears, buildYears, runYears) - lightConeArrivalYear(askYear, cohesionK, distLy)
+
+export pure func meetsLightConeDeadline(askYear: float, cohesionK: float, distLy: float, clockYears: float, buildYears: float, runYears: float) -> bool =
+  lightConeSlackYears(askYear, cohesionK, distLy, clockYears, buildYears, runYears) >= 0.0
+
+-- ------------------------------------------------------------------ integer-safe milli-AU helpers (§6.5 SB3 readiness)
+
+pure func isqrtStep(n: int, x: int) -> int = {
+  let y = (x + n / x) / 2;
+  if y >= x then x else isqrtStep(n, y)
+}
+
+-- Floor integer square root (Newton's method). Returns 0 for n <= 0.
+export pure func isqrtInt(n: int) -> int =
+  if n <= 0 then 0
+  else if n < 4 then 1
+  else isqrtStep(n, n / 2)
+
+-- Hyperbolic impact parameter b(q) = floor(sqrt(q^2 + 2 a_h q)) in integer milli-AU.
+export pure func impactMilliAu(qMilliAu: int, aHMilliAu: int) -> int =
+  isqrtInt(qMilliAu * qMilliAu + 2 * aHMilliAu * qMilliAu)
+
+-- Hyperbolic periapsis q(b) = floor(sqrt(b^2 + a_h^2)) - a_h in integer milli-AU.
+export pure func periMilliAu(bMilliAu: int, aHMilliAu: int) -> int = {
+  let r = isqrtInt(bMilliAu * bMilliAu + aHMilliAu * aHMilliAu);
+  if r > aHMilliAu then r - aHMilliAu else 0
+}
+
+export pure func shiftAimedMilliAu(qFromMilliAu: int, qToMilliAu: int, aHMilliAu: int) -> int = {
+  let d = impactMilliAu(qToMilliAu, aHMilliAu) - impactMilliAu(qFromMilliAu, aHMilliAu);
+  if d < 0 then 0 - d else d
+}
+
+export pure func shiftBlindMilliAu(qFromMilliAu: int, qToMilliAu: int, aHMilliAu: int) -> int =
+  impactMilliAu(qFromMilliAu, aHMilliAu) + impactMilliAu(qToMilliAu, aHMilliAu)
+
+export pure func deadlineYearsInt(clockYears: int, buildYears: int, runYears: int) -> int =
+  clockYears - buildYears - runYears
