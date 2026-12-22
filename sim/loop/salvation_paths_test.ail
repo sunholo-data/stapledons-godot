@@ -1,0 +1,280 @@
+module stapledons/sim/loop/salvation_paths_test
+
+-- R3-LOOP-SALVATION-BILLIARDS SB2-table + SB5 + SB6 + SB7 tests:
+-- cross-checks every pinned flyby table row against `tools/salvation_ref.py --table-rows`,
+-- verifies SB-17..SB-20 control records (isotropic SO(3) vs polar-x), tests TrackKnowledge
+-- forecast-vs-truth separation (`passHides`), Caplan/spin-lever/move-Earth path math &
+-- light-cone deadlines, 5-trait piece-holder eligibility, dual-use gate edge cases,
+-- Earth 4-faction appraisal, and §8 pathology guardrails.
+--
+-- Usage:
+--   ailang test --strict-bytecode sim/loop/salvation_paths_test.ail
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry salvationPathsVm --args-json 0 sim/loop/salvation_paths_test.ail
+
+import stapledons/sim/loop/salvation_paths (
+  FlybyFateRow, FlybyControlRecord, FateTier,
+  FateUnboundEjected, FateUnboundCaptured, FateRuined, FateScorched,
+  FateUnharmedSaved, FateUnharmedSpared,
+  flybyFateTable, flybyTableControls, interpolateFateShares, phaseTimingBonusPpm,
+  interpolateFateBilinear, revealFateFromTable, interpolateBandShares, checkTableConservation,
+  TrackKnowledge, TrackPrecisionStage, StageEmergence, StageAstrometry, StageBeacon,
+  emergenceTrackKnowledge, updateTrackFromAstrometry, makeBeaconAction,
+  holeDistFromSolMilliLy, projectTrackForecast, forecastSignature, passHidesForecast,
+  isBlindAim,
+  SalvationPathKind, PathCaplan, PathSpinLever, PathPhaseTiming, PathBilliardsClosed,
+  caplanDecadeSamples, caplanShiftMilliAu, caplanRunYearsForShift,
+  spinLeverShiftMilliAu, spinLeverMassE18KgForShift,
+  computePhaseStep, computePathDeadline,
+  emptyPathAccumulator, accumulatePathProgress, effectivePassShift, makeCaplanEvent,
+  PieceKind, PieceTrack, PieceCaplanTech, PieceSpinLeverTech, PieceFerryGuidance, PieceBuildersAtHole, PieceBeacon,
+  CivClass, CivPreTech, CivTechnological, CivRemnantArchive, CivTranscended,
+  evaluateDualUseGate, evaluatePieceOffer,
+  EarthProposalKind, PropSalvationPiece, PropArkCoordinates, PropDoomWithoutHope,
+  PropHoleConfirmation, PropAlienPhilosophy, PropSilence,
+  appraiseEarthProposal, proposalAppraisalRPpm,
+  checkNoSparedLabeledSaved, checkEventCausality,
+  canonAHMilliAu, ppmScale
+)
+import stapledons/sim/loop/mind (MindBase, neutralMindBase)
+import std/list (length, all, map)
+import std/string (join)
+
+pure func absI(x: int) -> int = if x < 0 then 0 - x else x
+pure func row(name: string, ok: bool) -> string = if ok then "${name} ok" else "${name} FAIL"
+
+-- ------------------------------------------------------------------ SB2: pinned table & SB-17..SB-20
+
+pure func checkPinnedTableRows() -> bool =
+  let tbl = flybyFateTable() in
+  let allConserved = all(checkTableConservation, tbl) in
+  let r2 = interpolateFateShares(2000) in
+  let r3 = interpolateFateShares(3000) in
+  let r5 = interpolateFateShares(5000) in
+  let r7 = interpolateFateShares(7000) in
+  let r8 = interpolateFateShares(8000) in
+  let r9 = interpolateFateShares(9000) in
+  let r10 = interpolateFateShares(10000) in
+  let r115 = interpolateFateShares(11500) in
+  let r20 = interpolateFateShares(20000) in
+  let r30 = interpolateFateShares(30000) in
+  length(tbl) == 10 && allConserved
+    && r2.unboundPpm == 515625 && r2.ruinedPpm == 484375 && r2.medEPpm == 539080 && r2.impulseKickPpm == 3310000
+    && r3.unboundPpm == 281250 && r3.ruinedPpm == 625000 && r3.scorchedPpm == 93750 && r3.medEPpm == 403840
+    && r5.unboundPpm == 15625 && r5.ruinedPpm == 546875 && r5.scorchedPpm == 250000 && r5.unharmedPpm == 187500 && r5.medEPpm == 226220
+    && r7.ruinedPpm == 62500 && r7.scorchedPpm == 406250 && r7.unharmedPpm == 531250 && r7.medEPpm == 66170
+    && r8.scorchedPpm == 281250 && r8.unharmedPpm == 718750 && r8.medEPpm == 35200 && r8.impulseKickPpm == 207000
+    && r9.scorchedPpm == 15625 && r9.unharmedPpm == 984375 && r9.medEPpm == 18930 && r9.impulseKickPpm == 163000
+    && r10.unharmedPpm == 1000000 && r10.medEPpm == 10340 && r10.maxEPpm == 39100 && r10.impulseKickPpm == 132000
+    && r115.unharmedPpm == 1000000 && r115.medEPpm == 4400 && r115.maxEPpm == 16200 && r115.impulseKickPpm == 100000
+    && r20.unharmedPpm == 1000000 && r20.medEPpm == 340 && r20.maxEPpm == 900
+    && r30.unharmedPpm == 1000000 && r30.medEPpm == 110 && r30.maxEPpm == 300
+
+pure func checkTableControlsAndInterpolation() -> bool =
+  let c = flybyTableControls() in
+  let mid6 = interpolateFateShares(6000) in
+  let mid85 = interpolateFateShares(8500) in
+  let bil6 = interpolateFateBilinear(6000, ppmScale()) in
+  let below = interpolateFateShares(1000) in
+  let above = interpolateFateShares(50000) in
+  let bandWide = interpolateBandShares(8555, 3527, canonAHMilliAu()) in
+  let bandTight = interpolateBandShares(12952, 50, canonAHMilliAu()) in
+  c.sb17UnharmedPpm == 742000 && c.sb17DocRefPpm == 870000
+    && c.sb18MaxEPpm == 16210 && c.sb18DocMaxRefPpm == 12000
+    && c.sb19MedEPpm == 19100 && c.sb19PolarXDocRefPpm == 30000
+    && c.sb20MedEPpm == 118200 && c.sb20DocRefPpm == 190000
+    && checkTableConservation(mid6) && checkTableConservation(mid85)
+    && checkTableConservation(bil6) && checkTableConservation(below) && checkTableConservation(above)
+    && checkTableConservation(bandWide) && checkTableConservation(bandTight)
+    && mid6.unharmedPpm > 187500 && mid6.unharmedPpm < 531250
+    && mid85.unharmedPpm > 718750 && mid85.unharmedPpm < 984375
+    && phaseTimingBonusPpm(6000) == 250000
+    && phaseTimingBonusPpm(10000) == 0
+    && bil6.unharmedPpm == mid6.unharmedPpm + 250000
+    && bandTight.unharmedPpm > 950000
+    && bandWide.unharmedPpm < bandTight.unharmedPpm
+
+pure func checkRevealFateFromTable() -> bool =
+  let fEj = revealFateFromTable(2000, 0, 100000, 200000, false) in
+  let fCap = revealFateFromTable(2000, 0, 100000, 800000, false) in
+  let fRu = revealFateFromTable(2000, 0, 600000, 0, false) in
+  let fSc = revealFateFromTable(8000, 0, 100000, 0, false) in
+  let fSpared = revealFateFromTable(10000, 0, 500000, 0, false) in
+  let fSaved = revealFateFromTable(10000, 0, 500000, 0, true) in
+  fEj.tier == FateUnboundEjected && not fEj.savedByPath
+    && fCap.tier == FateUnboundCaptured && not fCap.savedByPath
+    && fRu.tier == FateRuined && not fRu.savedByPath
+    && fSc.tier == FateScorched && not fSc.savedByPath
+    && fSpared.tier == FateUnharmedSpared && not fSpared.savedByPath
+    && fSaved.tier == FateUnharmedSaved && fSaved.savedByPath
+    && checkNoSparedLabeledSaved(fEj, false)
+    && checkNoSparedLabeledSaved(fSpared, false)
+    && checkNoSparedLabeledSaved(fSaved, true)
+
+-- ------------------------------------------------------------------ SB5: TrackKnowledge, beacon & passHides
+
+pure func checkTrackStagesAndBeacon() -> bool =
+  let tk0 = emergenceTrackKnowledge(8555, 8766000) in
+  let v0 = projectTrackForecast(tk0) in
+  let tk1 = updateTrackFromAstrometry(tk0, 10, 8900) in
+  let v1 = projectTrackForecast(tk1) in
+  let br1 = makeBeaconAction(100, 1, 24000, 8950, tk1) in
+  let br2 = makeBeaconAction(101, 1, 24000, 8950, br1.updatedTrack) in
+  let tk2 = br2.updatedTrack in
+  let v2 = projectTrackForecast(tk2) in
+  -- Astrometry after beacon must never degrade the beacon fix
+  let tkAfter = updateTrackFromAstrometry(tk2, 50, 7000) in
+  tk0.stage == StageEmergence && tk0.sigmaBMilliAu == 3527 && isBlindAim(tk0) && not v0.canPhaseTime
+    && tk1.stage == StageAstrometry && tk1.sigmaBMilliAu == 800 && v1.canAimShift && not v1.canPhaseTime
+    && br1.updatedTrack.stage == StageAstrometry && br1.emission.isExposedToListeners
+    && tk2.stage == StageBeacon && tk2.sigmaBMilliAu == 50 && tk2.sigmaEpochDays == 1
+    && v2.canAimShift && v2.canPhaseTime && not v2.isBlindAim
+    && br2.emission.distFromSolMilliLy == holeDistFromSolMilliLy(24000, 101)
+    && holeDistFromSolMilliLy(24000, 0) == 3602
+    && holeDistFromSolMilliLy(16000, 0) == 2401
+    && holeDistFromSolMilliLy(10000, 0) == 1501
+    && br2.emission.eirpWattsExp == 12
+    && tkAfter.stage == StageBeacon && tkAfter.sigmaBMilliAu == 50 && tkAfter.bHatMilliAu == 8950
+
+pure func checkPassHidesTwinForecast() -> bool =
+  -- Simulate two twin hidden runs (e.g. true q = 3 AU vs true q = 7.5 AU) whose ship records match
+  let tkTwinA = emergenceTrackKnowledge(8500, 8766000) in
+  let tkTwinB = emergenceTrackKnowledge(8500, 8766000) in
+  -- A different measurement record MUST change the forecast signature
+  let tkBeacon = (makeBeaconAction(100, 2, 24000, 12952, updateTrackFromAstrometry(tkTwinA, 10, 12900))).updatedTrack in
+  passHidesForecast(tkTwinA, tkTwinB)
+    && forecastSignature(tkTwinA) == forecastSignature(tkTwinB)
+    && not passHidesForecast(tkTwinA, tkBeacon)
+    && forecastSignature(tkTwinA) != forecastSignature(tkBeacon)
+
+-- ------------------------------------------------------------------ SB6: paths, deadlines & partial progress
+
+pure func checkCaplanAndSpinLeverMath() -> bool =
+  let samples = caplanDecadeSamples() in
+  let samplesMatch = all(\pair. match pair { (yr, want) => caplanShiftMilliAu(yr) == want }, samples) in
+  let rFor4396 = caplanRunYearsForShift(4396) in
+  let sb13Shift = spinLeverShiftMilliAu(99759, 24000) in
+  let sb13MassInv = spinLeverMassE18KgForShift(4396, 24000) in
+  let phBlind = computePhaseStep(90, 10000, false) in
+  let phBeacon = computePhaseStep(90, 10000, true) in
+  samplesMatch
+    && caplanShiftMilliAu(10000) == 332853
+    && caplanShiftMilliAu(20000) == 1331412
+    && rFor4396 >= 1149 && rFor4396 <= 1150
+    && absI(sb13Shift - 4396) <= 5
+    && absI(sb13MassInv - 99759) <= 200
+    && phBlind.phaseSteps == 4 && phBlind.phaseAlignPpm == 0 && phBlind.moonLostRiskElevated
+    && phBeacon.phaseSteps == 4 && phBeacon.phaseAlignPpm == ppmScale() && phBeacon.steeringPowerTw == 28
+    && phBeacon.collisionRiskCumPpm > 0 && phBeacon.collisionRiskCumPpm < 20000
+
+pure func checkLightConeAndPartialProgress() -> bool =
+  -- Doc §4.2 example: Standard (24,000), B=2,000, R=1,150, k=0.5 (tau=32 yr), d=3,000 ly
+  let dlOk = computePathDeadline(PathCaplan, 17800, 3000, 500000, 24000, 2000, 1150) in
+  let dlLate = computePathDeadline(PathCaplan, 17850, 3000, 500000, 24000, 2000, 1150) in
+  let dlWayLate = computePathDeadline(PathCaplan, 18500, 3000, 500000, 24000, 2000, 1150) in
+  let evFull = makeCaplanEvent(dlOk, 24000, 4396, true) in
+  let evPartial = makeCaplanEvent(dlWayLate, 24000, 4396, true) in
+  let evBadCause = {
+    path: PathSpinLever, askYear: 10000, worldDistLy: 5000,
+    completeYear: 12000, shiftMilli: 3000, phaseStepsDelta: 0,
+    aimed: true, isPartial: false, causeOk: true
+  } in
+  let evBilliards = {
+    path: PathBilliardsClosed, askYear: 0, worldDistLy: 0,
+    completeYear: 1000, shiftMilli: 6000, phaseStepsDelta: 0,
+    aimed: true, isPartial: false, causeOk: true
+  } in
+  let acc0 = emptyPathAccumulator() in
+  let acc1 = accumulatePathProgress(acc0, evPartial, 24000) in
+  let acc2 = accumulatePathProgress(acc1, evBadCause, 24000) in
+  let acc3 = accumulatePathProgress(acc2, evBilliards, 24000) in
+  let accFull = accumulatePathProgress(acc0, evFull, 24000) in
+  let effAimed = effectivePassShift(accFull, 8555, false, canonAHMilliAu()) in
+  let effBlind = effectivePassShift(accFull, 8555, true, canonAHMilliAu()) in
+  dlOk.solDeadlineYear == 20850 && dlOk.consensusLagYears == 32 && dlOk.meetsDeadline && dlOk.causalityOk
+    && not dlLate.meetsDeadline
+    && not dlWayLate.meetsDeadline && dlWayLate.effectiveRunYearsIfLate > 0 && dlWayLate.effectiveRunYearsIfLate < 1150
+    && evPartial.isPartial && evPartial.shiftMilli > 0 && evPartial.shiftMilli < 4396
+    && not checkEventCausality(evBadCause, 24000)
+    && checkEventCausality(evFull, 24000)
+    && acc3.totalShiftMilli == evPartial.shiftMilli && not acc3.anyCompletedPath
+    && accFull.anyCompletedPath && accFull.caplanShiftTotalMilli == evFull.shiftMilli
+    && effAimed.qEffMilliAu >= 9000
+    && effBlind.aimedPenaltyApplied && effBlind.appliedShiftMilliAu < effAimed.appliedShiftMilliAu
+
+-- ------------------------------------------------------------------ SB7: piece holders, dual-use gate & Earth factions
+
+pure func checkPieceEligibilityAndDualUse() -> bool =
+  let baseOpen = { neutralMindBase() | curiosity: 700000, strangerTrust: 800000, boldness: 700000 } in
+  let baseLowCur = { baseOpen | curiosity: 400000 } in
+  let baseWary = { baseOpen | strangerTrust: 500000, boldness: 700000 } in
+  let baseTimid = { baseOpen | strangerTrust: 800000, boldness: 400000 } in
+  let capYoung = evaluatePieceOffer(PieceCaplanTech, CivTechnological, 1500, baseOpen, true, false) in
+  let capLowC = evaluatePieceOffer(PieceCaplanTech, CivTechnological, 2500, baseLowCur, true, false) in
+  let capOk = evaluatePieceOffer(PieceCaplanTech, CivTechnological, 2500, baseOpen, true, false) in
+  let capRemnant = evaluatePieceOffer(PieceCaplanTech, CivRemnantArchive, 0, neutralMindBase(), false, false) in
+  let capNoApp = evaluatePieceOffer(PieceCaplanTech, CivTranscended, 10000, baseOpen, false, false) in
+  let spinWary = evaluatePieceOffer(PieceSpinLeverTech, CivTranscended, 10000, baseWary, true, false) in
+  let spinTimid = evaluatePieceOffer(PieceSpinLeverTech, CivTechnological, 3000, baseTimid, true, false) in
+  let spinOk = evaluatePieceOffer(PieceSpinLeverTech, CivTranscended, 10000, baseOpen, true, true) in
+  let dgRelay = evaluateDualUseGate(baseOpen, true) in
+  let dgBothBad = evaluateDualUseGate({ neutralMindBase() | strangerTrust: 300000, boldness: 300000 }, true) in
+  let ferryPre = evaluatePieceOffer(PieceFerryGuidance, CivPreTech, 0, neutralMindBase(), true, false) in
+  let ferryTech = evaluatePieceOffer(PieceFerryGuidance, CivTechnological, 50, neutralMindBase(), true, false) in
+  (not capYoung.eligible)
+    && capLowC.eligible && not capLowC.granted
+    && capOk.eligible && capOk.granted && not capOk.partial
+    && capRemnant.eligible && capRemnant.partial && capRemnant.granted
+    && capNoApp.eligible && not capNoApp.granted
+    && spinWary.eligible && not spinWary.granted && spinWary.dualUseBlocked
+    && spinTimid.eligible && not spinTimid.granted && spinTimid.dualUseBlocked
+    && spinOk.eligible && spinOk.granted && not spinOk.dualUseBlocked
+    && dgRelay.granted && dgRelay.spreadsWeaponRisk
+    && not dgBothBad.granted && dgBothBad.blockedByTrust && dgBothBad.blockedByBoldness && not dgBothBad.spreadsWeaponRisk
+    && not ferryPre.eligible && ferryTech.eligible && ferryTech.granted
+
+pure func checkEarthFactionAppraisal() -> bool =
+  let pSalv = appraiseEarthProposal(PropSalvationPiece, 500000) in
+  let pHole = appraiseEarthProposal(PropHoleConfirmation, 500000) in
+  let pDoom = appraiseEarthProposal(PropDoomWithoutHope, 500000) in
+  let pArk = appraiseEarthProposal(PropArkCoordinates, 500000) in
+  let pPhil = appraiseEarthProposal(PropAlienPhilosophy, 500000) in
+  let pSil = appraiseEarthProposal(PropSilence, 500000) in
+  length(pSalv.factions) == 4
+    && proposalAppraisalRPpm(PropSalvationPiece, "Builders") == 800000
+    && proposalAppraisalRPpm(PropHoleConfirmation, "Doubters") == 700000
+    && proposalAppraisalRPpm(PropDoomWithoutHope, "Doubters") == 0 - 600000
+    && pSalv.buildersNextTrustPpm == 700000 && pSalv.buildersLeadLeavers && pSalv.fractureWarning
+    && pHole.doubtersNextTrustPpm == 675000 && not pHole.fractureWarning
+    && pDoom.doubtersNextTrustPpm == 350000 && pDoom.leaversNextTrustPpm == 575000 && not pDoom.buildersLeadLeavers && pDoom.fractureWarning
+    && pArk.leaversNextTrustPpm == 700000 && not pArk.buildersLeadLeavers
+    && pPhil.listenersNextTrustPpm == 675000 && pPhil.doubtersNextTrustPpm == 450000
+    && pSil.weightedMeanRPpm == 0 && pSil.weightedMeanTrustPpm == 500000
+
+-- ------------------------------------------------------------------ entrypoint & named tests
+
+export pure func salvationPathsVm(_unused: int) -> string = {
+  let checks = [
+    ("sb2_pinned_rows", checkPinnedTableRows()),
+    ("sb2_controls_interp", checkTableControlsAndInterpolation()),
+    ("sb2_reveal_fate", checkRevealFateFromTable()),
+    ("sb5_track_beacon", checkTrackStagesAndBeacon()),
+    ("sb5_pass_hides", checkPassHidesTwinForecast()),
+    ("sb6_caplan_spin_phase", checkCaplanAndSpinLeverMath()),
+    ("sb6_lightcone_partial", checkLightConeAndPartialProgress()),
+    ("sb7_pieces_dual_use", checkPieceEligibilityAndDualUse()),
+    ("sb7_earth_factions", checkEarthFactionAppraisal())
+  ];
+  let lines = map(\c. match c { (name, pass) => row(name, pass) }, checks);
+  let ok = all(\c. match c { (_, pass) => pass }, checks);
+  join("\n", lines ++ [if ok then "salvation-paths-ok" else "salvation-paths-FAIL"])
+}
+
+test "SB2 pinned flyby fate table matches salvation_ref" { assert checkPinnedTableRows() }
+test "SB2 controls and bilinear interpolation conserve ppm" { assert checkTableControlsAndInterpolation() }
+test "SB2 revealFateFromTable and Saved vs Spared guardrail" { assert checkRevealFateFromTable() }
+test "SB5 TrackKnowledge stages and beacon emission record" { assert checkTrackStagesAndBeacon() }
+test "SB5 passHides twin-record forecast separation" { assert checkPassHidesTwinForecast() }
+test "SB6 Caplan spin-lever and Korycansky phase math" { assert checkCaplanAndSpinLeverMath() }
+test "SB6 light-cone deadlines partial progress and causality" { assert checkLightConeAndPartialProgress() }
+test "SB7 piece eligibility and dual-use gate edge cases" { assert checkPieceEligibilityAndDualUse() }
+test "SB7 Earth four-faction proposal appraisal" { assert checkEarthFactionAppraisal() }
