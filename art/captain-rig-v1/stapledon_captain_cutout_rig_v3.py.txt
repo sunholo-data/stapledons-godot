@@ -170,7 +170,7 @@ e = np.array([ear(pose(i)[0]) for i in range(N)]); sh = np.array([(pose(i)[0]['c
 print('head rise %.1f px;' % np.ptp(e[:, 1]), 'ear x mean %.0f; shoulder rise %.1f canvas px = %.1f px on screen at 1440p' % (e[:, 0].mean(), np.ptp(sh[:, 1]), np.ptp(sh[:, 1]) * 161.144 / 1.754 / 720))
 print('leg reach max %.4f (1.0135 allowed: a 1.35 percent stretch at full reach)' % worst, '| planted ball slide px', None if not contact else round(max(contact) - min(contact), 3))
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-cam.data.type = 'ORTHO'; cam.data.ortho_scale = H * S; cam.location = (0, -5, (1440 - 768) * S); cam.rotation_euler = (math.pi / 2, 0, 0)
+cam.data.type = 'ORTHO'; cam.data.ortho_scale = H * S / .94; cam.location = (0, -5, (1440 - 768) * S / .94); cam.rotation_euler = (math.pi / 2, 0, 0)  # .94 matches the other views' height
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 16
 sc.cycles.max_bounces = 0; sc.render.threads_mode = 'FIXED'; sc.render.threads = 8
 sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.render.resolution_x, sc.render.resolution_y = W, H

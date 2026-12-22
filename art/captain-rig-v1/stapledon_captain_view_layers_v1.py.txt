@@ -68,8 +68,8 @@ for k in 'ab':
         edge = np.interp(yy[:, 0], [p[1] for p in Q['e' + k]], [p[0] for p in Q['e' + k]])
         behind = A & ((xx - edge[:, None]) * inner > 0) & (yy > 402)
         body &= ~(grow(poly(Q['arm_' + k]), 5) & ((xx - edge[:, None]) * inner < -1) & (yy > 402) & ~yellow)
-        ok = fig & cream & ~grow(A | poly(Q['arm_' + k]), 10) & ~legs & ~lin & (v > .84); ff = fill(rgb, ok) + gc
-        rep = (grow(A | (poly(Q['arm_' + k]) & (yy > 640)), 7) & ~(yellow & (yy < 640)) & ~grow(legs, 1) & (body | behind)); w = np.clip(soft(rep, 3), 0, 1)[..., None]; out = out * (1 - w) + ff * w
+        ok = fig & cream & ~grow(A | poly(Q['arm_' + k]), 16) & ~legs & ~lin & (v > .84); ff = fill(rgb, ok) + gc
+        rep = (grow(A | (poly(Q['arm_' + k]) & (yy > 640)), 13) & ~(yellow & (yy < 640)) & ~grow(legs, 1) & (body | behind)); w = np.clip(soft(rep, 3), 0, 1)[..., None]; out = out * (1 - w) + ff * w
         body |= behind; a = np.maximum(a, behind.astype(np.float32))
         out = ink(out, [(edge[y], float(y)) for y in range(430, 900, 12) if A[y, int(edge[y])]], 1.6)
     else:
@@ -91,7 +91,7 @@ if Q['head']:
     body &= ~poly(Q['face'])
     hs, sc, ax = Q['head']; H_ = load(hs)
     if VN == 'front':
-        hp = poly([(400,150),(590,150),(585,300),(560,322),(538,322),(536,352),(520,400),(484,400),(478,342),(440,318),(415,280)]); neck = poly([(480,330),(540,325),(536,400),(484,400)])
+        hp = poly([(410,138),(620,138),(620,270),(596,306),(562,320),(556,330),(530,352),(492,352),(481,330),(470,314),(440,292),(412,250)]); neck = poly([(482,320),(557,318),(556,376),(480,376)])
     else:
         hp = poly([(340,150),(530,150),(530,310),(482,326),(476,352),(474,400),(436,400),(428,352),(412,344),(385,312),(350,280)]); neck = poly([(430,340),(476,340),(474,400),(436,400)])
     hr, ha = H_[..., :3], H_[..., 3]; hv, hs_ = tones(hr); yel = (hs_ > .55) & (hv > .5) & (hr[..., 0] < hr[..., 1] * 1.62)
@@ -99,10 +99,17 @@ if Q['head']:
     hl = np.where(m[..., None], hr, fill(hr, grow(sk, -1)))
     hl = np.where((neck & ~m)[..., None], hl * (.80, .76, .74), hl)  # the neck lies in the head's shade
     if VN == 'front':
-        hl = np.clip(hl * (1.10, 1.08, 1.06), 0, 1); k_ = 1.038; cx_, cy_, dx_, dy_ = 500, 336, 28, -61  # onto this painting's collar
+        hl = np.where((neck & ~m)[..., None], hr, hl); k_ = .87; cx_, cy_, dx_, dy_ = 513, 340, 19, -52  # onto this painting's collar
         iy = np.clip(np.round((yy - cy_ - dy_) / k_ + cy_), 0, H - 1).astype(int); ix = np.clip(np.round((xx - cx_ - dx_) / k_ + cx_), 0, W - 1).astype(int)
         hl, m, neck, ha = [q[iy, ix] for q in (hl, m, neck, ha)]
     if ax: hl, m, neck, ha = [np.roll(q[:, ::-1], int(round(2 * ax)) - (W - 1), 1) for q in (hl, m, neck, ha)]
+    if VN == 'front_34':  # her own neck, widened to carry the head turned the other way
+        np_ = poly([(431,305),(435,320),(450,334),(475,343),(491,341),(486,352),(482,372),(481,392),(484,404),(473,404),(449,398),(452,373),(431,361)])
+        right = np.interp(yy[:, 0], [340, 352, 372, 392, 404], [491, 486, 482, 481, 484])[:, None]; sx_ = np.clip(432 + (xx - 432) * 38 / (right - 432), 428, 470)
+        jaw = np.interp(sx_, [404, 430, 455, 470, 474], [335, 341, 331, 318, 300]); sy_ = np.maximum(yy, jaw + 7); left_ = np.interp(yy[:, 0], [361, 373, 398], [431, 454, 452])[:, None]
+        sx_ = np.maximum(sx_, np.interp(sy_, [345, 350, 373, 398], [417, 422, 456, 454])); col = rgb[np.clip(sy_, 0, H - 1).astype(int), sx_.astype(int)]
+        jn = np.interp(xx, [431, 435, 450, 475, 491], [305, 320, 334, 343, 341]); col = col * (1 - .22 * np.clip(1 - (yy - jn) / 16, 0, 1))[..., None]
+        out = np.where(np_[..., None], col, out); body |= np_; out = ink(out, [(491,341),(486,352),(482,372),(481,392),(484,404)], 1.8)
     layer(T + 'head.png', hl, m | neck, np.maximum(ha, neck.astype(np.float32)))
 body &= ~((yy > 1180) & ~grow(cream, 3)); body = connected(body, grow(body, -14)); layer(T + 'body.png', out, body, a)
 print('layers ok', VN, 'legs', legs.sum(), 'lin', lin.sum())

@@ -6,7 +6,7 @@ A = sys.argv[sys.argv.index('--') + 1:]; MODE, OUT, VN = A[0], A[1], A[4]
 sys.path.insert(0, os.path.expanduser('~/dev/blender/scripts')); from stapledon_captain_views_v1 import V; Q = V[VN]
 ROOT = os.path.expanduser('~/dev/blender/'); R = ROOT + 'assets/stapledon/captain_rig_v1/'
 W, H, S = 1024, 1536, 1 / 720
-WALK = MODE in ('walk', 'elder'); N = 24 if WALK else 48
+WALK = MODE in ('walk', 'elder'); N = 24 if WALK else 96
 # gait per age: cycle px, feet x, toe-off and heel-strike pitch, lean, head, arm swing, elbow, shoulder travel, coat hang and sway
 G = {'walk': dict(cyc=880., fx=-38., off=70, hit=19, lean=1.6, head=-.4, arm=19, el=15, sho=11, coat=-5.0, sway=4.2),
      'elder': dict(cyc=770., fx=-24., off=54, hit=14, lean=5.2, head=-3.6, arm=12, el=6, sho=0, coat=-7.5, sway=2.2)}.get(MODE, {})
@@ -61,7 +61,8 @@ def hip_heights():
     y = (c * np.cos(f) + s * np.sin(f)); y += (need - y).max(); print('hip y', y.min().round(1), y.max().round(1)); return y
 HY = hip_heights() if WALK else None
 TILT = math.sin(math.radians(29))  # a forward step also moves up or down the screen (camera 29 deg above level)
-SX, CZ = Q['sx'], Q['cz']; proj = lambda f, u: np.array((SX * f, u + CZ * TILT * f))
+SX, CZ = Q['sx'], Q['cz']; K_ = .94 / Q['scale']  # the side view is drawn at .94, so every view covers the same ground
+proj = lambda f, u: np.array((SX * f * K_, u + CZ * TILT * f * K_))
 J = {k: [np.array(p) for p in Q['j' + k]] for k in 'ab'}; SH = {k: [np.array(p) for p in Q['s' + k]] for k in 'ab'}
 MID = (J['a'][0][0] + J['b'][0][0]) / 2; RIGHT = Q['right']  # which screen side is the captain's right limb (the side painting's near one)
 def seg(p0, p1, q0, q1, lo=.55, hi=1.3):
@@ -77,11 +78,12 @@ def pose(i):
         stand = math.sin(w * f + .25); sway = 7 * stand * (-1 if RIGHT == 'a' else 1) * max(abs(CZ), .3)
         lean = (G['lean'] * SX * .8) + .7 * stand * (1 if RIGHT == 'a' else -1) * abs(CZ); nod = G['lean'] * CZ * .8
     else:
-        b_ = float(ss(0, .40, f) * (1 - ss(.46, 1., f))); br = b_; sw = math.sin(w * f); hy = 792.; sway = 0; lean = 0; nod = 0
+        g_ = (2 * f) % 1; b_ = float(ss(0, .40, g_) * (1 - ss(.46, 1., g_))); br = b_; sw = math.sin(w * f); hy = 792.; nod = 0
+        s = float(ss(.02, .16, f) - ss(.52, .66, f)) * 2 - 1; sway = 11 * s * max(abs(CZ), .5); lean = -.7 * s  # weight goes from one leg to the other and back
     hd = np.array((sway, hy - 792.)); pel = np.array((MID, 790.)); P['pelvis'] = M(0, pel, pel + hd); wst = np.array((MID, 640.))
     P['torso'] = P['pelvis'] @ M(lean, wst); at = lambda b, p: (P[b] @ np.array((*p, 1)))[:2]
     sc_ = 1 + .012 * br; P['chest'] = P['torso'] @ M(-.5 * br * SX, (MID, 600), (MID + 8 * br * SX, 600 - 11 * br), (1 + .022 * br * (1 - .5 * abs(SX)), 1))
-    nk = np.array((Q['hx'], 330.)); hdeg = (G['head'] - lean * .6 if WALK else -.5 * br * SX); P['head'] = M(hdeg, nk, at('torso', nk) + (0, nod))
+    nk = np.array((Q['hx'], 330.)); hdeg = (G['head'] - lean * .6 if WALK else -.5 * br * SX - lean * .8); P['head'] = M(hdeg, nk, at('torso', nk) + (0, nod))
     for k in 'ab':
         h, kn, an, ba = J[k]
         if WALK:
@@ -99,7 +101,7 @@ def pose(i):
             L = M(turn, (0, 0))[:2, :2] @ (np.eye(2) + (fk - 1) * np.outer(u, u)); m = np.eye(3); m[:2, :2] = L; m[:2, 2] = qa - L @ an; P['foot_' + k] = m
             dep[k] = (ap[0] - 614.) * CZ; fwd = kp[0] - 614.
         else:
-            for n in ('thigh_', 'shin_', 'foot_'): P[n + k] = np.eye(3)
+            P['thigh_' + k] = seg(h, kn, h + hd, kn + hd * .5); P['shin_' + k] = seg(kn, an, kn + hd * .5, an); P['foot_' + k] = np.eye(3)
             fwd = 0.
         s_, e_, w_ = SH[k]; sg = side[k]
         if WALK:
@@ -201,7 +203,7 @@ for i in range(N + 1):
         near = ft['a'] - ft['b'] + (12 if Q['near'] == 'a' else -12)
         for k in 'ab': OBJ['leg_' + k].location.y = (-.006 if (near > 0) == (k == 'a') else .006); OBJ['leg_' + k].keyframe_insert('location', frame=i)
         for fr_, k in ((i / N, RIGHT), ((i / N + .5) % 1, 'b' if RIGHT == 'a' else 'a')):
-            if .12 < fr_ < .34: q = (P['shin_' + k] @ np.array((*J[k][2], 1)))[:2]; contact.append(np.array((*(q - np.array((SX, CZ * TILT)) * -CYCLE * fr_), k == 'a')))
+            if .12 < fr_ < .34: q = (P['shin_' + k] @ np.array((*J[k][2], 1)))[:2]; contact.append(np.array((*(q - np.array((SX, CZ * TILT)) * -CYCLE * K_ * fr_), k == 'a')))
 if contact:
     for s in (0, 1): z = np.array([c_[:2] for c_ in contact if c_[2] == s]); print(VN, 'planted foot slide px', np.ptp(z, axis=0).round(2))
 print(VN, 'leg reach max %.4f' % (worst or 0))
@@ -213,6 +215,20 @@ sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard';
 sc.render.resolution_percentage = int(A[3]) if len(A) > 3 else 100; sc.render.image_settings.color_mode = 'RGBA'
 sc.frame_start, sc.frame_end, sc.render.fps = 0, N - 1, 24 if WALK else 12; sc.render.use_persistent_data = True
 bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=ROOT + f'scenes/stapledon_captain_{VN}_{MODE}_v1.blend')
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(OUT, exist_ok=True); SEEN = {}
+def look(i):
+    """turn the head by sliding the face across it; the outline stays"""
+    cx, R_, chin, amp, mid = Q['look']; f = i / N; l = float(ss(.06, .13, f) - ss(.30, .37, f)); r = float(ss(.56, .63, f) - ss(.80, .87, f))
+    th = round(mid * (l + r) + amp * (r - l)); node = next(n for n in bpy.data.materials['head'].node_tree.nodes if n.type == 'TEX_IMAGE'); base = SEEN.setdefault(0, node.image)
+    if th not in SEEN:
+        a = np.empty(W * H * 4, np.float32); base.pixels.foreach_get(a); a = a.reshape(H, W, 4); y, x = np.mgrid[:H, :W]; y = H - 1 - y
+        al = a[..., 3] > .5; k_ = np.ones(21) / 21; row = lambda q, d: np.convolve(np.pad(np.where(al.any(1), q, d), 10, mode='edge'), k_, 'valid')[:, None]
+        lo, hi = row(al.argmax(1), cx - 40.), row(W - 1 - al[:, ::-1].argmax(1), cx + 40.); hw = np.maximum((hi - lo) / 2, 1); u = np.clip((x - (lo + hi) / 2) / hw, -1, 1)
+        xs = x - np.sign(th) * np.minimum(abs(th) * 1.15, .40 * hw) * (1 - u * u) * (1 - ss(chin - 4, chin + 14, y)); x0 = np.clip(np.floor(xs).astype(int), 0, W - 2); fr = (xs - x0)[..., None]; b = a.copy()
+        g = lambda q: np.take_along_axis(a, q[..., None], 1); b[..., :3] = (g(x0) * (1 - fr) + g(x0 + 1) * fr)[..., :3]
+        im = bpy.data.images.new(f'head{th}', W, H, alpha=True); im.pixels.foreach_set(b.ravel()); im.update(); im.pack(); SEEN[th] = im
+    node.image = SEEN[th]
 for i in (map(int, A[2].split(',')) if len(A) > 2 and A[2] != 'all' else range(N)):
+    if not WALK and Q.get('look'):
+        look(i)
     sc.frame_set(i); sc.render.filepath = f'{OUT}/{i:03d}.png'; bpy.ops.render.render(write_still=True)
