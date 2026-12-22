@@ -41,7 +41,7 @@ modules = [
   "stapledons/sim/loop/cohorts", "stapledons/sim/loop/cohorts_test",
   "stapledons/sim/loop/landing", "stapledons/sim/loop/landing_test",
   "stapledons/sim/loop/tech", "stapledons/sim/loop/tech_screens", "stapledons/sim/loop/tech_test",
-  "stapledons/sim/loop/interject", "stapledons/sim/loop/interject_test", "stapledons/sim/loop/chat", "stapledons/sim/loop/chat_screens", "stapledons/sim/loop/chat_test", "stapledons/sim/loop/salvation", "stapledons/sim/loop/salvation_test", "stapledons/sim/loop_bots"]
+  "stapledons/sim/loop/interject", "stapledons/sim/loop/interject_test", "stapledons/sim/loop/chat", "stapledons/sim/loop/chat_screens", "stapledons/sim/loop/chat_test", "stapledons/sim/loop/salvation", "stapledons/sim/loop/salvation_test", "stapledons/sim/loop/salvation_paths", "stapledons/sim/loop/salvation_paths_test", "stapledons/sim/loop_bots"]
 
 [effects]
 max = ["IO", "FS", "Clock"]

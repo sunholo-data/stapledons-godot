@@ -1,0 +1,1107 @@
+module stapledons/sim/loop/salvation_paths
+
+-- R3-LOOP-SALVATION-BILLIARDS SB2-table + SB5 + SB6 + SB7
+-- (design_docs/planned/r3/loop-salvation-billiards.md §3.4-§3.9, §4, §5, §6, §7, §8, §9):
+--   - SB2 pinned flyby fate table (exact integer ppm rows from `python3 tools/salvation_ref.py --table-rows`,
+--     16 orient x 4 phase = 64 RK4 runs at 45 km/s, 10 M_sun, isotropic SO(3) orientations),
+--     exact SB-17..SB-20 control record documenting isotropic SO(3) vs polar-x, piecewise-linear
+--     and bilinear integer interpolation, and `revealFateFromTable`.
+--   - SB5 `TrackKnowledge` (ship-side measurement band — never hidden state), beacon-at-hole
+--     park-and-transmit action yielding an emission record compatible with exposure/temperament
+--     (§4.2), View-ready band forecast (`projectTrackForecast`), and `passHidesForecast` (D-68).
+--   - SB6 Three salvation paths as data: Caplan stellar engine (pinned decade table + exact integer
+--     shift/inverse), Penrose spin lever (integer stepwise division), move-Earth phase timing
+--     (Korycansky/Laughlin/Adams 2001), light-cone arrival & consensus deadlines as View-ready
+--     fields, and causality-checked partial progress accumulation.
+--   - SB7 Piece-holder eligibility by civilisation age & 5-trait `MindBase` (D-220), dual-use
+--     weaponisation refusal/grant gate (D-225), and Earth's 4 factions' appraisal of salvation
+--     proposals (loop-world-minds §3.4 via public `mind.ail earthFactionBases()`).
+--
+-- Pure, total, strict-bytecode VM clean, integer-safe on all hot paths, zero IO, zero GameState
+-- edits, and zero imports of hidden state modules (imports only `std/*`, `salvation.ail`, `mind.ail`).
+
+import stapledons/sim/loop/salvation (
+  isqrtInt, impactMilliAu, periMilliAu, shiftAimedMilliAu, shiftBlindMilliAu, deadlineYearsInt
+)
+import stapledons/sim/loop/mind (
+  MindBase, EarthFactionBase, earthFactionBases, consensusLagMilli, clampPpm
+)
+import std/list (length, map, foldl, filter)
+import std/option (Option, Some, None)
+import std/string (join)
+
+-- ------------------------------------------------------------------ shared integer helpers
+
+export pure func ppmScale() -> int = 1000000
+export pure func canonAHMilliAu() -> int = 4819        -- |a_h| = 4.819 AU at 10 M_sun, 45 km/s (SB-5)
+export pure func canonHoleSpeedMilliLyYr() -> int = 150104 -- 45 km/s in milli-ly per Julian year
+
+-- Canon doom prior bounds (OQ-S1: log-uniform q in [2, 8] AU).
+export pure func canonPriorQLoMilli() -> int = 2000
+export pure func canonPriorQHiMilli() -> int = 8000
+export pure func canonPriorBLoMilli() -> int = impactMilliAu(2000, canonAHMilliAu())  -- 4824 mAU
+export pure func canonPriorBHiMilli() -> int = impactMilliAu(8000, canonAHMilliAu())  -- 11878 mAU
+
+-- Design track sigma constants (§3.8, §6.2).
+export pure func aimPrecisionThresholdMilli() -> int = 1000   -- ±1.0 AU needed for aimed shift
+export pure func epochPrecisionThresholdDays() -> int = 10    -- ±10 days needed for phase timing
+export pure func astrometryMinYears() -> int = 10             -- Earth fit reaches 0.8 AU at 10 yr
+export pure func astrometrySigmaBMilli() -> int = 800         -- 0.8 AU
+export pure func beaconMinYears() -> int = 2                  -- Ship parked at hole reaches 0.05 AU / 1 d
+export pure func beaconSigmaBMilli() -> int = 50              -- 0.05 AU
+export pure func beaconSigmaEpochDays() -> int = 1            -- 1 day
+export pure func unknownEpochSigmaDays() -> int = 365250      -- 1,000 yr sentinel when epoch unknown
+
+-- Design dual-use & piece-holder trait gates (D-220, D-225, doc §4.1).
+export pure func caplanMinTechAgeYears() -> int = 2000
+export pure func caplanMinCuriosityPpm() -> int = 500000
+export pure func dualUseMinTrustPpm() -> int = 600000
+export pure func dualUseMinBoldnessPpm() -> int = 500000
+
+-- D-198 relayed-finding trust gain (loop-world-minds §3.4: g = 0.5).
+export pure func relayedFindingGainPpm() -> int = 500000
+
+-- Korycansky/Laughlin/Adams 2001 phase-timing constants (doc §3.6, SB-15).
+export pure func korycanskyQuarterOrbitEncounters() -> int = 90
+export pure func korycanskyQuarterOrbitYears() -> int = 10000
+export pure func korycanskyQuarterOrbitFractionPpm() -> int = 250000
+export pure func korycanskySteeringTw() -> int = 28
+export pure func korycanskyCollisionRiskPerEncPpm() -> int = 100 -- Design: 0.01% per encounter (labelled)
+export pure func korycanskyMoonLossEncounters() -> int = 20      -- Design threshold where Moon loss risk rises
+
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+pure func absI(a: int) -> int = if a < 0 then 0 - a else a
+pure func clampRange(lo: int, hi: int, v: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func lerpInt(lo: int, hi: int, num: int, den: int) -> int =
+  if den <= 0 then lo
+  else lo + ((hi - lo) * num) / den
+
+-- Ceiling of milli-units to whole integer units (for non-negative values).
+pure func ceilMilliToInt(milli: int) -> int =
+  if milli <= 0 then 0 else (milli + 999) / 1000
+
+-- Conservation helper: keep non-negative ppm shares summing exactly to 1,000,000.
+pure func conservePpmRow(unbound: int, ruined: int, scorched: int, unharmed: int) -> (int, int, int, int) =
+  let u0 = maxI(0, unbound) in
+  let r0 = maxI(0, ruined) in
+  let s0 = maxI(0, scorched) in
+  let h0 = maxI(0, unharmed) in
+  let diff = ppmScale() - (u0 + r0 + s0 + h0) in
+  if diff == 0 then (u0, r0, s0, h0)
+  else if h0 >= r0 && h0 >= s0 && h0 >= u0 && h0 + diff >= 0 then (u0, r0, s0, h0 + diff)
+  else if s0 >= r0 && s0 >= u0 && s0 + diff >= 0 then (u0, r0, s0 + diff, h0)
+  else if r0 >= u0 && r0 + diff >= 0 then (u0, r0 + diff, s0, h0)
+  else (maxI(0, u0 + diff), r0, s0, h0)
+
+-- ================================================================== SB2: pinned flyby fate table
+
+-- Exact integer row from `python3 tools/salvation_ref.py --table-rows`
+-- (16 isotropic SO(3) Fibonacci-sphere orientations x 4 Earth phases = 64 RK4 runs per row,
+--  45 km/s, 10 M_sun rogue black hole). Every share is an exact multiple of 1/64 = 15,625 ppm
+-- and sums strictly to 1,000,000 ppm.
+export type FlybyFateRow = {
+  periMilli: int,       -- closest approach q in milli-AU
+  unboundPpm: int,      -- ejected or captured (eps >= 0 or e >= 1)
+  ruinedPpm: int,       -- bound, e >= 0.2 or |da/a| >= 0.10
+  scorchedPpm: int,     -- bound, e >= 0.07 or |da/a| >= 0.02
+  unharmedPpm: int,     -- otherwise
+  medEPpm: int,         -- median eccentricity among bound runs (ppm)
+  maxEPpm: int,         -- max eccentricity across sample (ppm; hyperbolic runs exceed 1e6)
+  impulseKickPpm: int   -- legacy impulse formula kick for comparison (ppm)
+} deriving (Eq)
+
+-- Pinned SB-17..SB-20 + CTRL-0 cross-check record from `python3 tools/salvation_ref.py --check`.
+-- Documents the isotropic SO(3) vs polar-x distinction explicitly:
+--   - SB-17 (q=8 AU, 45 km/s, 16x8): isotropic SO(3) unharmed = 742,000 ppm (0.742, med_e = 0.0315);
+--     design doc §7 gives 0.87 +/- 0.08 (polar/low-sample variance).
+--   - SB-18 (q=11.5 AU, 45 km/s, 16x8): isotropic SO(3) unharmed = 1,000,000 ppm, max_e = 16,210 ppm
+--     (0.01621, med_e = 0.00430); design doc §7 gives <= 0.012.
+--   - SB-19 (q=10 AU, 300 km/s, 16x8): exact isotropic tidal-impulse med_e = 19,100 ppm (0.0191,
+--     impulse kick 19,900 ppm = 1.99%); design doc §7 lists 0.030 +/- 0.004, which polar-x alone
+--     reproduces (~0.031) — roughly 1.5x the isotropic SO(3) median (~0.0192).
+--   - SB-20 (q=30 AU, 45 km/s, test body at 5.2 AU, 16x8): isotropic SO(3) med_e = 118,200 ppm
+--     (0.1182, unharmed = 270,000 ppm; 64x4 ~0.146); design doc §7 gives 0.19 +/- 0.05.
+export type FlybyControlRecord = {
+  ctrl0NoHoleEPpm: int,
+  sb17UnharmedPpm: int,
+  sb17MedEPpm: int,
+  sb17DocRefPpm: int,
+  sb18MaxEPpm: int,
+  sb18MedEPpm: int,
+  sb18DocMaxRefPpm: int,
+  sb19MedEPpm: int,
+  sb19ImpulseKickPpm: int,
+  sb19PolarXDocRefPpm: int,
+  sb20MedEPpm: int,
+  sb20UnharmedPpm: int,
+  sb20DocRefPpm: int,
+  orientationFrame: string
+} deriving (Eq)
+
+export pure func flybyTableControls() -> FlybyControlRecord = {
+  ctrl0NoHoleEPpm: 0,
+  sb17UnharmedPpm: 742000,
+  sb17MedEPpm: 31500,
+  sb17DocRefPpm: 870000,
+  sb18MaxEPpm: 16210,
+  sb18MedEPpm: 4300,
+  sb18DocMaxRefPpm: 12000,
+  sb19MedEPpm: 19100,
+  sb19ImpulseKickPpm: 19900,
+  sb19PolarXDocRefPpm: 30000,
+  sb20MedEPpm: 118200,
+  sb20UnharmedPpm: 270000,
+  sb20DocRefPpm: 190000,
+  orientationFrame: "isotropic_so3_fibonacci_sphere_vs_polar_x_doc_note"
+}
+
+export pure func flybyFateTable() -> [FlybyFateRow] = [
+  { periMilli: 2000,  unboundPpm: 515625, ruinedPpm: 484375, scorchedPpm: 0,      unharmedPpm: 0,       medEPpm: 539080, maxEPpm: 2479762800, impulseKickPpm: 3310000 },
+  { periMilli: 3000,  unboundPpm: 281250, ruinedPpm: 625000, scorchedPpm: 93750,  unharmedPpm: 0,       medEPpm: 403840, maxEPpm: 2213030900, impulseKickPpm: 1471000 },
+  { periMilli: 5000,  unboundPpm: 15625,  ruinedPpm: 546875, scorchedPpm: 250000, unharmedPpm: 187500,  medEPpm: 226220, maxEPpm: 93625500,   impulseKickPpm: 530000 },
+  { periMilli: 7000,  unboundPpm: 0,      ruinedPpm: 62500,  scorchedPpm: 406250, unharmedPpm: 531250,  medEPpm: 66170,  maxEPpm: 281400,     impulseKickPpm: 270000 },
+  { periMilli: 8000,  unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 281250, unharmedPpm: 718750,  medEPpm: 35200,  maxEPpm: 140500,     impulseKickPpm: 207000 },
+  { periMilli: 9000,  unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 15625,  unharmedPpm: 984375,  medEPpm: 18930,  maxEPpm: 73000,      impulseKickPpm: 163000 },
+  { periMilli: 10000, unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 0,      unharmedPpm: 1000000, medEPpm: 10340,  maxEPpm: 39100,      impulseKickPpm: 132000 },
+  { periMilli: 11500, unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 0,      unharmedPpm: 1000000, medEPpm: 4400,   maxEPpm: 16200,      impulseKickPpm: 100000 },
+  { periMilli: 20000, unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 0,      unharmedPpm: 1000000, medEPpm: 340,    maxEPpm: 900,        impulseKickPpm: 33000 },
+  { periMilli: 30000, unboundPpm: 0,      ruinedPpm: 0,      scorchedPpm: 0,      unharmedPpm: 1000000, medEPpm: 110,    maxEPpm: 300,        impulseKickPpm: 15000 }
+]
+
+pure func lerpFateRows(lo: FlybyFateRow, hi: FlybyFateRow, qMilli: int) -> FlybyFateRow =
+  let span = hi.periMilli - lo.periMilli in
+  let num = qMilli - lo.periMilli in
+  let ubRaw = lerpInt(lo.unboundPpm, hi.unboundPpm, num, span) in
+  let ruRaw = lerpInt(lo.ruinedPpm, hi.ruinedPpm, num, span) in
+  let scRaw = lerpInt(lo.scorchedPpm, hi.scorchedPpm, num, span) in
+  let uhRaw = lerpInt(lo.unharmedPpm, hi.unharmedPpm, num, span) in
+  let (ub, ru, sc, uh) = conservePpmRow(ubRaw, ruRaw, scRaw, uhRaw) in
+  {
+    periMilli: qMilli,
+    unboundPpm: ub,
+    ruinedPpm: ru,
+    scorchedPpm: sc,
+    unharmedPpm: uh,
+    medEPpm: lerpInt(lo.medEPpm, hi.medEPpm, num, span),
+    maxEPpm: lerpInt(lo.maxEPpm, hi.maxEPpm, num, span),
+    impulseKickPpm: lerpInt(lo.impulseKickPpm, hi.impulseKickPpm, num, span)
+  }
+
+pure func interpRowLoop(rows: [FlybyFateRow], qMilli: int) -> FlybyFateRow = match rows {
+  [] => { periMilli: qMilli, unboundPpm: 0, ruinedPpm: 0, scorchedPpm: 0, unharmedPpm: ppmScale(), medEPpm: 0, maxEPpm: 0, impulseKickPpm: 0 },
+  [only] => { only | periMilli: qMilli },
+  lo :: hi :: rest =>
+    if qMilli <= lo.periMilli then { lo | periMilli: qMilli }
+    else if qMilli <= hi.periMilli then lerpFateRows(lo, hi, qMilli)
+    else interpRowLoop(hi :: rest, qMilli)
+}
+
+-- Integer piecewise-linear interpolation of the pinned flyby fate table over periapsis q (milli-AU).
+export pure func interpolateFateShares(periMilliVal: int) -> FlybyFateRow =
+  let q = maxI(0, periMilliVal) in
+  interpRowLoop(flybyFateTable(), q)
+
+-- Phase-timing unharmed-share bonus (ppm) when Earth picks its optimal phase in the middle band
+-- (§3.4 finding 2: 0.06->0.25 at 5 AU [+190k], 0.38->0.63 at 6 AU [+250k], 0.31->0.50 at 7 AU [+190k],
+--  0.13-0.19 at 3-4 AU [+130k], 0 at 2 AU and >= 9 AU).
+export pure func phaseTimingBonusPpm(periMilliVal: int) -> int =
+  let q = maxI(0, periMilliVal) in
+  if q <= 2000 then 0
+  else if q <= 3000 then lerpInt(0, 130000, q - 2000, 1000)
+  else if q <= 4000 then lerpInt(130000, 160000, q - 3000, 1000)
+  else if q <= 5000 then lerpInt(160000, 190000, q - 4000, 1000)
+  else if q <= 6000 then lerpInt(190000, 250000, q - 5000, 1000)
+  else if q <= 7000 then lerpInt(250000, 190000, q - 6000, 1000)
+  else if q <= 8000 then lerpInt(190000, 90000, q - 7000, 1000)
+  else if q <= 9000 then lerpInt(90000, 0, q - 8000, 1000)
+  else 0
+
+-- Integer bilinear interpolation over (qMilli, phaseAlignPpm) where phaseAlignPpm in [0, 1,000,000]
+-- blends from random/median phase (0) to optimal phase timing (1,000,000). Bonus shifts mass out of
+-- scorched first, then ruined, then unbound into unharmed, strictly conserving 1,000,000 ppm.
+export pure func interpolateFateBilinear(periMilliVal: int, phaseAlignPpm: int) -> FlybyFateRow =
+  let base = interpolateFateShares(periMilliVal) in
+  let pa = clampPpm(phaseAlignPpm) in
+  let rawBonus = (phaseTimingBonusPpm(periMilliVal) * pa) / ppmScale() in
+  let maxRoom = ppmScale() - base.unharmedPpm in
+  let bonus = minI(rawBonus, maxRoom) in
+  let takeSc = minI(bonus, base.scorchedPpm) in
+  let rem1 = bonus - takeSc in
+  let takeRu = minI(rem1, base.ruinedPpm) in
+  let rem2 = rem1 - takeRu in
+  let takeUb = minI(rem2, base.unboundPpm) in
+  let (ub, ru, sc, uh) = conservePpmRow(
+    base.unboundPpm - takeUb,
+    base.ruinedPpm - takeRu,
+    base.scorchedPpm - takeSc,
+    base.unharmedPpm + takeSc + takeRu + takeUb
+  ) in
+  { base | unboundPpm: ub, ruinedPpm: ru, scorchedPpm: sc, unharmedPpm: uh }
+
+-- Fate tiers (doc §6.1: Unharmed + completed path = Saved; Unharmed + no path = Spared).
+export type FateTier =
+    FateUnboundEjected
+  | FateUnboundCaptured
+  | FateRuined
+  | FateScorched
+  | FateUnharmedSaved
+  | FateUnharmedSpared
+  deriving (Eq)
+
+export pure func fateTierName(f: FateTier) -> string = match f {
+  FateUnboundEjected => "ejected",
+  FateUnboundCaptured => "captured",
+  FateRuined => "ruined",
+  FateScorched => "scorched",
+  FateUnharmedSaved => "saved",
+  FateUnharmedSpared => "spared"
+}
+
+export type FateTableResult = {
+  tier: FateTier,
+  periMilli: int,
+  shares: FlybyFateRow,
+  savedByPath: bool
+} deriving (Eq)
+
+-- Pure integer fate resolution from the pinned table (zero floats).
+-- `tierDrawPpm` in [0, 999999] picks the tier; `captureDrawPpm` in [0, 999999] splits unbound
+-- evenly between ejected (< 500,000) and captured (>= 500,000).
+export pure func revealFateFromTable(periMilliVal: int, phaseAlignPpm: int, tierDrawPpm: int, captureDrawPpm: int, hasCompletedPath: bool) -> FateTableResult =
+  let row = interpolateFateBilinear(periMilliVal, phaseAlignPpm) in
+  let d = clampRange(0, ppmScale() - 1, tierDrawPpm) in
+  let cd = clampRange(0, ppmScale() - 1, captureDrawPpm) in
+  let cutUb = row.unboundPpm in
+  let cutRu = cutUb + row.ruinedPpm in
+  let cutSc = cutRu + row.scorchedPpm in
+  let tier =
+    if d < cutUb then
+      if cd < 500000 then FateUnboundEjected else FateUnboundCaptured
+    else if d < cutRu then FateRuined
+    else if d < cutSc then FateScorched
+    else if hasCompletedPath then FateUnharmedSaved
+    else FateUnharmedSpared
+  in
+  { tier: tier, periMilli: maxI(0, periMilliVal), shares: row, savedByPath: tier == FateUnharmedSaved }
+
+-- Weighted average of the public fate table over a 5-point band [bHat - 2s, bHat - s, bHat, bHat + s, bHat + 2s]
+-- using binomial weights [1, 4, 6, 4, 1] / 16 (strictly integer, sums to 1,000,000 ppm).
+export pure func interpolateBandShares(bHatMilli: int, sigmaBMilli: int, aHMilli: int) -> FlybyFateRow =
+  let s = maxI(0, sigmaBMilli) in
+  let bM2 = maxI(0, bHatMilli - 2 * s) in
+  let bM1 = maxI(0, bHatMilli - s) in
+  let b0  = maxI(0, bHatMilli) in
+  let bP1 = bHatMilli + s in
+  let bP2 = bHatMilli + 2 * s in
+  let rM2 = interpolateFateShares(periMilliAu(bM2, aHMilli)) in
+  let rM1 = interpolateFateShares(periMilliAu(bM1, aHMilli)) in
+  let r0  = interpolateFateShares(periMilliAu(b0,  aHMilli)) in
+  let rP1 = interpolateFateShares(periMilliAu(bP1, aHMilli)) in
+  let rP2 = interpolateFateShares(periMilliAu(bP2, aHMilli)) in
+  let wSum = \f. (f(rM2) + 4 * f(rM1) + 6 * f(r0) + 4 * f(rP1) + f(rP2)) / 16 in
+  let ubRaw = wSum(\r. r.unboundPpm) in
+  let ruRaw = wSum(\r. r.ruinedPpm) in
+  let scRaw = wSum(\r. r.scorchedPpm) in
+  let uhRaw = wSum(\r. r.unharmedPpm) in
+  let (ub, ru, sc, uh) = conservePpmRow(ubRaw, ruRaw, scRaw, uhRaw) in
+  {
+    periMilli: periMilliAu(b0, aHMilli),
+    unboundPpm: ub,
+    ruinedPpm: ru,
+    scorchedPpm: sc,
+    unharmedPpm: uh,
+    medEPpm: wSum(\r. r.medEPpm),
+    maxEPpm: maxI(maxI(rM2.maxEPpm, rM1.maxEPpm), maxI(r0.maxEPpm, maxI(rP1.maxEPpm, rP2.maxEPpm))),
+    impulseKickPpm: wSum(\r. r.impulseKickPpm)
+  }
+
+-- Conservation invariant check for any table row (§8 / SB2).
+export pure func checkTableConservation(row: FlybyFateRow) -> bool =
+  row.unboundPpm >= 0 && row.ruinedPpm >= 0 && row.scorchedPpm >= 0 && row.unharmedPpm >= 0
+    && (row.unboundPpm + row.ruinedPpm + row.scorchedPpm + row.unharmedPpm) == ppmScale()
+
+-- ================================================================== SB5: TrackKnowledge, beacon & passHides
+
+export type TrackPrecisionStage = StageEmergence | StageAstrometry | StageBeacon deriving (Eq)
+
+export pure func trackStageLabel(s: TrackPrecisionStage) -> string = match s {
+  StageEmergence => "emergence",
+  StageAstrometry => "earth_astrometry",
+  StageBeacon => "beacon_ranging"
+}
+
+-- Ship-side measurement record of the hole's track (doc §6.2). Never holds hidden pass state.
+export type TrackKnowledge = {
+  stage: TrackPrecisionStage,
+  bHatMilliAu: int,         -- estimated impact parameter centre (milli-AU)
+  sigmaBMilliAu: int,       -- 1-sigma uncertainty on b (milli-AU)
+  epochKnown: bool,         -- true only after beacon ranging
+  epochHatDays: int,        -- estimated pass epoch (days on Earth clock)
+  sigmaEpochDays: int,      -- 1-sigma uncertainty on pass epoch (days)
+  orientationKnown: bool,   -- true only after beacon ranging track fit
+  beaconYearsLogged: int,   -- cumulative ship years parked at hole transmitting
+  astrometryYearsHeard: int,-- years of Earth astrometry fit received at light delay
+  aHMilliAu: int,           -- Sun-hole hyperbolic |a_h| (milli-AU)
+  sourceTag: string
+} deriving (Eq)
+
+-- Emergence knowledge: sigma_b = 50% of prior b range (3,527 mAU for q in [2, 8] AU), no epoch.
+export pure func emergenceTrackKnowledge(bHatMilliAu: int, epochHatDays: int) -> TrackKnowledge =
+  let span = canonPriorBHiMilli() - canonPriorBLoMilli() in
+  {
+    stage: StageEmergence,
+    bHatMilliAu: maxI(0, bHatMilliAu),
+    sigmaBMilliAu: span / 2,
+    epochKnown: false,
+    epochHatDays: epochHatDays,
+    sigmaEpochDays: unknownEpochSigmaDays(),
+    orientationKnown: false,
+    beaconYearsLogged: 0,
+    astrometryYearsHeard: 0,
+    aHMilliAu: canonAHMilliAu(),
+    sourceTag: "emergence"
+  }
+
+-- Upgrade track knowledge from Earth's astrometric microlensing report (heard at Sol + d).
+-- Reaches sigma_b = 0.8 AU (800 mAU) after 10 years. Never degrades a beacon fix.
+export pure func updateTrackFromAstrometry(prev: TrackKnowledge, astroYearsHeard: int, bMeasuredMilliAu: int) -> TrackKnowledge =
+  if prev.stage == StageBeacon then prev
+  else
+    let yrs = maxI(prev.astrometryYearsHeard, astroYearsHeard) in
+    let baseSigma = emergenceTrackKnowledge(prev.bHatMilliAu, prev.epochHatDays).sigmaBMilliAu in
+    let nextSigma =
+      if yrs >= astrometryMinYears() then astrometrySigmaBMilli()
+      else maxI(astrometrySigmaBMilli(), lerpInt(baseSigma, astrometrySigmaBMilli(), yrs, astrometryMinYears()))
+    in
+    let improved = yrs >= astrometryMinYears() || nextSigma < prev.sigmaBMilliAu in
+    { prev |
+      stage: if yrs >= astrometryMinYears() then StageAstrometry else prev.stage,
+      bHatMilliAu: if improved then maxI(0, bMeasuredMilliAu) else prev.bHatMilliAu,
+      sigmaBMilliAu: minI(prev.sigmaBMilliAu, nextSigma),
+      astrometryYearsHeard: yrs,
+      sourceTag: if yrs >= astrometryMinYears() then "earth_astrometry" else prev.sourceTag
+    }
+
+-- Hole distance from Sol (milli-ly) when `clockYears - currentYear` years remain.
+export pure func holeDistFromSolMilliLy(clockYears: int, currentYear: int) -> int =
+  let left = maxI(0, clockYears - currentYear) in
+  (left * canonHoleSpeedMilliLyYr()) / ppmScale()
+
+-- Beacon-at-hole emission record compatible with exposure/temperament §4.2 (doc §3.8).
+export type BeaconEmissionRecord = {
+  sourceId: string,
+  startYear: int,
+  endYear: int,
+  durationYears: int,
+  distFromSolMilliLy: int,
+  eirpWattsMantissa: int,  -- 1 * 10^12 W ranging beacon (isotropic cone)
+  eirpWattsExp: int,
+  beamMode: string,
+  bandwidthHz: int,
+  isExposedToListeners: bool,
+  sigmaBResultMilliAu: int,
+  sigmaEpochResultDays: int
+} deriving (Eq)
+
+export type BeaconActionResult = {
+  updatedTrack: TrackKnowledge,
+  emission: BeaconEmissionRecord,
+  shipYearsSpent: int
+} deriving (Eq)
+
+-- Rest at the hole and transmit: produces updated TrackKnowledge and an emission record
+-- exposing the ship to listeners (temperament §4.2). Reaches 0.05 AU & 1 day after 2 years.
+export pure func makeBeaconAction(startYear: int, durationYears: int, clockYears: int, bMeasureMilliAu: int, prev: TrackKnowledge) -> BeaconActionResult =
+  let dur = maxI(0, durationYears) in
+  let endYr = startYear + dur in
+  let totalBeaconYrs = prev.beaconYearsLogged + dur in
+  let locked = totalBeaconYrs >= beaconMinYears() in
+  let nextSigmaB =
+    if locked then minI(prev.sigmaBMilliAu, beaconSigmaBMilli())
+    else if totalBeaconYrs <= 0 then prev.sigmaBMilliAu
+    else minI(prev.sigmaBMilliAu, lerpInt(prev.sigmaBMilliAu, beaconSigmaBMilli(), totalBeaconYrs, beaconMinYears()))
+  in
+  let nextSigmaEpoch =
+    if locked then beaconSigmaEpochDays()
+    else prev.sigmaEpochDays
+  in
+  let nextTrack = { prev |
+    stage: if locked then StageBeacon else prev.stage,
+    bHatMilliAu: if dur > 0 then maxI(0, bMeasureMilliAu) else prev.bHatMilliAu,
+    sigmaBMilliAu: nextSigmaB,
+    epochKnown: locked || prev.epochKnown,
+    sigmaEpochDays: nextSigmaEpoch,
+    orientationKnown: locked || prev.orientationKnown,
+    beaconYearsLogged: totalBeaconYrs,
+    sourceTag: if locked then "beacon_ranging" else prev.sourceTag
+  } in
+  let emission = {
+    sourceId: "ship_at_hole",
+    startYear: startYear,
+    endYear: endYr,
+    durationYears: dur,
+    distFromSolMilliLy: holeDistFromSolMilliLy(clockYears, startYear),
+    eirpWattsMantissa: 1,
+    eirpWattsExp: 12,
+    beamMode: "isotropic",
+    bandwidthHz: 1000,
+    isExposedToListeners: dur > 0,
+    sigmaBResultMilliAu: nextSigmaB,
+    sigmaEpochResultDays: nextSigmaEpoch
+  } in
+  { updatedTrack: nextTrack, emission: emission, shipYearsSpent: dur }
+
+-- View-ready forecast derived STRICTLY from TrackKnowledge + public fate table (§6.3, D-21, D-68).
+export type TrackBandView = {
+  bLoMilliAu: int,
+  bHiMilliAu: int,
+  qLoMilliAu: int,
+  qHiMilliAu: int,
+  qHatMilliAu: int,
+  forecast: FlybyFateRow,
+  epochKnown: bool,
+  sigmaEpochDays: int,
+  canAimShift: bool,
+  canPhaseTime: bool,
+  isBlindAim: bool,
+  stageLabel: string
+} deriving (Eq)
+
+export pure func isBlindAim(tk: TrackKnowledge) -> bool =
+  tk.sigmaBMilliAu > aimPrecisionThresholdMilli()
+
+export pure func projectTrackForecast(tk: TrackKnowledge) -> TrackBandView =
+  let bLo = maxI(0, tk.bHatMilliAu - 2 * tk.sigmaBMilliAu) in
+  let bHi = tk.bHatMilliAu + 2 * tk.sigmaBMilliAu in
+  let qLo = periMilliAu(bLo, tk.aHMilliAu) in
+  let qHi = periMilliAu(bHi, tk.aHMilliAu) in
+  let qHat = periMilliAu(tk.bHatMilliAu, tk.aHMilliAu) in
+  let fc = interpolateBandShares(tk.bHatMilliAu, tk.sigmaBMilliAu, tk.aHMilliAu) in
+  let canAim = tk.sigmaBMilliAu <= aimPrecisionThresholdMilli() in
+  let canPhase = tk.epochKnown && tk.sigmaEpochDays <= epochPrecisionThresholdDays() && tk.orientationKnown in
+  {
+    bLoMilliAu: bLo,
+    bHiMilliAu: bHi,
+    qLoMilliAu: qLo,
+    qHiMilliAu: qHi,
+    qHatMilliAu: qHat,
+    forecast: fc,
+    epochKnown: tk.epochKnown,
+    sigmaEpochDays: tk.sigmaEpochDays,
+    canAimShift: canAim,
+    canPhaseTime: canPhase,
+    isBlindAim: not canAim,
+    stageLabel: trackStageLabel(tk.stage)
+  }
+
+-- Deterministic forecast signature (used by `passHides` twin-record tests).
+export pure func forecastSignature(tk: TrackKnowledge) -> string =
+  let v = projectTrackForecast(tk) in
+  join("|", [
+    v.stageLabel,
+    show(v.bLoMilliAu), show(v.bHiMilliAu),
+    show(v.qLoMilliAu), show(v.qHiMilliAu),
+    show(v.forecast.unboundPpm), show(v.forecast.ruinedPpm),
+    show(v.forecast.scorchedPpm), show(v.forecast.unharmedPpm),
+    show(v.sigmaEpochDays),
+    if v.canAimShift then "aim" else "blind",
+    if v.canPhaseTime then "phase" else "nophase"
+  ])
+
+-- `passHides`: two TrackKnowledge records yield identical outcome cards iff their projected
+-- TrackBandViews match field-for-field. Since `projectTrackForecast` accepts only `TrackKnowledge`,
+-- no hidden pass parameter can ever enter the forecast card (D-68, §6.3, §6.4).
+export pure func passHidesForecast(a: TrackKnowledge, b: TrackKnowledge) -> bool =
+  projectTrackForecast(a) == projectTrackForecast(b)
+
+-- ================================================================== SB6: three salvation paths as data
+
+export type SalvationPathKind =
+    PathCaplan
+  | PathSpinLever
+  | PathPhaseTiming
+  | PathBilliardsClosed
+  deriving (Eq)
+
+export pure func pathName(p: SalvationPathKind) -> string = match p {
+  PathCaplan => "move_the_sun_caplan",
+  PathSpinLever => "spin_lever_penrose",
+  PathPhaseTiming => "move_earth_phase_timing",
+  PathBilliardsClosed => "billiards_closed_no_ball"
+}
+
+export pure func pathTierLabel(p: SalvationPathKind) -> string = match p {
+  PathCaplan => "T1",
+  PathSpinLever => "T2",
+  PathPhaseTiming => "T3",
+  PathBilliardsClosed => "T0"
+}
+
+-- Pinned integer Caplan shift table (1/2 * a * t^2 with a = 1e-9 m/s^2) in milli-AU,
+-- one entry per decade from 0 to 200 years? For game scales, provide exact century table
+-- (0..3,000 yr in 100 yr steps) plus exact overflow-safe integer formula `caplanShiftMilliAu`.
+-- Coefficient: 0.5e-9 * (365.25 * 86400)^2 / 149597870700 * 1000 = 332853 / 100,000,000 mAU/yr^2.
+export pure func caplanShiftCoeffNum() -> int = 332853
+export pure func caplanShiftCoeffDen() -> int = 100000000
+
+-- Pinned integer table of Caplan delta-b (milli-AU) at key run durations (0, 100, ..., 2000, 3000, 5000, 10000, 20000 yr).
+export pure func caplanDecadeSamples() -> [(int, int)] = [
+  (0,     0),
+  (100,   33),
+  (200,   133),
+  (300,   299),
+  (400,   532),
+  (500,   832),
+  (600,   1198),
+  (700,   1630),
+  (800,   2130),
+  (900,   2696),
+  (1000,  3328),
+  (1150,  4401),
+  (1200,  4793),
+  (1500,  7489),
+  (2000,  13314),
+  (3000,  29956),
+  (5000,  83213),
+  (10000, 332853),
+  (20000, 1331412)
+]
+
+-- Exact integer Caplan shift delta-b(t) in milli-AU (safe in signed int64 up to ~500,000 yr).
+export pure func caplanShiftMilliAu(runYears: int) -> int =
+  if runYears <= 0 then 0
+  else
+    let y = minI(runYears, 200000) in
+    (caplanShiftCoeffNum() * y * y) / caplanShiftCoeffDen()
+
+-- Integer ceiling run years R needed for Caplan thruster to reach `targetShiftMilliAu`.
+export pure func caplanRunYearsForShift(targetShiftMilliAu: int) -> int =
+  if targetShiftMilliAu <= 0 then 0
+  else
+    let num = targetShiftMilliAu * caplanShiftCoeffDen() in
+    let base = isqrtInt((num + caplanShiftCoeffNum() - 1) / caplanShiftCoeffNum()) in
+    if caplanShiftMilliAu(base) >= targetShiftMilliAu then base else base + 1
+
+-- Penrose spin lever shift delta-b in milli-AU via stepwise integer division (§6.5):
+--   p_per_kg = gamma(0.5) * 0.5 * c = 173,085,256 N*s/kg
+--   (1e18 kg * p_per_kg / M_hole) * (julianYearS / auM) * 1000 = 1,836,254 / 10^12 mAU / (1e18 kg * yr).
+-- `massE18Kg` is thrown mass in units of 10^18 kg (e.g. SB-13: 9.9759e22 kg = 99,759).
+export pure func spinLeverCoeffNum() -> int = 1836254
+export pure func spinLeverShiftMilliAu(massE18Kg: int, yearsLeft: int) -> int =
+  if massE18Kg <= 0 || yearsLeft <= 0 then 0
+  else
+    let m = minI(massE18Kg, 1000000000) in
+    let y = minI(yearsLeft, 200000) in
+    let scaled = (m * spinLeverCoeffNum()) / 1000 in
+    (scaled * y) / 1000000000
+
+-- Integer mass (in 10^18 kg units) needed via spin lever to achieve `targetShiftMilliAu` with `yearsLeft`.
+export pure func spinLeverMassE18KgForShift(targetShiftMilliAu: int, yearsLeft: int) -> int =
+  if targetShiftMilliAu <= 0 || yearsLeft <= 0 then 0
+  else
+    let y = minI(yearsLeft, 200000) in
+    let perUnit = (spinLeverCoeffNum() * y) / 1000 in
+    if perUnit <= 0 then 0
+    else ((targetShiftMilliAu * 1000000000) + perUnit - 1) / perUnit
+
+-- Move-Earth phase timing step (Korycansky, Laughlin & Adams 2001, doc §3.6).
+export type PhaseStepRecord = {
+  encountersDone: int,
+  durationYears: int,
+  phaseSteps: int,             -- discrete 1/16-orbit slots shifted (0..8)
+  orbitFractionPpm: int,       -- fraction of Earth's year shifted (ppm, 250,000 = 1/4 orbit)
+  phaseAlignPpm: int,          -- effective alignment factor (0..1,000,000) toward optimal phase
+  collisionRiskCumPpm: int,    -- cumulative biosphere-sterilising collision risk (ppm, Design)
+  moonLostRiskElevated: bool,
+  steeringPowerTw: int
+} deriving (Eq)
+
+-- Approximate cumulative risk 1 - (1 - r)^n bounded above safely without floats:
+-- integer Bernoulli product in ppm.
+pure func survivalPpmLoop(surv: int, perEncFailPpm: int, rem: int) -> int =
+  if rem <= 0 then surv
+  else survivalPpmLoop((surv * (ppmScale() - perEncFailPpm)) / ppmScale(), perEncFailPpm, rem - 1)
+
+export pure func computePhaseStep(encountersDone: int, durationYears: int, epochPrecisionOk: bool) -> PhaseStepRecord =
+  let n = maxI(0, minI(encountersDone, 200)) in
+  let dur = maxI(0, durationYears) in
+  let fracPpm = minI(500000, (n * korycanskyQuarterOrbitFractionPpm()) / korycanskyQuarterOrbitEncounters()) in
+  -- 16 discrete phase slots: 1/4 orbit (250,000 ppm) = 4 slots; 1/2 orbit (500,000 ppm) = 8 slots.
+  let slots = minI(8, (fracPpm * 16) / ppmScale()) in
+  -- Without beacon epoch knowledge (+/-10 d), phase alignment stays un-targeted (0).
+  let alignPpm = if not epochPrecisionOk then 0 else minI(ppmScale(), (slots * ppmScale()) / 4) in
+  let surv = survivalPpmLoop(ppmScale(), korycanskyCollisionRiskPerEncPpm(), n) in
+  let powerTw =
+    if dur <= 0 then 0
+    else (korycanskySteeringTw() * n * korycanskyQuarterOrbitYears()) / (korycanskyQuarterOrbitEncounters() * dur)
+  in
+  {
+    encountersDone: n,
+    durationYears: dur,
+    phaseSteps: slots,
+    orbitFractionPpm: fracPpm,
+    phaseAlignPpm: alignPpm,
+    collisionRiskCumPpm: ppmScale() - surv,
+    moonLostRiskElevated: n >= korycanskyMoonLossEncounters(),
+    steeringPowerTw: powerTw
+  }
+
+-- Light-cone arrival & consensus deadline dates as View-ready fields (doc §4.2).
+export type PathDeadlineView = {
+  path: SalvationPathKind,
+  askYear: int,
+  worldDistLy: int,
+  cohesionPpm: int,
+  consensusLagYears: int,
+  answerArrivalAtSolYear: int,
+  buildYears: int,
+  runYears: int,
+  solDeadlineYear: int,
+  latestAskYear: int,
+  slackYears: int,
+  meetsDeadline: bool,
+  effectiveRunYearsIfLate: int,
+  causalityOk: bool
+} deriving (Eq)
+
+export pure func computePathDeadline(
+  path: SalvationPathKind,
+  askYear: int,
+  worldDistLy: int,
+  cohesionPpm: int,
+  clockYears: int,
+  buildYears: int,
+  runYears: int
+) -> PathDeadlineView =
+  let d = maxI(0, worldDistLy) in
+  let b = maxI(0, buildYears) in
+  let r = maxI(0, runYears) in
+  let tau = ceilMilliToInt(consensusLagMilli(cohesionPpm)) in
+  let arrive = askYear + tau + d in
+  let solDead = deadlineYearsInt(clockYears, b, r) in
+  let latestAsk = solDead - tau - d in
+  let slack = solDead - arrive in
+  let partialRun = maxI(0, clockYears - arrive - b) in
+  {
+    path: path,
+    askYear: askYear,
+    worldDistLy: d,
+    cohesionPpm: clampPpm(cohesionPpm),
+    consensusLagYears: tau,
+    answerArrivalAtSolYear: arrive,
+    buildYears: b,
+    runYears: r,
+    solDeadlineYear: solDead,
+    latestAskYear: latestAsk,
+    slackYears: slack,
+    meetsDeadline: slack >= 0,
+    effectiveRunYearsIfLate: minI(r, partialRun),
+    causalityOk: arrive >= askYear + d
+  }
+
+-- Partial progress event & accumulation into effective pass shift (doc §6.1, §8 causality).
+export type PathProgressEvent = {
+  path: SalvationPathKind,
+  askYear: int,
+  worldDistLy: int,
+  completeYear: int,
+  shiftMilli: int,
+  phaseStepsDelta: int,
+  aimed: bool,
+  isPartial: bool,
+  causeOk: bool
+} deriving (Eq)
+
+export type PathAccumulator = {
+  totalShiftMilli: int,
+  totalPhaseSteps: int,
+  caplanShiftTotalMilli: int,
+  spinLeverShiftTotalMilli: int,
+  phaseStepsFromEarth: int,
+  anyCompletedPath: bool,
+  events: [PathProgressEvent]
+} deriving (Eq)
+
+export pure func emptyPathAccumulator() -> PathAccumulator = {
+  totalShiftMilli: 0,
+  totalPhaseSteps: 0,
+  caplanShiftTotalMilli: 0,
+  spinLeverShiftTotalMilli: 0,
+  phaseStepsFromEarth: 0,
+  anyCompletedPath: false,
+  events: []
+}
+
+-- Record one path progress event, gating shift contribution strictly on causality
+-- (completeYear <= clockYears AND completeYear >= askYear + worldDistLy).
+export pure func accumulatePathProgress(acc: PathAccumulator, ev: PathProgressEvent, clockYears: int) -> PathAccumulator =
+  let validCause = ev.causeOk && ev.completeYear <= clockYears && ev.completeYear >= ev.askYear + maxI(0, ev.worldDistLy) in
+  let appliedShift = if validCause && ev.path != PathBilliardsClosed then maxI(0, ev.shiftMilli) else 0 in
+  let appliedPhase = if validCause && ev.path == PathPhaseTiming then maxI(0, ev.phaseStepsDelta) else 0 in
+  let completedNow = validCause && not ev.isPartial && ev.path != PathBilliardsClosed && (appliedShift > 0 || appliedPhase > 0) in
+  let nextCaplan = acc.caplanShiftTotalMilli + (if ev.path == PathCaplan then appliedShift else 0) in
+  let nextSpin = acc.spinLeverShiftTotalMilli + (if ev.path == PathSpinLever then appliedShift else 0) in
+  let nextEarthPh = acc.phaseStepsFromEarth + appliedPhase in
+  {
+    totalShiftMilli: acc.totalShiftMilli + appliedShift,
+    totalPhaseSteps: minI(8, acc.totalPhaseSteps + appliedPhase),
+    caplanShiftTotalMilli: nextCaplan,
+    spinLeverShiftTotalMilli: nextSpin,
+    phaseStepsFromEarth: minI(8, nextEarthPh),
+    anyCompletedPath: acc.anyCompletedPath || completedNow,
+    events: acc.events ++ [ev]
+  }
+
+export type EffectivePassShift = {
+  bStartMilliAu: int,
+  appliedShiftMilliAu: int,
+  bEffMilliAu: int,
+  qStartMilliAu: int,
+  qEffMilliAu: int,
+  phaseAlignPpm: int,
+  aimedPenaltyApplied: bool
+} deriving (Eq)
+
+-- Convert accumulated shift into effective periapsis q_eff.
+-- When aim is blind (sigma_b > 1 AU), worst-case geometric projection reduces useful shift to 1/3
+-- (reflecting blind vs aimed penalty; doc §3.1: blind costs 2-5x more).
+export pure func effectivePassShift(acc: PathAccumulator, bStartMilliAu: int, isBlind: bool, aHMilliAu: int) -> EffectivePassShift =
+  let b0 = maxI(0, bStartMilliAu) in
+  let usefulShift = if isBlind then acc.totalShiftMilli / 3 else acc.totalShiftMilli in
+  let bEff = b0 + usefulShift in
+  let phaseAlign = minI(ppmScale(), (acc.totalPhaseSteps * ppmScale()) / 4) in
+  {
+    bStartMilliAu: b0,
+    appliedShiftMilliAu: usefulShift,
+    bEffMilliAu: bEff,
+    qStartMilliAu: periMilliAu(b0, aHMilliAu),
+    qEffMilliAu: periMilliAu(bEff, aHMilliAu),
+    phaseAlignPpm: phaseAlign,
+    aimedPenaltyApplied: isBlind && acc.totalShiftMilli > 0
+  }
+
+-- Helper: build a Caplan partial-or-full progress event from a deadline view.
+export pure func makeCaplanEvent(dl: PathDeadlineView, clockYears: int, targetShiftMilli: int, aimed: bool) -> PathProgressEvent =
+  let availRun = maxI(0, clockYears - dl.answerArrivalAtSolYear - dl.buildYears) in
+  let runUsed = minI(dl.runYears, availRun) in
+  let shift = caplanShiftMilliAu(runUsed) in
+  let complete = dl.answerArrivalAtSolYear + dl.buildYears + runUsed in
+  let partial = shift < targetShiftMilli || not dl.meetsDeadline in
+  {
+    path: PathCaplan,
+    askYear: dl.askYear,
+    worldDistLy: dl.worldDistLy,
+    completeYear: complete,
+    shiftMilli: shift,
+    phaseStepsDelta: 0,
+    aimed: aimed,
+    isPartial: partial,
+    causeOk: dl.causalityOk && dl.answerArrivalAtSolYear <= clockYears
+  }
+
+-- ================================================================== SB7: pieces, dual-use gate & Earth factions
+
+export type PieceKind =
+    PieceTrack
+  | PieceCaplanTech
+  | PieceSpinLeverTech
+  | PieceFerryGuidance
+  | PieceBuildersAtHole
+  | PieceBeacon
+  deriving (Eq)
+
+export type CivClass =
+    CivPreTech
+  | CivTechnological
+  | CivRemnantArchive
+  | CivTranscended
+  deriving (Eq)
+
+export type CivPieceOffer = {
+  piece: PieceKind,
+  eligible: bool,
+  partial: bool,
+  granted: bool,
+  dualUseBlocked: bool,
+  consensusLagYears: int,
+  reason: string
+} deriving (Eq)
+
+-- Dual-use weaponisation gate (D-225, doc §4.1):
+-- the spin lever IS a 0.5 c relativistic slug launcher. A capable world grants it ONLY when
+-- strangerTrust >= 0.6 and boldness >= 0.5.
+export type DualUseDecision = {
+  granted: bool,
+  blockedByTrust: bool,
+  blockedByBoldness: bool,
+  spreadsWeaponRisk: bool,
+  reason: string
+} deriving (Eq)
+
+export pure func evaluateDualUseGate(holder: MindBase, relayToThirdParties: bool) -> DualUseDecision =
+  let trustOk = holder.strangerTrust >= dualUseMinTrustPpm() in
+  let boldOk = holder.boldness >= dualUseMinBoldnessPpm() in
+  let granted = trustOk && boldOk in
+  let reason =
+    if granted then
+      if relayToThirdParties then "granted_with_relay_weapon_spread_risk"
+      else "granted_contained_dual_use_slug_launcher"
+    else if not trustOk && not boldOk then "refused_low_trust_and_low_boldness_dual_use"
+    else if not trustOk then "refused_low_stranger_trust_dual_use"
+    else "refused_low_boldness_dual_use"
+  in
+  {
+    granted: granted,
+    blockedByTrust: not trustOk,
+    blockedByBoldness: not boldOk,
+    spreadsWeaponRisk: granted && relayToThirdParties,
+    reason: reason
+  }
+
+-- Evaluate whether a world of `civClass`, `technoAgeYears`, and 5-trait `MindBase` (D-220)
+-- holds and grants `piece`.
+export pure func evaluatePieceOffer(
+  piece: PieceKind,
+  civClass: CivClass,
+  technoAgeYears: int,
+  base: MindBase,
+  positiveAppetiteTowardEarth: bool,
+  relayToThirdParties: bool
+) -> CivPieceOffer =
+  let tau = ceilMilliToInt(consensusLagMilli(base.cohesion)) in
+  match piece {
+    PieceCaplanTech =>
+      match civClass {
+        CivTranscended =>
+          {
+            piece: piece, eligible: true, partial: false,
+            granted: positiveAppetiteTowardEarth, dualUseBlocked: false,
+            consensusLagYears: tau,
+            reason: if positiveAppetiteTowardEarth then "transcended_grants_caplan" else "transcended_withholds_no_appetite"
+          },
+        CivRemnantArchive =>
+          {
+            piece: piece, eligible: true, partial: true,
+            granted: true, dualUseBlocked: false,
+            consensusLagYears: 0,
+            reason: "remnant_archive_partial_caplan_fragment"
+          },
+        CivTechnological =>
+          if technoAgeYears < caplanMinTechAgeYears() then
+            { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "too_young_for_caplan_tech" }
+          else if base.curiosity < caplanMinCuriosityPpm() then
+            { piece: piece, eligible: true, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "curiosity_below_0_5_no_caplan_share" }
+          else if not positiveAppetiteTowardEarth then
+            { piece: piece, eligible: true, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "no_positive_appetite_toward_earth" }
+          else
+            { piece: piece, eligible: true, partial: false, granted: true, dualUseBlocked: false, consensusLagYears: tau, reason: "techno_grants_caplan_technique" },
+        CivPreTech =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "pretech_cannot_hold_caplan" }
+      },
+    PieceSpinLeverTech =>
+      match civClass {
+        CivTranscended =>
+          let dg = evaluateDualUseGate(base, relayToThirdParties) in
+          let ok = dg.granted && positiveAppetiteTowardEarth in
+          {
+            piece: piece, eligible: true, partial: false,
+            granted: ok, dualUseBlocked: not dg.granted,
+            consensusLagYears: tau,
+            reason: if not dg.granted then dg.reason else if positiveAppetiteTowardEarth then "transcended_grants_spin_lever" else "no_positive_appetite_toward_earth"
+          },
+        CivTechnological =>
+          if technoAgeYears < caplanMinTechAgeYears() then
+            { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "too_young_for_spin_lever" }
+          else
+            let dg = evaluateDualUseGate(base, relayToThirdParties) in
+            let ok = dg.granted && positiveAppetiteTowardEarth in
+            {
+              piece: piece, eligible: true, partial: false,
+              granted: ok, dualUseBlocked: not dg.granted,
+              consensusLagYears: tau,
+              reason: if not dg.granted then dg.reason else if positiveAppetiteTowardEarth then "techno_grants_spin_lever" else "no_positive_appetite_toward_earth"
+            },
+        CivRemnantArchive =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: 0, reason: "remnant_lacks_spin_lever" },
+        CivPreTech =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "pretech_lacks_spin_lever" }
+      },
+    PieceFerryGuidance =>
+      match civClass {
+        CivPreTech =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "pretech_no_orbital_mechanics" },
+        _ =>
+          { piece: piece, eligible: true, partial: false, granted: true, dualUseBlocked: false, consensusLagYears: tau, reason: "published_orbital_mechanics_available" }
+      },
+    PieceTrack =>
+      match civClass {
+        CivPreTech =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "pretech_no_astrometry" },
+        _ =>
+          { piece: piece, eligible: true, partial: false, granted: true, dualUseBlocked: false, consensusLagYears: tau, reason: "astrometry_track_available" }
+      },
+    PieceBuildersAtHole =>
+      match civClass {
+        CivTechnological =>
+          { piece: piece, eligible: true, partial: false, granted: positiveAppetiteTowardEarth, dualUseBlocked: false, consensusLagYears: tau, reason: if positiveAppetiteTowardEarth then "builders_ready_sublight" else "builders_decline" },
+        CivTranscended =>
+          { piece: piece, eligible: true, partial: false, granted: positiveAppetiteTowardEarth, dualUseBlocked: false, consensusLagYears: tau, reason: if positiveAppetiteTowardEarth then "transcended_builders_ready" else "builders_decline" },
+        _ =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "cannot_dispatch_builders" }
+      },
+    PieceBeacon =>
+      match civClass {
+        CivPreTech =>
+          { piece: piece, eligible: false, partial: false, granted: false, dualUseBlocked: false, consensusLagYears: tau, reason: "pretech_no_ranging_beacon" },
+        _ =>
+          { piece: piece, eligible: true, partial: false, granted: positiveAppetiteTowardEarth, dualUseBlocked: false, consensusLagYears: tau, reason: if positiveAppetiteTowardEarth then "beacon_probe_available" else "beacon_declined" }
+      }
+  }
+
+-- ------------------------------------------------------------------ Earth 4-faction appraisal (loop-world-minds §3.4)
+
+export type EarthProposalKind =
+    PropSalvationPiece
+  | PropArkCoordinates
+  | PropDoomWithoutHope
+  | PropHoleConfirmation
+  | PropAlienPhilosophy
+  | PropSilence
+  deriving (Eq)
+
+-- Exact signed trust appraisals (r in ppm) from loop-world-minds.md §3.4:
+--   Builders / Leavers / Doubters / Listeners.
+export pure func proposalAppraisalRPpm(prop: EarthProposalKind, factionName: string) -> int =
+  match prop {
+    PropSalvationPiece =>
+      if factionName == "Builders" then 800000
+      else if factionName == "Leavers" then 200000
+      else if factionName == "Doubters" then 400000
+      else if factionName == "Listeners" then 300000
+      else 0,
+    PropArkCoordinates =>
+      if factionName == "Builders" then 100000
+      else if factionName == "Leavers" then 800000
+      else if factionName == "Doubters" then 100000
+      else if factionName == "Listeners" then 300000
+      else 0,
+    PropDoomWithoutHope =>
+      if factionName == "Builders" then 0 - 200000
+      else if factionName == "Leavers" then 300000
+      else if factionName == "Doubters" then 0 - 600000
+      else if factionName == "Listeners" then 0 - 200000
+      else 0,
+    PropHoleConfirmation =>
+      if factionName == "Builders" then 400000
+      else if factionName == "Leavers" then 400000
+      else if factionName == "Doubters" then 700000
+      else if factionName == "Listeners" then 200000
+      else 0,
+    PropAlienPhilosophy =>
+      if factionName == "Builders" then 0
+      else if factionName == "Leavers" then 0
+      else if factionName == "Doubters" then 0 - 200000
+      else if factionName == "Listeners" then 700000
+      else 0,
+    PropSilence => 0
+  }
+
+-- D-198 integer trust update with gain g = 500,000 ppm (0.5):
+--   welcome (r > 0):   u + g * r * (S - u) / S^2
+--   unwelcome (r < 0): u - g * |r| * u / S^2
+pure func applyTrustGainPpm(uPpm: int, gPpm: int, rPpm: int) -> int =
+  let u = clampPpm(uPpm) in
+  let g = clampPpm(gPpm) in
+  if rPpm > 0 then
+    let step = (((g * rPpm) / ppmScale()) * (ppmScale() - u)) / ppmScale() in
+    clampPpm(u + step)
+  else if rPpm < 0 then
+    let step = (((g * (0 - rPpm)) / ppmScale()) * u) / ppmScale() in
+    clampPpm(u - step)
+  else u
+
+export type FactionAppraisal = {
+  name: string,
+  powerPpm: int,
+  rPpm: int,
+  prevTrustPpm: int,
+  nextTrustPpm: int,
+  deltaPpm: int
+} deriving (Eq)
+
+export type EarthProposalSummary = {
+  proposal: EarthProposalKind,
+  factions: [FactionAppraisal],
+  weightedMeanRPpm: int,
+  weightedMeanTrustPpm: int,
+  buildersNextTrustPpm: int,
+  leaversNextTrustPpm: int,
+  doubtersNextTrustPpm: int,
+  listenersNextTrustPpm: int,
+  buildersLeadLeavers: bool,
+  fractureWarning: bool
+} deriving (Eq)
+
+pure func trustForName(xs: [FactionAppraisal], target: string) -> int = match xs {
+  [] => 0,
+  h :: t => if h.name == target then h.nextTrustPpm else trustForName(t, target)
+}
+
+pure func rForName(xs: [FactionAppraisal], target: string) -> int = match xs {
+  [] => 0,
+  h :: t => if h.name == target then h.rPpm else rForName(t, target)
+}
+
+export pure func appraiseEarthProposal(prop: EarthProposalKind, prevTrustPpm: int) -> EarthProposalSummary =
+  let baseFactions = earthFactionBases() in
+  let g = relayedFindingGainPpm() in
+  let rows = map(\ef.
+    let r = proposalAppraisalRPpm(prop, ef.name) in
+    let nxt = applyTrustGainPpm(prevTrustPpm, g, r) in
+    {
+      name: ef.name,
+      powerPpm: ef.power,
+      rPpm: r,
+      prevTrustPpm: clampPpm(prevTrustPpm),
+      nextTrustPpm: nxt,
+      deltaPpm: nxt - clampPpm(prevTrustPpm)
+    }
+  , baseFactions) in
+  let wR = foldl(\acc fa. acc + fa.powerPpm * fa.rPpm, 0, rows) / ppmScale() in
+  let wT = foldl(\acc fa. acc + fa.powerPpm * fa.nextTrustPpm, 0, rows) / ppmScale() in
+  let bT = trustForName(rows, "Builders") in
+  let lT = trustForName(rows, "Leavers") in
+  let dT = trustForName(rows, "Doubters") in
+  let sT = trustForName(rows, "Listeners") in
+  let bR = rForName(rows, "Builders") in
+  let lR = rForName(rows, "Leavers") in
+  let dR = rForName(rows, "Doubters") in
+  let spread = maxI(maxI(bR, lR), maxI(dR, rForName(rows, "Listeners")))
+             - minI(minI(bR, lR), minI(dR, rForName(rows, "Listeners"))) in
+  {
+    proposal: prop,
+    factions: rows,
+    weightedMeanRPpm: wR,
+    weightedMeanTrustPpm: wT,
+    buildersNextTrustPpm: bT,
+    leaversNextTrustPpm: lT,
+    doubtersNextTrustPpm: dT,
+    listenersNextTrustPpm: sT,
+    buildersLeadLeavers: bT >= lT,
+    fractureWarning: spread >= 600000
+  }
+
+-- ================================================================== §8 pathology guardrail helpers
+
+-- Guardrail (2): Saved fate requires a completed path; Spared never claims Saved.
+export pure func checkNoSparedLabeledSaved(res: FateTableResult, hasCompletedPath: bool) -> bool =
+  if res.tier == FateUnharmedSaved then hasCompletedPath && res.savedByPath
+  else if res.tier == FateUnharmedSpared then (not hasCompletedPath) && (not res.savedByPath)
+  else not res.savedByPath
+
+-- Guardrail (3): No shift or answer arrives earlier than the light-cone allows, or after N.
+export pure func checkEventCausality(ev: PathProgressEvent, clockYears: int) -> bool =
+  ev.completeYear <= clockYears && ev.completeYear >= ev.askYear + maxI(0, ev.worldDistLy)
