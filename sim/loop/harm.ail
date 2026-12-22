@@ -1,0 +1,837 @@
+module stapledons/sim/loop/harm
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM10 + AM11 + AM12 (design_docs/planned/r3/loop-alien-temperament.md
+-- §4.2.1-§4.2.2, §4.5, §7.1-§7.3, §8, §10; D-68, D-221 A2/A4/A5):
+--   AM10: Relativistic kinetic strikes, directed-energy beams, lures/false accounts, light-cone
+--         launch/arrival causality, caught-launch warning geometry, reflecting bubble wall rule
+--         (OQ-A9 default), pre-N Earth fate modifier, and AT-21..AT-25 check helpers.
+--   AM11: Earth's per-class leak history (1936 TV, 2010 analogue end, 1940 radar, 1946 Moon,
+--         1961 planetary radar + 2020 Arecibo step, 1990 mobile towers, 90-164 ly shell, AT-28).
+--   AM12: Harmful decoding model as pure data (sandboxed vs direct decode choice, Archive Memory
+--         Health cost, and false-account contradiction flagging).
+--
+-- THE FIREWALL (D-68, R18). This module is a kernel TRUTH module alongside sim/loop/truth.ail,
+-- sim/loop/society.ail, and sim/loop/mind_truth.ail. No client or View module (view.ail, screens,
+-- draw, tui, session, loop_play, knowledge, catalogue, hunt, counsel, tech, mind.ail, reading.ail)
+-- may import it or expose hidden launches, strike flags, lures, or deceiver flags before light
+-- arrives or the chronicle reveal.
+--
+-- W5 RULING: Strikes stay HEADLESS and OFF in live play until Mark reviews the AM10 report
+-- (sim/tools/loop_harm.ail). Zero GameState edits, zero live-play wiring.
+--
+-- OQ-A9 DEFAULT: While the ship's Higgs bubble is up, the bubble wall is treated as REFLECTING
+-- massive projectiles (physics/higgs-bubble.md:230: "reflects every massive particle, dust
+-- included"). Photons (directed-energy beams) pass through the wall. Marked explicitly in
+-- BubbleWallRule and bubbleWallRuleNote() until OQ-A9 is ruled otherwise.
+--
+-- Pure, total, strict-bytecode clean.
+
+import std/list (length, map, filter, foldl, any, range)
+import std/math (sqrt, intToFloat)
+import std/option (Option, Some, None)
+import std/string (compare)
+import pkg/sunholo/relativity/kinematics (gammaOfBeta)
+import pkg/sunholo/relativity/medium (cSI)
+import pkg/sunholo/observe/constants (lightYearM, pi)
+import pkg/sunholo/observe/link (airyFirstNullRad)
+import stapledons/sim/rng (keyed, idHash, top53)
+import stapledons/sim/loop/mind (
+  MindBase, ResponseKind, RReachOut, RHide, RHideAndWarn, RStrike, RLure, RWatch,
+  clampBaseTrait, contactAppetiteAtPpm, beaconThresholdPpm, hushThresholdPpm,
+  consensusLagMilli, strikeTrustMaxPpm, strikeBoldMinPpm, lureBoldMinPpm, responseAt
+)
+import stapledons/sim/loop/mind_truth (mindBaseWithDarkness)
+
+-- ------------------------------------------------------------------ AM10 constants (§4.5, OQ-A8..A10)
+
+export pure func joulesPerGtTnt() -> float = 4.184e18
+export pure func defaultSlugMassKg() -> float = 1000.0        -- 1 tonne slug (Design, OQ-A8)
+export pure func defaultStrikeBeta() -> float = 0.5           -- 0.5 c (Design, OQ-A8)
+export pure func launcherTechAgeYears() -> float = 200.0      -- Design: launcher unlocked at 200 y
+export pure func earthWatchRadiusLy() -> float = 20.0         -- Design (V17): Earth watches <= 20 ly
+export pure func earthWatchProbPpm() -> int = 500000          -- Design (V17): p = 0.5 catch chance
+
+-- Pre-N Earth fate energy tiers (Design, OQ-A8)
+export pure func fateWoundedMaxJ() -> float = 1.0e20          -- < 1e20 J: wounded
+export pure func fateBrokenMaxJ() -> float = 1.0e22           -- 1e20..1e22 J: broken; > 1e22 J: sterilised
+
+-- Directed-energy beam waste-heat visibility floor (Wright et al. 2014, §4.5.2)
+export pure func noticeableBeamPowerW() -> float = 1.0e17
+
+-- OQ-A10 pure option: Yurtsever & Wilkinson 2018 give no detection range for in-flight slugs.
+export pure func projectileInFlightDetectable() -> bool = false
+
+-- ------------------------------------------------------------------ OQ-A9 bubble wall rule
+
+-- Default per physics/higgs-bubble.md:230 until OQ-A9 is ruled otherwise.
+export type BubbleWallRule =
+    BubbleReflects    -- Default (OQ-A9): reflects every massive particle while bubble is up
+  | BubblePenetrates  -- Alternate ruling: macroscopic relativistic slugs penetrate the wall
+  deriving (Eq)
+
+export pure func defaultBubbleWallRule() -> BubbleWallRule = BubbleReflects
+
+export pure func bubbleWallRuleNote() -> string =
+  "OQ-A9 default active: reflecting bubble wall (physics/higgs-bubble.md:230 reflects every massive particle while bubble is up); beams pass through."
+
+export pure func livePlayStrikesEnabled() -> bool = false
+
+-- ------------------------------------------------------------------ kinetic strike physics (AT-21)
+
+export pure func kineticGamma(beta: float) -> float = gammaOfBeta(beta)
+
+-- E = (gamma - 1) * m * c^2 using sunholo/relativity.kinematics.gammaOfBeta and medium.cSI.
+export pure func kineticEnergyJ(massKg: float, beta: float) -> float =
+  if massKg <= 0.0 || beta <= 0.0 || beta >= 1.0 then 0.0
+  else (gammaOfBeta(beta) - 1.0) * massKg * cSI() * cSI()
+
+export pure func kineticEnergyGtTnt(massKg: float, beta: float) -> float =
+  kineticEnergyJ(massKg, beta) / joulesPerGtTnt()
+
+-- Design salvo count (§4.5.1, OQ-A8): n = 1 + floor(999 * (b - 0.75) / 0.2), clamped [1, 1000].
+-- Returns 0 when boldnessPpm < strikeBoldMinPpm() (750,000).
+export pure func salvoCount(boldnessPpm: int) -> int =
+  if boldnessPpm < strikeBoldMinPpm() then 0
+  else
+    let raw = 1 + (999 * (boldnessPpm - strikeBoldMinPpm())) / 200000 in
+    if raw < 1 then 1 else if raw > 1000 then 1000 else raw
+
+export pure func salvoEnergyJ(boldnessPpm: int, slugMassKg: float, beta: float) -> float =
+  intToFloat(salvoCount(boldnessPpm)) * kineticEnergyJ(slugMassKg, beta)
+
+-- ------------------------------------------------------------------ pre-N Earth fate modifier (OQ-A8)
+
+export type FateModifier =
+    FateNone
+  | FateWounded
+  | FateBroken
+  | FateSterilised
+  deriving (Eq)
+
+export pure func fateModifierRank(m: FateModifier) -> int = match m {
+  FateNone => 0,
+  FateWounded => 1,
+  FateBroken => 2,
+  FateSterilised => 3
+}
+
+export pure func fateModifierName(m: FateModifier) -> string = match m {
+  FateNone => "none",
+  FateWounded => "wounded",
+  FateBroken => "broken",
+  FateSterilised => "sterilised"
+}
+
+export pure func fateModifierOfEnergy(energyJ: float) -> FateModifier =
+  if energyJ <= 0.0 then FateNone
+  else if energyJ < fateWoundedMaxJ() then FateWounded
+  else if energyJ <= fateBrokenMaxJ() then FateBroken
+  else FateSterilised
+
+export pure func worstFateModifier(a: FateModifier, b: FateModifier) -> FateModifier =
+  if fateModifierRank(b) > fateModifierRank(a) then b else a
+
+export type EarthFateImpact = {
+  hitYear: float,
+  beforeN: bool,
+  energyJ: float,
+  energyGtTnt: float,
+  modifier: FateModifier,
+  pausesBeam: bool,
+  stopsSending: bool
+} deriving (Eq)
+
+-- Only hits strictly before Earth clock N modify Earth's fate track (§4.5.1).
+export pure func earthFateImpactOf(hitYear: float, earthClockN: float, energyJ: float) -> EarthFateImpact =
+  let preN = hitYear < earthClockN in
+  let mod = if preN then fateModifierOfEnergy(energyJ) else FateNone in
+  {
+    hitYear: hitYear,
+    beforeN: preN,
+    energyJ: energyJ,
+    energyGtTnt: energyJ / joulesPerGtTnt(),
+    modifier: mod,
+    pausesBeam: mod != FateNone,
+    stopsSending: mod == FateBroken || mod == FateSterilised
+  }
+
+-- ------------------------------------------------------------------ light-cone arrival & warning (AT-22, AT-23)
+
+export type HarmDelivery =
+    DeliveryKinetic(float, float)  -- (massKg, beta)
+  | DeliveryBeam                   -- directed-energy beam (v = c)
+  | DeliveryLure                   -- false beacon / false account (light speed, v = c)
+  deriving (Eq)
+
+export type ProjectileRecord = {
+  id: string,
+  launcherId: string,
+  targetId: string,
+  emitYear: float,
+  hearDistLy: float,
+  hearYear: float,
+  decisionLagYears: float,
+  launchYear: float,
+  targetDistLy: float,
+  beta: float,
+  massKg: float,
+  count: int,
+  energyJ: float,
+  arrivalYear: float,
+  warningYears: float,
+  delivery: HarmDelivery
+} deriving (Eq)
+
+-- Warning window from a caught launch: d * (1/beta - 1) years (AT-23).
+-- Returns 0 for beams (beta >= 1.0) or invalid inputs.
+export pure func warningYearsFromBeta(distLy: float, beta: float) -> float =
+  if distLy <= 0.0 || beta <= 0.0 || beta >= 1.0 then 0.0
+  else distLy * (1.0 / beta - 1.0)
+
+-- Decision lag tau in years from mind cohesion (10^(0.7 + 1.6k) via 21-knot LUT).
+export pure func decisionLagYearsOf(cohesionPpm: int) -> float =
+  intToFloat(consensusLagMilli(cohesionPpm)) / 1000.0
+
+-- Earliest possible arrival permitted by relativity (zero decision lag, speed c).
+export pure func earliestCausalArrival(emitYear: float, hearDistLy: float, targetDistLy: float) -> float =
+  emitYear + hearDistLy + targetDistLy
+
+-- Build a causal harm record. Nothing may arrive before emitYear + hearDistLy + tau + targetDistLy/v.
+export pure func makeHarmRecord(
+  id: string,
+  launcherId: string,
+  targetId: string,
+  emitYear: float,
+  hearDistLy: float,
+  decisionLagYears: float,
+  targetDistLy: float,
+  count: int,
+  delivery: HarmDelivery
+) -> ProjectileRecord =
+  let dHear = if hearDistLy < 0.0 then 0.0 else hearDistLy in
+  let dTgt = if targetDistLy < 0.0 then 0.0 else targetDistLy in
+  let lag = if decisionLagYears < 0.0 then 0.0 else decisionLagYears in
+  let hearY = emitYear + dHear in
+  let launchY = hearY + lag in
+  let (massKg, beta, n, eJ, warnY) = match delivery {
+    DeliveryKinetic(mKg, b) =>
+      let safeB = if b <= 0.0 then defaultStrikeBeta() else if b > 1.0 then 1.0 else b in
+      let safeM = if mKg < 0.0 then 0.0 else mKg in
+      let cnt = if count < 0 then 0 else count in
+      (safeM, safeB, cnt, intToFloat(cnt) * kineticEnergyJ(safeM, safeB), warningYearsFromBeta(dTgt, safeB)),
+    DeliveryBeam => (0.0, 1.0, 1, 0.0, 0.0),
+    DeliveryLure => (0.0, 1.0, 1, 0.0, 0.0)
+  } in
+  let arriveY = launchY + dTgt / beta in
+  {
+    id: id,
+    launcherId: launcherId,
+    targetId: targetId,
+    emitYear: emitYear,
+    hearDistLy: dHear,
+    hearYear: hearY,
+    decisionLagYears: lag,
+    launchYear: launchY,
+    targetDistLy: dTgt,
+    beta: beta,
+    massKg: massKg,
+    count: n,
+    energyJ: eJ,
+    arrivalYear: arriveY,
+    warningYears: warnY,
+    delivery: delivery
+  }
+
+-- Causal invariant assertion (AT-22): no harm ever arrives before light allows.
+export pure func isCausalArrival(p: ProjectileRecord) -> bool =
+  let minLight = earliestCausalArrival(p.emitYear, p.hearDistLy, p.targetDistLy) in
+  p.hearYear >= p.emitYear + p.hearDistLy
+    && p.launchYear >= p.hearYear
+    && p.arrivalYear >= minLight
+    && p.arrivalYear >= p.launchYear + p.targetDistLy
+
+-- Launch light arrival at the target (when a watching target could see the launch flash).
+export pure func launchLightArrivalYear(p: ProjectileRecord) -> float =
+  p.launchYear + p.targetDistLy
+
+-- Earth watches every star within 20 ly with catch probability 0.5 (§4.5.1, V17).
+export pure func earthLaunchCatchDomain() -> int = 1818326130 -- 0x6c61756e "laun"
+
+export pure func earthWatchesStar(distLy: float) -> bool =
+  distLy >= 0.0 && distLy <= earthWatchRadiusLy()
+
+export pure func earthCatchesLaunch(seed: int, launcherId: string, distLy: float) -> bool =
+  if not earthWatchesStar(distLy) then false
+  else
+    let draw = top53(keyed(seed, earthLaunchCatchDomain(), idHash(launcherId), 0)) % 1000000 in
+    draw < earthWatchProbPpm()
+
+-- ------------------------------------------------------------------ target posture & bubble rule
+
+export type TargetPosture =
+    PostureEarth
+  | PostureShipMoving(bool)   -- bubbleUp
+  | PostureShipResting(bool)  -- bubbleUp
+  | PostureShipLanded
+  deriving (Eq)
+
+export type ImpactOutcome =
+    ImpactHit
+  | ImpactMissedMoving
+  | ImpactReflectedByBubble
+  | ImpactLureTrap
+  deriving (Eq)
+
+export pure func resolveImpact(
+  delivery: HarmDelivery,
+  posture: TargetPosture,
+  stayedPut: bool,
+  rule: BubbleWallRule
+) -> ImpactOutcome =
+  match delivery {
+    DeliveryLure => ImpactLureTrap,
+    DeliveryKinetic(_, _) => match posture {
+      PostureEarth => ImpactHit,
+      PostureShipLanded => ImpactHit,
+      PostureShipMoving(_) => ImpactMissedMoving,
+      PostureShipResting(bubbleUp) =>
+        if not stayedPut then ImpactMissedMoving
+        else if bubbleUp then
+          match rule {
+            BubbleReflects => ImpactReflectedByBubble,
+            BubblePenetrates => ImpactHit
+          }
+        else ImpactHit
+    },
+    DeliveryBeam => match posture {
+      -- Photons pass the bubble wall (the ship sees out, §4.5.2).
+      PostureEarth => ImpactHit,
+      PostureShipLanded => ImpactHit,
+      PostureShipMoving(_) => ImpactMissedMoving,
+      PostureShipResting(_) => if stayedPut then ImpactHit else ImpactMissedMoving
+    }
+  }
+
+-- ------------------------------------------------------------------ directed-energy beams (AT-25)
+
+-- L0 = d * D / (2 * lambda) (Lubin 2016, §4.5.2).
+export pure func beamDiffractionLimitM(driverApertureM: float, targetDiameterM: float, wavelengthM: float) -> float =
+  if wavelengthM <= 0.0 then 0.0
+  else (driverApertureM * targetDiameterM) / (2.0 * wavelengthM)
+
+-- Airy first-null spot diameter 2.44 * lambda * L / d (via sunholo/observe link.airyFirstNullRad).
+export pure func beamAirySpotDiameterM(wavelengthM: float, distLy: float, driverApertureM: float) -> float =
+  if wavelengthM <= 0.0 || distLy <= 0.0 || driverApertureM <= 0.0 then 0.0
+  else 2.0 * airyFirstNullRad(wavelengthM, driverApertureM) * (distLy * lightYearM())
+
+export pure func beamAirySpotDiameterKm(wavelengthM: float, distLy: float, driverApertureM: float) -> float =
+  beamAirySpotDiameterM(wavelengthM, distLy, driverApertureM) / 1000.0
+
+-- Power required to produce uniform flux `fluxWm2` across a circular spot of diameter `spotDiameterM`.
+export pure func beamPowerForFluxW(fluxWm2: float, spotDiameterM: float) -> float =
+  if fluxWm2 <= 0.0 || spotDiameterM <= 0.0 then 0.0
+  else
+    let r = spotDiameterM / 2.0 in
+    fluxWm2 * pi() * r * r
+
+export pure func beamWasteHeatVisible(driverPowerW: float) -> bool =
+  driverPowerW >= noticeableBeamPowerW()
+
+export pure func beamWarningYears() -> float = 0.0
+
+-- ------------------------------------------------------------------ lures & false accounts (§4.5.3)
+
+export type LureRecord = {
+  lureId: string,
+  sourceWorldId: string,
+  targetId: string,
+  emitYear: float,
+  decisionLagYears: float,
+  launchYear: float,
+  arrivesYear: float,
+  aimsFalseBeacon: bool,
+  sendsFalseAccounts: bool,
+  worldHushedOrNeverLeaked: bool,
+  answersQuestions: bool,
+  lureText: string
+} deriving (Eq)
+
+-- The tell the crew can detect (§4.5.3): a beacon from a world whose leakage is hushed or never
+-- leaked, or a beacon that answers nothing it is asked.
+export pure func lureTellDetected(l: LureRecord) -> bool =
+  l.aimsFalseBeacon && (l.worldHushedOrNeverLeaked || not l.answersQuestions)
+
+export pure func isPotentialLure(hasBeacon: bool, radioHushedOrAbsent: bool, answeredAnyQuestion: bool) -> bool =
+  hasBeacon && (radioHushedOrAbsent || not answeredAnyQuestion)
+
+-- ------------------------------------------------------------------ AT-24 lattice check (pure int)
+
+export type StrikeLatticeCounts = {
+  beaconCount: int,
+  leakCount: int,
+  hideCount: int,
+  strikeCount: int,
+  lureCount: int,
+  totalCount: int
+} deriving (Eq)
+
+pure func gridVal(i: int) -> int = 75000 + i * 50000
+
+-- Tail-recursive scan over the 18^4 midpoint lattice of [0.05, 0.95] at distance `distLy` and
+-- darkness offset `deltaPpm`. Matches tools/alien_temperament_oracle.py AT-24 bit-for-bit.
+pure func scanStrikeLattice(
+  ib: int, ih: int, ix: int, it: int,
+  distLy: int, deltaPpm: int,
+  bc: int, lc: int, hc: int, sc: int, uc: int, tot: int
+) -> StrikeLatticeCounts =
+  if ib >= 18 then
+    { beaconCount: bc, leakCount: lc, hideCount: hc, strikeCount: sc, lureCount: uc, totalCount: tot }
+  else if ih >= 18 then
+    scanStrikeLattice(ib + 1, 0, 0, 0, distLy, deltaPpm, bc, lc, hc, sc, uc, tot)
+  else if ix >= 18 then
+    scanStrikeLattice(ib, ih + 1, 0, 0, distLy, deltaPpm, bc, lc, hc, sc, uc, tot)
+  else if it >= 18 then
+    scanStrikeLattice(ib, ih, ix + 1, 0, distLy, deltaPpm, bc, lc, hc, sc, uc, tot)
+  else
+    let b = gridVal(ib) in
+    let h = gridVal(ih) in
+    let x = gridVal(ix) in
+    let tp = clampBaseTrait(gridVal(it) + deltaPpm) in
+    let mb = { boldness: b, horizon: h, curiosity: x, strangerTrust: tp, cohesion: 500000 } in
+    let s = contactAppetiteAtPpm(mb, distLy) in
+    if s > beaconThresholdPpm() then
+      scanStrikeLattice(ib, ih, ix, it + 1, distLy, deltaPpm, bc + 1, lc, hc, sc, uc, tot + 1)
+    else if s < 0 - hushThresholdPpm() then
+      let isStrike = tp <= strikeTrustMaxPpm() && b >= strikeBoldMinPpm() in
+      let isLure = (not isStrike) && b >= lureBoldMinPpm() in
+      scanStrikeLattice(
+        ib, ih, ix, it + 1, distLy, deltaPpm,
+        bc, lc, hc + 1,
+        if isStrike then sc + 1 else sc,
+        if isLure then uc + 1 else uc,
+        tot + 1
+      )
+    else
+      scanStrikeLattice(ib, ih, ix, it + 1, distLy, deltaPpm, bc, lc + 1, hc, sc, uc, tot + 1)
+
+export pure func strikeLatticeAt(distLy: int, deltaPpm: int) -> StrikeLatticeCounts =
+  scanStrikeLattice(0, 0, 0, 0, distLy, deltaPpm, 0, 0, 0, 0, 0, 0)
+
+-- ------------------------------------------------------------------ AM11 Earth's leak history (AT-28)
+
+export pure func earthStartYearAd() -> int = 2100
+
+export type EarthLeakClass = {
+  classId: string,
+  label: string,
+  startYearAd: int,
+  endYearAd: Option[int],
+  dutyStepYearAd: Option[int],
+  dutyFactorAfterStepPpm: int,
+  shellInnerLyAt2100: int,
+  shellOuterLyAt2100: int,
+  sourceNote: string
+} deriving (Eq)
+
+-- Per-class historical leakage timeline (§4.2.1-§4.2.2, D-221 A4/A5, AT-28).
+export pure func earthLeakHistory() -> [EarthLeakClass] = [
+  {
+    classId: "tv_analogue",
+    label: "Analogue TV carriers",
+    startYearAd: 1936,
+    endYearAd: Some(2010),
+    dutyStepYearAd: None,
+    dutyFactorAfterStepPpm: 1000000,
+    shellInnerLyAt2100: 90,
+    shellOuterLyAt2100: 164,
+    sourceNote: "BBC Alexandra Palace 2 Nov 1936; US switch-off 12 Jun 2009, Design end 2010"
+  },
+  {
+    classId: "tv_digital",
+    label: "Digital/cable era TV",
+    startYearAd: 2010,
+    endYearAd: None,
+    dutyStepYearAd: None,
+    dutyFactorAfterStepPpm: 1000000,
+    shellInnerLyAt2100: 0,
+    shellOuterLyAt2100: 90,
+    sourceNote: "Lower narrowband detectability (Forgan & Nichol 2011; Saide et al. 2023)"
+  },
+  {
+    classId: "military_radar",
+    label: "Military radar",
+    startYearAd: 1940,
+    endYearAd: None,
+    dutyStepYearAd: None,
+    dutyFactorAfterStepPpm: 1000000,
+    shellInnerLyAt2100: 0,
+    shellOuterLyAt2100: 160,
+    sourceNote: "Chain Home 1938 / SCR-270 1940 rounded to 1940 (D-221)"
+  },
+  {
+    classId: "lunar_radar",
+    label: "Radar to space (Moon)",
+    startYearAd: 1946,
+    endYearAd: None,
+    dutyStepYearAd: None,
+    dutyFactorAfterStepPpm: 1000000,
+    shellInnerLyAt2100: 0,
+    shellOuterLyAt2100: 154,
+    sourceNote: "Project Diana lunar echo, 10 Jan 1946 (IEEE Milestone)"
+  },
+  {
+    classId: "planetary_radar",
+    label: "Planetary radar",
+    startYearAd: 1961,
+    endYearAd: None,
+    dutyStepYearAd: Some(2020),
+    dutyFactorAfterStepPpm: 500000,
+    shellInnerLyAt2100: 0,
+    shellOuterLyAt2100: 139,
+    sourceNote: "Goldstone Venus echo Mar-May 1961; Arecibo collapse 1 Dec 2020 (1 of 2 left)"
+  },
+  {
+    classId: "mobile_towers",
+    label: "Mobile towers",
+    startYearAd: 1990,
+    endYearAd: None,
+    dutyStepYearAd: None,
+    dutyFactorAfterStepPpm: 1000000,
+    shellInnerLyAt2100: 0,
+    shellOuterLyAt2100: 110,
+    sourceNote: "~4 GW peak, undetectable within 10 ly by GBT-class (Saide et al. 2023)"
+  }
+]
+
+export pure func shellOuterLyAt(yearAd: int, c: EarthLeakClass) -> int =
+  if yearAd <= c.startYearAd then 0 else yearAd - c.startYearAd
+
+export pure func shellInnerLyAt(yearAd: int, c: EarthLeakClass) -> int =
+  match c.endYearAd {
+    None => 0,
+    Some(endY) => if yearAd <= endY then 0 else yearAd - endY
+  }
+
+-- Loud twentieth-century analogue TV shell at voyage start (AD 2100): (90, 164) ly.
+export pure func earthAnalogueShell2100() -> (int, int) =
+  (2100 - 2010, 2100 - 1936)
+
+-- Duty/active factor (ppm) of an Earth leak class in a given emission calendar year AD.
+export pure func earthClassActiveFactorPpm(c: EarthLeakClass, yearAd: int) -> int =
+  if yearAd < c.startYearAd then 0
+  else match c.endYearAd {
+    Some(endY) => if yearAd >= endY then 0 else applyDutyStep(c, yearAd),
+    None => applyDutyStep(c, yearAd)
+  }
+
+pure func applyDutyStep(c: EarthLeakClass, yearAd: int) -> int =
+  match c.dutyStepYearAd {
+    None => 1000000,
+    Some(stepY) => if yearAd >= stepY then c.dutyFactorAfterStepPpm else 1000000
+  }
+
+-- Classify a listener's distance from Sol in Earth's 2100 radio shell.
+export pure func earthShellZoneAt2100(distLy: float) -> string =
+  let (innerLy, outerLy) = earthAnalogueShell2100() in
+  if distLy < intToFloat(innerLy) then "quiet_interior"
+  else if distLy <= intToFloat(outerLy) then "analogue_shell"
+  else "unreached"
+
+-- ------------------------------------------------------------------ AM12 harmful decoding (§4.5.4)
+
+export type DecodeMode = DecodeSandboxed | DecodeDirect deriving (Eq)
+
+export pure func sandboxTimeMultiplier() -> int = 3       -- Design: x3 crew time, 0 health loss
+export pure func directDeceiverHealthLoss() -> int = 15   -- Design: Archive Memory Health cost (0..100)
+
+export type IncomingMessage = {
+  msgId: string,
+  senderWorldId: string,
+  isDeceiver: bool,
+  claimsFriendly: bool,
+  claimedFact: string,
+  receivedYear: float
+} deriving (Eq)
+
+export type KnownWorldRecord = {
+  worldId: string,
+  radioHushedOrAbsent: bool,
+  answeredQuestions: bool,
+  verifiedFact: string,
+  observedYear: float
+} deriving (Eq)
+
+export type FalseAccount = {
+  accountId: string,
+  sourceWorldId: string,
+  plantedByMsgId: string,
+  claimText: string,
+  plantedYear: float,
+  contradicted: bool,
+  contradictionReason: string
+} deriving (Eq)
+
+export type DecodeOutcome = {
+  mode: DecodeMode,
+  crewTimeFactor: int,
+  archiveHealthBefore: int,
+  archiveHealthAfter: int,
+  archiveHealthCost: int,
+  plantedAccount: Option[FalseAccount],
+  note: string
+} deriving (Eq)
+
+pure func clampHealth(h: int) -> int =
+  if h < 0 then 0 else if h > 100 then 100 else h
+
+-- Pure harmful-decoding transition (AM12, §4.5.4; Carrigan 2006; Hippke & Learned 2018).
+export pure func decodeMessage(mode: DecodeMode, msg: IncomingMessage, currentArchiveHealth: int) -> DecodeOutcome =
+  let before = clampHealth(currentArchiveHealth) in
+  match mode {
+    DecodeSandboxed =>
+      {
+        mode: DecodeSandboxed,
+        crewTimeFactor: sandboxTimeMultiplier(),
+        archiveHealthBefore: before,
+        archiveHealthAfter: before,
+        archiveHealthCost: 0,
+        plantedAccount: None,
+        note: "Sandboxed decode: x3 crew time, no Archive compute damage (meaning risk noted per Hippke & Learned 2018)."
+      },
+    DecodeDirect =>
+      if msg.isDeceiver then
+        let after = clampHealth(before - directDeceiverHealthLoss()) in
+        let acc = {
+          accountId: "acc_${msg.msgId}",
+          sourceWorldId: msg.senderWorldId,
+          plantedByMsgId: msg.msgId,
+          claimText: msg.claimedFact,
+          plantedYear: msg.receivedYear,
+          contradicted: false,
+          contradictionReason: ""
+        } in
+        {
+          mode: DecodeDirect,
+          crewTimeFactor: 1,
+          archiveHealthBefore: before,
+          archiveHealthAfter: after,
+          archiveHealthCost: before - after,
+          plantedAccount: Some(acc),
+          note: "Direct decode of deceptive message: Archive Memory Health reduced; false account planted pending contradiction."
+        }
+      else
+        {
+          mode: DecodeDirect,
+          crewTimeFactor: 1,
+          archiveHealthBefore: before,
+          archiveHealthAfter: before,
+          archiveHealthCost: 0,
+          plantedAccount: None,
+          note: "Direct decode clean: no Archive damage."
+        }
+  }
+
+-- Flag a planted false account when an observed ship record contradicts it (§4.5.4).
+export pure func flagAccountAgainstRecord(acc: FalseAccount, rec: KnownWorldRecord) -> FalseAccount =
+  if acc.sourceWorldId != rec.worldId then acc
+  else if rec.radioHushedOrAbsent then
+    { acc | contradicted: true, contradictionReason: "world radio is hushed or absent, contradicting open/friendly claim" }
+  else if not rec.answeredQuestions then
+    { acc | contradicted: true, contradictionReason: "world answers no follow-up questions" }
+  else if rec.verifiedFact != "" && acc.claimText != "" && acc.claimText != rec.verifiedFact then
+    { acc | contradicted: true, contradictionReason: "verified record (${rec.verifiedFact}) contradicts claim (${acc.claimText})" }
+  else acc
+
+export pure func flagContradictions(accounts: [FalseAccount], records: [KnownWorldRecord]) -> [FalseAccount] =
+  map(\acc. foldl(\cur rec. flagAccountAgainstRecord(cur, rec), acc, records), accounts)
+
+-- ------------------------------------------------------------------ AM10 headless scenario report model
+
+export type ScenarioListener = {
+  worldId: string,
+  distLy: float,
+  techAgeYears: float,
+  hasWebEdges: bool,
+  emitYear: float,
+  rawBase: MindBase,
+  effectiveBase: MindBase,
+  response: ResponseKind
+} deriving (Eq)
+
+export type HarmYearSnapshot = {
+  yearT: int,
+  launches: int,
+  arrivals: int,
+  warnings: int,
+  hits: int,
+  lures: int,
+  worstPreNFate: FateModifier
+} deriving (Eq)
+
+export type HarmScenarioReport = {
+  scenarioName: string,
+  deltaPpm: int,
+  seed: int,
+  worldCount: int,
+  earthClockN: float,
+  bubbleRuleNote: string,
+  strikesCount: int,
+  luresCount: int,
+  hideCount: int,
+  reachOutCount: int,
+  watchCount: int,
+  projectiles: [ProjectileRecord],
+  lures: [LureRecord],
+  caughtWarningIds: [string],
+  snapshots: [HarmYearSnapshot]
+} deriving (Eq)
+
+pure func scenarioDistDomain() -> int = 1751213672 -- 0x6861726d "harm"
+
+-- Deterministic listener distance in [10, 164] ly (covering Earth's 20 ly watch zone and 90-164 ly shell).
+pure func drawListenerDistLy(seed: int, idx: int) -> int =
+  10 + (top53(keyed(seed, scenarioDistDomain(), idx, 1)) % 155)
+
+-- Deterministic listener tech age in [50, 1049] years (launcher online at >= 200 y).
+pure func drawListenerTechAge(seed: int, idx: int) -> int =
+  50 + (top53(keyed(seed, scenarioDistDomain(), idx, 2)) % 1000)
+
+-- Deterministic emission year relative to voyage start t=0 (AD 2100): Earth's 1936-2010 TV shell (-164..-90).
+pure func drawLeakEmitYear(seed: int, idx: int) -> float =
+  intToFloat(0 - 164 + (top53(keyed(seed, scenarioDistDomain(), idx, 3)) % 75))
+
+pure func drawHasWebEdges(seed: int, idx: int) -> bool =
+  (top53(keyed(seed, scenarioDistDomain(), idx, 4)) % 100) < 40
+
+pure func evalScenarioWorld(seed: int, deltaPpm: int, idx: int) -> (ScenarioListener, Option[ProjectileRecord], Option[LureRecord], bool) =
+  let wid = "harm_w_${show(idx)}" in
+  let dist = drawListenerDistLy(seed, idx) in
+  let distF = intToFloat(dist) in
+  let age = intToFloat(drawListenerTechAge(seed, idx)) in
+  let emitY = drawLeakEmitYear(seed, idx) in
+  let hasWeb = drawHasWebEdges(seed, idx) in
+  let hasLauncher = age >= launcherTechAgeYears() in
+  let raw = mindBaseWithDarkness(seed, wid, 0) in
+  let eff = mindBaseWithDarkness(seed, wid, deltaPpm) in
+  let resp = responseAt(eff, dist, hasWeb, hasLauncher) in
+  let sl = {
+    worldId: wid,
+    distLy: distF,
+    techAgeYears: age,
+    hasWebEdges: hasWeb,
+    emitYear: emitY,
+    rawBase: raw,
+    effectiveBase: eff,
+    response: resp
+  } in
+  let lag = decisionLagYearsOf(eff.cohesion) in
+  match resp {
+    RStrike =>
+      let n = salvoCount(eff.boldness) in
+      let p = makeHarmRecord(
+        "stk_${wid}", wid, "earth",
+        emitY, distF, lag, distF, n,
+        DeliveryKinetic(defaultSlugMassKg(), defaultStrikeBeta())
+      ) in
+      let caught = earthCatchesLaunch(seed, wid, distF) in
+      (sl, Some(p), None, caught),
+    RLure =>
+      let hearY = emitY + distF in
+      let launchY = hearY + lag in
+      let lr = {
+        lureId: "lure_${wid}",
+        sourceWorldId: wid,
+        targetId: "earth",
+        emitYear: emitY,
+        decisionLagYears: lag,
+        launchYear: launchY,
+        arrivesYear: launchY + distF,
+        aimsFalseBeacon: true,
+        sendsFalseAccounts: hasWeb,
+        worldHushedOrNeverLeaked: true,
+        answersQuestions: false,
+        lureText: "We are friends. The galactic library is attached."
+      } in
+      (sl, None, Some(lr), false),
+    _ => (sl, None, None, false)
+  }
+
+pure func isCaught(id: string, caughtIds: [string]) -> bool =
+  any(\c. c == id, caughtIds)
+
+pure func snapshotAtYear(
+  yearT: int,
+  earthClockN: float,
+  projectiles: [ProjectileRecord],
+  lures: [LureRecord],
+  caughtIds: [string]
+) -> HarmYearSnapshot =
+  let yt = intToFloat(yearT) in
+  let launched = filter(\p. p.launchYear <= yt, projectiles) in
+  let arrived = filter(\p. p.arrivalYear <= yt, projectiles) in
+  let warned = filter(\p. isCaught(p.id, caughtIds) && launchLightArrivalYear(p) <= yt, projectiles) in
+  let hits = filter(\p. resolveImpact(p.delivery, PostureEarth, true, defaultBubbleWallRule()) == ImpactHit, arrived) in
+  let luresActive = filter(\l. l.arrivesYear <= yt, lures) in
+  let worst = foldl(\acc p.
+    let imp = earthFateImpactOf(p.arrivalYear, earthClockN, p.energyJ) in
+    worstFateModifier(acc, imp.modifier)
+  , FateNone, hits) in
+  {
+    yearT: yearT,
+    launches: length(launched),
+    arrivals: length(arrived),
+    warnings: length(warned),
+    hits: length(hits),
+    lures: length(luresActive),
+    worstPreNFate: worst
+  }
+
+pure func collectScenarioLoop(
+  seed: int, deltaPpm: int, idx: int, limit: int,
+  stC: int, luC: int, hiC: int, roC: int, waC: int,
+  projs: [ProjectileRecord], lures: [LureRecord], caught: [string]
+) -> (int, int, int, int, int, [ProjectileRecord], [LureRecord], [string]) =
+  if idx >= limit then (stC, luC, hiC, roC, waC, projs, lures, caught)
+  else
+    let (sl, mp, ml, cFlag) = evalScenarioWorld(seed, deltaPpm, idx) in
+    let projs1 = match mp { Some(p) => p :: projs, None => projs } in
+    let lures1 = match ml { Some(l) => l :: lures, None => lures } in
+    let caught1 = match mp { Some(p) => if cFlag then p.id :: caught else caught, None => caught } in
+    match sl.response {
+      RStrike => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC + 1, luC, hiC + 1, roC, waC, projs1, lures1, caught1),
+      RLure => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC, luC + 1, hiC + 1, roC, waC, projs1, lures1, caught1),
+      RHide => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC, luC, hiC + 1, roC, waC, projs1, lures1, caught1),
+      RHideAndWarn => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC, luC, hiC + 1, roC, waC, projs1, lures1, caught1),
+      RReachOut => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC, luC, hiC, roC + 1, waC, projs1, lures1, caught1),
+      RWatch => collectScenarioLoop(seed, deltaPpm, idx + 1, limit, stC, luC, hiC, roC, waC + 1, projs1, lures1, caught1)
+    }
+
+export pure func reportYears() -> [int] = [0, 50, 100, 150, 200, 250, 300, 400, 500]
+
+export pure func runHarmScenario(
+  scenarioName: string,
+  deltaPpm: int,
+  seed: int,
+  worldCount: int,
+  earthClockN: float
+) -> HarmScenarioReport =
+  let (stC, luC, hiC, roC, waC, projs, lures, caught) =
+    collectScenarioLoop(seed, deltaPpm, 0, worldCount, 0, 0, 0, 0, 0, [], [], []) in
+  let snaps = map(\y. snapshotAtYear(y, earthClockN, projs, lures, caught), reportYears()) in
+  {
+    scenarioName: scenarioName,
+    deltaPpm: deltaPpm,
+    seed: seed,
+    worldCount: worldCount,
+    earthClockN: earthClockN,
+    bubbleRuleNote: bubbleWallRuleNote(),
+    strikesCount: stC,
+    luresCount: luC,
+    hideCount: hiC,
+    reachOutCount: roC,
+    watchCount: waC,
+    projectiles: projs,
+    lures: lures,
+    caughtWarningIds: caught,
+    snapshots: snaps
+  }
