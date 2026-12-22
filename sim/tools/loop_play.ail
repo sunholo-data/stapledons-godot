@@ -755,7 +755,7 @@ func onEventC(ctx: Ctx, session: TerminalSession, sent: Session, cui0: ChatUiSta
   -- PgDn and PgUp page a screen taller than the terminal (Mark, 2026-12-17): the shell's own, never
   -- fed to the game nor logged, so a run and its replay are the same with or without them.
   Input(FollowingPage) => {
-    let last = lastPage(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cols, panelRows(ctx, sent, rows))
+    let last = (renderPagedWithChat(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cui0, cols, panelRows(ctx, sent, rows), 0)).last
     nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cui0, cols, rows, None)
   },
   Input(PriorPage) => nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cui0, cols, rows, None),
@@ -1041,13 +1041,15 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
   Input(FollowingPage) => t,
   NoInput => { t | s: feed(t.s, NoInput) },
   ev => if t.chatUi.composing then match ev {
+    Finished => { t | s: feed(t.s, ev), chatUi: cancelCompose(t.chatUi) },
+    Cancelled => { t | s: feed(t.s, ev), chatUi: cancelCompose(t.chatUi) },
     Input(Cancel) => { t | chatUi: cancelCompose(t.chatUi) },
     Input(Erase) => { t | chatUi: backspaceDraft(t.chatUi) },
     Input(Accept) => ternDoTalk(ctx, t, t.chatUi.callCrew, t.chatUi.draft),
     Input(Character(ch)) => { t | chatUi: appendDraft(t.chatUi, ch) },
     _ => t
-  } else match (ev, t.chatUi.activeCard) {
-    (Input(Character("X")), Some(_)) => { t | chatUi: dismissInterject(t.chatUi) },
+  } else match (ev, t.chatUi.activeCard, t.s.ui.field == None && not t.s.ui.watching) {
+    (Input(Character("X")), Some(_), true) => { t | chatUi: dismissInterject(t.chatUi) },
     _ => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
       Some(nextSlide) => { t | slide: nextSlide },
       None => {
@@ -1083,7 +1085,8 @@ func ternDoTalk(ctx: Ctx, t: Tern, role: string, question: string) -> Tern ! {IO
       if ctx.args.voices == "" then { t | s: nextS, chatUi: nextCui }
       else {
         let req = 2000000 + out.turn.index
-        appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(out.ask, req, t.s.seed, castOf(out.ask.speaker))}\n")
+        let aiAsk = { out.ask | purpose: "crew_reply" }
+        appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(aiAsk, req, t.s.seed, castOf(aiAsk.speaker))}\n")
         { t | s: nextS, chatUi: nextCui, talkPend: Some({ req: req, left: voicePolls() * voicePollMs() / 200, crewId: out.turn.speaker, turnIndex: out.turn.index, ask: out.ask }) }
       }
     }

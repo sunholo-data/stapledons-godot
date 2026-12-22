@@ -557,6 +557,8 @@ export pure func onChatUiKey(
 ) -> Option[ChatUiState] =
   if u.field != None || u.watching || u.lens != "" then None
   else if cui.composing then match ev {
+    Finished => None,
+    Cancelled => None,
     Input(Cancel) => Some(cancelCompose(cui)),
     Input(Erase) => Some(backspaceDraft(cui)),
     Input(Accept) => match submitTalk(cui, v, cui.callCrew, cui.topic, cui.draft, None, [], inputCount) {

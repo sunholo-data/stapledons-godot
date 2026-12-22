@@ -520,19 +520,20 @@ export pure func earthThreadTextLines(v: View, cs: ChatState, w: int) -> [[Span]
     then map(\l. [sp(Dim, "   ${l}")], wrapTextCells("no outbound transmissions yet (tEmit+distLy arrival, tEmit+2*distLy earliest reply)", inner - 1))
     else flatMap(\m. {
       let times = "sent ${years(m.tEmit)} · arrives Earth ${years(m.reachesEarthYear)} · earliest reply ${years(m.earliestReplyYear)}"
-      let base = [
-        [sp(Strong, "   ▸ ${m.label}"), sp(Dim, " [${earthStatusLabel(m.status)}]")],
-      ] ++ map(\l. [sp(Ship, "     ${l}")], wrapTextCells(times, inner - 2))
+      let base =
+        map(\l. [sp(Strong, "   ${l}")], wrapTextCells("▸ ${m.label} [${earthStatusLabel(m.status)}]", inner - 1))
+        ++ map(\l. [sp(Ship, "     ${l}")], wrapTextCells(times, inner - 2))
         ++ (if m.body == "" then [] else map(\l. [sp(Dim, "     ${l}")], wrapTextCells(m.body, inner - 2)))
       let ans = match m.answer {
         None => [],
-        Some(a) => [[sp(Earth, "     ⌂ Earth (year ${years(a.earthYear)}, sent ${years(a.sentYears)}): ${a.title}")]]
+        Some(a) =>
+          map(\l. [sp(Earth, "     ${l}")], wrapTextCells("⌂ Earth (year ${years(a.earthYear)}, sent ${years(a.sentYears)}): ${a.title}", inner - 2))
           ++ map(\l. [sp(Note, "       ${l}")], wrapTextCells(a.text, inner - 4))
       }
       base ++ ans
     }, et.messages)
   let orphanLines = flatMap(\r.
-    [[sp(Earth, "   ⌂ Earth (year ${years(r.earthYear)}, sent ${years(r.sentYears)}): ${r.title}")]]
+    map(\l. [sp(Earth, "   ${l}")], wrapTextCells("⌂ Earth (year ${years(r.earthYear)}, sent ${years(r.sentYears)}): ${r.title}", inner - 1))
       ++ map(\l. [sp(Note, "     ${l}")], wrapTextCells(r.text, inner - 2)),
     et.orphanReplies)
   let newsLines = if length(et.newsItems) == 0 then []
@@ -604,7 +605,7 @@ export pure func interjectLogTextLines(cui: ChatUiState, w: int) -> [[Span]] =
     let inner = maxInt(20, w - 4)
     [[sp(Title, "advisor observations"), sp(Dim, "  ${show(length(cui.interjectLog))} logged")]] ++
       flatMap(\ev.
-        [[sp(Spire, "   ◈ ${ev.title}"), sp(Dim, " · ship ${years(ev.shipYears)} · Earth ${thousands(roundInt(ev.earthYears))}")]] ++
+        map(\l. [sp(Spire, "   ${l}")], wrapTextCells("◈ ${ev.title} · ship ${years(ev.shipYears)} · Earth ${thousands(roundInt(ev.earthYears))}", inner - 1)) ++
         map(\l. [sp(Dim, "     ${l}")], wrapTextCells(ev.text, inner - 2)),
         cui.interjectLog) ++ [[]]
   }

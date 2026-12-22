@@ -351,8 +351,12 @@ pure func checkCrewCallUiAndLogSync(seed: int) -> bool = {
 pure func checkEarthThreadRenderDelay(seed: int) -> bool = {
   let s = newGame(seed, { canonSetup("standard") | life: true });
   let v0 = observe(s);
-  let tx = { id: "tx9", label: "Course note", body: "Heading out", tEmit: 10.0, distLy: 4.3, fromName: "Sol" };
-  let cs = recordEarthSent(emptyChatState(), tx);
+  let txLong = { id: "txLong", label: "Committed: Standard Cruise to Alpha Centauri A · world 2", body: "Course transmitted home via light-cone.", tEmit: 10.0, distLy: 4.3, fromName: "Sol" };
+  let cs = recordEarthSent(emptyChatState(), txLong);
+  let evReply = {
+    shipYears: 19.0, earthYears: 19.2, captainAge: 49.0, newestLightYears: 14.9,
+    sentYears: Some(14.3), kind: "reply", title: "Earth answers the long-baseline transmission", text: "Course received intact.", needsDecision: false
+  };
   let evFuture = {
     shipYears: 12.0, earthYears: 30.0, captainAge: 42.0, newestLightYears: 25.7,
     sentYears: Some(14.3), kind: "reply", title: "Future reply", text: "HIDDEN_FUTURE_REPLY", needsDecision: false
@@ -363,11 +367,19 @@ pure func checkEarthThreadRenderDelay(seed: int) -> bool = {
     ship: { v0.ship | distanceFromSolLy: 4.3 },
     recent: [evFuture]
   };
+  let vAnswered = {
+    v0 |
+    clocks: { v0.clocks | earthYears: 20.0, newestLightYears: 15.7 },
+    ship: { v0.ship | distanceFromSolLy: 4.3 },
+    recent: [evReply]
+  };
   let ej = encode(ja(earthThreadNodes(v, cs)));
   let widthsOk = all(\w. {
     let lines = earthThreadTextLines(v, cs, w);
+    let ansLines = earthThreadTextLines(vAnswered, cs, w);
     let txt = renderLines(false, lines);
     all(\ln. lineCells(ln) <= w, lines)
+      && all(\ln. lineCells(ln) <= w, ansLines)
       && contains(txt, "read-only")
       && contains(txt, "14.3")
       && contains(txt, "18.6")

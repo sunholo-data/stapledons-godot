@@ -12,12 +12,12 @@ import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Tal
   chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor, chartLensesIn)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf, onChatUiKey)
 import ./chat (recordEarthSent, emptyChatState)
-import ./chat_screens (ChatUiState, initialChatUi, openCall, submitTalk, dismissInterject, maybeEvaluateInterject, selectLogThread)
+import ./chat_screens (ChatUiState, initialChatUi, openCall, startCompose, submitTalk, dismissInterject, maybeEvaluateInterject, selectLogThread, interjectLogTextLines)
 import ./interject (defaultTriggerCtx, drySpellYears)
 import ./tern (pageKidsWithChat, portraitsWantedWithChat)
 import std/json (encode, ja)
 import ./draw (lineCells, cells)
-import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext, Finished, Cancelled)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
 import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars, toLower)
 import std/option (Option, Some, None)
@@ -1092,6 +1092,15 @@ pure func checkChatUiIntegration() -> bool = {
     Some(after) => (match after.activeCard { None => true, Some(_) => false }) && length(after.interjectLog) == 1,
     None => false
   }
+  -- While composing, Finished/Cancelled MUST fall through (None) so Ctrl-C/EOF always quit;
+  -- while a text field (note/search) is open, "X" MUST NOT steal the key to dismiss an advisor card.
+  let compCui = match openedOpt { Some(c) => startCompose(c), None => baseCui }
+  let quitFallthroughOk = (match onChatUiKey(crewUi, v, compCui, Finished, 1) { None => true, Some(_) => false })
+    && (match onChatUiKey(crewUi, v, compCui, Cancelled, 1) { None => true, Some(_) => false })
+  let noteUi = (onKey(ui(Bridge), v, Input(Character("n")))).ui
+  let fieldGuardOk = match onChatUiKey(noteUi, v, cuiIj, Input(Character("X")), 2) { None => true, Some(_) => false }
+  let ijLogLong = { cuiIj | interjectLog: [{ shipYears: 12.0, earthYears: 4210.0, captainAge: 42.0, newestLightYears: 4198.0, sentYears: None, kind: "interject", title: "Selam Mwangi speaks up (transmission damaged)", text: "Long observation line for narrow wrapping checks.", needsDecision: false }] }
+  let ijLogWidthsOk = allOf(map(\w. all(\ln. lineCells(ln) <= w, interjectLogTextLines(ijLogLong, w)), [48, 56, 60, 80, 100, 160]))
   -- Text renderers fit exact widths 48-160 cols.
   let textOk = allOf(flatMap(\w. {
     let crewTxt = frameText(renderWithChat(defaultProfile(), uiView(crewUi), v, cuiTalk, w, 0))
@@ -1129,7 +1138,7 @@ pure func checkChatUiIntegration() -> bool = {
     && not contains(toLower(bridgeTsp), "orchestrator")
     && contains(eventsTsp, "\"id\":\"ijlog\"")
     && portsOk
-  keyFlowOk && disOk && textOk && tspOk
+  keyFlowOk && disOk && quitFallthroughOk && fieldGuardOk && ijLogWidthsOk && textOk && tspOk
 }
 test "chatUiIntegration (W3.1/W3.2/W3.6): Crew call panel, Log > Chats Earth thread, advisor face card, 48-160 cols & Tern TSP" { checkChatUiIntegration() }
 
