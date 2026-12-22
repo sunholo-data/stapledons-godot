@@ -1,0 +1,299 @@
+module stapledons/sim/loop/chat_test
+
+-- Handover Roadmap W3.1 & W3.2 strict-VM named checks (D-185, D-220, D-236, D-237, D-68, D-7):
+--   - Talk actions (`talk.<crewId>`), zero clock movement, zero morale/trust side-effect.
+--   - D-220 OCEAN -> MindBase parity against life.founders() and society.mindBaseFromOcean().
+--   - View-only reply prompt containing personality, mood, trust, calm, department state,
+--     recent events, thread history, and the knowledge rule ("may be wrong in character").
+--   - Archived fallback lines chosen by mood & topic (digit-free, fourth-wall-free, valid markers).
+--   - D-7 live reply validation (accepts clean reply, rejects digits / fourth-wall / truth secrets)
+--     and JSON encode/decode round-trip.
+--   - Twin-truth invariance: different hidden truths with identical View produce byte-identical
+--     talk prompts, replies, threads, call panels, and ChatsLogViews.
+--   - Read-only light-delayed Earth thread: reachesEarthYear = tEmit + distLy,
+--     earliestReplyYear = tEmit + 2 * distLy, answer pairing, no future reply leak.
+--   - Pure CallPanelView and ChatsLogView share the exact same thread data.
+
+import stapledons/sim/loop/types (View, Event, VoiceReply, defaultSetup, canonSetup)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/truth (secretPhrases)
+import stapledons/sim/loop/life (founders)
+import stapledons/sim/loop/society (mindBaseFromOcean as refMindBase)
+import stapledons/sim/loop/voice (hasDigit)
+import stapledons/sim/markers (parseLine)
+import stapledons/sim/loop/chat (
+  talkActionPrefix, talkMovesMoraleOrTrust, earthThreadReadOnly,
+  validTopics, talkKeyFor, isTalkKey, crewIdOfTalkKey,
+  OceanMix, oceanMixOf, MindBase, mindBaseFromOcean,
+  trustBandOf, moodFaceOf,
+  ChatTurn, CrewThread, EarthSentTx, ChatState, emptyChatState, threadFor, recordEarthSent,
+  departmentStateOf, talkActions, talkActionFor,
+  archivedCrewLines, crewReplyAsk, formatCrewPrompt,
+  TalkOutcome, stepTalk, encodeTalkReply, decodeTalkReply, encodeTalkTurn,
+  earthDelayOf, buildEarthThread,
+  CallPanelView, buildCallPanel, ChatsLogView, buildChatsLog
+)
+import std/list (map, filter, foldl, length, all, any, nthOr)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import std/string (join, contains, toLower)
+
+pure func verdict(rs: [(string, bool)]) -> string =
+  join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs)
+    ++ [if all(\r. match r { (_, ok) => ok }, rs) then "chat-ok" else "chat-FAIL"])
+
+pure func fourthWallFree(text: string) -> bool = {
+  let lo = toLower(text);
+  not contains(lo, "director") && not contains(lo, "orchestrator")
+    && not contains(lo, "language model") && not contains(lo, "system prompt")
+    && not contains(lo, "player") && not contains(lo, "game ")
+}
+
+pure func hasField(fields: [{ name: string, value: string }], name: string) -> bool =
+  any(\f. f.name == name, fields)
+
+pure func fieldVal(fields: [{ name: string, value: string }], name: string) -> string =
+  foldl(\acc f. if f.name == name then f.value else acc, "", fields)
+
+-- ------------------------------------------------------------------ 1. OCEAN -> D-220 parity
+
+pure func checkOceanAndD220Parity() -> bool = {
+  let fs = founders();
+  all(\c. {
+    let m = oceanMixOf(c.department);
+    let mixOk = [m.o, m.c, m.e, m.a, m.n] == c.mix;
+    let b = mindBaseFromOcean(m);
+    let r = refMindBase(m.o, m.c, m.e, m.a, m.n);
+    mixOk && b.boldness == r.boldness
+      && b.horizon == r.horizon
+      && b.curiosity == r.curiosity
+      && b.strangerTrust == r.strangerTrust
+      && b.cohesion == r.cohesion
+  }, fs) && length(fs) > 0
+}
+
+-- ------------------------------------------------------------------ 2. Talk actions, zero clock, zero morale/trust move
+
+pure func checkTalkZeroClockAndMorale(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  let beforeClocks = show(v.clocks);
+  let beforeCrew = show(v.crew);
+  let acts = talkActions(v);
+  let allTalk = length(acts) == length(v.crew.faces)
+    && length(acts) > 0
+    && all(\a. a.kind == "talk" && isTalkKey(a.key) && a.cost.shipYears == 0.0 && a.cost.earthYears == 0.0 && a.cost.massKg == 0.0, acts);
+  let keysOk = crewIdOfTalkKey("talk.pilot") == Some("pilot")
+    && crewIdOfTalkKey("talk.") == None
+    && crewIdOfTalkKey("wait") == None;
+  let stepRes = stepTalk(v, emptyChatState(), "talk.pilot", "course", "Are we moving fast enough?", None, [], 1);
+  let stepOk = match stepRes {
+    Err(_) => false,
+    Ok(out) => {
+      let evsMatchClock = all(\e. e.shipYears == v.clocks.shipYears && e.earthYears == v.clocks.earthYears && e.captainAge == v.clocks.captainAge && e.newestLightYears == v.clocks.newestLightYears && not e.needsDecision, out.events);
+      let afterClocks = show(v.clocks);
+      let afterCrew = show(v.crew);
+      not talkMovesMoraleOrTrust()
+        && not out.clocksMoved
+        && not out.moraleOrTrustMoved
+        && beforeClocks == afterClocks
+        && beforeCrew == afterCrew
+        && evsMatchClock
+        && length(out.events) == 2
+        && out.turn.shipYears == v.clocks.shipYears
+        && out.turn.earthYears == v.clocks.earthYears
+        && out.turn.via == "offline"
+        && not out.turn.damaged
+        && (match threadFor(out.chat, "pilot") { Some(th) => length(th.turns) == 1, None => false })
+    }
+  };
+  let refuseEnded = match stepTalk({ v | phase: "ended" }, emptyChatState(), "talk.pilot", "status", "hi", None, [], 2) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let refuseMissing = match stepTalk(v, emptyChatState(), "talk.nobody", "status", "hi", None, [], 3) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let refuseNoCrew = match stepTalk(observe(newGame(seed, { defaultSetup() | life: false })), emptyChatState(), "talk.pilot", "status", "hi", None, [], 4) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  allTalk && keysOk && stepOk && refuseEnded && refuseMissing && refuseNoCrew
+}
+
+-- ------------------------------------------------------------------ 3. View-only prompt & archived fallback by mood & topic
+
+pure func checkPromptAndArchivedLines(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  let r1 = stepTalk(v, emptyChatState(), "talk.engineer", "course", "How is the drive reserve?", None, [], 1);
+  let historyOk = match r1 {
+    Err(_) => false,
+    Ok(o1) => match crewReplyAsk(v, o1.chat, "engineer", "morale", "How is engineering holding up?", 2) {
+      None => false,
+      Some(ask) => {
+        let prompt = formatCrewPrompt(ask);
+        let ctx = ask.context;
+        let hasAll = all(\k. hasField(ctx, k), [
+          "name", "role", "department", "ocean", "mind_base_d220",
+          "mood", "trust", "ship_calm", "dept_calm", "department_state",
+          "recent_events", "thread_history", "knowledge_rule"
+        ]);
+        let hasPrior = contains(fieldVal(ctx, "thread_history"), "How is the drive reserve?");
+        let hasRule = contains(toLower(fieldVal(ctx, "knowledge_rule")), "wrong in character");
+        hasAll && hasPrior && hasRule && contains(prompt, "How is engineering holding up?")
+          && contains(prompt, "mind_base_d220:")
+      }
+    }
+  };
+  let moods = ["happy", "neutral", "worried", "sad", "angry"];
+  let topics = validTopics();
+  let linesOk = all(\m. all(\tp. {
+    let ls = archivedCrewLines("pilot", m, tp);
+    length(ls) >= 2 && all(\ln. not hasDigit(ln) && fourthWallFree(ln) && (match parseLine(ln) { Ok(_) => true, Err(_) => false }), ls)
+  }, topics), moods);
+  let distinctMoodLines = archivedCrewLines("pilot", "happy", "course") != archivedCrewLines("pilot", "angry", "course");
+  let distinctTopicLines = archivedCrewLines("pilot", "neutral", "earth") != archivedCrewLines("pilot", "neutral", "mystery");
+  let distinctFaces = moodFaceOf("happy") != moodFaceOf("worried")
+    && moodFaceOf("worried") != moodFaceOf("sad")
+    && moodFaceOf("sad") != moodFaceOf("angry")
+    && moodFaceOf("angry") != moodFaceOf("neutral");
+  historyOk && linesOk && distinctMoodLines && distinctTopicLines && distinctFaces
+}
+
+-- ------------------------------------------------------------------ 4. D-7 live reply validation & codec
+
+pure func checkD7LiveReplyAndCodec(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  let good = Some({ text: "{neutral} The hull seals read steady, Captain, though our light stays old.", via: "live-stub" });
+  let resGood = stepTalk(v, emptyChatState(), "talk.medic", "status", "Report?", good, [], 1);
+  let goodOk = match resGood {
+    Err(_) => false,
+    Ok(o) => {
+      let enc = encodeTalkReply("talk.medic", "status", o.spoken);
+      let dec = decodeTalkReply(enc);
+      let turnJson = encodeTalkTurn(o.turn);
+      o.spoken.via == "live-stub" && not o.spoken.damaged
+        && contains(o.spoken.text, "hull seals")
+        && contains(turnJson, "\"speaker\":\"medic\"")
+        && (match dec { Some((k, tp, vr)) => k == "talk.medic" && tp == "status" && vr.via == "live-stub", None => false })
+    }
+  };
+  let digitRes = stepTalk(v, emptyChatState(), "talk.medic", "status", "Report?", Some({ text: "{neutral} Only 42 days left.", via: "live-stub" }), [], 1);
+  let digitOk = match digitRes { Ok(o) => o.spoken.damaged && o.spoken.via == "offline" && not hasDigit(o.spoken.text), Err(_) => false };
+  let wallRes = stepTalk(v, emptyChatState(), "talk.medic", "status", "Report?", Some({ text: "{neutral} The director asked the player to wait.", via: "live-stub" }), [], 1);
+  let wallOk = match wallRes { Ok(o) => o.spoken.damaged && o.spoken.via == "offline" && fourthWallFree(o.spoken.text), Err(_) => false };
+  let secrets = secretPhrases(s.truth);
+  let secretOk = match secrets {
+    sec :: _ => match stepTalk(v, emptyChatState(), "talk.medic", "status", "Report?", Some({ text: "{neutral} I saw ${sec}.", via: "live-stub" }), secrets, 1) {
+      Ok(o) => o.spoken.damaged && o.spoken.via == "offline",
+      Err(_) => false
+    },
+    [] => true
+  };
+  goodOk && digitOk && wallOk && secretOk
+}
+
+-- ------------------------------------------------------------------ 5. Twin-truth invariance
+
+pure func checkTalkTwinTruth(seed: int) -> bool = {
+  let s1 = newGame(seed, { canonSetup("standard") | life: true });
+  let s2 = { s1 | truth: (newGame(seed + 1000, { canonSetup("standard") | life: true })).truth };
+  let v1 = observe(s1);
+  let v2 = observe(s2);
+  let r1 = stepTalk(v1, emptyChatState(), "talk.analyst", "mystery", "What do you hear?", None, [], 5);
+  let r2 = stepTalk(v2, emptyChatState(), "talk.analyst", "mystery", "What do you hear?", None, [], 5);
+  match (r1, r2) {
+    (Ok(o1), Ok(o2)) =>
+      show(o1.ask) == show(o2.ask)
+        && show(o1.spoken) == show(o2.spoken)
+        && show(o1.turn) == show(o2.turn)
+        && show(buildChatsLog(v1, o1.chat)) == show(buildChatsLog(v2, o2.chat)),
+    _ => false
+  }
+}
+
+-- ------------------------------------------------------------------ 6. W3.2 light-delayed Earth thread (read-only)
+
+pure func checkEarthThreadLightDelay(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v0 = observe(s);
+  let (reach, earliest) = earthDelayOf(10.0, 4.3);
+  let mathOk = reach == 14.3 && earliest == 18.6;
+  let txInTransit = { id: "tx1", label: "Course note", body: "Passing Proxima", tEmit: 10.0, distLy: 4.3, fromName: "Sol" };
+  let txAnswered = { id: "tx2", label: "Departure ping", body: "Leaving orbit", tEmit: 2.0, distLy: 4.0, fromName: "Sol" };
+  let cs = recordEarthSent(recordEarthSent(emptyChatState(), txAnswered), txInTransit);
+  let evReply = {
+    shipYears: 4.0, earthYears: 10.5, captainAge: 34.0, newestLightYears: 6.5,
+    sentYears: Some(6.0), kind: "reply", title: "Earth answers", text: "Course received.", needsDecision: false
+  };
+  let evFutureReply = {
+    shipYears: 12.0, earthYears: 30.0, captainAge: 42.0, newestLightYears: 25.7,
+    sentYears: Some(14.3), kind: "reply", title: "Future reply", text: "Should stay hidden.", needsDecision: false
+  };
+  let v = {
+    v0 |
+    clocks: { v0.clocks | earthYears: 12.0, newestLightYears: 7.7 },
+    ship: { v0.ship | distanceFromSolLy: 4.3 },
+    recent: [evReply, evFutureReply]
+  };
+  let et = buildEarthThread(v, cs);
+  let m1 = nthOr(et.messages, 0, { id: "", label: "", body: "", tEmit: 0.0, distLy: 0.0, reachesEarthYear: 0.0, earliestReplyYear: 0.0, reachedEarth: false, replyPossibleNow: false, status: "", answer: None });
+  let m2 = nthOr(et.messages, 1, { id: "", label: "", body: "", tEmit: 0.0, distLy: 0.0, reachesEarthYear: 0.0, earliestReplyYear: 0.0, reachedEarth: false, replyPossibleNow: false, status: "", answer: None });
+  let m1Ok = m1.id == "tx2" && m1.reachesEarthYear == 6.0 && m1.earliestReplyYear == 10.0
+    && m1.reachedEarth && m1.replyPossibleNow && m1.status == "answered"
+    && (match m1.answer { Some(a) => a.text == "Course received.", None => false });
+  let m2Ok = m2.id == "tx1" && m2.reachesEarthYear == 14.3 && m2.earliestReplyYear == 18.6
+    && not m2.reachedEarth && not m2.replyPossibleNow && m2.status == "in_transit_to_earth"
+    && (match m2.answer { None => true, Some(_) => false });
+  mathOk && earthThreadReadOnly() && et.readOnly && length(et.orphanReplies) == 0 && m1Ok && m2Ok
+}
+
+-- ------------------------------------------------------------------ 7. CallPanelView & ChatsLogView shared thread
+
+pure func checkCallPanelAndChatsLog(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  match stepTalk(v, emptyChatState(), "talk.counselor", "morale", "Any word from habitation?", None, [], 3) {
+    Err(_) => false,
+    Ok(out) => {
+      let cpOpt = buildCallPanel(v, out.chat, "counselor");
+      let log = buildChatsLog(v, out.chat);
+      match cpOpt {
+        None => false,
+        Some(cp) => {
+          let matching = filter(\p. p.crewId == "counselor", log.crewThreads);
+          let same = match matching { [p] => show(p) == show(cp), _ => false };
+          let earthPreviewFirst = match log.previews { p :: _ => p.id == "earth" && p.readOnly, [] => false };
+          same && earthPreviewFirst && log.readOnlyEarth && log.totalTurns == 1
+            && cp.talkKey == "talk.counselor" && not cp.movesMoraleOrTrust
+            && length(cp.turns) == 1 && cp.available
+        }
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ entries
+
+export pure func chatVm(_u: int) -> string =
+  verdict([
+    ("oceanD220Parity", checkOceanAndD220Parity()),
+    ("talkZeroClockAndMorale", checkTalkZeroClockAndMorale(7)),
+    ("promptAndArchivedLines", checkPromptAndArchivedLines(7)),
+    ("d7LiveReplyAndCodec", checkD7LiveReplyAndCodec(7)),
+    ("talkTwinTruth", checkTalkTwinTruth(7)),
+    ("earthThreadLightDelay", checkEarthThreadLightDelay(7)),
+    ("callPanelAndChatsLog", checkCallPanelAndChatsLog(7))
+  ])
+
+test "oceanD220Parity (W3.1/D-220): oceanMixOf and mindBaseFromOcean match life.founders and society" { checkOceanAndD220Parity() }
+test "talkZeroClockAndMorale (W3.1): talk moves no clock, touches no morale/trust, refuses invalid states" { checkTalkZeroClockAndMorale(7) }
+test "promptAndArchivedLines (W3.1): View-only prompt completeness and digit-free mood/topic fallbacks" { checkPromptAndArchivedLines(7) }
+test "d7LiveReplyAndCodec (W3.1/D-7): validates live replies, rejects digits/fourth-wall/secrets, JSON round-trip" { checkD7LiveReplyAndCodec(7) }
+test "talkTwinTruth (W3.1/D-68): twin truths yield identical prompts, replies, and ChatsLogView" { checkTalkTwinTruth(7) }
+test "earthThreadLightDelay (W3.2): tEmit+distLy, tEmit+2*distLy, read-only, no future reply leak" { checkEarthThreadLightDelay(7) }
+test "callPanelAndChatsLog (W3.1): Crew call panel and Log > Chats share the exact same thread" { checkCallPanelAndChatsLog(7) }

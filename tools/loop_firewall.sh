@@ -206,6 +206,13 @@ for f in sim/loop/world_card.ail sim/loop/world_card_svg.ail; do
   [ -f "$f" ] || { echo "loop-firewall: FAIL $f is missing"; fail=1; }
   r15 "$f" || fail=1
 done
+# W3.1/W3.2/W3.6 (D-68, D-238): chat.ail and interject.ail read only the View + voice codec.
+r9_voice() { bad=$(game_imports "$1" | grep -vEx 'types|voice'); [ -z "$bad" ] || { echo "$1: module imports game modules beyond types|voice (R9_voice): $bad"; return 1; }; return 0; }
+for vf in sim/loop/chat.ail sim/loop/interject.ail; do
+  [ -f "$vf" ] || { echo "loop-firewall: FAIL $vf is missing"; fail=1; }
+  client "$vf" || fail=1
+  r9_voice "$vf" || fail=1
+done
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 r12_types sim/loop/types.ail || fail=1
 r13_types sim/loop/types.ail || fail=1
@@ -277,6 +284,18 @@ control "counsel.ail importing the kernel's state" r9 "$scratch/firewall-counsel
 control "counsel.ail importing the ship's knowledge instead of the View" r9 "$scratch/firewall-counsel-knowledge.ail"
 { cat "$counsel"; printf '%s\n' '  let w = s.truth'; } > "$scratch/firewall-counsel-named.ail"
 control "counsel.ail naming the truth" r2 "$scratch/firewall-counsel-named.ail"
+{ cat sim/loop/chat.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-chat-truth.ail"
+control "chat.ail importing the truth" r1 "$scratch/firewall-chat-truth.ail"
+{ cat sim/loop/chat.ail; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-chat-state.ail"
+control "chat.ail importing the kernel's state" r9_voice "$scratch/firewall-chat-state.ail"
+{ cat sim/loop/chat.ail; printf '%s\n' 'import ./society (MindBase)'; } > "$scratch/firewall-chat-society.ail"
+control "chat.ail importing society" r12 "$scratch/firewall-chat-society.ail"
+{ cat sim/loop/interject.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-interject-truth.ail"
+control "interject.ail importing the truth" r1 "$scratch/firewall-interject-truth.ail"
+{ cat sim/loop/interject.ail; printf '%s\n' 'import stapledons/sim/loop/knowledge (galaxyOf)'; } > "$scratch/firewall-interject-knowledge.ail"
+control "interject.ail importing knowledge" r9_voice "$scratch/firewall-interject-knowledge.ail"
+{ cat sim/loop/interject.ail; printf '%s\n' 'import ./society (MindBase)'; } > "$scratch/firewall-interject-society.ail"
+control "interject.ail importing society" r12 "$scratch/firewall-interject-society.ail"
 { cat "$catalogue"; printf '%s\n' 'import stapledons/sim/cells (cellFullLeaf)'; } > "$scratch/firewall-catalogue-cells.ail"
 control "catalogue.ail importing cells" r10 "$scratch/firewall-catalogue-cells.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let r = cellStarLookup(s.seed, p, h, 3000.0)'; } > "$scratch/firewall-view-cells.ail"

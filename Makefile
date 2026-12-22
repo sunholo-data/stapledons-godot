@@ -1646,4 +1646,5 @@ include mk/loop-society.mk
 include mk/loop-landing.mk
 include mk/loop-tech.mk
 include mk/loop-interject.mk
+include mk/loop-chat.mk
 include mk/companion.mk
