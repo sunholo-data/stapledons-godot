@@ -1,0 +1,286 @@
+module stapledons/sim/loop/mind_test
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM1/AM2 checks (design_docs/planned/r3/loop-alien-temperament.md §7.1,
+-- §8.3; D-220, D-221): strict-VM tests checking EVERY AT check value against
+-- tools/alien_temperament_oracle.py, bit-for-bit parity with sim/loop/society.ail, determinism,
+-- and zero evaluator fallbacks.
+--
+-- Usage:
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry mindVm --args-json 0 sim/loop/mind_test.ail
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry mindOracleDump --args-json 0 sim/loop/mind_test.ail
+--   make loop-mind-test
+
+import stapledons/sim/loop/mind (
+  MindBase, SignalPolicy, PBeacon, PLeak, PHush, SignalOutcome, OBeacon, OLeak, OHush, OQuiet,
+  ResponseKind, RReachOut, RHide, RHideAndWarn, RStrike, RLure, RWatch,
+  EarthFactionBase,
+  ppmScale, betaNum, betaDen, beaconThresholdPpm, hushThresholdPpm,
+  neutralMindBase, mindBaseFromOcean, earthFactionBases,
+  halfLifeYearsMilli, halfLifeDaysOf, consensusLagMilli, residualLeakPpm,
+  susceptibilityOf, quorumOf, fearMultiplierOf, contactOpennessPpm, kinshipPpm,
+  withDarknessOffset, discountPpm, contactAppetitePpm, contactAppetiteAtPpm,
+  policyOf, signalOutcomeOf, beaconBuildAgeMilli, hushAgeMilli, isQuietHush,
+  leakFactorAtAgeMilli, beaconActiveAtAgeMilli, responseAt, advisorStancePpm
+)
+import stapledons/sim/loop/mind_truth (
+  mindDomain, darknessDomain, darkForestDarknessPpm,
+  seedAlienBase, drawGalaxyDarknessPpm, mindBaseWithDarkness,
+  WorldMindTruth, worldMindTruthOf, worldMindTruthForUniverse,
+  worldLeakFactorAtAge, worldBeaconActiveAtAge,
+  OutcomeCounts, countOutcomesOverWorlds
+)
+import stapledons/sim/loop/society (
+  MindBase as SocMindBase,
+  mindBaseFromOcean as socMindBaseFromOcean,
+  seedWorldBase as socSeedWorldBase,
+  halfLifeYearsMilli as socHalfLifeYearsMilli,
+  halfLifeDaysOf as socHalfLifeDaysOf,
+  susceptibilityOf as socSusceptibilityOf,
+  quorumOf as socQuorumOf,
+  fearMultiplierOf as socFearMultiplierOf,
+  kinshipPpm as socKinshipPpm,
+  earthFactions as socEarthFactions
+)
+import std/list (length, all)
+import std/string (join)
+
+pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
+pure func near(a: int, b: int, tol: int) -> bool = absInt(a - b) <= tol
+
+pure func nthFacBase(xs: [EarthFactionBase], idx: int) -> MindBase = match xs {
+  [] => neutralMindBase(),
+  h :: t => if idx == 0 then h.base else nthFacBase(t, idx - 1)
+}
+
+pure func sameMindAsSoc(a: MindBase, b: SocMindBase) -> bool =
+  a.boldness == b.boldness
+    && a.horizon == b.horizon
+    && a.curiosity == b.curiosity
+    && a.strangerTrust == b.strangerTrust
+    && a.cohesion == b.cohesion
+
+pure func baseFmt(b: MindBase) -> string =
+  "${show(b.boldness)},${show(b.horizon)},${show(b.curiosity)},${show(b.strangerTrust)},${show(b.cohesion)}"
+
+-- AT-1..AT-9: beta, half-life LUT, hyperbolic discounts, contact appetite & policies
+pure func checkAt1ToAt9() -> bool =
+  let open = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  let wary = { boldness: 200000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let shortH = { boldness: 500000, horizon: 100000, curiosity: 500000, strangerTrust: 500000, cohesion: 500000 } in
+  let boldWary = { boldness: 900000, horizon: 900000, curiosity: 500000, strangerTrust: 200000, cohesion: 500000 } in
+  let mid = neutralMindBase() in
+  betaNum() == 11 && betaDen() == 14
+    && beaconThresholdPpm() == 40129 && hushThresholdPpm() == 40129
+    && halfLifeYearsMilli(50000) == 12589
+    && halfLifeYearsMilli(500000) == 100000
+    && halfLifeYearsMilli(950000) == 794328
+    && discountPpm(500000, 1000) == 90909
+    && discountPpm(500000, 5500) == 17857
+    && discountPpm(50000, 1000) == 12432
+    && discountPpm(950000, 1000) == 442688
+    && contactAppetitePpm(open) == 225628 && policyOf(open) == PBeacon
+    && contactAppetitePpm(wary) == 0 - 225618 && policyOf(wary) == PHush
+    && contactAppetitePpm(shortH) == 191 && policyOf(shortH) == PLeak
+    && contactAppetitePpm(boldWary) == 0 - 68400 && policyOf(boldWary) == PHush
+    && contactAppetitePpm(mid) == 0 && policyOf(mid) == PLeak
+
+-- AT-13, AT-14 & signalling/hush/beacon age helpers
+pure func checkHushAndResidual() -> bool =
+  let b1 = { neutralMindBase() | cohesion: 50000, horizon: 950000 } in
+  let b2 = { neutralMindBase() | cohesion: 500000, horizon: 500000 } in
+  let b3 = { neutralMindBase() | cohesion: 950000, horizon: 50000 } in
+  let b4 = { neutralMindBase() | cohesion: 500000, horizon: 900000 } in
+  let hushWorld = { boldness: 200000, horizon: 950000, curiosity: 500000, strangerTrust: 100000, cohesion: 50000 } in
+  let beaconWorld = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  hushAgeMilli(b1) == 8526
+    && hushAgeMilli(b2) == 56623
+    && hushAgeMilli(b3) == 213459
+    && hushAgeMilli(b4) == 36623
+    && residualLeakPpm(50000) == 79433
+    && residualLeakPpm(500000) == 10000
+    && residualLeakPpm(950000) == 1259
+    && isQuietHush(hushWorld) && signalOutcomeOf(hushWorld) == OQuiet
+    && leakFactorAtAgeMilli(hushWorld, 8525) == 1000000
+    && leakFactorAtAgeMilli(hushWorld, 8526) == 79433
+    && not beaconActiveAtAgeMilli(beaconWorld, 81622)
+    && beaconActiveAtAgeMilli(beaconWorld, 81623)
+
+-- AT-16: OCEAN map, Earth 4 factions, 8 departments in [0.43, 0.66], stances
+pure func checkOceanAndEarth() -> bool =
+  let ef = earthFactionBases() in
+  let neut = mindBaseFromOcean(50, 50, 50, 50, 50) in
+  let arch = mindBaseFromOcean(85, 80, 30, 55, 40) in
+  let anx = mindBaseFromOcean(50, 50, 50, 50, 90) in
+  let ext = mindBaseFromOcean(100, 0, 100, 0, 0) in
+  let inDeptRange = \mb.
+    let ok = \v. v >= 430000 && v <= 660000 in
+    ok(mb.boldness) && ok(mb.horizon) && ok(mb.curiosity) && ok(mb.strangerTrust) && ok(mb.cohesion)
+  in
+  let deptOceans = [
+    mindBaseFromOcean(55, 80, 40, 50, 35),
+    mindBaseFromOcean(60, 70, 50, 70, 40),
+    mindBaseFromOcean(60, 75, 55, 80, 40),
+    mindBaseFromOcean(70, 70, 65, 50, 35),
+    mindBaseFromOcean(85, 80, 30, 55, 40),
+    mindBaseFromOcean(65, 60, 70, 80, 45),
+    mindBaseFromOcean(45, 75, 45, 55, 45),
+    mindBaseFromOcean(60, 60, 60, 70, 40)
+  ] in
+  length(ef) == 4
+    && neut == neutralMindBase()
+    && arch == { boldness: 527500, horizon: 580000, curiosity: 615000, strangerTrust: 595000, cohesion: 567500 }
+    && anx == { boldness: 448000, horizon: 480000, curiosity: 500000, strangerTrust: 400000, cohesion: 420000 }
+    && ext == { boldness: 950000, horizon: 500000, curiosity: 900000, strangerTrust: 700000, cohesion: 250000 }
+    && nthFacBase(ef, 0) == { boldness: 482500, horizon: 542500, curiosity: 550000, strangerTrust: 562500, cohesion: 575000 }
+    && nthFacBase(ef, 1) == { boldness: 638500, horizon: 515000, curiosity: 685000, strangerTrust: 580000, cohesion: 422500 }
+    && nthFacBase(ef, 2) == { boldness: 456500, horizon: 510000, curiosity: 410000, strangerTrust: 467500, cohesion: 570000 }
+    && nthFacBase(ef, 3) == { boldness: 572500, horizon: 537500, curiosity: 665000, strangerTrust: 670000, cohesion: 527500 }
+    && all(inDeptRange, deptOceans)
+    && contactAppetitePpm(anx) == 0 - 7510
+    && contactAppetitePpm(arch) == 16213
+    && advisorStancePpm(anx, 0, 0) == 0 - 7510
+    && advisorStancePpm(arch, 0, 0) == 16213
+
+-- Bit-for-bit parity with sim/loop/society.ail (MindBase, OCEAN, alien draws, LUT, readers)
+pure func checkSocietyParity() -> bool =
+  let testWorlds = ["tau_ceti", "alpha_cen_a", "eps_eridani", "sol", "w_0"] in
+  let drawsOk = all(\w. sameMindAsSoc(seedAlienBase(42, w), socSeedWorldBase(42, w)), testWorlds) in
+  let sEf = socEarthFactions() in
+  let mEf = earthFactionBases() in
+  let earthOk = match (sEf, mEf) {
+    (s0 :: s1 :: s2 :: s3 :: [], m0 :: m1 :: m2 :: m3 :: []) =>
+      sameMindAsSoc(m0.base, s0.traits)
+        && sameMindAsSoc(m1.base, s1.traits)
+        && sameMindAsSoc(m2.base, s2.traits)
+        && sameMindAsSoc(m3.base, s3.traits),
+    _ => false
+  } in
+  let o1 = mindBaseFromOcean(85, 80, 30, 55, 40) in
+  let so1 = socMindBaseFromOcean(85, 80, 30, 55, 40) in
+  let o2 = mindBaseFromOcean(35, 65, 45, 40, 35) in
+  let so2 = socMindBaseFromOcean(35, 65, 45, 40, 35) in
+  mindDomain() == 1835626084
+    && drawsOk && earthOk
+    && sameMindAsSoc(o1, so1)
+    && sameMindAsSoc(o2, so2)
+    && halfLifeYearsMilli(50000) == socHalfLifeYearsMilli(50000)
+    && halfLifeYearsMilli(312345) == socHalfLifeYearsMilli(312345)
+    && halfLifeYearsMilli(950000) == socHalfLifeYearsMilli(950000)
+    && halfLifeDaysOf(500000) == socHalfLifeDaysOf(500000)
+    && susceptibilityOf(o1) == socSusceptibilityOf(so1)
+    && quorumOf(o1) == socQuorumOf(so1)
+    && fearMultiplierOf(o1) == socFearMultiplierOf(so1)
+    && kinshipPpm(o1, o2) == socKinshipPpm(so1, so2)
+    && contactOpennessPpm(o1) == o1.strangerTrust
+
+-- Responses (§4.3) and darkness offsets (D-221 A1)
+pure func checkResponsesAndDarkness() -> bool =
+  let striker = { boldness: 800000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let lurer = { boldness: 650000, horizon: 900000, curiosity: 500000, strangerTrust: 200000, cohesion: 500000 } in
+  let hider = { boldness: 200000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let open = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  let d0 = drawGalaxyDarknessPpm(7, 0) in
+  let d1 = drawGalaxyDarknessPpm(7, 1) in
+  let d0Again = drawGalaxyDarknessPpm(7, 0) in
+  let wNeutral = worldMindTruthOf(42, "tau_ceti", 0) in
+  let wDark = worldMindTruthOf(42, "tau_ceti", darkForestDarknessPpm()) in
+  let wUni = worldMindTruthForUniverse(7, 0, "tau_ceti") in
+  let clampedDark = withDarknessOffset(hider, 0 - 350000) in
+  responseAt(striker, 500, false, true) == RStrike
+    && responseAt(striker, 500, false, false) == RLure
+    && responseAt(lurer, 500, true, true) == RLure
+    && responseAt(hider, 50, true, true) == RHideAndWarn
+    && responseAt(hider, 50, false, true) == RHide
+    && responseAt(open, 500, false, false) == RReachOut
+    && responseAt(neutralMindBase(), 500, false, false) == RWatch
+    && d0 >= 0 - 350000 && d0 <= 350000
+    && d1 >= 0 - 350000 && d1 <= 350000
+    && d0 == d0Again
+    && wNeutral.rawBase == wDark.rawBase
+    && wDark.effectiveBase.strangerTrust <= wNeutral.effectiveBase.strangerTrust
+    && clampedDark.strangerTrust == 50000
+    && wUni == worldMindTruthOf(7, "tau_ceti", d0)
+    && worldLeakFactorAtAge(wNeutral, 0) == 1000000
+    && (wNeutral.policy != PBeacon || worldBeaconActiveAtAge(wNeutral, wNeutral.beaconBuildAgeMilli))
+
+-- AT-15: 10^5 keyed draws (domain "mind" 0x6d696e64), beacon share in 0.100 +/- 0.003
+pure func checkAt15() -> bool =
+  let c = countOutcomesOverWorlds(7, 100000, 0) in
+  c.beaconsCount + c.leaksCount + c.hushesCount == 100000
+    && c.beaconsCount >= 9700 && c.beaconsCount <= 10300
+    && c.quietsCount > 0 && c.quietsCount <= c.hushesCount
+
+-- ------------------------------------------------------------------ AILANG test blocks
+
+test "AM1 AT-1..AT-9 contact appetite and LUT discounts" { assert(checkAt1ToAt9()) }
+test "AM1 AT-13..AT-14 hush age and residual leak factor" { assert(checkHushAndResidual()) }
+test "AM1 AT-16 OCEAN map, Earth factions, departments, stances" { assert(checkOceanAndEarth()) }
+test "AM1/AM2 bit-for-bit parity with sim/loop/society.ail" { assert(checkSocietyParity()) }
+test "AM2 responses, galaxy darkness draws, and WorldMindTruth" { assert(checkResponsesAndDarkness()) }
+test "AM2 AT-15 100,000 keyed alien draws" { assert(checkAt15()) }
+
+-- ------------------------------------------------------------------ strict-VM gate & oracle dump
+
+pure func checkLines(pairs: [(string, bool)]) -> [string] = match pairs {
+  [] => [],
+  (name, ok) :: rest => (if ok then "${name} ok" else "${name} FAIL") :: checkLines(rest)
+}
+
+export pure func mindVm(_: int) -> string =
+  let checks = [
+    ("at1ToAt9", checkAt1ToAt9()),
+    ("hushAndResidual", checkHushAndResidual()),
+    ("oceanAndEarth", checkOceanAndEarth()),
+    ("societyParity", checkSocietyParity()),
+    ("responsesAndDarkness", checkResponsesAndDarkness()),
+    ("at15Keyed100k", checkAt15())
+  ] in
+  let allOk = all(\p. match p { (_, ok) => ok }, checks) in
+  let verdict = if allOk then "mind-ok" else "mind-FAIL" in
+  join("\n", checkLines(checks) ++ [verdict])
+
+export pure func mindOracleDump(_: int) -> string =
+  let open = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  let wary = { boldness: 200000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let shortH = { boldness: 500000, horizon: 100000, curiosity: 500000, strangerTrust: 500000, cohesion: 500000 } in
+  let boldWary = { boldness: 900000, horizon: 900000, curiosity: 500000, strangerTrust: 200000, cohesion: 500000 } in
+  let ef = earthFactionBases() in
+  let arch = mindBaseFromOcean(85, 80, 30, 55, 40) in
+  let anx = mindBaseFromOcean(50, 50, 50, 50, 90) in
+  let c15 = countOutcomesOverWorlds(7, 100000, 0) in
+  join("\n", [
+    "c_int_pin=${show(beaconThresholdPpm())}",
+    "h_05=${show(halfLifeYearsMilli(50000))}",
+    "h_50=${show(halfLifeYearsMilli(500000))}",
+    "h_95=${show(halfLifeYearsMilli(950000))}",
+    "d_50_1000=${show(discountPpm(500000, 1000))}",
+    "d_50_5500=${show(discountPpm(500000, 5500))}",
+    "d_05_1000=${show(discountPpm(50000, 1000))}",
+    "d_95_1000=${show(discountPpm(950000, 1000))}",
+    "at5_s=${show(contactAppetitePpm(open))}",
+    "at6_s=${show(contactAppetitePpm(wary))}",
+    "at7_s=${show(contactAppetitePpm(shortH))}",
+    "at8_s=${show(contactAppetitePpm(boldWary))}",
+    "at9_s=${show(contactAppetitePpm(neutralMindBase()))}",
+    "ahush_1=${show(hushAgeMilli({ neutralMindBase() | cohesion: 50000, horizon: 950000 }))}",
+    "ahush_2=${show(hushAgeMilli({ neutralMindBase() | cohesion: 500000, horizon: 500000 }))}",
+    "ahush_3=${show(hushAgeMilli({ neutralMindBase() | cohesion: 950000, horizon: 50000 }))}",
+    "ahush_4=${show(hushAgeMilli({ neutralMindBase() | cohesion: 500000, horizon: 900000 }))}",
+    "res_05=${show(residualLeakPpm(50000))}",
+    "res_50=${show(residualLeakPpm(500000))}",
+    "res_95=${show(residualLeakPpm(950000))}",
+    "builders=${baseFmt(nthFacBase(ef, 0))}",
+    "leavers=${baseFmt(nthFacBase(ef, 1))}",
+    "doubters=${baseFmt(nthFacBase(ef, 2))}",
+    "listeners=${baseFmt(nthFacBase(ef, 3))}",
+    "archive=${baseFmt(arch)}",
+    "anxious=${baseFmt(anx)}",
+    "anxious_s=${show(contactAppetitePpm(anx))}",
+    "archive_s=${show(contactAppetitePpm(arch))}",
+    "alien_tau_ceti=${baseFmt(seedAlienBase(42, "tau_ceti"))}",
+    "alien_alpha_cen_a=${baseFmt(seedAlienBase(42, "alpha_cen_a"))}",
+    "alien_eps_eridani=${baseFmt(seedAlienBase(42, "eps_eridani"))}",
+    "dark_7_0=${show(drawGalaxyDarknessPpm(7, 0))}",
+    "dark_7_1=${show(drawGalaxyDarknessPpm(7, 1))}",
+    "at15_seed7=${show(c15.beaconsCount)},${show(c15.leaksCount)},${show(c15.hushesCount)},${show(c15.quietsCount)}"
+  ])

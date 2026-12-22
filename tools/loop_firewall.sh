@@ -63,6 +63,14 @@
 #   R15 (W2, D-235, D-68) world_card and world_card_svg read ONLY View fields and pure display/physics
 #      helpers: from the game they may import only types, picture, viewbank and world_card_svg (never
 #      catalogue, state, step, actions, view, truth, cells, society, landing or viewbank_geo).
+#   R16 (R3-LOOP-ALIEN-TEMPERAMENT AM2, D-68, D-221 A1, §7.2) mind_truth is truth: no client (the
+#      projection, every renderer, knowledge.ail, catalogue.ail, hunt.ail, counsel.ail) and not
+#      public mind.ail imports mind_truth by any path or names hidden alien-draw or galaxy-darkness
+#      symbols (seedAlienBase, drawGalaxyDarknessPpm, worldMindTruthOf, worldMindTruthForUniverse,
+#      WorldMindTruth, mindBaseWithDarkness, darknessDomain, darkForestDarknessPpm,
+#      worldLeakFactorAtAge, worldBeaconActiveAtAge, darknessDeltaPpm, galaxyDarkness, appetitePpm,
+#      alienBase), and types.ail declares no View field for appetite, hushAge, darknessDelta,
+#      galaxyDarkness, alienBase, WorldMindTruth or signalPolicy. Public mind.ail may import only std.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail and society.ail read histories.
 #
@@ -162,8 +170,20 @@ r14_types() {
   hits=$(code "$1" | grep -E "$re_geo_type") && { echo "$1: declares a hidden geo surface field on the client contract (R14): $hits"; return 1; }
   return 0
 }
+re_mindt_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?mind_truth[[:space:](]'
+re_mindt_name='(^|[^[:alnum:]_])(seedAlienBase|drawGalaxyDarknessPpm|worldMindTruthOf|worldMindTruthForUniverse|WorldMindTruth|mindBaseWithDarkness|darknessDomain|darkForestDarknessPpm|worldLeakFactorAtAge|worldBeaconActiveAtAge|darknessDeltaPpm|galaxyDarkness|appetitePpm|alienBase)([^[:alnum:]_]|$)'
+re_mindt_type='(^|[^[:alnum:]_])(appetite|appetitePpm|hushAge|hushAgeMilli|darknessDelta|darknessDeltaPpm|galaxyDarkness|alienBase|WorldMindTruth|signalPolicy)([[:space:]:]|$)'
+r16() {
+  hits=$(code "$1" | grep -E "$re_mindt_import") && { echo "$1: imports the mind_truth module (R16): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_mindt_name") && { echo "$1: names hidden alien-draw or galaxy-darkness truth symbols (R16): $hits"; return 1; }
+  return 0
+}
+r16_types() {
+  hits=$(code "$1" | grep -E "$re_mindt_type") && { echo "$1: declares a hidden alien-mind/darkness field on the client contract (R16): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r13 "$1" || rc=1; r14 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r13 "$1" || rc=1; r14 "$1" || rc=1; r16 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -217,6 +237,11 @@ if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "s
 r12_types sim/loop/types.ail || fail=1
 r13_types sim/loop/types.ail || fail=1
 r14_types sim/loop/types.ail || fail=1
+r16_types sim/loop/types.ail || fail=1
+mind_pub="sim/loop/mind.ail"
+[ -f "$mind_pub" ] || { echo "loop-firewall: FAIL $mind_pub is missing"; fail=1; }
+client "$mind_pub" || fail=1
+if grep -E '^import ' "$mind_pub" | grep -vE '^import std/'; then echo "$mind_pub imports beyond std (R16)"; fail=1; fi
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
@@ -369,8 +394,21 @@ control "world_card.ail importing truth (R1)" r1 "$scratch/firewall-wc-truth.ail
 control "world_card_svg.ail importing state (R15)" r15 "$scratch/firewall-wcsvg-state.ail"
 { cat sim/loop/world_card_svg.ail; printf '%s\n' 'import ./viewbank_geo (GeoSurface)'; } > "$scratch/firewall-wcsvg-geo.ail"
 control "world_card_svg.ail importing viewbank_geo (R14)" r14 "$scratch/firewall-wcsvg-geo.ail"
+control "absolute mind_truth import (R16)" r16 "$(c mindt-abs 'import stapledons/sim/loop/mind_truth (seedAlienBase)')"
+control "relative ./mind_truth import (R16)" r16 "$(c mindt-rel 'import ./mind_truth (drawGalaxyDarknessPpm)')"
+control "bare mind_truth import (R16)" r16 "$(c mindt-bare 'import mind_truth (WorldMindTruth)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let b = seedAlienBase(7, "tau_ceti")'; } > "$scratch/firewall-view-alien.ail"
+control "view.ail calling seedAlienBase (R16)" client "$scratch/firewall-view-alien.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let d = drawGalaxyDarknessPpm(7, 0)'; } > "$scratch/firewall-view-dark.ail"
+control "view.ail calling drawGalaxyDarknessPpm (R16)" client "$scratch/firewall-view-dark.ail"
+{ cat "$mind_pub"; printf '%s\n' 'import ./mind_truth (seedAlienBase)'; } > "$scratch/firewall-mind-mindt.ail"
+control "mind.ail importing mind_truth (R16)" r16 "$scratch/firewall-mind-mindt.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadMindView = { appetite: int }'; } > "$scratch/firewall-types-appetite.ail"
+control "types.ail declaring an appetite View field (R16)" r16_types "$scratch/firewall-types-appetite.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadMindView2 = { darknessDeltaPpm: int }'; } > "$scratch/firewall-types-dark.ail"
+control "types.ail declaring a darknessDeltaPpm View field (R16)" r16_types "$scratch/firewall-types-dark.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); mind_truth is truth and no client or mind.ail imports mind_truth or names hidden alien-draw/darkness symbols (R16); $n controls caught)"

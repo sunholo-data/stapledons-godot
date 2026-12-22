@@ -1,0 +1,127 @@
+module stapledons/sim/loop/mind_truth
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM2 (design_docs/planned/r3/loop-alien-temperament.md §1.3, §3.5,
+-- §7.2; D-68, D-221 A1): hidden alien MindBase draws, the hidden per-universe galaxy darkness
+-- parameter, and per-world signalling truth state.
+--
+-- THE FIREWALL (D-68). This module is a kernel TRUTH module alongside sim/loop/truth.ail and
+-- sim/loop/society.ail. No client (view.ail, screens, draw, tui, session, loop_play, knowledge,
+-- catalogue, hunt, counsel, tech, or mind.ail) may import it or expose alien draws or galaxy
+-- darkness before the chronicle reveal. tools/loop_firewall.sh (R15) enforces this with controls.
+--
+-- Keyed RNG parity: mindDomain() = 0x6d696e64 (1835626084) and seedAlienBase match
+-- sim/loop/society.ail seedWorldBase bit-for-bit.
+--
+-- Pure, total, strict-bytecode clean.
+
+import stapledons/sim/rng (keyed, idHash, top53)
+import stapledons/sim/loop/mind (
+  MindBase, SignalPolicy, SignalOutcome, OBeacon, OLeak, OHush, OQuiet,
+  withDarknessOffset, contactAppetitePpm, policyOfAppetite,
+  beaconBuildAgeMilli, hushAgeMilli, isQuietHush, residualLeakPpm,
+  signalOutcomeOf, leakFactorAtAgeMilli, beaconActiveAtAgeMilli,
+  darknessMaxOffsetPpm
+)
+
+-- ------------------------------------------------------------------ keyed domains
+
+export pure func mindDomain() -> int = 1835626084      -- 0x6d696e64 "mind" (matches society.ail)
+export pure func darknessDomain() -> int = 1684107883  -- 0x6461726b "dark" (D-221 A1)
+
+-- Named dark-forest start-up scenario constant (§3.5: Delta = -0.3 fixed).
+export pure func darkForestDarknessPpm() -> int = 0 - 300000
+
+-- ------------------------------------------------------------------ alien base draws (§1.3)
+
+-- Keyed once-per-world alien MindBase draw in [50,000, 950,000], independent per trait.
+-- Bit-for-bit identical to sim/loop/society.ail seedWorldBase(seed, worldId).
+export pure func seedAlienBase(seed: int, worldId: string) -> MindBase =
+  let h = idHash(worldId) in
+  let drawT = \idx. 50000 + (top53(keyed(seed, mindDomain(), h, idx)) % 900001) in
+  {
+    boldness: drawT(0),
+    horizon: drawT(1),
+    curiosity: drawT(2),
+    strangerTrust: drawT(3),
+    cohesion: drawT(4)
+  }
+
+-- ------------------------------------------------------------------ hidden galaxy darkness (D-221 A1)
+
+-- Per-universe darkness offset Delta ~ uniform[-0.35, +0.35] in ppm, keyed by (seed, drawIdx).
+-- Never exposed in a View before the chronicle reveal (D-68).
+export pure func drawGalaxyDarknessPpm(seed: int, universeDrawIdx: int) -> int =
+  let maxOff = darknessMaxOffsetPpm() in
+  let span = maxOff * 2 + 1 in
+  (0 - maxOff) + (top53(keyed(seed, darknessDomain(), universeDrawIdx, 0)) % span)
+
+-- Effective alien base under a universe's darkness offset Delta.
+export pure func mindBaseWithDarkness(seed: int, worldId: string, deltaPpm: int) -> MindBase =
+  withDarknessOffset(seedAlienBase(seed, worldId), deltaPpm)
+
+-- ------------------------------------------------------------------ per-world signalling state
+
+export type WorldMindTruth = {
+  worldId: string,
+  rawBase: MindBase,
+  effectiveBase: MindBase,
+  appetitePpm: int,
+  policy: SignalPolicy,
+  outcome: SignalOutcome,
+  beaconBuildAgeMilli: int,
+  hushAgeMilli: int,
+  residualLeakPpm: int
+} deriving (Eq)
+
+export pure func worldMindTruthOf(seed: int, worldId: string, deltaPpm: int) -> WorldMindTruth =
+  let raw = seedAlienBase(seed, worldId) in
+  let eff = withDarknessOffset(raw, deltaPpm) in
+  let s = contactAppetitePpm(eff) in
+  let pol = policyOfAppetite(s) in
+  let out = signalOutcomeOf(eff) in
+  {
+    worldId: worldId,
+    rawBase: raw,
+    effectiveBase: eff,
+    appetitePpm: s,
+    policy: pol,
+    outcome: out,
+    beaconBuildAgeMilli: beaconBuildAgeMilli(eff),
+    hushAgeMilli: hushAgeMilli(eff),
+    residualLeakPpm: residualLeakPpm(eff.cohesion)
+  }
+
+export pure func worldMindTruthForUniverse(seed: int, universeDrawIdx: int, worldId: string) -> WorldMindTruth =
+  worldMindTruthOf(seed, worldId, drawGalaxyDarknessPpm(seed, universeDrawIdx))
+
+-- Leakage multiplier (ppm) at technological age `ageMilli` (milli-years after radio onset).
+export pure func worldLeakFactorAtAge(w: WorldMindTruth, ageMilli: int) -> int =
+  leakFactorAtAgeMilli(w.effectiveBase, ageMilli)
+
+-- Whether a world's beacon is active at technological age `ageMilli`.
+export pure func worldBeaconActiveAtAge(w: WorldMindTruth, ageMilli: int) -> bool =
+  beaconActiveAtAgeMilli(w.effectiveBase, ageMilli)
+
+-- ------------------------------------------------------------------ AT-15 keyed distribution helper
+
+export type OutcomeCounts = {
+  beaconsCount: int,
+  leaksCount: int,
+  hushesCount: int,
+  quietsCount: int
+} deriving (Eq)
+
+pure func countOutcomesLoop(seed: int, idx: int, limit: int, deltaPpm: int, bc: int, lc: int, hc: int, qc: int) -> OutcomeCounts =
+  if idx >= limit then
+    { beaconsCount: bc, leaksCount: lc, hushesCount: hc, quietsCount: qc }
+  else
+    let eff = mindBaseWithDarkness(seed, "w_${show(idx)}", deltaPpm) in
+    match signalOutcomeOf(eff) {
+      OBeacon => countOutcomesLoop(seed, idx + 1, limit, deltaPpm, bc + 1, lc, hc, qc),
+      OLeak => countOutcomesLoop(seed, idx + 1, limit, deltaPpm, bc, lc + 1, hc, qc),
+      OHush => countOutcomesLoop(seed, idx + 1, limit, deltaPpm, bc, lc, hc + 1, qc),
+      OQuiet => countOutcomesLoop(seed, idx + 1, limit, deltaPpm, bc, lc, hc + 1, qc + 1)
+    }
+
+export pure func countOutcomesOverWorlds(seed: int, count: int, deltaPpm: int) -> OutcomeCounts =
+  countOutcomesLoop(seed, 0, count, deltaPpm, 0, 0, 0, 0)
