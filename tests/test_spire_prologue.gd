@@ -248,15 +248,43 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
+func _check_directive_parts(lbl: ComposedBinding, label: String, mode: String) -> void:
+	var fields: Array[String] = []
+	var copy_digits: Array[String] = []
+	var digit_re := RegEx.create_from_string("[0-9]+")
+	var key_re := RegEx.create_from_string("\\[[0-9]\\]")
+	for part: Variant in lbl.parts:
+		if part is Array and part.size() >= 1:
+			fields.append(str(part[0]))
+		elif part is String:
+			# The stage 4 directive's two listens are fixed wording, not values.
+			var words: String = part
+			if lbl.text.begins_with("Directive 4/"): words = words.replace("1-hr or 30-day listen", "")
+			if digit_re.search(key_re.sub(words, "", true)) != null:
+				copy_digits.append(part)
+	var step_re := RegEx.create_from_string("^Directive [0-9]+/[0-9]+")
+	var orbit_re := RegEx.create_from_string("Kerr Orbit [0-9]+/[0-9]+")
+	var want_step := step_re.search(lbl.text) != null
+	var want_orbit := orbit_re.search(lbl.text) != null
+	var step_ok := (("client.prologue.step" in fields) and ("client.prologue.steps" in fields)) if want_step else (not ("client.prologue.step" in fields) and not ("client.prologue.steps" in fields))
+	var orbit_ok := (("client.prologue.orbit" in fields) and ("client.prologue.orbits" in fields)) if want_orbit else (not ("client.prologue.orbit" in fields) and not ("client.prologue.orbits" in fields))
+	var copy_ok := copy_digits.is_empty()
+	check("Directive fields (%s, %s): step=%s orbit=%s no_copy_digits=%s (fields=%s copy_digits=%s)" % [
+		label, mode, str(step_ok), str(orbit_ok), str(copy_ok), JSON.stringify(fields), JSON.stringify(copy_digits)],
+		step_ok and orbit_ok and copy_ok)
+
+
 func _check_directive_state(ov: SpirePrologueOverlay, label: String, expected_expanded: String, expected_collapsed: String) -> void:
 	ov.set_compass_collapsed(false)
 	var exp_bad := DisplayBinding.audit(ov.directive_label.get_parent())
 	check("Directive binding (%s, expanded): text matches authored and audit is empty (got=%s bad=%d)" % [label, JSON.stringify(ov.directive_label.text), exp_bad.size()],
 		ov.directive_label.text == expected_expanded and exp_bad.is_empty())
+	_check_directive_parts(ov.directive_label, label, "expanded")
 	ov.set_compass_collapsed(true)
 	var col_bad := DisplayBinding.audit(ov.directive_label.get_parent())
 	check("Directive binding (%s, collapsed): text matches authored and audit is empty (got=%s bad=%d)" % [label, JSON.stringify(ov.directive_label.text), col_bad.size()],
 		ov.directive_label.text == expected_collapsed and col_bad.is_empty())
+	_check_directive_parts(ov.directive_label, label, "collapsed")
 	ov.set_compass_collapsed(false)
 
 
@@ -272,6 +300,13 @@ func test_directive_label_binding_contract() -> void:
 	root.add_child(ov)
 	await process_frame
 	ov.set_enabled(true, false)
+	check("Directive label styling: font_size override is 12 and theme variation is HUDLabel (has=%s size=%d var=%s)" % [
+		str(ov.directive_label.has_theme_font_size_override("font_size")),
+		ov.directive_label.get_theme_font_size("font_size"),
+		ov.directive_label.theme_type_variation],
+		ov.directive_label.has_theme_font_size_override("font_size")
+		and ov.directive_label.get_theme_font_size("font_size") == 12
+		and ov.directive_label.theme_type_variation == "HUDLabel")
 
 	# Stages 1..5 and all Stage 6 branches (collapsed & expanded).
 	var stage_steps := [

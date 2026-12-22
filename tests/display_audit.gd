@@ -24,6 +24,9 @@ var new_findings := 0
 var stale_entries := 0
 var digits := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")
 var key_label := RegEx.create_from_string("\\[[0-9]\\]")
+# The stage 4 directive names the telescope's two listens. The numbers are fixed wording
+# (sim/prologue_tutorial.ail), not values, so exactly this phrase is copy, at stage 4 only.
+const STAGE4_LISTENS := "1-hr or 30-day listen"
 var generated_segment := RegEx.create_from_string("^@([^/@]+)@[0-9]+$")
 const PROLOGUE_STAGES := [
 	"stage1_ergosphere_emergence",
@@ -35,19 +38,16 @@ const PROLOGUE_STAGES := [
 ]
 # Context-only client paths with no frame source. target_name is a star name from names.json,
 # never a numeral; make ui (map_text_identity.json) pins its text.
-# The Archive's integrity and confidence are client defaults until the sim carries them.
+# The five crew paths below (work_effects.archive, archive.presence_word, integrity_label,
+# confidence_label, trust_summary) come from client state the frame does not carry, so the
+# audit only refuses digits in them.
 const CONTEXT_ONLY := [
 	"client.map.target_name",
 	"client.crew.work_effects.archive",
-	"client.crew.stay.note",
 	"client.crew.archive.presence_word",
 	"client.crew.archive.integrity_label",
 	"client.crew.archive.confidence_label",
 	"client.crew.archive.trust_summary",
-	"client.crew.archive.dispute_heading",
-	"client.crew.archive.dispute_detail",
-	"client.crew.archive.coupling_preview",
-	"client.crew.archive.last_outcome",
 ]
 # Context-only client paths whose producer value is looked up from the frame or the catalogue.
 const CONTEXT_SOURCED := [
@@ -55,7 +55,7 @@ const CONTEXT_SOURCED := [
 	"client.archive.unlocked_count",
 	"client.crew.working", "client.crew.status",
 	"client.crew.work_effects.course", "client.crew.work_effects.drive", "client.crew.work_effects.comms",
-	"client.crew.work_effects.heading", "client.crew.stay.heading", "client.crew.archive.title", "client.crew.archive.badge",
+	"client.crew.work_effects.heading", "client.crew.stay.heading", "client.crew.stay.note", "client.crew.archive.title", "client.crew.archive.badge",
 	"client.map.empty", "client.archive.empty", "client.crew.empty", "client.comms.empty", "client.finder.empty",
 	"client.finder.shown", "client.finder.total", "client.finder.major",
 	"client.prologue.step", "client.prologue.steps", "client.prologue.orbit", "client.prologue.orbits", "client.prologue.empty",
@@ -262,8 +262,15 @@ func crew_work_effect_text(view: Dictionary, kind: String) -> Variant:
 	return null
 
 
-## The producer's value for a context-sourced path: lookups that mirror galaxy_map.gd and
-## ship_consoles.gd, never a computation. Null means the path must be absent or mismatch.
+func crew_has_open_hold(view: Dictionary) -> bool:
+	var holds: Variant = GalaxyMap.field_value(view, "crew.holds")
+	return holds is Array and not (holds as Array).is_empty()
+
+
+## The producer's value for a context-sourced path: lookups and deterministic derivations that
+## mirror galaxy_map.gd, ship_consoles.gd, spire_prologue_overlay.gd, and crew_console.gd
+## (including crew work effect words computed from crew.members[].done and crew.turn). Null
+## means the path must be absent or mismatch.
 func expected_source(p: String, view: Dictionary, prologue: Dictionary = {}) -> Variant:
 	var target: Variant = GalaxyMap.field_value(view, "journey.plan.target")
 	var unlocked: Variant = GalaxyMap.field_value(view, "consequence.archive.unlocked")
@@ -286,6 +293,9 @@ func expected_source(p: String, view: Dictionary, prologue: Dictionary = {}) -> 
 		"client.crew.work_effects.comms": return crew_work_effect_text(view, "comms")
 		"client.crew.work_effects.heading": return "Ship systems:"
 		"client.crew.stay.heading": return "Stay a while:"
+		"client.crew.stay.note":
+			# No playthrough uses the Stay bar, so a stay summary fails here on purpose.
+			return "Crew hold open; resolve it before staying at this stop." if crew_has_open_hold(view) else "Ship and home clocks advance together at rest; any crew hold halts the wait."
 		"client.crew.archive.title": return "The Archive · Ship Mind"
 		"client.crew.archive.badge": return "SPECIAL · SPIRE CORE"
 		"client.finder.total": return finder_candidates(view).size()
@@ -340,7 +350,7 @@ func check_context(node: String, b: Dictionary, view: Dictionary, prologue: Dict
 			var carried := GalaxyMap.field_value(b.context, fp) != null
 			check(carried == want_step and parts_read(b, fp) == want_step, "context-presence %s %s" % [node, fp])
 		var ph := str(prologue.get("phase", "")).strip_edges().to_lower()
-		var want_orbit := ph in ["kerr_orbit", "kerr_escape", "orbit"] and not bool(prologue.get("holding", false)) and int(prologue.get("orbit", 0)) > 0 and int(prologue.get("orbits", 0)) > 0
+		var want_orbit := st == 1 and ph in ["kerr_orbit", "kerr_escape", "orbit"] and not bool(prologue.get("holding", false)) and int(prologue.get("orbit", 0)) > 0 and int(prologue.get("orbits", 0)) > 0
 		for fp: String in ["client.prologue.orbit", "client.prologue.orbits"]:
 			var carried := GalaxyMap.field_value(b.context, fp) != null
 			check(carried == want_orbit and parts_read(b, fp) == want_orbit, "context-presence %s %s" % [node, fp])
@@ -454,7 +464,9 @@ func audit(row: Dictionary) -> void:
 			var copy_node := str(b.get("node", b.get("field", "")))
 			for part: Variant in b.parts:
 				if part is String:
-					check(digits.search(key_label.sub(part, "", true)) == null, "copy-digit %s %s" % [copy_node, JSON.stringify(part)])
+					var words: String = part
+					if node_name == "CompassDirectiveLabel" and prologue_stage_number(prologue) == 4: words = words.replace(STAGE4_LISTENS, "")
+					check(digits.search(key_label.sub(words, "", true)) == null, "copy-digit %s %s" % [copy_node, JSON.stringify(part)])
 		# R3-EARTH-LINK EL3 (AC9), EL3b: every number on the comms station is an earth.* field.
 		if node_path.contains("/CommsStation/"):
 			for part: Variant in b.get("parts", [[b.get("field", "")]]):
@@ -488,8 +500,7 @@ func audit(row: Dictionary) -> void:
 			if want[kind]: check(row_faces.has(kind), "monitor-coverage frame=%d %s" % [int(row.get("frame", -1)), kind])
 	if transit:
 		for f in ["clock.tau", "clock.year"]: check(fields.has(f), "transit missing " + f)
-		var prologue_parked := phase == "at_rest" and str(GalaxyMap.field_value(view, "journey.plan.target.id")) == "earth" and prologue_stage_number(prologue) == 1
-		if not prologue_parked and not fields.has("ship.ism.glow_w_m2"):
+		if not fields.has("ship.ism.glow_w_m2"):
 			var transit_node := ""
 			for card: Dictionary in row.get("cards", []):
 				if str(card.get("node", "")).ends_with("/Card_transit"): transit_node = card.node

@@ -1,0 +1,1 @@
+{"view":{"journey":{"state":"idle"}},"bindings":[{"node":"/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/HeroStatsRow/HeroDistancePill/@VBoxContainer/@Label","field":"journey.plan.distance","fmt":"%.2f ly","parts":[["journey.plan.distance","%.2f ly"]],"text":"-"}],"labels":[]}

@@ -1,0 +1,1 @@
+{"view":{"crew":{"turn":0,"members":[{"id":"medic","done":{}}]}},"bindings":[{"node":"/root/ShipGeometryDemo/@CanvasLayer/ConsolePanel/CrewConsole/WorkEffects/Comms","field":"client.crew.work_effects.comms","fmt":"%s","text":"Link: calibrated","context":{"client":{"crew":{"work_effects":{"comms":"Link: calibrated"}}}}}],"labels":[]}
