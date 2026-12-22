@@ -53,16 +53,18 @@ func refusal() -> String:
 	return demo.caption # the binding is filled on the next presentation frame
 
 
-func sample() -> void:
-	frame += 1
-	if completion != null: completion.observe_world(demo.journey_sim.world)
-	var next: String = demo.journey_sim.world.ship.phase
-	var changed := next != phase
-	if changed:
-		phase = next
-		event({"type": "phase", "phase": phase})
-	# Every fourth presentation frame, plus every phase edge: >500 samples.
-	if frame % 4 != 0 and not changed: return
+## `extra` records the current frame once more (the open drawer) without advancing the frame count.
+func sample(extra := false) -> void:
+	if not extra:
+		frame += 1
+		if completion != null: completion.observe_world(demo.journey_sim.world)
+		var next: String = demo.journey_sim.world.ship.phase
+		var changed := next != phase
+		if changed:
+			phase = next
+			event({"type": "phase", "phase": phase})
+		# Every fourth presentation frame, plus every phase edge: >500 samples.
+		if frame % 4 != 0 and not changed: return
 	# 7aj M3 (test-only): PLAYTHROUGH_MONITOR_MUTANT breaks one monitor face on purpose, so
 	# display-audit-monitor-controls can prove the crew audit rejects each break for its own reason.
 	# Unset in every other run. "stall" parks the harness for the AC14 deadline evidence.
@@ -117,7 +119,8 @@ func sample() -> void:
 		cards.append({"node": str(card.panel.get_path()), "visible": card.panel.is_visible_in_tree(),
 			"expanded": card.body.is_visible_in_tree(), "leaving": card.leaving})
 	samples.store_line(SimBridge.encode({"frame": frame, "view": view, "bindings": bindings,
-		"labels": labels, "cards": cards, "lore": lore, "news": news, "ai_mode": ai_mode, "review": review_row(), "crew": crew_row(), "comms": comms_row(), "prologue": prologue_row()}))
+		"labels": labels, "cards": cards, "lore": lore, "news": news, "ai_mode": ai_mode, "review": review_row(), "crew": crew_row(), "comms": comms_row(), "prologue": prologue_row(), "dispatches": dispatch_row(),
+		"finder_synced": demo.journey_map.finder_overlay.synced_survey_detections() if demo.journey_map != null else []}))
 	if dropped != null: dropped.visible = true
 	# D-68 applies to every action list and all currently visible text, including windows.
 	for actions: Array in ShipConsoles.ACTIONS.values():
@@ -296,7 +299,8 @@ func crew_row() -> Dictionary:
 	var cc: CrewConsole = demo.consoles.crew_console
 	if cc == null or not cc.is_visible_in_tree(): return {}
 	var m := CrewConsoleModel.member(cc.crew, cc.call_id)
-	return {"call": cc.call_id, "state": CrewConsoleModel.state(m, {"sending": cc.sending}) if not m.is_empty() else ""}
+	return {"call": cc.call_id, "state": CrewConsoleModel.state(m, {"sending": cc.sending}) if not m.is_empty() else "",
+		"dispute": cc.archive_state.get("dispute", {})}
 
 
 ## R3-EARTH-LINK EL3 (AC9): the comms station in the sample row: the pane shown, the beam state, the rows.
@@ -323,7 +327,44 @@ func prologue_row() -> Dictionary:
 		"holding": bool(ec.hold_orbit) if active else false,
 		"orbit": ec.current_orbit_number() if active else 0,
 		"orbits": ec.total_orbits() if active else 0,
+		"leg": ec.current_leg_id() if active else "",
 	}
+
+
+## D-181: the dispatch log's raw state (no count: the audit counts), {} while there is no deck.
+func dispatch_row() -> Dictionary:
+	var deck: VoyageEventDeck = demo.consoles.voyage_event_deck if demo.consoles != null else null
+	if deck == null: return {}
+	return {
+		"log": deck._event_log.map(func(e: Dictionary) -> Dictionary: return {
+			"id": str(e.get("id", "")), "choices": e.get("choices", []).size(),
+			"resolved": str(e.get("resolved_choice_id", "")) != "", "read": deck._read_ids.has(str(e.get("id", "")))}),
+		"expanded": deck.is_ticker_expanded(),
+		"active": str(deck.get_active_event().get("id", "")) if deck.is_card_open() else "",
+	}
+
+
+## {"drawer": "telemetry"}: open the Star Chart's "Physics & ISM Telemetry" drawer with its own button,
+## sample the frame as it then reads, and close it again. With no chart on screen the read-only chart
+## (the M key's) is opened for it and closed after. No time passes and nothing is sent, so the recorded
+## session and every other sampled frame are the same as without this step.
+func drawer(s: Dictionary) -> void:
+	if not check(str(s.drawer) == "telemetry", "unknown drawer: " + str(s.drawer)): return
+	var sent: int = demo.journey_sim.sent_log.size()
+	var opened: bool = not demo.navigation_window.visible
+	if opened: demo.open_chart()
+	var map: GalaxyMap = demo.journey_map
+	var b: Button = map.engineering_toggle
+	if not check(demo.navigation_window.visible and not map.engineering_drawer.visible, "the chart is open and its telemetry drawer is closed"): return
+	if not check(b.is_visible_in_tree() and not b.disabled, "the telemetry button can be pressed"): return
+	b.pressed.emit()
+	if not check(map.engineering_drawer.is_visible_in_tree(), "the telemetry drawer opens"): return
+	sample(true)
+	b.pressed.emit()
+	check(not map.engineering_drawer.visible, "the telemetry drawer closes")
+	if opened: demo.close_navigation()
+	check(demo.journey_sim.sent_log.size() == sent and map._pending.is_empty() and map._queue.is_empty(), "the telemetry drawer sends nothing")
+	event({"type": "drawer", "what": s.drawer, "chart_opened": opened})
 
 
 ## {"crew": [actions], "tick": bool}: press each action on the open Crew console (as the captain's
@@ -575,6 +616,7 @@ func _run() -> void:
 		elif s.has("review"): review(s)
 		elif s.has("crew"): crew(s)
 		elif s.has("prologue"): prologue(s)
+		elif s.has("drawer"): drawer(s)
 		else: check(false, "unknown script step")
 		if failures: break
 	demo.journey_sim.stop() # close H1's tee, including the quit line, before checking it

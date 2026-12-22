@@ -238,6 +238,7 @@ func _count_minimize_buttons(container: Node) -> int:
 
 func _run() -> void:
 	await test_directive_label_binding_contract()
+	await test_emergence_card_binding_contract()
 	await test_overlay_standalone_and_voice_cleanliness()
 	await test_live_escape_flight_sync_and_skip()
 	await test_quiet_stretch_backstory_and_auto_hold()
@@ -394,6 +395,81 @@ func test_directive_label_binding_contract() -> void:
 	eov.queue_free()
 	mock_consoles.queue_free()
 	mock_demo.queue_free()
+	await process_frame
+
+
+## D-181: one Emergence card label: the exact words and look, and whether they are a field or live copy.
+func _check_card_label(l: Label, state: String, text: String, variation: String, size_px: int, want: Array, copy_digits := false) -> void:
+	check("Emergence %s %s: text and look unchanged (got %s)" % [l.name, state, JSON.stringify(l.text)],
+		l.text == text and l.theme_type_variation == variation and l.get_theme_font_size("font_size") == size_px)
+	var fields: Array = []
+	var digits := false
+	for part: Variant in (l.get("parts") if l is ComposedBinding else []):
+		if part is Array: fields.append(str(part[0]))
+		elif RegEx.create_from_string("[0-9]").search(str(part)) != null: digits = true
+	check("Emergence %s %s: is a clean binding of %s, copy digits %s (got %s, %s)" % [l.name, state, want, copy_digits, fields, digits],
+		l is ComposedBinding and not DisplayBinding.audit(l.get_parent()).has(l) and fields == want and digits == copy_digits)
+
+
+func test_emergence_card_binding_contract() -> void:
+	var ov := SpirePrologueOverlay.new()
+	root.add_child(ov)
+	await process_frame
+	ov.set_enabled(true, false)
+	var step := ["client.prologue.step", "client.prologue.steps"]
+	for item: Array in [[1, ""], [2, "ack_emergence"], [3, "open_comms"], [4, "open_town"], [5, "open_telescope"],
+			[6, "journey_committed"], [6, "journey_arrived"], [6, "blueprint_discovered"], [6, "blueprint_fabricated"]]:
+		if item[1] != "": ov.record_event(item[1])
+		if item[1] == "blueprint_discovered": ov.record_event("open_contact")
+		var state := "stage %d %s" % item
+		var v := ov.project_view()
+		_check_card_label(ov.card_eyebrow, state, "SPIRE GUIDANCE · STEP %d OF 5" % item[0], "HUDCaption", 10, step)
+		_check_card_label(ov.card_body, state, str(v.body), "HUDLabel", 12, ["client.prologue.body"])
+		_check_card_label(ov.card_situation, state, str(v.situation_note), "HUDHint", 11, ["client.prologue.situation"])
+		var bad := DisplayBinding.audit(ov.card_body.get_parent()).map(func(n: Node) -> String: return str(n.name))
+		check("Emergence card %s: the whole card's display audit is clean %s" % [state, bad], bad.is_empty())
+		if item[0] == 3:
+			check("Emergence stage 3 words are the authored literals",
+				ov.card_body.text.begins_with("One thousand citizens live sealed inside this 100-metre Higgs bubble—only light crosses the wall.")
+				and ov.card_situation.text == "1,000 citizens sealed inside · Education & Commons gardens guide the ship's voice")
+	# The words still stream in: the text is whole, the reveal is visible_characters.
+	ov.set_enabled(true, false)
+	check("Emergence narrative still streams through visible_characters",
+		ov.card_body.visible_characters == 0 and ov.card_body.text == str(ov.project_view().body) and ov.is_body_streaming())
+	ov.complete_body_stream()
+	ov._refresh_view()
+	check("Emergence narrative stays revealed when refreshed with the same words", ov.card_body.visible_characters == -1)
+	ov.queue_free()
+	await process_frame
+
+	# A live escape view covers the words with its own copy: no field, so the audit refuses a digit in it.
+	var demo := MockDemoHost.new()
+	var ec := MockEscapeController.new()
+	demo.escape_controller = ec
+	var host := MockConsolesHost.new()
+	host.demo = demo
+	root.add_child(demo)
+	root.add_child(host)
+	var eov := SpirePrologueOverlay.new(host)
+	root.add_child(eov)
+	await process_frame
+	eov.set_enabled(true, false)
+	for spec: Array in [["kerr_orbit", "saturn", false, false], ["kerr_slingshot", "saturn", false, false], ["relativistic_return", "saturn", true, false],
+			["solar_flyby", "saturn", false, false], ["solar_flyby", "jupiter", false, false], ["solar_flyby", "mars", false, false],
+			["solar_flyby", "quiet_outer", true, true], ["solar_flyby", "quiet_inner", true, false], ["solar_flyby", "earth", true, true]]:
+		ec.escape_phase = spec[0]
+		ec.current_leg = spec[1]
+		eov._refresh_view()
+		var live := eov._escape_flight_view()
+		var v := eov.project_view()
+		var state := "live %s/%s" % [spec[0], spec[1]]
+		check("Emergence %s: live words cover the card: %s" % [state, spec[2]], (str(live.get("card_body", "")) != "") == spec[2])
+		_check_card_label(eov.card_eyebrow, state, "SPIRE GUIDANCE · STEP 1 OF 5", "HUDCaption", 10, step)
+		_check_card_label(eov.card_body, state, str(live.card_body if spec[2] else v.body), "HUDLabel", 12,
+			["client.prologue.empty" if spec[2] else "client.prologue.body"], spec[3])
+		_check_card_label(eov.card_situation, state, str(live.card_situation if spec[2] else v.situation_note), "HUDHint", 11,
+			["client.prologue.empty" if spec[2] else "client.prologue.situation"])
+	for n: Node in [eov, host, demo]: n.queue_free()
 	await process_frame
 
 
