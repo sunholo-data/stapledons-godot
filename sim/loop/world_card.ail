@@ -1,0 +1,603 @@
+module stapledons/sim/loop/world_card
+
+-- W2 (D-235, LL-25): One unified World Card component (Orbit + Chart worlds), Model & True views
+-- carousel, live measured-only SVG evidence panel, and Tern Voyage view (`V`) TSP builders.
+--
+-- THE FIREWALL (D-68). Imports ONLY ./types, ./picture, ./viewbank, ./world_card_svg, and std/*.
+-- Never imports truth, state, step, actions, view, catalogue, cells, society, landing, or
+-- viewbank_geo. The Model view reads STRICTLY View fields (verified by twin-truth tests in
+-- world_card_test.ail and R15 in tools/loop_firewall.sh).
+--
+-- Ready for a 2-line hook in sim/loop/tern.ail once W1 lands:
+--   * World card: worldCardNodes(worldCardAt(v, targetWorld, corpus, lightCurves), carouselIdx)
+--   * Voyage view (`V`): voyageScreenNodes(v)
+
+import ./types (View, CandidateView, FindView, HindsightView, VoyageView, StopView, LegView, LensedView)
+import ./picture (
+  CorpusEntry, PictureRef, VisitedLayer, OrbitPictureState,
+  isAtSol, solPairOf, holeModelOf, holePictureOf, holeModelLabel, holeLabel,
+  modelSelectionForCandidate, modelSelectionForFind, visitedLayersOf,
+  orbitPicturesOf, similarModelLabel, worldModelLabel, worldModelCaption,
+  worldModelConds, worldModelCanonical, modelCorpusConds, selectModelPicture,
+  exactOf, pictureOf
+)
+import ./viewbank (LightCurveRecord, LightCurveSlice, lensImagePixelsFor, shipApertureM, hasArrivedInView)
+import ./world_card_svg (
+  AngularMetrics, starHexColour, teffFromHostClass, airyAngularMetrics,
+  airyPatternSvg, sglCoarseSvg, modelDiscSvg, solPairSvg, orbitalPhotoRefSvg,
+  spectrumChannelsOf, spectrumSvg, lightCurveSvg, swatchSvg,
+  voyageRouteSvg, voyageTimeRibbonSvg, svgDataUri, svgBlobKey
+)
+import std/crypto (sha256Hex)
+import std/json (Json, jo, ja, kv, js, jint, jnum, jb, jn)
+import std/list (map, filter, foldl, length, any, find, enumerate, drop)
+import std/math (round, floatToInt, maxInt, minInt)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed, toLower, length as strLength)
+
+-- ------------------------------------------------------------------ types
+
+export type CarouselSlide = {
+  id: string,
+  mode: string,
+  instrument: string,
+  title: string,
+  label: string,
+  svg: string,
+  svgDataUri: string,
+  svgBlobKey: string,
+  caption: string,
+  corpusKey: Option[string]
+} deriving (Eq)
+
+export type EvidencePanel = {
+  world: string,
+  measuredChannels: [string],
+  lightCurveSlices: [LightCurveSlice],
+  lightCurveLocked: bool,
+  turnHours: float,
+  colourHex: string,
+  colourMeasured: bool,
+  spectrumSvg: string,
+  lightCurveSvg: string,
+  swatchSvg: string
+} deriving (Eq)
+
+export type WorldCardData = {
+  world: string,
+  name: string,
+  location: string,
+  isOrbit: bool,
+  hasTwoLayers: bool,
+  layers: [VisitedLayer],
+  activeMode: string,
+  modelSlide: CarouselSlide,
+  trueSlides: [CarouselSlide],
+  slides: [CarouselSlide],
+  evidence: EvidencePanel,
+  angular: AngularMetrics,
+  label: string
+} deriving (Eq)
+
+-- ------------------------------------------------------------------ helpers
+
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func fI(x: float) -> string = show(floatToInt(round(x)))
+
+pure func makeSlide(id: string, mode: string, instrument: string, title: string, label: string, svg: string, caption: string, corpusKey: Option[string]) -> CarouselSlide = {
+  id: id,
+  mode: mode,
+  instrument: instrument,
+  title: title,
+  label: label,
+  svg: svg,
+  svgDataUri: svgDataUri(svg),
+  svgBlobKey: svgBlobKey(svg),
+  caption: caption,
+  corpusKey: corpusKey
+}
+
+pure func lcForWorld(lightCurves: [(string, LightCurveRecord)], world: string) -> Option[LightCurveRecord] =
+  match find(\p. match p { (w, _) => w == world }, lightCurves) {
+    Some((_, r)) => Some(r),
+    None => None
+  }
+
+pure func buildEvidence(world: string, signals: [string], starHex: string, colourMeasured: bool, lcOpt: Option[LightCurveRecord]) -> EvidencePanel = {
+  let chs = map(\t. match t { (id, _, _, _, _) => id }, spectrumChannelsOf(signals))
+  let (slices, locked, turnH) = match lcOpt {
+    Some(r) => (r.slices, r.locked, r.turnHours),
+    None => ([], false, 0.0)
+  }
+  let swatchLabel = if colourMeasured then "star ${starHex}" else "colour unmeasured"
+  {
+    world: world,
+    measuredChannels: chs,
+    lightCurveSlices: slices,
+    lightCurveLocked: locked,
+    turnHours: turnH,
+    colourHex: if colourMeasured then starHex else "",
+    colourMeasured: colourMeasured,
+    spectrumSvg: spectrumSvg(signals, 360, 96),
+    lightCurveSvg: lightCurveSvg(slices, locked, turnH, 360, 96),
+    swatchSvg: swatchSvg(starHex, swatchLabel, colourMeasured, 220, 44)
+  }
+}
+
+pure func hostClassOf(v: View, world: string) -> string =
+  match find(\f. f.world == world, v.finds) { Some(f) => f.hostClass, None => "" }
+
+pure func planetTintFromSignals(signals: [string], starHex: string) -> string =
+  if any(\s. s == "o2" || s == "o2_ch4", signals) then "#60a5fa"
+  else if any(\s. s == "red_edge", signals) then (if toLower(starHex) == "#ffffff" then "#4ade80" else "#fb923c")
+  else "#cbd5e1"
+
+-- Look up the *lens* star's hostClass from View.finds when a non-Sol, non-hole star served as the
+-- gravitational lens. Never confuses the target world's hostClass with the lens star's class!
+pure func lensHostClassFor(v: View, lastLook: LensedView) -> string = {
+  let atL = toLower(lastLook.at)
+  let lensL = toLower(lastLook.lens)
+  if atL == "sol" || lensL == "the sun" || lensL == "sol" then "FGK"
+  else match find(\f. toLower(f.host) == atL, v.finds) {
+    Some(f) => f.hostClass,
+    None => "FGK"
+  }
+}
+
+pure func lensSlideFor(
+  v: View,
+  name: string,
+  world: string,
+  distanceLy: float,
+  signals: [string],
+  starHex: string,
+  lensed: [LensedView]
+) -> [CarouselSlide] =
+  match lensed {
+    [] => [],
+    _ => {
+      let lastLook = foldl(\acc l. l, match lensed { x :: _ => x, [] => { earthYears: 0.0, lens: "the Sun", at: "Sol", snr: 0.0, radio: false } }, lensed)
+      let dark = lastLook.at == "hole" || lastLook.radio
+      let lensIsM = (not dark) && toLower(lensHostClassFor(v, lastLook)) == "m"
+      let focalAu = if dark then 603.9 else if lensIsM then 120.8 else 603.9
+      let massSun = if dark then 10.0 else if lensIsM then 0.2 else 1.0
+      let radSun = if dark then 0.0 else if lensIsM then 0.2 else 1.0
+      let teff = if dark then 0.0 else if lensIsM then 3100.0 else 5772.0
+      let earnedPx = lensImagePixelsFor(if distanceLy > 0.0 then distanceLy else 10.0, focalAu, shipApertureM(), 90.0, 5.0, dark, massSun, radSun, teff)
+      let svg = sglCoarseSvg(name, if distanceLy > 0.0 then distanceLy else 10.0, earnedPx, dark, signals, world, starHex, 360, 240)
+      [makeSlide(
+        "true-lens",
+        "true",
+        if dark then "dark_lens" else "sgl",
+        "Gravitational lens (${show(earnedPx)} px)",
+        "reconstructed from ${lastLook.lens}'s lens (Processed, ${show(earnedPx)} px)",
+        svg,
+        "Earned ${show(earnedPx)} px across at 90 d, S/N 5 · Earth year ${f1(lastLook.earthYears)}",
+        None
+      )]
+    }
+  }
+
+pure func orbitalPhotoSlideFor(v: View, world: string, name: string, starHex: string, layers: [VisitedLayer]) -> [CarouselSlide] =
+  match layers {
+    thenLayer :: _ => {
+      let cKey = match thenLayer.corpusEntry {
+        Some(e) => e.key,
+        None => match thenLayer.picture { Some(p) => p.key, None => sha256Hex("orbital|${world}") }
+      }
+      let svg = orbitalPhotoRefSvg(name, thenLayer.caption, thenLayer.earthYear, cKey, starHex, 360, 240)
+      [makeSlide(
+        "true-orbit",
+        "true",
+        "orbital_photo",
+        "Orbital photograph",
+        thenLayer.label,
+        svg,
+        thenLayer.caption,
+        Some(cKey)
+      )]
+    },
+    [] => []
+  }
+
+pure func trueSlidesForWorld(
+  v: View,
+  world: string,
+  name: string,
+  distanceLy: float,
+  hostClass: string,
+  signals: [string],
+  isHz: bool,
+  lensed: [LensedView],
+  layers: [VisitedLayer],
+  ang: AngularMetrics,
+  starHex: string
+) -> [CarouselSlide] = {
+  let planetHex = planetTintFromSignals(signals, starHex)
+  let showComp = ang.clearsCoronagraph
+  let airySvg = airyPatternSvg(name, ang, starHex, planetHex, showComp, 360, 240)
+  let airySlide = makeSlide(
+    "true-scope",
+    "true",
+    "telescope_10m",
+    "10 m telescope (Airy)",
+    "TRUE · 10 m telescope · Earth disc ~${fI(ang.diffractionRatio)}× below diffraction limit",
+    airySvg,
+    "disc ${formatFixed(ang.discMas, 3)} mas vs 1.22λ/D ${f2(ang.airyFirstNullMas)} mas",
+    None
+  )
+  let sglSlides = lensSlideFor(v, name, world, distanceLy, signals, starHex, lensed)
+  let orbSlides = orbitalPhotoSlideFor(v, world, name, starHex, layers)
+  [airySlide] ++ sglSlides ++ orbSlides
+}
+
+-- ------------------------------------------------------------------ public constructors
+
+-- Build a unified WorldCardData for a Chart CandidateView (Model view default, strictly View-only!).
+export pure func worldCardForCandidate(
+  v: View,
+  c: CandidateView,
+  corpus: [CorpusEntry],
+  lightCurves: [(string, LightCurveRecord)]
+) -> WorldCardData = {
+  let hc = hostClassOf(v, c.world)
+  let starHex = starHexColour(teffFromHostClass(hc))
+  let sel = modelSelectionForCandidate(v, c, corpus)
+  let cKey = match sel.entry { Some(e) => Some(e.key), None => None }
+  let mSvg = modelDiscSvg(c.name, c.signals, c.kind, starHex, sel.label, sel.ref.key, 360, 240)
+  let modelSlide = makeSlide("model", "model", "model", "Model view", sel.label, mSvg, sel.ref.caption, cKey)
+  let layers = visitedLayersOf(v, c.world, corpus)
+  let ang = airyAngularMetrics(c.distanceLy, hc, c.kind == "hz" || c.kind == "bio" || c.kind == "techno")
+  let tSlides = trueSlidesForWorld(v, c.world, c.name, c.distanceLy, hc, c.signals, c.kind == "hz" || c.kind == "bio" || c.kind == "techno", c.lensed, layers, ang, starHex)
+  let colourMeasured = hc != "" || length(c.signals) > 0
+  let ev = buildEvidence(c.world, c.signals, starHex, colourMeasured, lcForWorld(lightCurves, c.world))
+  {
+    world: c.world,
+    name: c.name,
+    location: if length(layers) > 0 then "visited" else "chart",
+    isOrbit: false,
+    hasTwoLayers: length(layers) == 2,
+    layers: layers,
+    activeMode: "model",
+    modelSlide: modelSlide,
+    trueSlides: tSlides,
+    slides: modelSlide :: tSlides,
+    evidence: ev,
+    angular: ang,
+    label: sel.label
+  }
+}
+
+-- Build a unified WorldCardData for a Chart FindView (Model view default, strictly View-only!).
+export pure func worldCardForFind(
+  v: View,
+  f: FindView,
+  corpus: [CorpusEntry],
+  lightCurves: [(string, LightCurveRecord)]
+) -> WorldCardData = {
+  let starHex = starHexColour(teffFromHostClass(f.hostClass))
+  let sel = modelSelectionForFind(v, f, corpus)
+  let cKey = match sel.entry { Some(e) => Some(e.key), None => None }
+  let mSvg = modelDiscSvg(f.name, f.signals, f.kind, starHex, sel.label, sel.ref.key, 360, 240)
+  let modelSlide = makeSlide("model", "model", "model", "Model view", sel.label, mSvg, sel.ref.caption, cKey)
+  let layers = visitedLayersOf(v, f.world, corpus)
+  let lensed = match find(\c. c.world == f.world, v.candidates) { Some(c) => c.lensed, None => [] }
+  let ang = airyAngularMetrics(f.distanceLy, f.hostClass, true)
+  let tSlides = trueSlidesForWorld(v, f.world, f.name, f.distanceLy, f.hostClass, f.signals, true, lensed, layers, ang, starHex)
+  let colourMeasured = f.hostClass != "" || length(f.signals) > 0
+  let ev = buildEvidence(f.world, f.signals, starHex, colourMeasured, lcForWorld(lightCurves, f.world))
+  {
+    world: f.world,
+    name: f.name,
+    location: if length(layers) > 0 then "visited" else "chart",
+    isOrbit: false,
+    hasTwoLayers: length(layers) == 2,
+    layers: layers,
+    activeMode: "model",
+    modelSlide: modelSlide,
+    trueSlides: tSlides,
+    slides: modelSlide :: tSlides,
+    evidence: ev,
+    angular: ang,
+    label: sel.label
+  }
+}
+
+-- Build a unified WorldCardData for Orbit (ALWAYS pictured: Sol -> Sun & Earth; visited worlds ->
+-- two labelled layers "when we were there (Earth year N)" & "what the light says now").
+export pure func worldCardForOrbit(
+  v: View,
+  corpus: [CorpusEntry],
+  lightCurves: [(string, LightCurveRecord)]
+) -> WorldCardData = {
+  let state = orbitPicturesOf(v, corpus)
+  if state.kind == "sol" then {
+    let svg = solPairSvg(360, 240)
+    let mSlide = makeSlide("model", "model", "sol_model", "Sun & Earth (Sol)", state.label, svg, "Sol · Sun & Earth reference pair", None)
+    let tSlide = makeSlide("true-sol", "true", "sol_reference", "True · Sol system", "TRUE · Sol reference (Sun 5,772 K, Earth 1.0 AU)", svg, "Home system, G2V white star balanced for sunlight", None)
+    let ang = airyAngularMetrics(10.0, "FGK", true)
+    let ev = buildEvidence("Sol", ["o2_ch4", "red_edge"], "#ffffff", true, lcForWorld(lightCurves, "Sol"))
+    {
+      world: "Sol",
+      name: "Sol (Sun & Earth)",
+      location: "sol",
+      isOrbit: true,
+      hasTwoLayers: false,
+      layers: [],
+      activeMode: "model",
+      modelSlide: mSlide,
+      trueSlides: [tSlide],
+      slides: [mSlide, tSlide],
+      evidence: ev,
+      angular: ang,
+      label: state.label
+    }
+  } else if state.kind == "hole" then {
+    let mp = holeModelOf(v)
+    let tp = holePictureOf(v)
+    let mCap = match mp { Some(p) => p.caption, None => "Rogue black hole" }
+    let tCap = match tp { Some(p) => p.caption, None => "Rogue black hole (10 m telescope)" }
+    let mKey = match mp { Some(p) => Some(p.key), None => None }
+    let tKey = match tp { Some(p) => Some(p.key), None => None }
+    let mSvg = modelDiscSvg("Rogue black hole", [], "hole", "#f97316", holeModelLabel(), match mKey { Some(k) => k, None => "hole" }, 360, 240)
+    let tSvg = orbitalPhotoRefSvg("Rogue black hole", tCap, v.clocks.earthYears, match tKey { Some(k) => k, None => "hole" }, "#f97316", 360, 240)
+    let mSlide = makeSlide("model", "model", "hole_model", "Model view", holeModelLabel(), mSvg, mCap, mKey)
+    let tSlide = makeSlide("true-hole", "true", "hole_physics", "True · 10 m telescope", holeLabel(), tSvg, tCap, tKey)
+    let ang = airyAngularMetrics(2.7 / 63241.0, "FGK", false)
+    let ev = buildEvidence("hole", [], "#f97316", false, None)
+    {
+      world: "hole",
+      name: match v.hole { Some(h) => h.name, None => "Rogue black hole" },
+      location: "hole",
+      isOrbit: true,
+      hasTwoLayers: false,
+      layers: [],
+      activeMode: "model",
+      modelSlide: mSlide,
+      trueSlides: [tSlide],
+      slides: [mSlide, tSlide],
+      evidence: ev,
+      angular: ang,
+      label: holeModelLabel()
+    }
+  } else if state.kind == "visited" then {
+    let wd = v.ship.at
+    let nm = if v.ship.atName != "" then v.ship.atName else wd
+    let hc = hostClassOf(v, wd)
+    let starHex = starHexColour(teffFromHostClass(hc))
+    let sigs = match find(\c. c.world == wd, v.candidates) {
+      Some(c) => c.signals,
+      None => match find(\f. f.world == wd, v.finds) {
+        Some(f) => f.signals,
+        None => match v.hindsight { Some(h) => if h.world == wd then h.observedSignals else [], None => [] }
+      }
+    }
+    let lensed = match find(\c. c.world == wd, v.candidates) { Some(c) => c.lensed, None => [] }
+    let nowLayer = match drop(1, state.layers) { x :: _ => Some(x), [] => None }
+    let mLabel = match nowLayer { Some(l) => l.sourceLabel, None => similarModelLabel() }
+    let mCap = match nowLayer { Some(l) => l.caption, None => nm }
+    let mKey = match nowLayer { Some(l) => (match l.corpusEntry { Some(e) => Some(e.key), None => None }), None => None }
+    let visitedKind = match find(\c. c.world == wd, v.candidates) {
+      Some(c) => c.kind,
+      None => match find(\f. f.world == wd, v.finds) {
+        Some(f) => f.kind,
+        None =>
+          if any(\s. s == "cf4" || s == "cfc11" || s == "night_lights" || s == "leakage" || s == "beacon", sigs) then "techno"
+          else if any(\s. s == "o2" || s == "o2_ch4" || s == "red_edge", sigs) then "bio"
+          else "hz"
+      }
+    }
+    let mSvg = modelDiscSvg(nm, sigs, visitedKind, starHex, mLabel, wd, 360, 240)
+    let mSlide = makeSlide("model", "model", "model", "what the light says now", mLabel, mSvg, mCap, mKey)
+    let dist = match find(\c. c.world == wd, v.candidates) { Some(c) => c.distanceLy, None => v.ship.distanceFromSolLy }
+    let ang = airyAngularMetrics(if dist > 0.0 then dist else 10.0, hc, true)
+    let tSlides = trueSlidesForWorld(v, wd, nm, if dist > 0.0 then dist else 10.0, hc, sigs, true, lensed, state.layers, ang, starHex)
+    let ev = buildEvidence(wd, sigs, starHex, hc != "" || length(sigs) > 0, lcForWorld(lightCurves, wd))
+    {
+      world: wd,
+      name: nm,
+      location: "visited",
+      isOrbit: true,
+      hasTwoLayers: length(state.layers) == 2,
+      layers: state.layers,
+      activeMode: "model",
+      modelSlide: mSlide,
+      trueSlides: tSlides,
+      slides: mSlide :: tSlides,
+      evidence: ev,
+      angular: ang,
+      label: mLabel
+    }
+  } else {
+    let ref = match state.pictures { p :: _ => p, [] => { key: sha256Hex("orbit-fallback"), conds: [], prompt: "", caption: state.label, world: "sky", name: "The sky outside", tArrive: v.clocks.earthYears } }
+    let mSvg = modelDiscSvg(ref.name, [], "hz", "#ffffff", state.label, ref.key, 360, 240)
+    let mSlide = makeSlide("model", "model", "model", "Model view", state.label, mSvg, ref.caption, None)
+    let ang = airyAngularMetrics(10.0, "FGK", false)
+    let airySvg = airyPatternSvg(ref.name, ang, "#ffffff", "#cbd5e1", false, 360, 240)
+    let tSlide = makeSlide("true-scope", "true", "telescope_10m", "10 m telescope (Airy)", "TRUE · 10 m telescope", airySvg, "Unresolved point", None)
+    let ev = buildEvidence(ref.world, [], "#ffffff", false, None)
+    {
+      world: ref.world,
+      name: ref.name,
+      location: state.kind,
+      isOrbit: true,
+      hasTwoLayers: false,
+      layers: [],
+      activeMode: "model",
+      modelSlide: mSlide,
+      trueSlides: [tSlide],
+      slides: [mSlide, tSlide],
+      evidence: ev,
+      angular: ang,
+      label: state.label
+    }
+  }
+}
+
+export pure func worldCardForOrbitSimple(v: View, corpus: [CorpusEntry]) -> WorldCardData =
+  worldCardForOrbit(v, corpus, [])
+
+-- Unified entry point: Orbit when world == "" or matches ship location; else Chart candidate/find.
+export pure func worldCardAt(
+  v: View,
+  world: string,
+  corpus: [CorpusEntry],
+  lightCurves: [(string, LightCurveRecord)]
+) -> WorldCardData =
+  if world == "" || world == v.ship.at || (toLower(world) == "sol" && isAtSol(v)) then
+    worldCardForOrbit(v, corpus, lightCurves)
+  else match find(\c. c.world == world, v.candidates) {
+    Some(c) => worldCardForCandidate(v, c, corpus, lightCurves),
+    None => match find(\f. f.world == world, v.finds) {
+      Some(f) => worldCardForFind(v, f, corpus, lightCurves),
+      None => worldCardForOrbit(v, corpus, lightCurves)
+    }
+  }
+
+-- ------------------------------------------------------------------ Tern TSP node builders
+
+pure func tspNode(id: string, k: string, props: [{key: string, value: Json}], kids: [Json]) -> Json =
+  jo([kv("id", js(id)), kv("k", js(k)), kv("p", jo(props))] ++ (if kids == [] then [] else [kv("c", ja(kids))]))
+
+pure func tspSpan(t: string, s: string) -> Json =
+  if s == "" then js(t) else jo([kv("t", js(t)), kv("s", js(s))])
+
+pure func tspBadge(id: string, text: string, tone: string) -> Json =
+  tspNode(id, "badge", [kv("text", js(text)), kv("tone", js(tone))], [])
+
+pure func tspCard(id: string, head: [Json], meta: string, tone: string, kids: [Json]) -> Json =
+  tspNode(id, "card", [kv("head", ja(head))] ++ (if meta == "" then [] else [kv("meta", js(meta))]) ++ (if tone == "" then [] else [kv("tone", js(tone))]), kids)
+
+pure func tspKeyButton(id: string, text: string, key: string, variant: string) -> Json =
+  tspNode(id, "button", [kv("text", js(text)), kv("keys", ja([js(key)])), kv("variant", js(variant)), kv("actions", jo([kv("click", js("key=${key}"))]))], [])
+
+-- Model / True switchable Tern TSP carousel node (one key or click apart).
+export pure func worldCardCarouselNode(card: WorldCardData, activeIndex: int) -> Json = {
+  let n = length(card.slides)
+  let idx = if n == 0 then 0 else maxInt(0, minInt(n - 1, activeIndex))
+  let activeSlide = match drop(idx, card.slides) { s :: _ => s, [] => card.modelSlide }
+  let items = map(\is. match is {
+    (i, sl) => jo([
+      kv("id", js(sl.id)),
+      kv("index", jint(i)),
+      kv("mode", js(sl.mode)),
+      kv("instrument", js(sl.instrument)),
+      kv("title", js(sl.title)),
+      kv("label", js(sl.label)),
+      kv("caption", js(sl.caption)),
+      kv("blobKey", js(sl.svgBlobKey)),
+      kv("mime", js("image/svg+xml")),
+      kv("src", js(sl.svgDataUri)),
+      kv("corpusKey", match sl.corpusKey { Some(k) => js(k), None => jn() })
+    ])
+  }, enumerate(card.slides))
+  let toggleBtns = map(\is. match is {
+    (i, sl) => tspKeyButton("wc.tab.${sl.id}", sl.title, if i == 0 then "M" else show(i), if i == idx then "primary" else "quiet")
+  }, enumerate(card.slides))
+  tspNode("wc.carousel", "carousel", [
+    kv("active", js(activeSlide.id)),
+    kv("activeIndex", jint(idx)),
+    kv("items", ja(items)),
+    kv("actions", jo([kv("prev", js("key=[")), kv("next", js("key=]"))]))
+  ], [
+    tspNode("wc.slide", "image", [
+      kv("src", js(activeSlide.svgDataUri)),
+      kv("blob", js(activeSlide.svgBlobKey)),
+      kv("mime", js("image/svg+xml")),
+      kv("alt", js("${card.name} — ${activeSlide.title}")),
+      kv("title", js(activeSlide.caption))
+    ], []),
+    tspNode("wc.controls", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))],
+      [tspKeyButton("wc.prev", "◀", "[", "quiet")] ++ toggleBtns ++ [tspKeyButton("wc.next", "▶", "]", "quiet")])
+  ])
+}
+
+-- Evidence panel as Tern TSP nodes (spectrum, light curve, colour swatch — strictly measured only!).
+export pure func worldCardEvidenceNodes(ev: EvidencePanel) -> [Json] = [
+  tspCard("wc.ev", [tspSpan("Evidence · ", "strong"), tspSpan("measured only", "muted")], "${show(length(ev.measuredChannels))} channels", "", [
+    tspNode("wc.ev.spec", "image", [
+      kv("src", js(svgDataUri(ev.spectrumSvg))),
+      kv("mime", js("image/svg+xml")),
+      kv("alt", js("Measured spectrum"))
+    ], []),
+    tspNode("wc.ev.lc", "image", [
+      kv("src", js(svgDataUri(ev.lightCurveSvg))),
+      kv("mime", js("image/svg+xml")),
+      kv("alt", js("Measured light curve"))
+    ], []),
+    tspNode("wc.ev.swatch", "image", [
+      kv("src", js(svgDataUri(ev.swatchSvg))),
+      kv("mime", js("image/svg+xml")),
+      kv("alt", js(if ev.colourMeasured then "Star colour swatch" else "Colour unmeasured"))
+    ], [])
+  ])
+]
+
+-- Full unified World Card as Tern TSP nodes (ready for a 2-line hook in tern.ail).
+export pure func worldCardNodes(card: WorldCardData, activeIndex: int) -> [Json] = {
+  let layerStrip = if not card.hasTwoLayers then [] else [
+    tspNode("wc.layers", "row", [kv("gap", js("md")), kv("wrap", jb(true))],
+      map(\il. match il {
+        (i, ly) => tspBadge("wc.layer.${show(i)}", "${ly.label}: ${ly.sourceLabel}", if ly.id == "then" then "info" else "accent")
+      }, enumerate(card.layers)))
+  ]
+  let angRow = tspNode("wc.angular", "kv", [kv("items", ja([
+    jo([kv("k", js("distance")), kv("v", js("${f1(card.angular.distanceLy)} ly"))]),
+    jo([kv("k", js("Earth disc")), kv("v", js("${formatFixed(card.angular.discMas, 3)} mas"))]),
+    jo([kv("k", js("1.22 λ/D")), kv("v", js("${f2(card.angular.airyFirstNullMas)} mas"))]),
+    jo([kv("k", js("ratio")), kv("v", js("${fI(card.angular.diffractionRatio)}× below limit"))])
+  ]))], [])
+  [tspCard("wc", [tspSpan(card.name, "title")], card.label, if card.isOrbit then "info" else "accent",
+    layerStrip ++ [worldCardCarouselNode(card, activeIndex), angRow])] ++ worldCardEvidenceNodes(card.evidence)
+}
+
+-- ------------------------------------------------------------------ Tern Voyage view (V) TSP nodes
+
+-- Leg cards as Tern TSP nodes (ready for a 2-line hook in tern.ail).
+export pure func voyageLegCards(v: View) -> [Json] = {
+  let flown = map(\il. match il {
+    (i, l) => tspCard("vg.leg.${show(i)}", [tspSpan("${l.from} → ${l.toName}", "strong")], l.profile, if l.arrived then "success" else "info", [
+      tspNode("vg.leg.${show(i)}.r", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))], [
+        tspBadge("vg.leg.${show(i)}.s", "${f2(l.shipYears)} ship y", "info"),
+        tspBadge("vg.leg.${show(i)}.e", "${f1(l.earthYears)} Earth y", "warning"),
+        tspBadge("vg.leg.${show(i)}.m", "${f1(l.massKg)} kg", "success")
+      ])
+    ])
+  }, enumerate(v.legs))
+  let bound = match v.cruise {
+    Some(cr) => [tspCard("vg.leg.bound", [tspSpan("Bound for ${cr.toName}", "strong")], cr.profile, "accent", [
+      tspNode("vg.leg.bound.r", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))], [
+        tspBadge("vg.leg.bound.d", "${f2(cr.doneShipYears)} / ${f2(cr.legShipYears)} ship y", "info"),
+        tspBadge("vg.leg.bound.e", "${f1(cr.legEarthYears)} Earth y", "warning")
+      ])
+    ])],
+    None => []
+  }
+  flown ++ bound
+}
+
+-- Complete Tern Voyage view (`V`): SVG route map + ship/Earth/light time ribbon + leg cards.
+export pure func voyageScreenNodes(v: View) -> [Json] = match v.voyage {
+  None => [tspNode("vg.empty", "empty", [kv("icon", js("compass")), kv("title", js("No voyage recorded yet")), kv("text", js("Stops, sweeps and lens looks will appear here."))], [])],
+  Some(vg) => {
+    let route = voyageRouteSvg(vg, v.ship.x, v.ship.y, 480, 260)
+    let ribbon = voyageTimeRibbonSvg(v.clocks, vg, 480, 108)
+    [
+      tspCard("vg.map", [tspSpan("Voyage · ", "strong"), tspSpan("${show(length(vg.stops))} stops", "muted")], "${show(length(vg.looks))} lens looks", "accent", [
+        tspNode("vg.route", "image", [
+          kv("src", js(svgDataUri(route))),
+          kv("blob", js(svgBlobKey(route))),
+          kv("mime", js("image/svg+xml")),
+          kv("alt", js("Voyage route map"))
+        ], []),
+        tspNode("vg.ribbon", "image", [
+          kv("src", js(svgDataUri(ribbon))),
+          kv("blob", js(svgBlobKey(ribbon))),
+          kv("mime", js("image/svg+xml")),
+          kv("alt", js("Ship, Earth, and light time ribbon"))
+        ], [])
+      ])
+    ] ++ voyageLegCards(v)
+  }
+}
