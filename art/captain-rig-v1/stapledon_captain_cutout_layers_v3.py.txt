@@ -1,5 +1,5 @@
 """Cut two accepted captain paintings (idle profile, walk profile 00) into rig layers.
-blender.sh --background --python scripts/stapledon_captain_cutout_layers_v2.py
+blender.sh --background --python scripts/stapledon_captain_cutout_layers_v3.py
 Coordinates are canvas px (1024 x 1536, y down), read off a grid laid over the paintings."""
 import bpy, numpy as np, os
 R = os.path.expanduser('~/dev/blender/assets/stapledon/captain_rig_v1/')
@@ -94,8 +94,10 @@ good = (cream | ((v > .42) & (s < .34))) & ~grow(purp, 2) & (irgb[..., 1] > irgb
 legz = grow(((v < .52) & (s > .2) & (s < .6) & lin), 1)
 okl = lin & fig & good & ~grow(arm, 5) & ~grow(~good & lin, 3)
 f = fill(irgb, okl | (strip & cream)); dark = np.clip((yy - 600) / 600, 0, 1)[..., None] * .10 + .82
-f = np.where((lin & ~okl)[..., None], fill(irgb, okl) + g * .7, irgb); f = ink(f, HEM)
+f = np.where((lin & ~okl)[..., None], fill(irgb, okl) + g * .7, irgb); f = ink(f, [q for q in HEM if q[0] < 606])
 f = np.where(strip[..., None], irgb, f)
+band = grow(poly([(640,655),(672,655),(684,900),(664,900)]) & ~(cream & fig), 2) & poly([(640,655),(678,655),(690,900),(664,900)])  # leftover trouser ink on the coat's inner edge
+f = np.where(band[..., None], fill(irgb, strip & cream & ~band), f)
 whole = grow(grow(lin | strip, 4), -4)
 layer('far_panel.png', np.where((whole & ~lin & ~strip)[..., None], fill(f, lin | strip), f), whole, np.maximum(ia, (whole & grow(lin, 6)).astype(np.float32)))
 # the leg, whole, from walk frame 00 (its reach is the walk's furthest)

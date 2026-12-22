@@ -1,16 +1,18 @@
-# Captain painted rig, pilot v2 (profile walk and idle)
+# Captain painted rig, pilot v3 (profile walk, elder walk and idle)
 
 Status: awaiting Mark's look. Not installed in the game.
 
 The accepted paintings are cut into layers and moved on a Blender skeleton, instead of painting every frame (D-102 stands: painted captain, no mannequin).
 
 - **Sources (Codex image paintings, unmodified):** `idle_profile_00` (captain-anim-v1) for the head, torso, coat and arm; `walk_profile_00` (captain-anim-v3) for the leg. Copies in `~/dev/blender/assets/stapledon/captain_rig_v1/`.
-- **Scripts:** the two `.py.txt` files here run from `~/dev/blender/scripts/` through `blender.sh`; first `layers`, then `rig -- walk|idle <out dir>`. Editable scenes: `~/dev/blender/scenes/stapledon_captain_cutout_{walk,idle}_v2.blend`.
+- **Scripts:** the two `.py.txt` files here run from `~/dev/blender/scripts/` through `blender.sh`; first `layers`, then `rig -- walk|elder|idle <out dir>`. Editable scenes: `~/dev/blender/scenes/stapledon_captain_cutout_{walk,elder,idle}_v3.blend`.
 - **Filled in, not painted:** torso and coat behind the near arm, coat lining behind the legs, the top of the thigh behind the coat. The far arm and leg are darkened copies of the near ones.
 - **Mark on v1 (2026-12-22):** leaning backwards when walking and standing, no visible breathing, not elegant; the coat sway is good. Causes: the feet sat about 45 px ahead of the painted stance, the coat was held at its widest flare, the breathing moved under half a screen pixel, the hips were too low for the knees to straighten.
-- **Walk v2:** 24 frames, 1.07 m a cycle, torso 5 degrees forward, hip height solved so the standing leg straightens. Leg reach at most 1.012 of full length (a stretch of up to 1.35 % is allowed); the planted ball of the foot slides 0.0 px (canvas px, phase 0.12 to 0.34, computed from the bones).
-- **Idle v2:** 48 frames at 12 fps (4 s), on the painting's own legs. The shoulders rise 17.5 canvas px, about 2.2 px on screen at 1440p.
+- **Elder walk (was walk v2):** 24 frames, 1.07 m a cycle, torso 5 degrees forward, hip height solved so the standing leg straightens. Leg reach at most 1.012 of full length (a stretch of up to 1.35 % is allowed); the planted ball of the foot slides 0.0 px (canvas px, phase 0.12 to 0.34, computed from the bones).
+- **Mark on v2 (2026-12-22):** the walk looks like an old man's, suitable once the captain has aged but not when young; the breathing is visible but the whole body elongates, which looks unnatural.
+- **Walk v3 (young):** 24 frames, 1.22 m a cycle, torso 1.6 degrees forward, larger arm, elbow and shoulder swing, stronger push-off. Same leg-reach limit; planted ball slide 0.0 px.
+- **Idle v3:** 48 frames at 12 fps (4 s), on the painting's own legs. Only a ribs bone moves: shoulders rise 10.3 canvas px (about 1.3 px on screen at 1440p), the head 0.2 px.
 - **Rendering:** Cycles on the CPU, no GPU.
 
-Known limits: sitting and turning need their own art; the game walks at 2.2 m/s (`WALK_SPEED_MPS`), which would play this cycle at about 247 steps a minute; the review plays it at 1.0 m/s, about 112, so installing it goes with a slower click-to-walk pace.
+Known limits: sitting and turning need their own art; the game walks at 2.2 m/s (`WALK_SPEED_MPS`), which would play this cycle at about 216 steps a minute; the review plays it at 1.2 m/s, about 118, and the elder walk at 0.9 m/s, about 101, so installing it goes with a slower click-to-walk pace.
 Not run yet: `make captain-frames-check` (it checks installed frames only).
