@@ -630,5 +630,8 @@ export pure func onTechUiKey(
       Ok(k) => Some((tui, Some(k))),
       Err(_) => Some((tui, None))
     },
+    Input(Character(k)) =>
+      if startsWith(k, "u.") && legalKey(v, k) then Some((tui, Some(k)))
+      else Some((tui, None)),
     _ => Some((tui, None))
   }

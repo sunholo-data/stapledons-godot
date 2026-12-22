@@ -1200,6 +1200,8 @@ pure func checkLandingAndTechUi() -> bool = {
   let openB = onTechUiKey(ui(Bridge), v, initialTechUi(), Input(Character("B")))
   let techUiOpen = match openB { Some((t, None)) => t, _ => initialTechUi() }
   let buildB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("u")))
+  let buildClick = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("u.shield")))
+  let buildBad = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("u.nope")))
   let closeB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Cancel))
   let quitB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("q")))
   -- Text frame widths 48-160 cols for both Tech overlay and Landing card.
@@ -1221,6 +1223,8 @@ pure func checkLandingAndTechUi() -> bool = {
     (match writeB { None => true, _ => false }),
     techUiOpen.open,
     (match buildB { Some((_, Some(k))) => k == "u.shield", _ => false }),
+    (match buildClick { Some((_, Some(k))) => k == "u.shield", _ => false }),
+    (match buildBad { Some((_, None)) => true, _ => false }),
     (match closeB { Some((t, None)) => not t.open, _ => false }),
     (match quitB { None => true, _ => false }),
     textOk,

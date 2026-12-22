@@ -1030,9 +1030,9 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
     else ternLoop(ctx, { t | techUi: toggleTech(t.techUi) }, true),
   Act("tech_build", key) => ternLoop(ctx, { t | queue: [Input(Character(key))] }, false),
   Act("landing", _) =>
-    if isLandingCardKey(t.s.ui.lens) then ternLoop(ctx, { t | queue: [Input(Character("x"))] }, false)
-    else if t.s.ui.screen == Log then ternLoop(ctx, { t | queue: [Input(Character("o")), Input(Character("L"))] }, false)
-    else ternLoop(ctx, { t | queue: [Input(Character("L"))] }, false),
+    if isLandingCardKey(t.s.ui.lens) then ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("x"))] }, false)
+    else if t.s.ui.screen == Log then ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("o")), Input(Character("L"))] }, false)
+    else ternLoop(ctx, { t | techUi: closeTech(t.techUi), queue: [Input(Character("L"))] }, false),
   Act("landing_pick", key) => {
     let mapped = landingCharForKey(view(t.s).ship.altitude, key)
     if mapped != "" then ternLoop(ctx, { t | queue: [Input(Character(mapped))] }, false) else ternLoop(ctx, t, false)

@@ -280,7 +280,7 @@ export pure func altitudeStripNodes(s: ShipView) -> [Json] =
         altMark("orbit400", "400 km"),
         altMark("float", "Float"),
         altMark("ground", if s.onWater then "Sea" else "Ground"),
-        tbadge("alt.st", status, tone),
+        tbadge("alt.status", status, tone),
         tnode("alt.sp", "spacer", [], []),
         tbtn("alt.open", btnLabel, "landing=open", if alt == "ground" || alt == "float" then "primary" else "secondary", "L")
       ])
