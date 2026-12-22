@@ -54,7 +54,7 @@ export type Step = { acts: [Act], ledger: Ledger }
 export type Job = { r: Request, hop: Hop, input: string, price: Price, prompt: Prompt, est: int }
 export type Prep = Done(Step) | Run(Job)
 
-export pure func purposes() -> [string] = ["line", "news", "archive", "probe", "crew_reply", "director", "event_author"]
+export pure func purposes() -> [string] = ["line", "news", "archive", "probe", "crew_reply", "director", "event_author", "counsel"]
 
 -- ai/fixtures/stub_text.json: {<purpose>: {<case>: <body>}}.
 @allow_empty_ok("a purpose with no cases is legal")
@@ -118,6 +118,7 @@ pure func phrase(purpose: string) -> string =
   else if purpose == "crew_reply" then "Stub crew reply"
   else if purpose == "director" then "Stub director pick"
   else if purpose == "event_author" then "Stub event dispatch"
+  else if purpose == "counsel" then "Stub counsel"
   else "Stub line"
 pure func firstOr(xs: [string], d: string) -> string = match xs { [] => d, x :: _ => x }
 export pure func stubText(r: Request) -> string {

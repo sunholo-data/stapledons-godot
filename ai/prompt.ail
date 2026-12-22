@@ -44,6 +44,7 @@ pure func role(purpose: string) -> string =
   else if purpose == "crew_reply" then "one short reply, spoken by a crew member to the captain"
   else if purpose == "director" then "a single legal candidate_id selection for the next shipboard beat"
   else if purpose == "event_author" then "one shipboard chronicle dispatch for the voyage event library"
+  else if purpose == "counsel" then "in-world counsel from the ship's officers to the captain"
   else "one line of dialogue, spoken by the speaker to the player"
 
 pure func markerList(es: [string]) -> string = join(", ", map1(\e. concat(["{", e, "}"]), es))
@@ -174,6 +175,33 @@ export pure func eventAuthorRules(r: Request) -> [string] =
 pure func eventAuthorUser(r: Request) -> string =
   join("\n", ["Author one shipboard dispatch for this voyage context:"] ++ ctxLines(r.context))
 
+-- W3.5 live AI-worded counsel (single voice or batched card request via context.batch_prompt).
+-- Strictly in-world (D-67), zero digits (D-21), fixed backing & refusal stance, severity-calibrated.
+export pure func counselRules(r: Request) -> [string] =
+  (if ctxOf(r.context, "batch_prompt") != "" then
+    ["Write in-world counsel remarks for every officer listed below in one reply, one line per officer.",
+     "Format each line EXACTLY as: <role>: {<emotion>} <spoken line>",
+     "Give every officer a distinct voice, rhythm, vocabulary and imagery shaped by personality and mood. Share no stock phrases."]
+   else
+    nonEmpty([castStr(r, "persona"), (if castStr(r, "style") == "" then "" else concat(["Your manner: ", castStr(r, "style")]))]) ++
+    ["Write one short in-world remark spoken by a ship's officer giving counsel to the captain.",
+     "Speak strictly in character: reflect personality, mood, candour and confidence without sounding like anyone else aboard.",
+     "Reply with the text only: no preface, no quotation marks, no lists, no stage directions.",
+     concat(["Start with an emotion marker in curly braces, e.g. {", firstOr(r.constraints.emotions, "neutral"), "} The margins are tighter than they look, Captain."])]) ++
+  ["Fixed backing: never argue for a different option and never contradict whether you support or refuse the backed option.",
+   "Calibrate gravity: at heavy, most-of-a-life, or beyond-a-life severity, name the human and lifespan cost plainly and never minimize it.",
+   concat(["Use only these markers: ", markerList(r.constraints.emotions), ". Never use square brackets."])] ++
+  (if r.constraints.noNumerals then ["Write no digits at all; refer to scale and chances in plain words only."] else []) ++
+  [concat(["Keep the text, not counting markers, under ", intToStr(r.constraints.maxChars), " characters."]),
+   "Never echo internal field names, enum labels, or facts not listed in the briefing below.",
+   "Speak strictly in-world: never step outside the ship or mention games, players, simulations, AI, prompts, or training."]
+
+pure func counselUser(r: Request) -> string =
+  if ctxOf(r.context, "batch_prompt") != "" then
+    join("\n\n", (if ctxOf(r.context, "roles") != "" then [concat(["Officers: ", ctxOf(r.context, "roles")])] else []) ++ [ctxOf(r.context, "batch_prompt")])
+  else
+    join("\n", [concat(["Speaker: ", crewSpeaker(r)])] ++ ctxLines(withoutName(r.context)))
+
 export pure func buildPrompt(r: Request, lore: [Lore]) -> Result[Prompt, string] =
   match snippets(lore, canonIds(r.context)) {
     Err(e) => Err(e),
@@ -181,6 +209,7 @@ export pure func buildPrompt(r: Request, lore: [Lore]) -> Result[Prompt, string]
       else if r.purpose == "crew_reply" then Ok({ system: join("\n", crewRules(r)), user: join("\n", [concat(["Speaker: ", crewSpeaker(r)])] ++ ctxLines(withoutName(r.context))) })
       else if r.purpose == "director" then Ok({ system: join("\n", directorRules(r)), user: directorUser(r) })
       else if r.purpose == "event_author" then Ok({ system: join("\n", eventAuthorRules(r)), user: eventAuthorUser(r) })
+      else if r.purpose == "counsel" then Ok({ system: join("\n", counselRules(r)), user: counselUser(r) })
       else Ok({ system: join("\n", rules(r)),
       user: join("\n", [concat(["Speaker: ", speaker(r)])] ++ ctxLines(r.context) ++ (if sn == [] then [] else ["Canon:"] ++ sn)) })
   }
