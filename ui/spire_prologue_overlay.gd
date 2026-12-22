@@ -62,7 +62,7 @@ var _last_card_body_text := ""
 var compass_panel := PanelContainer.new()
 var compass_row := HBoxContainer.new()
 var spire_badge := Label.new()
-var directive_label := Label.new()
+var directive_label := ComposedBinding.new()
 var compass_pause_button := Button.new()
 var compass_hold_button := Button.new()
 var compass_next_button := Button.new()
@@ -128,8 +128,11 @@ func _build_compass() -> void:
 	spire_badge.name = "CompassSpireBadge"
 	compass_row.add_child(spire_badge)
 
-	directive_label = _label("", 12, "HUDLabel")
+	directive_label = ComposedBinding.new()
 	directive_label.name = "CompassDirectiveLabel"
+	directive_label.add_theme_font_size_override("font_size", 12)
+	directive_label.theme_type_variation = "HUDLabel"
+	directive_label.record_context = true
 	directive_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	directive_label.custom_minimum_size = Vector2(DIRECTIVE_MIN_W, 0.0)
 	directive_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1017,6 +1020,35 @@ static func is_in_world_clean(text: String) -> bool:
 	return re.search(text) == null
 
 
+static func _directive_parts(authored: String, step: int, steps: int, orbit: int, orbits: int) -> Array:
+	var parts: Array = []
+	var rest := authored
+	var has_bound := false
+	var step_prefix := "Directive %d/%d" % [step, steps]
+	if rest.begins_with(step_prefix):
+		parts.append("Directive ")
+		parts.append(["client.prologue.step", "%d"])
+		parts.append("/")
+		parts.append(["client.prologue.steps", "%d"])
+		rest = rest.substr(step_prefix.length())
+		has_bound = true
+	if orbit > 0 and orbits > 0:
+		var orbit_tok := "Kerr Orbit %d/%d" % [orbit, orbits]
+		var idx := rest.find(orbit_tok)
+		if idx >= 0:
+			parts.append(rest.substr(0, idx) + "Kerr Orbit ")
+			parts.append(["client.prologue.orbit", "%d"])
+			parts.append("/")
+			parts.append(["client.prologue.orbits", "%d"])
+			rest = rest.substr(idx + orbit_tok.length())
+			has_bound = true
+	if not rest.is_empty():
+		parts.append(rest)
+	if not has_bound:
+		parts.append(["client.prologue.empty", "text"])
+	return parts
+
+
 func _refresh_view() -> void:
 	_layout_dirty = true
 	var v := project_view()
@@ -1033,8 +1065,9 @@ func _refresh_view() -> void:
 	spire_badge.text = "[Spire · %s]" % band_label
 	spire_badge.theme_type_variation = ArchivePresenceView.state_variation(spire_state)
 
+	var authored_directive := ""
 	if compass_collapsed:
-		directive_label.text = str(escape_view.get("directive_short", v.get("directive_short", v.get("directive", ""))))
+		authored_directive = str(escape_view.get("directive_short", v.get("directive_short", v.get("directive", ""))))
 		compass_pause_button.visible = false
 		compass_hold_button.visible = false
 		compass_next_button.visible = false
@@ -1046,11 +1079,11 @@ func _refresh_view() -> void:
 	else:
 		var dir_text := str(escape_view.get("directive", v.get("directive", ""))).strip_edges()
 		if dir_text.to_lower().begins_with("directive"):
-			directive_label.text = dir_text
+			authored_directive = dir_text
 		elif dir_text.is_empty():
-			directive_label.text = ""
+			authored_directive = ""
 		else:
-			directive_label.text = "Directive · " + dir_text
+			authored_directive = "Directive · " + dir_text
 		compass_pause_button.visible = live_escape
 		if live_escape:
 			compass_pause_button.text = "Resume [P]" if epaused else "Pause [P]"
@@ -1068,6 +1101,20 @@ func _refresh_view() -> void:
 		briefing_toggle_button.text = "Briefing"
 		briefing_toggle_button.visible = intro_active and (live_escape or card_minimized or _is_flyby_spectacle_pass() or _is_event_card_open() or _is_station_or_window_open() or (card_window != null and card_window.is_minimized))
 		compass_skip_button.visible = bool(v.get("can_skip", false))
+
+	var step_num := current_stage_number()
+	var total_steps := int(v.get("prologue_total_steps", 5))
+	var orbits := _escape_orbit_counts(escape_controller())
+	var dir_view := {"client": {"prologue": {
+		"step": step_num,
+		"steps": total_steps,
+		"orbit": orbits.x,
+		"orbits": orbits.y,
+		"empty": "",
+	}}}
+	directive_label.record_context = true
+	directive_label.compose(_directive_parts(authored_directive, step_num, total_steps, orbits.x, orbits.y))
+	directive_label.update_from(dir_view)
 
 	if presence_view != null:
 		presence_view.set_presence_state(spire_state, 86.0 if spire_state != "unsure" else 68.0, 52.0 if spire_state == "unsure" else 84.0, _phase)

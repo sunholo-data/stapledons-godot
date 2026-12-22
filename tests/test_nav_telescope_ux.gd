@@ -45,6 +45,7 @@ func _new_demo(opts := {}) -> Node:
 
 
 func _run() -> void:
+	await test_hero_figures_binding_contract()
 	await test_dock_bays_and_telescope_sky_survey()
 	await test_live_telescope_target_pan_zoom()
 	await test_galaxy_map_reason_card_burn_profiles_and_chart_promotion()
@@ -53,6 +54,89 @@ func _run() -> void:
 	await test_w15_thin_disc_and_survey_to_plot_handoff()
 	print("nav-telescope-ux: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
+
+
+func _binding_reads_field(b: DisplayBinding, target: String, prefix_match := false) -> bool:
+	var fields: Array[String] = []
+	if b is ComposedBinding:
+		for part in (b as ComposedBinding).parts:
+			if part is Array and not part.is_empty():
+				fields.append(str(part[0]))
+	elif not b.field.is_empty():
+		fields.append(b.field)
+	for f: String in fields:
+		if (f.begins_with(target) if prefix_match else f == target):
+			return true
+	return false
+
+
+func test_hero_figures_binding_contract() -> void:
+	var sim := SimBridge.new()
+	sim.world = {
+		"tick": 1,
+		"params": {"cruise_phi_min": 0.1, "cruise_phi_max": 5.0, "cruise_phi_default": 2.6466524123622457},
+		"clock": {"tau": 0.0, "year": 0.0, "age": 30.0},
+		"ship": {"pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "phase": "at_rest", "beta": 0.0, "one_minus_beta": 1.0, "gamma": 1.0, "flown": 0.0},
+		"journey": {"state": "idle"},
+	}
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	map.show_hint = false
+	root.add_child(map)
+	map.load_catalogue("res://data/starmap/stars.json")
+	map.load_names("res://data/starmap/names.json")
+	map.attach(sim)
+	await process_frame
+
+	var heroes: Array[DisplayBinding] = [map.hero_distance, map.hero_ship_time, map.hero_earth_time, map.hero_mass]
+	check("Hero figures with no plan read exactly '-' and have empty DisplayBinding.audit(hero_stats_row)",
+		heroes.all(func(h: DisplayBinding) -> bool: return h.text == "-")
+		and DisplayBinding.audit(map.hero_stats_row).is_empty())
+	check("Hero figures with no plan read no journey.plan.* field",
+		heroes.all(func(h: DisplayBinding) -> bool: return not _binding_reads_field(h, "journey.plan.", true)))
+
+	sim.world["journey"] = {
+		"state": "planned",
+		"plan": {
+			"target": {"index": 0, "id": str(map.catalogue[0].id), "pos": {"x": float(map.catalogue[0].x), "y": float(map.catalogue[0].y), "z": float(map.catalogue[0].z)}},
+			"distance": 4.37,
+			"ship_years": 0.62,
+			"earth_years": 4.4,
+			"arrive_year": 4.4,
+			"age_on_arrival": 30.62,
+			"years_left": 69.38,
+			"cruise_beta": 0.99,
+			"cruise_one_minus_beta": 0.01,
+			"cruise_gamma": 7.0888,
+			"boost_minutes": 1.0,
+			"energy": {"boost_j": 1.0e18, "brake_j": 1.0e18, "drag_j": 1.0e15, "total_j": 2.0e18, "total_kg": 123.4},
+			"ism": {"load_w_m2": 1.0, "glow_w_m2": 1.0, "drag_n": 1.0, "hold_w": 1.0},
+			"cmb_forward_k": 20.0,
+			"profile": "standard",
+		},
+	}
+	map.refresh()
+	check("Hero figures with a plan show exact literal text and empty DisplayBinding.audit(hero_stats_row)",
+		map.hero_distance.text == "4.37 ly"
+		and map.hero_ship_time.text == "0.62 yr"
+		and map.hero_earth_time.text == "4.4 yr"
+		and map.hero_mass.text == "123.4 kg"
+		and DisplayBinding.audit(map.hero_stats_row).is_empty())
+	check("Hero figures with a plan each read their journey.plan.* field",
+		_binding_reads_field(map.hero_distance, "journey.plan.distance")
+		and _binding_reads_field(map.hero_ship_time, "journey.plan.ship_years")
+		and _binding_reads_field(map.hero_earth_time, "journey.plan.earth_years")
+		and _binding_reads_field(map.hero_mass, "journey.plan.energy.total_kg"))
+
+	sim.world["journey"] = {"state": "idle", "plan": null}
+	map.refresh()
+	check("Hero figures after clearing plan return to '-', clean audit, and no journey.plan.* field",
+		heroes.all(func(h: DisplayBinding) -> bool: return h.text == "-")
+		and DisplayBinding.audit(map.hero_stats_row).is_empty()
+		and heroes.all(func(h: DisplayBinding) -> bool: return not _binding_reads_field(h, "journey.plan.", true)))
+
+	map.queue_free()
+	await process_frame
 
 
 func test_dock_bays_and_telescope_sky_survey() -> void:
@@ -415,6 +499,13 @@ func test_w14_visual_chart_and_survey_sweep() -> void:
 	check("W14: Clicking Physics & ISM Telemetry toggle again collapses drawer cleanly",
 		not map.engineering_drawer.visible and map.engineering_toggle.text == "Physics & ISM Telemetry ▸")
 
+	# With no plan, all four hero figures read "-", audit clean, and none reads journey.plan.*.
+	var w14_heroes: Array[DisplayBinding] = [map.hero_distance, map.hero_ship_time, map.hero_earth_time, map.hero_mass]
+	check("W14: With no plan, hero figures read '-', audit clean, and none reads journey.plan.*",
+		w14_heroes.all(func(h: DisplayBinding) -> bool: return h.text == "-")
+		and DisplayBinding.audit(map.hero_stats_row).is_empty()
+		and w14_heroes.all(func(h: DisplayBinding) -> bool: return not _binding_reads_field(h, "journey.plan.", true)))
+
 	# Select a star and verify all 4 hero metric DisplayBindings populate cleanly and audit stays spotless.
 	var acen_idx := map.index_of("CNS5:3627")
 	map.select(acen_idx)
@@ -424,6 +515,10 @@ func test_w14_visual_chart_and_survey_sweep() -> void:
 		and map.hero_ship_time.text.ends_with(" yr")
 		and map.hero_earth_time.text.ends_with(" yr")
 		and map.hero_mass.text.ends_with(" kg")
+		and _binding_reads_field(map.hero_distance, "journey.plan.distance")
+		and _binding_reads_field(map.hero_ship_time, "journey.plan.ship_years")
+		and _binding_reads_field(map.hero_earth_time, "journey.plan.earth_years")
+		and _binding_reads_field(map.hero_mass, "journey.plan.energy.total_kg")
 		and map.engineering_toggle.tooltip_text.contains("Total radiated"))
 	var allowed_captions := ["Cruise 1 - beta", "  its 1 - beta", "Grains swept (>= 1 um)", "1 - beta"]
 	var unexpected_audit := DisplayBinding.audit(map.inspector_panel).filter(func(l: Label) -> bool: return not (l.text in allowed_captions))

@@ -1,0 +1,1 @@
+{"view":{"crew":{"turn":0,"members":[]}},"bindings":[{"node":"/root/ShipGeometryDemo/@CanvasLayer/ConsolePanel/CrewConsole/ArchiveCrewCard/ArchiveIntegrityLabel","field":"client.crew.archive.integrity_label","fmt":"%s","text":"Integrity · 86%","context":{"client":{"crew":{"archive":{"integrity_label":"Integrity · 86%"}}}}}],"labels":[]}

@@ -1597,7 +1597,7 @@ var _hud_phase := ""
 var _hud_state := ""
 var _hud_session: Object = null
 var _unlocked_seen: Array = []
-var _monitor_refresh_accum := 0.0
+var _monitor_refresh_accum := 0.10
 func hud_view() -> Dictionary:
 	var world: Dictionary = sky_world if sky_world is Dictionary else {}
 	var view := world.duplicate(false)

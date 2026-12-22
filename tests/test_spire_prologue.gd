@@ -237,6 +237,7 @@ func _count_minimize_buttons(container: Node) -> int:
 
 
 func _run() -> void:
+	await test_directive_label_binding_contract()
 	await test_overlay_standalone_and_voice_cleanliness()
 	await test_live_escape_flight_sync_and_skip()
 	await test_quiet_stretch_backstory_and_auto_hold()
@@ -245,6 +246,120 @@ func _run() -> void:
 	await test_cross_slice_integration_hooks()
 	print("spire-prologue: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
+
+
+func _check_directive_state(ov: SpirePrologueOverlay, label: String, expected_expanded: String, expected_collapsed: String) -> void:
+	ov.set_compass_collapsed(false)
+	var exp_bad := DisplayBinding.audit(ov.directive_label.get_parent())
+	check("Directive binding (%s, expanded): text matches authored and audit is empty (got=%s bad=%d)" % [label, JSON.stringify(ov.directive_label.text), exp_bad.size()],
+		ov.directive_label.text == expected_expanded and exp_bad.is_empty())
+	ov.set_compass_collapsed(true)
+	var col_bad := DisplayBinding.audit(ov.directive_label.get_parent())
+	check("Directive binding (%s, collapsed): text matches authored and audit is empty (got=%s bad=%d)" % [label, JSON.stringify(ov.directive_label.text), col_bad.size()],
+		ov.directive_label.text == expected_collapsed and col_bad.is_empty())
+	ov.set_compass_collapsed(false)
+
+
+func _expanded_from_view(v: Dictionary) -> String:
+	var dir_text := str(v.get("directive", "")).strip_edges()
+	if dir_text.to_lower().begins_with("directive") or dir_text.is_empty():
+		return dir_text
+	return "Directive · " + dir_text
+
+
+func test_directive_label_binding_contract() -> void:
+	var ov := SpirePrologueOverlay.new()
+	root.add_child(ov)
+	await process_frame
+	ov.set_enabled(true, false)
+
+	# Stages 1..5 and all Stage 6 branches (collapsed & expanded).
+	var stage_steps := [
+		["stage1", null],
+		["stage2", "ack_emergence"],
+		["stage3", "open_comms"],
+		["stage4", "open_town"],
+		["stage5", "open_telescope"],
+		["stage6_in_transit", "journey_committed"],
+		["stage6_just_arrived", "journey_arrived"],
+		["stage6_blueprint", "blueprint_discovered"],
+		["stage6_idle", "blueprint_fabricated"],
+	]
+	for item: Array in stage_steps:
+		if item[1] != null:
+			ov.record_event(str(item[1]))
+		if str(item[0]) == "stage6_blueprint":
+			ov.record_event("open_contact")
+			ov.record_event("blueprint_discovered")
+		var pv := ov.project_view()
+		_check_directive_state(ov, str(item[0]), _expanded_from_view(pv), str(pv.get("directive_short", pv.get("directive", ""))))
+
+	# Setting text by hand must be reported by DisplayBinding.audit(directive_label.get_parent()).
+	ov.directive_label.text = "Hand edited directive"
+	var hand_bad := DisplayBinding.audit(ov.directive_label.get_parent())
+	check("Directive binding reports manual text tampering in DisplayBinding.audit",
+		ov.directive_label in hand_bad)
+	ov._refresh_view()
+	check("Directive binding returns to clean audit after _refresh_view()",
+		DisplayBinding.audit(ov.directive_label.get_parent()).is_empty())
+
+	ov.queue_free()
+	await process_frame
+
+	# Escape phases driven by this file: orbit n/m, holding, slingshot, cruise, each flyby.
+	var mock_demo := MockDemoHost.new()
+	var mock_ec := MockEscapeController.new()
+	mock_demo.escape_controller = mock_ec
+	var mock_consoles := MockConsolesHost.new()
+	mock_consoles.demo = mock_demo
+	root.add_child(mock_demo)
+	root.add_child(mock_consoles)
+	var eov := SpirePrologueOverlay.new(mock_consoles)
+	root.add_child(eov)
+	await process_frame
+	eov.set_enabled(true, false)
+
+	mock_ec.escape_phase = "kerr_orbit"
+	mock_ec.hold_orbit = false
+	mock_ec.orbit_num = 1
+	mock_ec.orbit_total = 3
+	eov._refresh_view()
+	_check_directive_state(eov, "escape_orbit_1_3", "Directive 1/5 · Kerr Orbit 1/3 → Slingshot", "Directive 1/5 · Kerr Orbit 1/3")
+
+	mock_ec.orbit_num = 2
+	eov._refresh_view()
+	_check_directive_state(eov, "escape_orbit_2_3", "Directive 1/5 · Kerr Orbit 2/3 → Slingshot", "Directive 1/5 · Kerr Orbit 2/3")
+
+	mock_ec.hold_orbit = true
+	eov._refresh_view()
+	_check_directive_state(eov, "escape_holding", "Directive 1/5 · Holding Kerr Orbit → Slingshot", "Directive 1/5 · Holding Kerr Orbit")
+
+	mock_ec.hold_orbit = false
+	mock_ec.escape_phase = "kerr_slingshot"
+	eov._refresh_view()
+	_check_directive_state(eov, "escape_slingshot", "Directive 1/5 · Kerr Slingshot → Starbow Cruise", "Directive 1/5 · Kerr Slingshot → Sol")
+
+	mock_ec.escape_phase = "relativistic_return"
+	eov._refresh_view()
+	_check_directive_state(eov, "escape_cruise", "Directive 1/5 · Starbow Cruise → Saturn Flyby", "Directive 1/5 · Starbow Cruise → Sol")
+
+	mock_ec.escape_phase = "solar_flyby"
+	for leg_spec: Array in [
+		["saturn", "Directive 1/5 · Saturn Ring Flyby → Inner Sol", "Directive 1/5 · Saturn Flyby → Earth"],
+		["quiet_outer", "Directive 1/5 · Outer Sol Coast → Jupiter Flyby", "Directive 1/5 · Coasting to Jupiter"],
+		["jupiter", "Directive 1/5 · Jupiter Flyby → Mars", "Directive 1/5 · Jupiter Flyby → Mars"],
+		["quiet_inner", "Directive 1/5 · Inner Sol Arc → Mars Flyby", "Directive 1/5 · Arcing to Mars"],
+		["mars", "Directive 1/5 · Mars Flyby → Earth", "Directive 1/5 · Mars Flyby → Earth"],
+		["earth", "Directive 1/5 · Braking into Earth Orbit", "Directive 1/5 · Braking for Earth"],
+	]:
+		mock_ec.current_leg = str(leg_spec[0])
+		eov._refresh_view()
+		_check_directive_state(eov, "escape_flyby_" + str(leg_spec[0]), str(leg_spec[1]), str(leg_spec[2]))
+
+	eov.queue_free()
+	mock_consoles.queue_free()
+	mock_demo.queue_free()
+	await process_frame
 
 
 func test_overlay_standalone_and_voice_cleanliness() -> void:
