@@ -28,7 +28,7 @@ var generated_segment := RegEx.create_from_string("^@([^/@]+)@[0-9]+$")
 # never a numeral; make ui (map_text_identity.json) pins its text.
 const CONTEXT_ONLY := ["client.map.target_name"]
 # Context-only client paths whose producer value is looked up from the frame or the catalogue.
-const CONTEXT_SOURCED := ["client.map.target_id", "client.map.distance_ly", "client.map.count", "client.map.radius_pc", "client.map.rate", "client.map.hold_s", "client.archive.unlocked_count", "client.crew.working", "client.crew.status", "client.map.empty", "client.archive.empty", "client.crew.empty", "client.comms.empty"]
+const CONTEXT_SOURCED := ["client.map.target_id", "client.map.distance_ly", "client.map.count", "client.map.radius_pc", "client.map.rate", "client.map.hold_s", "client.archive.unlocked_count", "client.crew.working", "client.crew.status", "client.map.empty", "client.archive.empty", "client.crew.empty", "client.comms.empty", "client.finder.shown", "client.finder.total", "client.finder.major", "client.finder.empty"]
 # R2-CREW-CONSOLE-V2 V7: the Crew console's own call state (who is on the call, what is on its
 # way, the inline Ask or Order, refusal words, the captain's words, accepted AI words) is client
 # state with no frame source: context-only, under these prefixes.
@@ -153,6 +153,53 @@ func working_crew(view: Dictionary) -> int:
 	return n
 
 
+func finder_candidates(view: Dictionary) -> Array:
+	var sec: Variant = view.get("finder")
+	if not sec is Dictionary: sec = view.get("evidence")
+	if not sec is Dictionary: return []
+	var raw: Variant = sec.get("candidates", [])
+	if not raw is Array: return []
+	var out: Array = []
+	for c: Variant in raw:
+		if c is Dictionary: out.append(c)
+	return out
+
+
+func finder_is_major(c: Dictionary) -> bool:
+	var kind := str(c.get("kind", "")).to_lower()
+	if kind in ["dormant_bh", "black_hole", "bh", "tech", "techno", "technosignature", "bio", "biosignature"]:
+		return true
+	if float(c.get("dark_mass_msun", 0.0)) >= 3.0:
+		return true
+	var sigs: Variant = c.get("signals", [])
+	if sigs is Array:
+		for s: Variant in sigs:
+			if s is String and s in ["dormant_bh", "dark_mass", "leakage", "beacon", "o2", "o2_ch4", "red_edge"]:
+				return true
+	var meths: Variant = c.get("methods", [])
+	if meths is Array:
+		for m: Variant in meths:
+			if m is String and m in ["astrometry_bh", "radio"]:
+				return true
+	var ch := str(c.get("channel", "")).to_lower()
+	for tok: String in ["dark mass", "dormant bh", "beacon", "carrier", "10 um", "mid-ir", "o2", "ch4", "red edge"]:
+		if ch.contains(tok):
+			return true
+	var spec: Variant = c.get("spectrum")
+	if spec is Dictionary and spec.get("lines") is Array:
+		for ln: Variant in spec.get("lines"):
+			if ln is Dictionary and bool(ln.get("fired", false)) and str(ln.get("id", "")) in ["o2", "ch4", "edge"]:
+				return true
+	return false
+
+
+func finder_major_count(cands: Array) -> int:
+	var n := 0
+	for c: Dictionary in cands:
+		if finder_is_major(c): n += 1
+	return n
+
+
 ## The producer's value for a context-sourced path: lookups that mirror galaxy_map.gd and
 ## ship_consoles.gd, never a computation. Null means the path must be absent or mismatch.
 func expected_source(p: String, view: Dictionary) -> Variant:
@@ -172,7 +219,12 @@ func expected_source(p: String, view: Dictionary) -> Variant:
 		"client.crew.status":
 			if not crew is Dictionary or crew.is_empty(): return "no crew aboard yet"
 			return "needs you" if not crew.get("holds", []).is_empty() else ""
-		"client.map.empty", "client.archive.empty", "client.crew.empty", "client.comms.empty": return ""
+		"client.finder.total": return finder_candidates(view).size()
+		"client.finder.shown":
+			# No playthrough touches a filter, so a filtered count should fail here.
+			return finder_candidates(view).size()
+		"client.finder.major": return finder_major_count(finder_candidates(view))
+		"client.map.empty", "client.archive.empty", "client.crew.empty", "client.comms.empty", "client.finder.empty": return ""
 	return null
 
 
@@ -192,6 +244,11 @@ func check_context(node: String, b: Dictionary, view: Dictionary) -> void:
 		var expected := catalogue_star(view) != null
 		var carried := GalaxyMap.field_value(b.context, "client.map.distance_ly") != null
 		check(carried == expected and parts_read(b, "client.map.distance_ly") == expected, "context-presence %s client.map.distance_ly" % node)
+	if parts_read(b, "client.finder.total"):
+		# The finder summary reads client.finder.major if and only if the frame carries a major signal.
+		var expected := finder_major_count(finder_candidates(view)) > 0
+		var carried := GalaxyMap.field_value(b.context, "client.finder.major") != null
+		check(carried == expected and parts_read(b, "client.finder.major") == expected, "context-presence %s client.finder.major" % node)
 
 
 func recorded_card(row: Dictionary, pattern: String, expanded: bool) -> bool:

@@ -1,0 +1,1 @@
+{"view":{"evidence":{"candidates":[{"id":"tau-ceti-e","kind":"hz"},{"id":"wolf-1061-c","kind":"hz"}]}},"bindings":[{"field":"client.finder.shown","fmt":"%s","parts":[["client.finder.shown","%d"]," of ",["client.finder.total","%d"]," candidates"],"text":"2 of 3 candidates","context":{"client":{"finder":{"shown":2,"total":3}}}}],"labels":[]}

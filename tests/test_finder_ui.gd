@@ -109,6 +109,74 @@ func _run() -> void:
 	check("RT5b: set_sort_key('ship_years') updates sort order cleanly",
 		overlay.sort_key == "ship_years" and overlay.filtered_entries().size() == cands.size())
 
+	# 5b. D-181 A: FinderOverlay summary label is a DisplayBinding with byte-identical text in every state.
+	var bound_overlay := FinderOverlay.new()
+	root.add_child(bound_overlay)
+	check("D-181: summary label is a DisplayBinding", bound_overlay._summary_label is DisplayBinding)
+	check("D-181: initial summary label text and clean audit before refresh",
+		bound_overlay._summary_label.text == "No survey candidates yet"
+		and bound_overlay._summary_label is DisplayBinding
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay.refresh(view)
+	await process_frame
+	check("D-181: summary label after refresh has exact literal text and clean audit",
+		bound_overlay._summary_label.text == "4 of 4 targets (3 major signals)"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay.set_signal_filter("bio")
+	check("D-181: summary label with signal filter has exact literal text and clean audit",
+		bound_overlay._summary_label.text == "2 of 4 targets (2 major signals)"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay.set_signal_filter("all")
+	bound_overlay.toggle_resource_filter("power")
+	check("D-181: summary label with resource filter has exact literal text and clean audit",
+		bound_overlay._summary_label.text == "1 of 4 targets (1 major signal)"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay.toggle_resource_filter("power")
+	bound_overlay.set_signal_filter("dormant_bh")
+	check("D-181: summary label with empty filter match has exact literal text and clean audit",
+		bound_overlay._summary_label.text == "0 of 4 candidates"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay.set_signal_filter("all")
+	var plain_view := {"evidence": {"candidates": [
+		{"id": "hz-a", "name": "Census A", "kind": "hz"},
+		{"id": "hz-b", "name": "Census B", "kind": "hz"},
+	]}}
+	bound_overlay.refresh(plain_view)
+	check("D-181: plain candidates summary uses exact literal text and clean audit",
+		bound_overlay._summary_label.text == "2 of 2 candidates"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	var single_major_view := {"evidence": {"candidates": [
+		{"id": "hz-a", "name": "Census A", "kind": "hz"},
+		{"id": "bio-a", "name": "Bio A", "kind": "bio"},
+	]}}
+	bound_overlay.refresh(single_major_view)
+	check("D-181: singular major summary uses exact literal text and clean audit",
+		bound_overlay._summary_label.text == "2 of 2 targets (1 major signal)"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	var plural_major_view := {"evidence": {"candidates": [
+		{"id": "hz-a", "name": "Census A", "kind": "hz"},
+		{"id": "bio-a", "name": "Bio A", "kind": "bio"},
+		{"id": "tech-a", "name": "Tech A", "kind": "tech"},
+	]}}
+	bound_overlay.refresh(plural_major_view)
+	check("D-181: plural major summary uses exact literal text and clean audit",
+		bound_overlay._summary_label.text == "3 of 3 targets (2 major signals)"
+		and DisplayBinding.audit(bound_overlay).is_empty())
+
+	bound_overlay._summary_label.text = "hand edited summary"
+	var hand_no_digits_caught := DisplayBinding.audit(bound_overlay).has(bound_overlay._summary_label)
+	bound_overlay._summary_label.text = "99 of 99 candidates"
+	var hand_digits_caught := DisplayBinding.audit(bound_overlay).has(bound_overlay._summary_label)
+	check("D-181: setting summary label text by hand is reported by DisplayBinding.audit",
+		hand_no_digits_caught and hand_digits_caught)
+
 	# 6. AC11 (D-21): ReasonCard works identically on protocol 2.19 `evidence` key as well as `finder` key.
 	var ev_view := {"evidence": view.finder.duplicate(true)}
 	var card := ReasonCard.new()
