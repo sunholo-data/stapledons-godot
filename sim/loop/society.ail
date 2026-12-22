@@ -28,11 +28,15 @@ import pkg/sunholo/social_dynamics/influence (
   Net, Sourced, SettleStatus, Converged, CapReached,
   scale, coupled, settle, weighted, gain, hit, decay, withSources, similarityWeights
 )
-import pkg/sunholo/celestial/kepler (Vec3)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import stapledons/sim/loop/act_evidence (
+  Visibility, Local, Sphere, Cone, To, ActEvidence,
+  allActEvidenceKinds, deliveryId, deliveryDay, reachAt
+)
 import stapledons/sim/rng (keyed, idHash, top53)
 import std/list (length, map, foldl, filter, any, zip, range, take, drop, find)
 import std/option (Option, Some, None)
-import std/math (floor, round, floatToInt, intToFloat, sqrt, cos, log)
+import std/math (floor, round, floatToInt, intToFloat, log)
 import std/result (Result, Ok, Err)
 
 -- ------------------------------------------------------------------ constants (ppm, S = 1,000,000)
@@ -995,30 +999,7 @@ pure func newEdge(target: string, n: int, revealed: MindBase, day: int) -> World
   let zs = repeatInt(0, n) in
   { target: target, anchorTau: zs, anchorPhi: zs, xPreTau: zs, xPrePhi: zs, xSettledTau: zs, xSettledPhi: zs, revealedBase: revealed, lastAccountDay: day }
 
--- ------------------------------------------------------------------ ActEvidence v2 (§6 [Q181]) & reachAt
-
-export type Visibility =
-    Local
-  | Sphere
-  | Cone(Vec3, float)
-  | To(string)
-  deriving (Eq)
-
-export type ActEvidence = {
-  act: string,
-  world: string,
-  tEmit: float,
-  kind: string,
-  magnitude: float,
-  extent: string,
-  attributable: bool,
-  id: string,
-  actSeq: int,
-  origin: string,
-  originPos: Vec3,
-  visibility: Visibility,
-  payload: string
-} deriving (Eq)
+-- ------------------------------------------------------------------ ActEvidence v2 (§6 [Q181]) & reachAt (via act_evidence.ail)
 
 export type Delivery = {
   id: string,
@@ -1029,35 +1010,6 @@ export type Delivery = {
   attributable: bool,
   hop: int
 } deriving (Eq)
-
-pure func vecDist(a: Vec3, b: Vec3) -> float =
-  let dx = a.x - b.x in
-  let dy = a.y - b.y in
-  let dz = a.z - b.z in
-  sqrt(dx * dx + dy * dy + dz * dz)
-
-pure func inCone(originPos: Vec3, obsPos: Vec3, axis: Vec3, halfAngleDeg: float) -> bool =
-  let dx = obsPos.x - originPos.x in
-  let dy = obsPos.y - originPos.y in
-  let dz = obsPos.z - originPos.z in
-  let dLen = sqrt(dx * dx + dy * dy + dz * dz) in
-  let aLen = sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z) in
-  if dLen <= 0.0 || aLen <= 0.0 then false
-  else
-    let dotV = dx * axis.x + dy * axis.y + dz * axis.z in
-    let cosHalf = cos(halfAngleDeg * 3.141592653589793 / 180.0) in
-    dotV >= dLen * aLen * cosHalf
-
--- One reach function (loop-landing-contact §6 [Q181]):
--- Returns None if visibility excludes observer; else Some(tEmit + |observerPos - originPos|).
-export pure func reachAt(ev: ActEvidence, observer: string, observerPos: Vec3) -> Option[float] =
-  let d = vecDist(observerPos, ev.originPos) in
-  match ev.visibility {
-    Local => if observer == ev.world then Some(ev.tEmit + d) else None,
-    Sphere => Some(ev.tEmit + d),
-    Cone(axis, halfAngleDeg) => if inCone(ev.originPos, observerPos, axis, halfAngleDeg) then Some(ev.tEmit + d) else None,
-    To(receiver) => if observer == receiver then Some(ev.tEmit + d) else None
-  }
 
 -- ------------------------------------------------------------------ witness probability (§3.2, D-208 M6)
 
@@ -1100,16 +1052,16 @@ export pure func makeDelivery(seed: int, ev: ActEvidence, observer: string, obse
   match reachAt(ev, observer, observerPos) {
     None => None,
     Some(tArrBase) =>
-      let dist = vecDist(observerPos, ev.originPos) in
+      let dist = norm(sub(observerPos, ev.originPos)) in
       let tArrYears = if ev.kind == "damage" then tArrBase + surveyRevisitYears() else tArrBase in
       let prob = if isEarth then earthWitnessProbPpm(ev.kind, onHeardPlan, dist)
         else witnessProbPpm(ev.kind, onWatchList, rivalOrAlly, inContact) in
       let caught = keyedCatch(seed, ev.id, observer, prob) in
       let attr = ev.attributable || obsKnownShip || ev.kind == "pulse" in
       Some({
-        id: "${ev.id}@${observer}",
+        id: deliveryId(ev, observer),
         observer: observer,
-        tArrive: daysOfYears(tArrYears),
+        tArrive: deliveryDay(tArrYears),
         evidence: ev,
         caught: caught,
         attributable: attr,
@@ -1183,13 +1135,6 @@ export pure func appraiseForFaction(f: Faction, ev: ActEvidence, attributable: b
 -- Pure SD-15 formula helper for a strike appraisal given target fear/trust (ppm).
 export pure func strikeTrustAppraisalPpm(fTargetPpm: int, tTargetPpm: int) -> int =
   clampSignedPpm(0 - 600000 + (900000 * clampPpm(fTargetPpm)) / scale() - (600000 * clampPpm(tTargetPpm)) / scale())
-
--- Exhaustive list of all 17 ActEvidence kinds from loop-landing-contact.md §6.
-export pure func allActEvidenceKinds() -> [string] = [
-  "seen_point", "seen_light", "beam", "streak", "seen_object", "duration",
-  "landed", "crush", "signal", "power", "band",
-  "flash", "damage", "silence", "pulse", "plan", "gift"
-]
 
 -- Apply a delivered ActEvidence to a FactionSociety (settling commit when caught and effective).
 export pure func consumeDelivery(fs: FactionSociety, del: Delivery, voiceKinship: Option[int], hedged: bool) -> FactionSociety =
@@ -1974,4 +1919,266 @@ export pure func earthPickFromHeardPaths(earth: FactionSociety, heardPaths: [Ear
       Some(f) => earthSalvationPathOfFaction(f.name),
       None => PathUndecided
     }
+
+-- ================================================================== D-68-safe SocietyKnown projection
+--
+-- Projects ONLY observed, caught, arrived evidence and public announced claims into
+-- client-safe records. ZERO hidden five-trait MindBase values, ZERO faction powers,
+-- ZERO unrest values, ZERO opinion scalars, ZERO future/uncaught events cross this boundary.
+
+export type ObservedVoiceClaim = {
+  label: string,
+  stance: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  active: bool
+} deriving (Eq)
+
+export type ObservedContactClaim = {
+  kind: string,
+  summary: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  attributableLabel: string
+} deriving (Eq)
+
+export type ObservedPostureClaim = {
+  voiceLabel: string,
+  posture: string,
+  lastTopic: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  hedged: bool
+} deriving (Eq)
+
+export type ObservedEarthReactionClaim = {
+  beamLabel: string,
+  arrivedEarthYear: float,
+  lightAgeYears: float,
+  announcedPath: string,
+  publicMood: string,
+  voiceNote: string
+} deriving (Eq)
+
+export type WorldSocietyKnownClaim = {
+  world: string,
+  name: string,
+  kind: string,
+  lightAgeYears: float,
+  voices: [ObservedVoiceClaim],
+  foldedVoices: int,
+  beamToUs: string,
+  lastBeamYear: Option[float],
+  ourWordYear: Option[float],
+  newsLine: string,
+  newsYear: Option[float],
+  moodBand: string,
+  namedGroup: string,
+  inferredGroup: bool,
+  contactCards: [ObservedContactClaim],
+  postureCards: [ObservedPostureClaim]
+} deriving (Eq)
+
+export type SocietyKnownProjection = {
+  worlds: [WorldSocietyKnownClaim],
+  earthReactions: [ObservedEarthReactionClaim],
+  earthYearNow: float
+} deriving (Eq)
+
+pure func evidenceSummaryWord(kind: string) -> string =
+  if kind == "seen_point" then "point light sighted"
+  else if kind == "seen_light" then "light flare sighted"
+  else if kind == "beam" then "beam pass noted"
+  else if kind == "streak" then "sky streak seen"
+  else if kind == "seen_object" then "craft resolved"
+  else if kind == "duration" then "stay logged"
+  else if kind == "landed" then "landing observed"
+  else if kind == "crush" then "ground scar noted"
+  else if kind == "signal" then "message received"
+  else if kind == "power" then "transmitter reading"
+  else if kind == "band" then "band logged"
+  else if kind == "flash" then "bright flash caught"
+  else if kind == "damage" then "damage seen on revisit"
+  else if kind == "silence" then "channel fell quiet"
+  else if kind == "pulse" then "boost pulse along line"
+  else if kind == "plan" then "plan beamed home"
+  else if kind == "gift" then "design offered"
+  else "trace logged"
+
+pure func stanceFromEvidenceKind(kind: string) -> string =
+  if kind == "signal" || kind == "plan" || kind == "gift" then "answered"
+  else if kind == "flash" || kind == "damage" then "threatened"
+  else if kind == "silence" || kind == "crush" then "warned"
+  else if kind == "beam" || kind == "seen_light" || kind == "seen_point" then "leakage"
+  else "silent"
+
+pure func voiceLabelOfIdx(idx: int) -> string =
+  if idx == 0 then "A"
+  else if idx == 1 then "B"
+  else if idx == 2 then "C"
+  else "?"
+
+pure func ageYearsBetween(nowDay: int, thenDay: int) -> float =
+  if nowDay <= thenDay then 0.0 else yearsOfDays(nowDay - thenDay)
+
+pure func arrivedDeliveriesFor(deliveries: [Delivery], observerId: string, nowDay: int) -> [Delivery] =
+  filter(\d. d.observer == observerId && d.caught && d.tArrive <= nowDay, deliveries)
+
+pure func arrivedDeliveriesForWorld(deliveries: [Delivery], observerId: string, worldId: string, nowDay: int) -> [Delivery] =
+  filter(\d. d.observer == observerId && d.evidence.world == worldId && d.caught && d.tArrive <= nowDay, deliveries)
+
+-- Project ONLY caught, arrived deliveries for `observerId` at `nowDay` into D-68-safe contact claims.
+export pure func projectDeliveriesToContactClaims(deliveries: [Delivery], observerId: string, nowDay: int) -> [ObservedContactClaim] =
+  let seen = arrivedDeliveriesFor(deliveries, observerId, nowDay) in
+  map(\d. {
+    kind: d.evidence.kind,
+    summary: evidenceSummaryWord(d.evidence.kind),
+    heardEarthYear: yearsOfDays(d.tArrive),
+    lightAgeYears: ageYearsBetween(nowDay, d.tArrive),
+    attributableLabel: if d.attributable then "attributed" else "unattributed"
+  }, seen)
+
+pure func projectVoicesFromDeliveries(seen: [Delivery], nowDay: int) -> [ObservedVoiceClaim] =
+  map(\pr. match pr {
+    (idx, d) => {
+      label: voiceLabelOfIdx(idx),
+      stance: stanceFromEvidenceKind(d.evidence.kind),
+      heardEarthYear: yearsOfDays(d.tArrive),
+      lightAgeYears: ageYearsBetween(nowDay, d.tArrive),
+      active: d.evidence.kind != "silence"
+    }
+  }, zip(range(0, length(take(3, seen))), take(3, seen)))
+
+pure func projectPosturesFromDeliveries(seen: [Delivery], nowDay: int) -> [ObservedPostureClaim] =
+  map(\pr. match pr {
+    (idx, d) => {
+      voiceLabel: voiceLabelOfIdx(idx),
+      posture: stanceFromEvidenceKind(d.evidence.kind),
+      lastTopic: evidenceSummaryWord(d.evidence.kind),
+      heardEarthYear: yearsOfDays(d.tArrive),
+      lightAgeYears: ageYearsBetween(nowDay, d.tArrive),
+      hedged: false
+    }
+  }, zip(range(0, length(take(3, seen))), take(3, seen)))
+
+pure func arrivedDayOpt(dayOpt: Option[int], nowDay: int) -> Option[float] =
+  match dayOpt {
+    None => None,
+    Some(d) => if d <= nowDay then Some(yearsOfDays(d)) else None
+  }
+
+-- Build a D-68-safe world society claim from ONLY caught, arrived deliveries and already-arrived
+-- beam/news events. Any beam/news/delivery dated after `nowDay` is strictly masked out.
+export pure func projectWorldSocietyKnown(
+  observerId: string,
+  worldId: string,
+  worldName: string,
+  worldKind: string,
+  nowDay: int,
+  deliveries: [Delivery],
+  beamToUs: string,
+  lastBeamDay: Option[int],
+  ourWordDay: Option[int],
+  newsLine: string,
+  newsDay: Option[int],
+  moodBand: string,
+  namedGroup: string,
+  inferredGroup: bool
+) -> Option[WorldSocietyKnownClaim] =
+  let seen = arrivedDeliveriesForWorld(deliveries, observerId, worldId, nowDay) in
+  let lastBeamY = arrivedDayOpt(lastBeamDay, nowDay) in
+  let ourWordY = arrivedDayOpt(ourWordDay, nowDay) in
+  let newsY = arrivedDayOpt(newsDay, nowDay) in
+  let hasNews = match newsY { Some(_) => newsLine != "", None => false } in
+  let hasBeam = match lastBeamY { Some(_) => true, None => false } in
+  if length(seen) == 0 && not hasBeam && not hasNews then None
+  else
+    let voices = projectVoicesFromDeliveries(seen, nowDay) in
+    let folded = if length(seen) > 3 then length(seen) - 3 else 0 in
+    let lightAge = match lastBeamY {
+      Some(y) => if yearsOfDays(nowDay) > y then yearsOfDays(nowDay) - y else 0.0,
+      None => match seen {
+        d :: _ => ageYearsBetween(nowDay, d.tArrive),
+        [] => match newsY {
+          Some(y) => if yearsOfDays(nowDay) > y then yearsOfDays(nowDay) - y else 0.0,
+          None => 0.0
+        }
+      }
+    } in
+    let contactCards = take(4, projectDeliveriesToContactClaims(seen, observerId, nowDay)) in
+    let postureCards = projectPosturesFromDeliveries(seen, nowDay) in
+    Some({
+      world: worldId,
+      name: worldName,
+      kind: worldKind,
+      lightAgeYears: lightAge,
+      voices: voices,
+      foldedVoices: folded,
+      beamToUs: if hasBeam then beamToUs else "unknown",
+      lastBeamYear: lastBeamY,
+      ourWordYear: ourWordY,
+      newsLine: if hasNews then newsLine else "",
+      newsYear: if hasNews then newsY else None,
+      moodBand: moodBand,
+      namedGroup: namedGroup,
+      inferredGroup: inferredGroup,
+      contactCards: contactCards,
+      postureCards: postureCards
+    })
+
+pure func earthBeamLabel(kind: EarthBeamKind) -> string = match kind {
+  BeamSalvationPiece => "salvation piece",
+  BeamHabitableOrArk => "habitable world / ark",
+  BeamDoomAlone => "warning of doom",
+  BeamHoleConfirm => "hole confirmation",
+  BeamAlienPhilosophy => "alien philosophy",
+  BeamSilence => "silence"
+}
+
+pure func earthPublicMoodOf(kind: EarthBeamKind, hedged: bool) -> string =
+  if hedged then "divided"
+  else match kind {
+    BeamSalvationPiece => "converging",
+    BeamHabitableOrArk => "contested",
+    BeamDoomAlone => "alarmed",
+    BeamHoleConfirm => "steady",
+    BeamAlienPhilosophy => "listening",
+    BeamSilence => "quiet"
+  }
+
+pure func earthVoiceNoteOf(kind: EarthBeamKind) -> string = match kind {
+  BeamSalvationPiece => "builders welcomed the engineering piece",
+  BeamHabitableOrArk => "leavers pressed for ark departures",
+  BeamDoomAlone => "doubters demanded proof before action",
+  BeamHoleConfirm => "doubters acknowledged the measurement",
+  BeamAlienPhilosophy => "listeners urged replies to the web",
+  BeamSilence => "no new word beamed home"
+}
+
+-- Build a D-68-safe Earth reaction claim for a beam that has actually arrived by `nowDay`.
+-- Exposes ONLY the announced public path, qualitative public mood, and arrival/light-age timing;
+-- NEVER exposes hidden 5-trait MindBase values, faction power ppm, unrest ppm, or opinion scalars.
+export pure func projectEarthReactionClaim(
+  earth: FactionSociety,
+  beamKind: EarthBeamKind,
+  arriveDay: int,
+  nowDay: int,
+  heardPaths: [EarthSalvationPath],
+  hedged: bool
+) -> Option[ObservedEarthReactionClaim] =
+  if not earth.alive || arriveDay > nowDay then None
+  else match beamKind {
+    BeamSilence => None,
+    _ =>
+      let path = if length(heardPaths) == 0 then earthSalvationPath(earth)
+        else earthPickFromHeardPaths(earth, heardPaths) in
+      Some({
+        beamLabel: earthBeamLabel(beamKind),
+        arrivedEarthYear: yearsOfDays(arriveDay),
+        lightAgeYears: ageYearsBetween(nowDay, arriveDay),
+        announcedPath: earthSalvationPathName(path),
+        publicMood: earthPublicMoodOf(beamKind, hedged),
+        voiceNote: earthVoiceNoteOf(beamKind)
+      })
+  }
 

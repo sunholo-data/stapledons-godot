@@ -1,0 +1,649 @@
+module stapledons/sim/loop/society_screens
+
+-- R3-LOOP-WORLD-MINDS WM7 (design_docs/planned/r3/loop-world-minds.md §10.2-§10.4;
+-- D-21, D-68, D-208 OQ-M12): client-safe SocietyKnown / SocietyView types, read-only
+-- projection from the player View, and pure 48-160 column renderers for:
+--   - world society strip (§10.4)
+--   - contact evidence cards
+--   - observed faction posture cards (voices only — zero hidden weights/traits/unrest)
+--   - Earth reaction cards (announced path & mood only — zero hidden numbers)
+--   - web summary panel (§10.4)
+--   - combined society card ready for world_card.ail / screens.ail / tern.ail
+--
+-- THE FIREWALL (D-68). Imports ONLY ./types, ./draw, and std/*. NEVER imports
+-- society.ail, world_web.ail, act_evidence.ail, landing.ail, state.ail, or truth.ail.
+-- Never exposes raw hidden opinion scalars, power weights, unrest, faction counts,
+-- 5-trait base values, or future upheavals (R1-R5, R12, R13 clean).
+--
+-- The "still so?" fan (§10.3, D-208 OQ-M12) is a purely qualitative fading band drawn
+-- from light age against the Archive's literature half-life range (10-1,000 years);
+-- NO probability figure is printed.
+
+import ./types (View, CandidateView, FindView, LensedView)
+import ./draw (
+  Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Good, Warn, Bad, Key,
+  Span, sp, tx, fit, box, padText, thousands, fixed, roundInt, lineCells
+)
+import std/list (map, filter, find, any, take, length, foldl)
+import std/math (maxInt, minInt, intToFloat)
+import std/option (Option, Some, None)
+import std/string (repeat)
+
+-- ------------------------------------------------------------------ client-safe WM7 types (D-68)
+
+export type VoiceHeardView = {
+  label: string,
+  stance: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  active: bool
+} deriving (Eq)
+
+export type ContactEvidenceCard = {
+  kind: string,
+  summary: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  attributableLabel: string
+} deriving (Eq)
+
+export type FactionPostureCard = {
+  voiceLabel: string,
+  posture: string,
+  lastTopic: string,
+  heardEarthYear: float,
+  lightAgeYears: float,
+  hedged: bool
+} deriving (Eq)
+
+export type EarthReactionCard = {
+  beamLabel: string,
+  arrivedEarthYear: float,
+  lightAgeYears: float,
+  announcedPath: string,
+  publicMood: string,
+  voiceNote: string
+} deriving (Eq)
+
+export type WorldSocietyKnown = {
+  world: string,
+  name: string,
+  kind: string,
+  lightAgeYears: float,
+  voices: [VoiceHeardView],
+  foldedVoices: int,
+  beamToUs: string,
+  lastBeamYear: Option[float],
+  ourWordYear: Option[float],
+  newsLine: string,
+  newsYear: Option[float],
+  moodBand: string,
+  namedGroup: string,
+  inferredGroup: bool,
+  contactCards: [ContactEvidenceCard],
+  postureCards: [FactionPostureCard]
+} deriving (Eq)
+
+export type WebEdgeKnownView = {
+  fromWorld: string,
+  fromName: string,
+  toWorld: string,
+  toName: string,
+  linkKind: string,
+  lightAgeYears: float,
+  label: string
+} deriving (Eq)
+
+export type SocietyKnown = {
+  worlds: [WorldSocietyKnown],
+  edges: [WebEdgeKnownView],
+  earthReactions: [EarthReactionCard],
+  earthYearNow: float
+} deriving (Eq)
+
+export type SocietyView = {
+  known: SocietyKnown,
+  focusedWorld: Option[WorldSocietyKnown],
+  hasAnyEvidence: bool
+} deriving (Eq)
+
+-- Single-cell glyphs used by WM7 screens (checked with draw.cells == 1 per glyph).
+export pure func societyGlyphs() -> [string] = [
+  "◎", "●", "○", "▲", "▼", "◆", "▓", "▒", "░", "▮", "▯", "✶", "━", "┄", "⇢", "┃", "─", "·"
+]
+
+-- ------------------------------------------------------------------ light-age & "still so?" fan (§10.3, OQ-M12)
+
+pure func clampWidth(width: int) -> int =
+  if width < 48 then 48 else if width > 160 then 160 else width
+
+pure func ageBandGlyph(ageY: float) -> string =
+  if ageY < 20.0 then "▓"
+  else if ageY < 100.0 then "▒"
+  else "░"
+
+-- Qualitative light-age fade bar (left = newest, right = oldest). No numeric probability.
+pure func ageFadeBar(lightAgeYears: float, width: int) -> string = {
+  let w = if width < 1 then 1 else width;
+  let age = if lightAgeYears < 0.0 then 0.0 else lightAgeYears;
+  let fresh =
+    if age < 10.0 then w
+    else if age < 25.0 then (w * 4 + 2) / 5
+    else if age < 60.0 then (w * 3 + 2) / 5
+    else if age < 150.0 then (w * 2 + 2) / 5
+    else if age < 400.0 then (w + 2) / 5
+    else 0;
+  let mid =
+    if age < 25.0 then w - fresh
+    else if age < 100.0 then minInt(w - fresh, (w * 2 + 2) / 5)
+    else if age < 300.0 then minInt(w - fresh, (w + 2) / 5)
+    else 0;
+  let old = maxInt(0, w - fresh - mid);
+  "${repeat("▓", fresh)}${repeat("▒", mid)}${repeat("░", old)}"
+}
+
+pure func fanCell(dtY: float) -> string =
+  if dtY <= 10.0 then "▓"
+  else if dtY <= 100.0 then "▒"
+  else "░"
+
+pure func buildFan(lightAgeYears: float, idx: int, width: int, acc: string) -> string =
+  if idx >= width then acc
+  else {
+    let dt = lightAgeYears * (intToFloat(idx) + 0.5) / intToFloat(width);
+    buildFan(lightAgeYears, idx + 1, width, "${acc}${fanCell(dt)}")
+  }
+
+-- Honest "still so?" fading uncertainty fan (§10.3, D-208 OQ-M12).
+-- Fades left (emission date) to right (now) across the Archive's 10-1,000 y prior range.
+-- Prints NO probability figure.
+export pure func stillSoFan(lightAgeYears: float, width: int) -> string = {
+  let w = if width < 3 then 3 else width;
+  let age = if lightAgeYears < 0.0 then 0.0 else lightAgeYears;
+  buildFan(age, 0, w, "")
+}
+
+-- ------------------------------------------------------------------ pure View -> SocietyKnown projection (D-68)
+
+pure func hasSignal(signals: [string], target: string) -> bool =
+  any(\g. g == target, signals)
+
+pure func hasSocietyEvidence(signals: [string], lensed: [LensedView]) -> bool =
+  hasSignal(signals, "beacon")
+    || hasSignal(signals, "leakage")
+    || hasSignal(signals, "technosignature: confirmed")
+    || hasSignal(signals, "technosignature: candidate")
+    || any(\l. l.radio, lensed)
+
+pure func perceivedMoodBand(signals: [string]) -> string =
+  if hasSignal(signals, "beacon") then "open"
+  else if hasSignal(signals, "technosignature: confirmed") then "quiet"
+  else if hasSignal(signals, "leakage") || hasSignal(signals, "technosignature: candidate") then "guarded"
+  else "unknown"
+
+pure func voiceFromSignal(label: string, stance: string, heardYear: float, ageY: float, active: bool) -> VoiceHeardView = {
+  label: label,
+  stance: stance,
+  heardEarthYear: heardYear,
+  lightAgeYears: if ageY < 0.0 then 0.0 else ageY,
+  active: active
+}
+
+pure func voicesForSignals(signals: [string], earthNow: float, lightAge: float) -> [VoiceHeardView] = {
+  let emitY = if earthNow > lightAge then earthNow - lightAge else 0.0;
+  let vBeacon = if hasSignal(signals, "beacon")
+    then [voiceFromSignal("A", "answered", emitY, lightAge, true)]
+    else [];
+  let vLeak = if hasSignal(signals, "leakage")
+    then [voiceFromSignal(if length(vBeacon) > 0 then "B" else "A", "leakage", emitY, lightAge, true)]
+    else [];
+  let vTech = if length(vBeacon) == 0 && length(vLeak) == 0 && hasSignal(signals, "technosignature: confirmed")
+    then [voiceFromSignal("A", "silent", emitY, lightAge, false)]
+    else if length(vBeacon) == 0 && length(vLeak) == 0 && hasSignal(signals, "technosignature: candidate")
+    then [voiceFromSignal("?", "silent", emitY, lightAge, false)]
+    else [];
+  take(3, vBeacon ++ vLeak ++ vTech)
+}
+
+pure func contactCardsForSignals(signals: [string], earthNow: float, lightAge: float) -> [ContactEvidenceCard] = {
+  let age = if lightAge < 0.0 then 0.0 else lightAge;
+  let emitY = if earthNow > age then earthNow - age else 0.0;
+  let cBeacon = if hasSignal(signals, "beacon")
+    then [{ kind: "signal", summary: "directed beacon heard", heardEarthYear: emitY, lightAgeYears: age, attributableLabel: "attributed" }]
+    else [];
+  let cLeak = if hasSignal(signals, "leakage")
+    then [{ kind: "beam", summary: "radio leakage caught", heardEarthYear: emitY, lightAgeYears: age, attributableLabel: "unattributed" }]
+    else [];
+  let cTech = if hasSignal(signals, "technosignature: confirmed")
+    then [{ kind: "seen_light", summary: "confirmed technosignature", heardEarthYear: emitY, lightAgeYears: age, attributableLabel: "unattributed" }]
+    else if hasSignal(signals, "technosignature: candidate")
+    then [{ kind: "seen_point", summary: "candidate technosignature", heardEarthYear: emitY, lightAgeYears: age, attributableLabel: "unattributed" }]
+    else [];
+  take(4, cBeacon ++ cLeak ++ cTech)
+}
+
+pure func postureCardsFromVoices(voices: [VoiceHeardView]) -> [FactionPostureCard] =
+  map(\vc. {
+    voiceLabel: vc.label,
+    posture: vc.stance,
+    lastTopic: if vc.stance == "answered" then "directed beacon"
+      else if vc.stance == "leakage" then "ambient radio"
+      else if vc.stance == "warned" then "caution broadcast"
+      else if vc.stance == "threatened" then "hostile light"
+      else "quiet trace",
+    heardEarthYear: vc.heardEarthYear,
+    lightAgeYears: vc.lightAgeYears,
+    hedged: vc.stance == "hedged"
+  }, take(3, voices))
+
+pure func kindWordForWorld(k: string) -> string =
+  if k == "techno" then "minds"
+  else if k == "bio" then "life"
+  else if k == "hz" then "hz"
+  else "world"
+
+pure func beamStatusOf(signals: [string]) -> string =
+  if hasSignal(signals, "beacon") then "on"
+  else if hasSignal(signals, "leakage") || hasSignal(signals, "technosignature: confirmed") then "none"
+  else "unknown"
+
+-- Build a read-only WorldSocietyKnown for one chart candidate ONLY when society-relevant
+-- light/signals have actually reached the ship (returns None on untouched Sol opening worlds).
+export pure func worldSocietyKnownOf(v: View, c: CandidateView) -> Option[WorldSocietyKnown] =
+  if c.kind == "home" || c.kind == "hole" || c.kind == "darklens" then None
+  else if not hasSocietyEvidence(c.signals, c.lensed) then None
+  else {
+    let earthNow = v.clocks.earthYears;
+    let age = if c.lightAgeYears < 0.0 then 0.0 else c.lightAgeYears;
+    let vs = voicesForSignals(c.signals, earthNow, age);
+    let beamSt = beamStatusOf(c.signals);
+    let lastBeam = if beamSt == "on"
+      then Some(if earthNow > age then earthNow - age else 0.0)
+      else None;
+    Some({
+      world: c.world,
+      name: c.name,
+      kind: kindWordForWorld(c.kind),
+      lightAgeYears: age,
+      voices: vs,
+      foldedVoices: 0,
+      beamToUs: beamSt,
+      lastBeamYear: lastBeam,
+      ourWordYear: None,
+      newsLine: "",
+      newsYear: None,
+      moodBand: perceivedMoodBand(c.signals),
+      namedGroup: "",
+      inferredGroup: false,
+      contactCards: contactCardsForSignals(c.signals, earthNow, age),
+      postureCards: postureCardsFromVoices(vs)
+    })
+  }
+
+pure func worldKnownFromFind(v: View, f: FindView) -> Option[WorldSocietyKnown] =
+  if not hasSocietyEvidence(f.signals, []) then None
+  else {
+    let earthNow = v.clocks.earthYears;
+    let age = if f.lightAgeYears < 0.0 then 0.0 else f.lightAgeYears;
+    let vs = voicesForSignals(f.signals, earthNow, age);
+    let beamSt = beamStatusOf(f.signals);
+    let lastBeam = if beamSt == "on"
+      then Some(if earthNow > age then earthNow - age else 0.0)
+      else None;
+    Some({
+      world: f.world,
+      name: f.name,
+      kind: kindWordForWorld(f.kind),
+      lightAgeYears: age,
+      voices: vs,
+      foldedVoices: 0,
+      beamToUs: beamSt,
+      lastBeamYear: lastBeam,
+      ourWordYear: None,
+      newsLine: "",
+      newsYear: None,
+      moodBand: perceivedMoodBand(f.signals),
+      namedGroup: "",
+      inferredGroup: false,
+      contactCards: contactCardsForSignals(f.signals, earthNow, age),
+      postureCards: postureCardsFromVoices(vs)
+    })
+  }
+
+pure func dedupWorlds(xs: [WorldSocietyKnown], acc: [WorldSocietyKnown]) -> [WorldSocietyKnown] =
+  match xs {
+    [] => acc,
+    w :: rest =>
+      if any(\a. a.world == w.world, acc) then dedupWorlds(rest, acc)
+      else dedupWorlds(rest, acc ++ [w])
+  }
+
+pure func candidateWorlds(v: View, cs: [CandidateView]) -> [WorldSocietyKnown] = match cs {
+  [] => [],
+  c :: rest => match worldSocietyKnownOf(v, c) {
+    Some(wk) => wk :: candidateWorlds(v, rest),
+    None => candidateWorlds(v, rest)
+  }
+}
+
+pure func findWorlds(v: View, fs: [FindView]) -> [WorldSocietyKnown] = match fs {
+  [] => [],
+  f :: rest => match worldKnownFromFind(v, f) {
+    Some(wk) => wk :: findWorlds(v, rest),
+    None => findWorlds(v, rest)
+  }
+}
+
+pure func edgesForWorlds(ws: [WorldSocietyKnown]) -> [WebEdgeKnownView] =
+  map(\w. {
+    fromWorld: "sol",
+    fromName: "Sol",
+    toWorld: w.world,
+    toName: w.name,
+    linkKind: if w.beamToUs == "on" then "one_way" else "heard_of",
+    lightAgeYears: w.lightAgeYears,
+    label: "${fixed(w.lightAgeYears, 0)} y"
+  }, ws)
+
+-- Pure View -> SocietyKnown projection (D-68: reads only player-visible View fields).
+export pure func societyKnownFromView(v: View) -> SocietyKnown = {
+  let ws = dedupWorlds(candidateWorlds(v, v.candidates) ++ findWorlds(v, v.finds), []);
+  {
+    worlds: ws,
+    edges: edgesForWorlds(ws),
+    earthReactions: [],
+    earthYearNow: v.clocks.earthYears
+  }
+}
+
+-- Convenience SocietyView wrapper for screens / world_card / tern.
+export pure func societyViewFromView(v: View, focusWorldId: Option[string]) -> SocietyView = {
+  let sk = societyKnownFromView(v);
+  let focused = match focusWorldId {
+    Some(id) => find(\wk. wk.world == id, sk.worlds),
+    None => match sk.worlds { w :: _ => Some(w), [] => None }
+  };
+  {
+    known: sk,
+    focusedWorld: focused,
+    hasAnyEvidence: length(sk.worlds) > 0 || length(sk.earthReactions) > 0
+  }
+}
+
+-- ------------------------------------------------------------------ rendering helpers
+
+pure func stanceGlyph(stance: string) -> Span = match stance {
+  "answered" => sp(Good, "▲"),
+  "refused" => sp(Warn, "▼"),
+  "warned" => sp(Warn, "▼"),
+  "threatened" => sp(Bad, "◆"),
+  "hedged" => sp(Light, "▲"),
+  "leakage" => sp(Light, "○"),
+  _ => sp(Dim, "○")
+}
+
+pure func stanceText(stance: string) -> string = match stance {
+  "answered" => "answered",
+  "refused" => "refused",
+  "warned" => "warned",
+  "threatened" => "threatened",
+  "hedged" => "hedged",
+  "leakage" => "leakage",
+  _ => "no word"
+}
+
+pure func moodTone(band: string) -> Tone = match band {
+  "open" => Good,
+  "guarded" => Warn,
+  "quiet" => Dim,
+  "mixed" => Light,
+  "converging" => Good,
+  "contested" => Warn,
+  "alarmed" => Bad,
+  "steady" => Ship,
+  "listening" => Light,
+  _ => Dim
+}
+
+pure func pathLabel(pathCode: string) -> string = match pathCode {
+  "stay_and_engineer" => "stay and engineer",
+  "diaspora_arks" => "diaspora arks",
+  "wait_and_verify" => "wait and verify",
+  "listen_to_web" => "listen to the web",
+  _ => "undecided"
+}
+
+pure func fmtEy(y: float) -> string = "E.Y. ${thousands(roundInt(y))}"
+
+pure func fmtAgeY(ageY: float) -> string =
+  if ageY < 10.0 then "${fixed(if ageY < 0.0 then 0.0 else ageY, 1)} y"
+  else "${fixed(ageY, 0)} y"
+
+pure func voiceRow(v: VoiceHeardView, first: bool, w: int) -> [Span] = {
+  let prefix = if first then sp(Dim, "  voices heard  ") else tx("                ");
+  let dot = if v.active then sp(Strong, "●") else sp(Dim, "○");
+  let ageBar = sp(Light, ageFadeBar(v.lightAgeYears, if w >= 72 then 7 else 5));
+  if w >= 60 then
+    fit([prefix, dot, tx(" ${v.label} "), stanceGlyph(v.stance),
+         tx(" ${padText(stanceText(v.stance), 10)} "), sp(Earth, padText(fmtEy(v.heardEarthYear), 10)),
+         tx(" "), ageBar], w)
+  else
+    fit([sp(Dim, if first then "  voices " else "         "), dot, tx(" ${v.label} "), stanceGlyph(v.stance),
+         tx(" ${padText(stanceText(v.stance), 8)} "), sp(Earth, fmtEy(v.heardEarthYear)),
+         tx(" "), ageBar], w)
+}
+
+pure func voiceRows(vs: [VoiceHeardView], first: bool, w: int) -> [[Span]] = match vs {
+  [] => [],
+  v :: rest => voiceRow(v, first, w) :: voiceRows(rest, false, w)
+}
+
+-- ------------------------------------------------------------------ world society strip (§10.4, 48-160 cols)
+
+-- Every line fits EXACTLY within `width` cells (clamped to 48..160).
+-- Never prints raw opinion scalars, power weights, unrest, faction counts, or fabricated probs.
+export pure func renderSocietyStrip(wk: WorldSocietyKnown, width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let ageStr = fmtAgeY(wk.lightAgeYears);
+  let moodPart = if wk.moodBand == "unknown" || wk.moodBand == "" then [] else [sp(Dim, " · "), sp(moodTone(wk.moodBand), wk.moodBand)];
+  let groupPart = if wk.namedGroup == "" then []
+    else [sp(Dim, " · "), sp(Light, "(${wk.namedGroup}${if wk.inferredGroup then "?" else ""})")];
+  let head = fit([sp(Light, "◎"), sp(Strong, " ${wk.name}"), sp(Dim, " · ${wk.kind} · light ${ageStr} old")] ++ moodPart ++ groupPart, w);
+  let shownVoices = take(3, wk.voices);
+  let vRows = if length(shownVoices) == 0
+    then [fit([sp(Dim, "  voices heard  ○ ?  (no voice decoded yet)   "), sp(Dim, ageFadeBar(wk.lightAgeYears, 5))], w)]
+    else voiceRows(shownVoices, true, w);
+  let foldRow = if wk.foldedVoices > 0
+    then [fit([sp(Dim, "                +${show(wk.foldedVoices)} older voice(s) folded")], w)]
+    else [];
+  let beamGlyph = if wk.beamToUs == "on" then sp(Good, "▮▮▮▯")
+    else if wk.beamToUs == "off" then sp(Warn, "▯▯▯▯")
+    else sp(Dim, "·");
+  let beamLabel = if wk.beamToUs == "on" then "to us"
+    else if wk.beamToUs == "off" then "quiet"
+    else if wk.beamToUs == "none" then "none heard"
+    else "unknown";
+  let lastBeamTxt = match wk.lastBeamYear {
+    Some(y) => " · last ${fmtEy(y)}",
+    None => ""
+  };
+  let ourWordTxt = match wk.ourWordYear {
+    Some(y) => " · our word ${fmtEy(y)}",
+    None => ""
+  };
+  let beamRow = fit([sp(Dim, "  beam "), beamGlyph, tx(" ${beamLabel}"), sp(Earth, lastBeamTxt), sp(Ship, ourWordTxt)], w);
+  let fanW = if w >= 100 then 11 else if w >= 60 then 7 else 5;
+  let fan = stillSoFan(wk.lightAgeYears, fanW);
+  let fanNote = if w >= 80 then "  (Archive prior, not a figure)" else "";
+  let newsHead = if wk.newsLine != "" then {
+    let ny = match wk.newsYear { Some(y) => " ${fmtEy(y)}", None => "" };
+    [sp(Warn, "  news ✶ "), tx("${wk.newsLine}${ny}  ")]
+  } else [sp(Dim, "  news   —  ")];
+  let newsRow = fit(newsHead ++ [sp(Dim, "still so? "), sp(Light, fan), sp(Dim, fanNote)], w);
+  [head] ++ vRows ++ foldRow ++ [beamRow, newsRow]
+}
+
+-- Tiny delegation hook for sim/loop/screens.ail (returns [] when nothing society-relevant heard,
+-- preserving Sol opening goldens byte-for-byte!).
+export pure func societyStripForCandidate(v: View, c: CandidateView, width: int) -> [[Span]] =
+  match worldSocietyKnownOf(v, c) {
+    None => [],
+    Some(wk) => renderSocietyStrip(wk, width)
+  }
+
+-- ------------------------------------------------------------------ contact evidence card (48-160 cols)
+
+pure func contactCardRow(card: ContactEvidenceCard, w: int) -> [Span] = {
+  let ageG = ageBandGlyph(card.lightAgeYears);
+  let attrTone = if card.attributableLabel == "attributed" then Good else Dim;
+  if w >= 80 then
+    [sp(Light, ageG), tx(" "), sp(Strong, padText(card.kind, 11)), tx(" "),
+     tx(padText(card.summary, maxInt(14, w - 46))), tx(" "),
+     sp(Earth, padText(fmtEy(card.heardEarthYear), 10)), tx(" "),
+     sp(attrTone, card.attributableLabel)]
+  else if w >= 60 then
+    [sp(Light, ageG), tx(" "), sp(Strong, card.kind), tx(" · ${card.summary} "),
+     sp(Earth, fmtEy(card.heardEarthYear))]
+  else
+    [sp(Light, ageG), tx(" "), sp(Strong, card.kind), tx(" · ${card.summary}")]
+}
+
+-- Boxed card displaying observed contact clues for a world (exact width 48..160 cols).
+export pure func renderContactEvidenceCard(worldName: string, cards: [ContactEvidenceCard], width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let title = if w >= 60 then "CONTACT EVIDENCE · ${worldName}" else "CONTACT · ${worldName}";
+  let rows = if length(cards) == 0
+    then [[sp(Dim, "no contact traces received yet.")]]
+    else map(\c. contactCardRow(c, w), take(5, cards));
+  box(title, Light, rows, w)
+}
+
+-- ------------------------------------------------------------------ faction posture card (48-160 cols)
+
+pure func postureRow(pc: FactionPostureCard, w: int) -> [Span] = {
+  let hedgeTag = if pc.hedged then [sp(Warn, " hedged")] else [];
+  let ageBar = sp(Light, ageFadeBar(pc.lightAgeYears, if w >= 80 then 7 else 5));
+  if w >= 80 then
+    [sp(Strong, "● ${pc.voiceLabel} "), stanceGlyph(pc.posture),
+     tx(" ${padText(stanceText(pc.posture), 10)} "),
+     sp(Dim, padText(pc.lastTopic, maxInt(12, w - 48))),
+     sp(Earth, " ${padText(fmtEy(pc.heardEarthYear), 10)} "), ageBar] ++ hedgeTag
+  else if w >= 60 then
+    [sp(Strong, "● ${pc.voiceLabel} "), stanceGlyph(pc.posture),
+     tx(" ${padText(stanceText(pc.posture), 9)} "),
+     sp(Earth, fmtEy(pc.heardEarthYear)), tx(" "), ageBar] ++ hedgeTag
+  else
+    [sp(Strong, "● ${pc.voiceLabel} "), stanceGlyph(pc.posture),
+     tx(" ${stanceText(pc.posture)} "), ageBar] ++ hedgeTag
+}
+
+-- Boxed card displaying observed faction postures (voices only; zero weights/traits/unrest).
+export pure func renderFactionPostureCard(worldName: string, postures: [FactionPostureCard], width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let title = if w >= 60 then "VOICES & POSTURE · ${worldName}" else "POSTURE · ${worldName}";
+  let body = if length(postures) == 0
+    then [[sp(Dim, "no distinct voices decoded yet.")]]
+    else map(\p. postureRow(p, w), take(3, postures));
+  let note = [sp(Dim, if w >= 60 then "observed words only; no hidden shares shown" else "words only; no hidden shares")];
+  box(title, Ship, body ++ [note], w)
+}
+
+-- ------------------------------------------------------------------ Earth reaction card (48-160 cols)
+
+-- Boxed card displaying Earth's announced public reaction to an arriving ship beam.
+export pure func renderEarthReactionCard(rx: EarthReactionCard, width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let title = if w >= 60 then "EARTH REACTION · ${rx.beamLabel}" else "EARTH · ${rx.beamLabel}";
+  let line1 = [sp(Dim, "heard "), sp(Earth, fmtEy(rx.arrivedEarthYear)),
+    sp(Dim, " · light ${fmtAgeY(rx.lightAgeYears)} · mood "),
+    sp(moodTone(rx.publicMood), rx.publicMood)];
+  let line2 = [sp(Dim, "path  "), sp(Strong, pathLabel(rx.announcedPath))];
+  let line3 = [sp(Dim, "word  "), tx(rx.voiceNote)];
+  let fanW = if w >= 100 then 11 else if w >= 60 then 7 else 5;
+  let line4 = [sp(Dim, "still so? "), sp(Light, stillSoFan(rx.lightAgeYears, fanW)),
+    sp(Dim, if w >= 80 then "  (Archive prior, not a figure)" else "")];
+  box(title, Earth, [line1, line2, line3, line4], w)
+}
+
+-- ------------------------------------------------------------------ Web summary panel (§10.4, 48-160 cols)
+
+pure func channelGlyph(ch: string) -> Span = match ch {
+  "direct" => sp(Good, "━"),
+  "one_way" => sp(Ship, "⇢"),
+  "flash" => sp(Bad, "✶"),
+  _ => sp(Dim, "┄")
+}
+
+pure func channelWord(ch: string) -> string = match ch {
+  "direct" => "we sent and heard",
+  "one_way" => "one way",
+  "flash" => "flash caught",
+  _ => "heard of"
+}
+
+pure func edgeRow(e: WebEdgeKnownView, w: int) -> [Span] = {
+  let ageG = ageBandGlyph(e.lightAgeYears);
+  let chG = channelGlyph(e.linkKind);
+  let lbl = if e.label == "" then "" else " ${e.label}";
+  if w >= 80 then
+    fit([tx("  "), sp(Strong, padText(e.fromName, 14)), tx(" "), chG, chG, chG, tx(" "),
+         sp(Strong, padText(e.toName, 16)), sp(Light, " ${ageG} "),
+         sp(Dim, "${channelWord(e.linkKind)}${lbl}")], w)
+  else
+    fit([tx("  "), sp(Strong, e.fromName), tx(" "), chG, chG, tx(" "),
+         sp(Strong, e.toName), sp(Light, " ${ageG}"), sp(Dim, lbl)], w)
+}
+
+pure func worldSummaryRow(wk: WorldSocietyKnown, w: int) -> [Span] = {
+  let ageG = ageBandGlyph(wk.lightAgeYears);
+  let grp = if wk.namedGroup == "" then ""
+    else " (${wk.namedGroup}${if wk.inferredGroup then "?" else ""})";
+  let beamNote = if wk.beamToUs == "on" then "beam on" else "no beam";
+  fit([tx("  "), sp(Light, "◎ "), sp(Strong, padText(wk.name, minInt(20, maxInt(10, w - 28)))),
+       sp(Light, " ${ageG}"), sp(Dim, " · ${wk.moodBand} · ${beamNote}${grp}")], w)
+}
+
+-- Web panel (§10.4): "THE WEB AS WE HAVE HEARD IT", exact width `width` in 48..160 cols.
+export pure func renderWebPanel(sk: SocietyKnown, width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let title = if w >= 60
+    then fit([sp(Title, " THE WEB AS WE HAVE HEARD IT"), sp(Dim, "   ages: ▓ <20 y ▒ <100 y ░ older")], w)
+    else fit([sp(Title, " WEB AS HEARD"), sp(Dim, "  ▓<20 ▒<100 ░old")], w);
+  let ruleLine = fit([sp(Dim, repeat("─", w))], w);
+  let legend = if w >= 60
+    then [fit([sp(Dim, " ━ we sent & heard  ┄ heard of  ⇢ one way  ✶ flash  ? inferred")], w)]
+    else [fit([sp(Dim, " ━ direct ┄ heard ⇢ one way ✶ flash ? inferred")], w)];
+  let body =
+    if length(sk.worlds) == 0 && length(sk.edges) == 0 then
+      [fit([sp(Dim, "  no voices, beams or accounts received yet.")], w),
+       fit([sp(Dim, "  only light brings word from other worlds.")], w)]
+    else {
+      let wRows = map(\wk. worldSummaryRow(wk, w), take(8, sk.worlds));
+      let eRows = if length(sk.edges) == 0 then []
+        else [fit([sp(Dim, " links heard")], w)] ++ map(\e. edgeRow(e, w), take(10, sk.edges));
+      wRows ++ eRows
+    };
+  let foot = fit([sp(Dim, " ${fmtEy(sk.earthYearNow)} · Archive view; no hidden counts")], w);
+  [title, ruleLine] ++ body ++ [ruleLine] ++ legend ++ [foot]
+}
+
+-- ------------------------------------------------------------------ combined WM7 card (48-160 cols)
+
+-- Plug-in renderer combining web panel, focused world strip/contact/posture cards,
+-- and latest Earth reaction card. Every row is strictly `clampWidth(width)` cells.
+export pure func renderSocietyCard(sv: SocietyView, width: int) -> [[Span]] = {
+  let w = clampWidth(width);
+  let focusRows = match sv.focusedWorld {
+    None => [],
+    Some(wk) =>
+      renderSocietyStrip(wk, w)
+        ++ renderContactEvidenceCard(wk.name, wk.contactCards, w)
+        ++ renderFactionPostureCard(wk.name, wk.postureCards, w)
+  };
+  let earthRows = match sv.known.earthReactions {
+    [] => [],
+    rx :: _ => renderEarthReactionCard(rx, w)
+  };
+  let webRows = renderWebPanel(sv.known, w);
+  focusRows ++ earthRows ++ webRows
+}

@@ -9,6 +9,11 @@ module stapledons/sim/loop/society_test
 --   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry societyVm --args-json 0 sim/loop/society_test.ail
 --   make loop-society-test
 
+import stapledons/sim/loop/act_evidence (
+  Visibility, Local, Sphere, Cone, To, ActEvidence,
+  evidenceId, deliveryId, deliveryDay, assignEvidenceOrdinals, makeEvidence,
+  reachAt, allActEvidenceKinds
+)
 import stapledons/sim/loop/society (
   Society, ScalarSupport, SupportEvent, SupportEventKind, Contact, Upheaval, EndSender,
   ppmScale, defaultHalfLifeDays, beamThresholdPpm, answerThresholdPpm, settleCap,
@@ -17,7 +22,7 @@ import stapledons/sim/loop/society (
   scalarBeamingAt, scalarAnsweringAt, scalarBeamingAtYears, scalarAnsweringAtYears,
   oneFactionSociety, makeSociety, societyViewAt, societySupportAt,
   societyBeamingAt, societyAnsweringAt, societyApply, societyApplyWith, societyRun, societyTrace,
-  periodicSteadyState, firstDayBelow, decayPpm, daysOfYears,
+  periodicSteadyState, firstDayBelow, decayPpm, daysOfYears, yearsOfDays,
   MindBase, neutralMindBase, mindBaseFromOcean, seedWorldBase,
   susceptibilityOf, quorumOf, fearMultiplierOf, halfLifeYearsMilli, halfLifeDaysOf, kinshipPpm,
   apportionPpm, maxSocieties, maxWorldEdges, maxWebEdges, maxAgentsPerNet, virtualCapPpm,
@@ -29,9 +34,9 @@ import stapledons/sim/loop/society (
   earthFactions, seedEarthSociety, oneFactionWorld, seedFactionSociety,
   classifyPreTechMyth, promotePreTechToTech, preTechPerceives,
   factionViewAt, factionSupportAt, factionScalingCommit, attachVirtualSources,
-  Visibility, Local, Sphere, Cone, To, ActEvidence, Delivery,
-  reachAt, witnessProbPpm, earthWitnessProbPpm, makeDelivery,
-  appraiseForFaction, strikeTrustAppraisalPpm, allActEvidenceKinds, consumeDelivery,
+  Delivery,
+  witnessProbPpm, earthWitnessProbPpm, makeDelivery,
+  appraiseForFaction, strikeTrustAppraisalPpm, consumeDelivery,
   upheavalBaseDaysIn, upheavalDaysIn,
   ProbeStats, SocietyRegistry, emptySocietyRegistry, touchSociety,
   tryScheduleWorldMessage, applyRevolutionC4, capsHold, runCapSaturatingProbe,
@@ -54,7 +59,10 @@ import stapledons/sim/loop/society (
   PathListenToWeb, PathUndecided,
   earthBeamGainPpm, earthBeamAppraisals, applyEarthBeam, applyEarthBeamWithPowerShift,
   earthSalvationPathName, earthSalvationPathOfFaction, earthRulingFaction,
-  earthSalvationPath, earthPickFromHeardPaths
+  earthSalvationPath, earthPickFromHeardPaths,
+  ObservedVoiceClaim, ObservedContactClaim, ObservedPostureClaim,
+  ObservedEarthReactionClaim, WorldSocietyKnownClaim, SocietyKnownProjection,
+  projectDeliveriesToContactClaims, projectWorldSocietyKnown, projectEarthReactionClaim
 )
 import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
@@ -829,6 +837,75 @@ pure func checkWm4EarthBeamsAndSalvation() -> bool =
     && earthPickFromHeardPaths(e2, [PathStayAndEngineer, PathDiasporaArks]) == PathDiasporaArks in
   appTableOk && anchorOk && startPathOk && flippedOk && heardOk
 
+-- ------------------------------------------------------------------ act_evidence & D-68 SocietyKnown projection checks
+
+pure func checkActEvidenceHelpers() -> bool =
+  let origin = v3(0.0, 0.0, 0.0) in
+  let e1 = makeEvidence("land", "tau_ceti", 10.0, "landed", 1.0, "world", true, 3, 0, "ship", origin, Local, "") in
+  let e2 = makeEvidence("land", "tau_ceti", 10.0, "landed", 1.0, "world", true, 3, 0, "ship", origin, Local, "") in
+  let e3 = makeEvidence("sig", "tau_ceti", 10.0, "signal", 1.0, "world", true, 3, 0, "ship", origin, To("sol"), "") in
+  let batch = assignEvidenceOrdinals([], [e1, e2, e3]) in
+  let id0 = match batch { a :: _ => a.id, [] => "" } in
+  let id1 = match batch { _ :: b :: _ => b.id, _ => "" } in
+  let id2 = match batch { _ :: _ :: c :: _ => c.id, _ => "" } in
+  evidenceId(3, "landed", 0) == "3.landed.0"
+    && deliveryId(e1, "sol") == "3.landed.0@sol"
+    && deliveryDay(10.0) == 3652
+    && deliveryDay(0.0 - 1.0) == 0
+    && id0 == "3.landed.0"
+    && id1 == "3.landed.1"
+    && id2 == "3.signal.0"
+    && length(allActEvidenceKinds()) == 17
+
+pure func checkD68SocietyKnownProjection() -> bool =
+  let origin = v3(0.0, 0.0, 0.0) in
+  let evSig = makeEvidence("sig", "tau_ceti", 10.0, "signal", 1.0, "world", true, 1, 0, "tau_ceti", origin, Sphere, "") in
+  let evFuture = makeEvidence("flash", "tau_ceti", 200.0, "flash", 10.0, "world", false, 2, 0, "tau_ceti", origin, Sphere, "") in
+  let evUncaught = makeEvidence("gift", "tau_ceti", 10.0, "gift", 1.0, "world", true, 3, 0, "tau_ceti", origin, Sphere, "") in
+  let evWrongObs = makeEvidence("crush", "tau_ceti", 10.0, "crush", 1.0, "world", true, 4, 0, "tau_ceti", origin, Sphere, "") in
+  let d1 = { id: deliveryId(evSig, "ship"), observer: "ship", tArrive: daysOfYears(20.0), evidence: evSig, caught: true, attributable: true, hop: 0 } in
+  let d2 = { id: deliveryId(evFuture, "ship"), observer: "ship", tArrive: daysOfYears(250.0), evidence: evFuture, caught: true, attributable: true, hop: 0 } in
+  let d3 = { id: deliveryId(evUncaught, "ship"), observer: "ship", tArrive: daysOfYears(20.0), evidence: evUncaught, caught: false, attributable: true, hop: 0 } in
+  let d4 = { id: deliveryId(evWrongObs, "other"), observer: "other", tArrive: daysOfYears(20.0), evidence: evWrongObs, caught: true, attributable: true, hop: 0 } in
+  let allDels = [d1, d2, d3, d4] in
+  let nowDay = daysOfYears(50.0) in
+  let claims = projectDeliveriesToContactClaims(allDels, "ship", nowDay) in
+  let claimsOk = length(claims) == 1
+    && match claims { c :: _ => c.kind == "signal" && c.attributableLabel == "attributed", [] => false } in
+  let maskedWorld = match projectWorldSocietyKnown("ship", "tau_ceti", "Tau Ceti e", "minds", nowDay, allDels, "on", Some(daysOfYears(200.0)), Some(daysOfYears(300.0)), "future coup", Some(daysOfYears(220.0)), "open", "", false) {
+    None => false,
+    Some(wk) =>
+      length(wk.voices) == 1
+        && length(wk.contactCards) == 1
+        && length(wk.postureCards) == 1
+        && wk.foldedVoices == 0
+        && wk.beamToUs == "unknown"
+        && wk.lastBeamYear == None
+        && wk.ourWordYear == None
+        && wk.newsLine == ""
+        && wk.newsYear == None
+  } in
+  let emptyFutureOnly = match projectWorldSocietyKnown("ship", "tau_ceti", "Tau Ceti e", "minds", daysOfYears(10.0), allDels, "on", Some(daysOfYears(200.0)), None, "future coup", Some(daysOfYears(220.0)), "open", "", false) {
+    None => true,
+    Some(_) => false
+  } in
+  -- Twin-truth D-68 proof for Earth reaction projection: changing hidden 5-trait base,
+  -- unrest, and anchorTau (while ruling faction stays Builders) yields byte-identical output!
+  let eA = seedEarthSociety() in
+  let altTraits = { boldness: 900000, horizon: 100000, curiosity: 900000, strangerTrust: 100000, cohesion: 900000 } in
+  let eBFactions = map(\f. { f | traits: altTraits, unrest: 850000 }, eA.factions) in
+  let eB = { eA | factions: eBFactions, anchorTau: [100000, 900000, 200000, 800000] } in
+  let rA = projectEarthReactionClaim(eA, BeamSalvationPiece, daysOfYears(30.0), nowDay, [PathStayAndEngineer], false) in
+  let rB = projectEarthReactionClaim(eB, BeamSalvationPiece, daysOfYears(30.0), nowDay, [PathStayAndEngineer], false) in
+  let rFuture = projectEarthReactionClaim(eA, BeamSalvationPiece, daysOfYears(80.0), nowDay, [PathStayAndEngineer], false) in
+  let rSilent = projectEarthReactionClaim(eA, BeamSilence, daysOfYears(30.0), nowDay, [PathStayAndEngineer], false) in
+  let earthOk = rA == rB && rFuture == None && rSilent == None
+    && match rA {
+      Some(rx) => rx.announcedPath == "stay_and_engineer" && rx.publicMood == "converging",
+      None => false
+    } in
+  claimsOk && maskedWorld && emptyFutureOnly && earthOk
+
 -- ------------------------------------------------------------------ named test blocks & VM entry
 
 test "SD-1 and SD-2 two-faction FJ and support" { assert(checkSd1AndSd2()) }
@@ -856,6 +933,8 @@ test "WM3 unrest bands, updates, upheaval records, and strike" { assert(checkWm3
 test "WM3 schisms, 5-cap, C4, and 0.7 hysteresis" { assert(checkWm3Schisms()) }
 test "WM3 escalation ladder all 4 rungs and C4 coup guard" { assert(checkWm3EscalationLadder()) }
 test "WM4 Earth 4-faction beam reactions and salvation path" { assert(checkWm4EarthBeamsAndSalvation()) }
+test "act_evidence shared module helpers and ordinal assignment" { assert(checkActEvidenceHelpers()) }
+test "D-68 SocietyKnown projection masks future/uncaught/hidden state" { assert(checkD68SocietyKnownProjection()) }
 
 pure func line(name: string, ok: bool) -> string =
   if ok then "${name} ok" else "${name} FAIL"
@@ -886,7 +965,9 @@ export pure func societyVm(arg: int) -> string =
     ("wm3UnrestAndUpheavals", checkWm3UnrestAndUpheavalRecords()),
     ("wm3Schisms", checkWm3Schisms()),
     ("wm3EscalationLadder", checkWm3EscalationLadder()),
-    ("wm4EarthBeamsAndSalvation", checkWm4EarthBeamsAndSalvation())
+    ("wm4EarthBeamsAndSalvation", checkWm4EarthBeamsAndSalvation()),
+    ("actEvidenceHelpers", checkActEvidenceHelpers()),
+    ("d68SocietyKnownProjection", checkD68SocietyKnownProjection())
   ] in
   let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
   let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "society-ok" else "society-FAIL" in
