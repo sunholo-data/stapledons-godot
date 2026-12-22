@@ -91,7 +91,7 @@ if Q['head']:
     body &= ~poly(Q['face'])
     hs, sc, ax = Q['head']; H_ = load(hs)
     if VN == 'front':
-        hp = poly([(410,138),(620,138),(620,270),(596,306),(562,320),(556,330),(530,352),(492,352),(481,330),(470,314),(440,292),(412,250)]); neck = poly([(482,320),(557,318),(556,376),(480,376)])
+        hp = poly([(410,138),(620,138),(620,270),(596,306),(562,320),(556,330),(530,352),(492,352),(481,330),(470,314),(440,292),(412,250)]); neck = poly([(482,320),(557,318),(560,376),(580,392),(545,502),(520,502),(462,392),(478,376)])
     else:
         hp = poly([(340,150),(530,150),(530,310),(482,326),(476,352),(474,400),(436,400),(428,352),(412,344),(385,312),(350,280)]); neck = poly([(430,340),(476,340),(474,400),(436,400)])
     hr, ha = H_[..., :3], H_[..., 3]; hv, hs_ = tones(hr); yel = (hs_ > .55) & (hv > .5) & (hr[..., 0] < hr[..., 1] * 1.62)
@@ -99,10 +99,13 @@ if Q['head']:
     hl = np.where(m[..., None], hr, fill(hr, grow(sk, -1)))
     hl = np.where((neck & ~m)[..., None], hl * (.80, .76, .74), hl)  # the neck lies in the head's shade
     if VN == 'front':
-        hl = np.where((neck & ~m)[..., None], hr, hl); k_ = .87; cx_, cy_, dx_, dy_ = 513, 340, 19, -52  # onto this painting's collar
+        calm = neck & (hr[..., 0] > hr[..., 2] + .12) & (hv > .34) & (hs_ > .27) & ~yel; calm = grow(calm, -2)  # throat and chest from the same painting as the face
+        hl = np.where((neck & ~m)[..., None], np.where(calm[..., None], hr, fill(hr, calm)), hl); k_ = .87; cx_, cy_, dx_, dy_ = 513, 340, 19, -52  # onto this painting's collar
         iy = np.clip(np.round((yy - cy_ - dy_) / k_ + cy_), 0, H - 1).astype(int); ix = np.clip(np.round((xx - cx_ - dx_) / k_ + cx_), 0, W - 1).astype(int)
         hl, m, neck, ha = [q[iy, ix] for q in (hl, m, neck, ha)]
     if ax: hl, m, neck, ha = [np.roll(q[:, ::-1], int(round(2 * ax)) - (W - 1), 1) for q in (hl, m, neck, ha)]
+    if VN == 'front':  # drop the looking-up painting's strained throat, keep the shirt and collar edges
+        cloth = grow(grow(cream | yellow, -3), 3); body &= ~(poly([(488,290),(578,290),(576,332),(547,421),(539,421),(494,336)]) & ~grow(cloth, 3))
     if VN == 'front_34':  # the head sits lower and a little back, in the collar; her own neck goes behind it
         hl, m, ha = [np.roll(q, (14, -4), (0, 1)) for q in (hl, m, ha)]; neck = np.zeros_like(m)
         np_ = poly([(425,300),(488,330),(487,355),(484,362),(481,376),(480,392),(484,404),(473,404),(440,404),(425,372)]); body &= ~(np_ & ~yellow)

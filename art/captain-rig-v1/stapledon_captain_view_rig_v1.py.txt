@@ -149,7 +149,7 @@ def weights(kind, x, y, sfx=''):
         hd = (1 - ss(300, 345, y)) if not Q['head'] else 0 * y; ch = ss(330, 425, y) * (1 - ss(520, 640, y)); tw = (1 - hd) * (1 - wa)
         cx = CXA[0] + (CXB[0] - CXA[0]) * (y - CXA[1]) / (CXB[1] - CXA[1]); half = np.interp(y, [650, 720, 800, 900], [70, 50, 14, 2]); r = ss(-1, 1, (x - cx) / half)
         return {'head': hd, 'torso': tw * (1 - ch), 'chest': tw * ch, 'pelvis': wa * (1 - c1), 'coat1_a': c1 * (1 - c2) * (1 - r), 'coat2_a': c1 * c2 * (1 - r), 'coat1_b': c1 * (1 - c2) * r, 'coat2_b': c1 * c2 * r}
-    if kind == 'head': n_ = ss(345, 385, y) * (VN != 'front_34'); return {'head': 1 - n_, 'torso': n_}
+    if kind == 'head': n_ = ss(296, 350, y) * (VN != 'front_34'); ch = ss(330, 425, y); return {'head': 1 - n_, 'torso': n_ * (1 - ch), 'chest': n_ * ch}
     if kind == 'lin': return {'pelvis': 1 - c1, 'lin1': c1 * (1 - c2), 'lin2': c1 * c2}
     n = sfx[-1]
     if kind == 'arm':
