@@ -1,0 +1,302 @@
+module stapledons/sim/loop/world_web_test
+
+-- R3-LOOP-WORLD-MINDS WM5 checks (design_docs/planned/r3/loop-world-minds.md §7, §9, §14 SD-12/SD-13;
+-- D-206, D-208 M7/M10/M14/M15): strict-VM tests for sim/loop/world_web.ail.
+--
+-- Usage:
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry worldWebVm --args-json 0 sim/loop/world_web_test.ail
+--   make loop-society-test
+
+import stapledons/sim/loop/society (
+  MindBase, FactionSociety, neutralMindBase, seedEarthSociety, seedFactionSociety,
+  oneFactionWorld, HTech, maxHopLimit, maxWorldDeliveries, daysOfYears
+)
+import stapledons/sim/loop/world_web (
+  maxSocietiesPerRun, maxEdgesPerWorld, maxTotalWebEdges,
+  allianceTrustJoinPpm, allianceKinJoinPpm, allianceTrustLeavePpm,
+  rivalFearPpm, rivalTrustMaxPpm, maxArmsLevel,
+  EdgeKind, EdgeNeutral, EdgeAllianceOffered, EdgeAllied, EdgeRival,
+  AccountPayload, WebEdge, WebNode, Bloc,
+  ForgeRule, ForgeNone, ForgeStellarHole, ForgeAnyMass,
+  DriveSource, DriveSpireOnly, DriveFusionPhoton,
+  BubblePolicyRow, BubbleDisposition,
+  BubbleNoDesign, BubbleCannotForge, BubbleGuardInBloc, BubbleSpreadToAllies, BubbleLeakedByFaction,
+  BubbleDecision, defaultBubblePolicy,
+  WebMsgKind, MsgAccount, MsgAllianceOffer, MsgAllianceAccept, MsgBlocLeave, MsgBubbleDesign,
+  WebMessage, WebState, emptyWebState,
+  findWebNode, addWebNode, findWebEdge, edgesFrom, upsertWebEdge,
+  revealBase, isHostileEdge, canOfferAlliance, canAcceptAlliance, shouldLeaveBloc,
+  areMutualRivals, areMutuallyAllied, shouldSendAccount,
+  councilRoundYears, councilRoundDaysOf, councilSettledRounds, councilSettledYears,
+  blocCanActAsOne, settleBlocStance, computeBlocs, refreshBlocs, blocMemberMeanTrust,
+  ArmsRateMultipliers, armsMultipliers,
+  GiftKind, GiftDrive, GiftMap, GiftEnergy, GiftMedicine, GiftPhilosophy,
+  GiftRateMultipliers, giftMultipliers,
+  hasAnyMutualRival, stepArmsRace,
+  evaluateBubblePolicy,
+  enqueueWebMessage, deliverAccount, advanceWebTo
+)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (length, map, foldl, all, range)
+import std/option (Option, Some, None)
+import std/string (join)
+
+pure func v3(x: float, y: float, z: float) -> Vec3 = { x: x, y: y, z: z }
+pure func absI(x: int) -> int = if x < 0 then 0 - x else x
+pure func near(a: int, b: int, tol: int) -> bool = absI(a - b) <= tol
+
+pure func mkSoc(seed: int, id: string, sigma: int) -> FactionSociety =
+  match seedFactionSociety(seed, id, sigma, 0, HTech) {
+    Some(s) => s,
+    None => oneFactionWorld(seed, id, sigma, 0, 36525)
+  }
+
+pure func mkEdge(fromW: string, toW: string, dist: float, trust: int, fear: int, kin: int, kind: EdgeKind) -> WebEdge = {
+  fromWorld: fromW,
+  toWorld: toW,
+  distLy: dist,
+  trustPpm: trust,
+  fearPpm: fear,
+  kinshipPpm: kin,
+  reputationPpm: trust - fear,
+  revealedBase: neutralMindBase(),
+  kind: kind,
+  lastAccountSentDay: 0 - 1,
+  lastAccountRecvDay: 0,
+  reportedShipTrustPpm: 500000,
+  reportedShipFearPpm: 0
+}
+
+-- ------------------------------------------------------------------ 1. Edges, delivery, 8-edge & 48-society caps (D-208 M7)
+
+pure func checkEdgesAndCaps() -> bool =
+  let ws0 = emptyWebState() in
+  let ws1 = addWebNode(ws0, 7, v3(0.0, 0.0, 0.0), seedEarthSociety(), 0) in
+  let ws2 = addWebNode(ws1, 7, v3(12.0, 0.0, 0.0), mkSoc(7, "tau_ceti", 600000), 0) in
+  let ws3 = addWebNode(ws2, 7, v3(0.0, 20.0, 0.0), mkSoc(7, "eridani", 400000), 0) in
+  -- No edge exists before delivery!
+  let noEdgeBefore = match findWebEdge(ws3, "tau_ceti", "sol") { None => true, Some(_) => false } in
+  let acct = {
+    sender: "sol",
+    daySent: 0,
+    shipTrustPpm: 900000,
+    shipFearPpm: 100000,
+    revealedBase: { boldness: 800000, horizon: 700000, curiosity: 800000, strangerTrust: 800000, cohesion: 600000 },
+    witnessedStrikeTarget: None,
+    witnessedGift: true,
+    thirdWorldStances: []
+  } in
+  let wsDel = deliverAccount(ws3, "tau_ceti", acct, daysOfYears(12.0), 500000) in
+  let edgeOk = match findWebEdge(wsDel, "tau_ceti", "sol") {
+    Some(e) =>
+      e.reportedShipTrustPpm == 900000
+        && e.reportedShipFearPpm == 100000
+        && e.revealedBase.boldness == 650000 -- lerp(500k, 800k, 0.5)
+        && e.lastAccountRecvDay == daysOfYears(12.0),
+    None => false
+  } in
+  -- 8-edge-per-world cap: insert 10 edges from tau_ceti including low-importance "sol" (always pinned!).
+  let solEdge = mkEdge("tau_ceti", "sol", 12.0, 10000, 0, 500000, EdgeNeutral) in
+  let wsWithSol = upsertWebEdge(ws3, solEdge) in
+  let wsMany = foldl(\w i.
+    upsertWebEdge(w, mkEdge("tau_ceti", "n_${show(i)}", 10.0, 200000 + i * 50000, 100000, 500000, EdgeNeutral))
+  , wsWithSol, range(0, 10)) in
+  let outEdges = edgesFrom(wsMany, "tau_ceti") in
+  let cap8Ok = length(outEdges) == maxEdgesPerWorld()
+    && match findWebEdge(wsMany, "tau_ceti", "sol") { Some(_) => true, None => false } in
+  -- 48-society cap: adding 52 nodes downgrades the 4 beyond 48 to 1-faction fallbacks!
+  let ws52 = foldl(\w i.
+    addWebNode(w, 13, v3(0.0, 0.0, 0.0), mkSoc(13, "s_${show(i)}", 500000), 0)
+  , emptyWebState(), range(0, 52)) in
+  let cap48Ok = maxSocietiesPerRun() == 48
+    && maxTotalWebEdges() == 480
+    && length(ws52.nodes) == 52
+    && ws52.stats.fallbackCount == 4 in
+  noEdgeBefore && edgeOk && cap8Ok && cap48Ok
+
+-- ------------------------------------------------------------------ 2. Blocs, 0.6/0.4 hysteresis, SD-12 & SD-13 (D-208 M10)
+
+pure func checkBlocsHysteresisAndCouncil() -> bool =
+  let eOfferOk = canOfferAlliance(mkEdge("a", "b", 12.0, 600000, 0, 600000, EdgeNeutral))
+    && not canOfferAlliance(mkEdge("a", "b", 12.0, 599999, 0, 600000, EdgeNeutral))
+    && not canOfferAlliance(mkEdge("a", "b", 12.0, 600000, 0, 599999, EdgeNeutral)) in
+  let eAcceptOk = canAcceptAlliance(mkEdge("b", "a", 12.0, 600000, 0, 200000, EdgeNeutral))
+    && not canAcceptAlliance(mkEdge("b", "a", 12.0, 599999, 0, 900000, EdgeNeutral)) in
+  -- 0.6 / 0.4 hysteresis: 0.59 and 0.40 stay in bloc; 0.39 leaves!
+  let hystOk = not shouldLeaveBloc(590000)
+    && not shouldLeaveBloc(400000)
+    && shouldLeaveBloc(399999) in
+  -- SD-12: two worlds at world level, anchors (0.9, 0.2), W = [[0.7, 0.3], [0.5, 0.5]]
+  let sd12 = settleBlocStance([[700000, 300000], [500000, 500000]], [900000, 200000]) in
+  let sd12Ok = match sd12 {
+    [a, b] => near(a, 844737, 5) && near(b, 414912, 5),
+    _ => false
+  } in
+  -- SD-13: 3 worlds pairwise 12, 20, 25 ly -> diameter = 25 ly, council round = 50 y, settled = 350 y.
+  -- Triangle sides 12, 20, 25 ly: place A=(0,0,0), B=(25,0,0), C=(x,y,0) where |AC|=12, |BC|=20.
+  -- x = (25^2 + 12^2 - 20^2)/(2*25) = 369/50 = 7.38, y = sqrt(144 - 54.4644) = 9.462325
+  let ws0 = emptyWebState() in
+  let ws1 = addWebNode(ws0, 5, v3(0.0, 0.0, 0.0), mkSoc(5, "A", 700000), 0) in
+  let ws2 = addWebNode(ws1, 5, v3(25.0, 0.0, 0.0), mkSoc(5, "B", 650000), 0) in
+  let ws3 = addWebNode(ws2, 5, v3(7.38, 9.462325, 0.0), mkSoc(5, "C", 800000), 0) in
+  -- Pre-seed high-trust edges so offer/accept flow runs through advanceWebTo!
+  let wsE = foldl(\w e. upsertWebEdge(w, e), ws3, [
+    mkEdge("A", "B", 25.0, 750000, 0, 750000, EdgeNeutral),
+    mkEdge("B", "A", 25.0, 750000, 0, 750000, EdgeNeutral),
+    mkEdge("A", "C", 12.0, 750000, 0, 750000, EdgeAllied),
+    mkEdge("C", "A", 12.0, 750000, 0, 750000, EdgeAllied),
+    mkEdge("B", "C", 20.0, 750000, 0, 750000, EdgeAllied),
+    mkEdge("C", "B", 20.0, 750000, 0, 750000, EdgeAllied)
+  ]) in
+  let offer = {
+    id: "off_ab",
+    sender: "A",
+    receiver: "B",
+    sentDay: 0,
+    arriveDay: daysOfYears(25.0),
+    hop: 0,
+    kind: MsgAllianceOffer
+  } in
+  let (wsQ, okQ) = enqueueWebMessage(wsE, offer) in
+  let wsMid = advanceWebTo(wsQ, daysOfYears(30.0)) in   -- B accepted at 25y; accept in flight until 50y
+  let wsDone = advanceWebTo(wsMid, daysOfYears(60.0)) in -- accept delivered at 50y -> mutual A-B!
+  let councilOk = okQ
+    && councilRoundYears(25.0) == 50.0
+    && councilSettledRounds() == 7
+    && councilSettledYears(25.0) == 350.0
+    && areMutuallyAllied(wsDone, "A", "B")
+    && length(wsDone.blocs) == 1
+    && match wsDone.blocs {
+      [b] =>
+        let rDays = councilRoundDaysOf(25.0) in
+        length(b.members) == 3
+          && b.diameterLy >= 24.99 && b.diameterLy <= 25.01
+          && b.councilRoundDays == rDays
+          && not blocCanActAsOne(b, 0, rDays - 1)
+          && blocCanActAsOne(b, 0, rDays)
+          && blocMemberMeanTrust(wsDone, "A", b) == 750000,
+      _ => false
+    } in
+  -- Leave message breaks the mutual A-B edge.
+  let leaveMsg = {
+    id: "lv_ab", sender: "A", receiver: "B", sentDay: 100, arriveDay: daysOfYears(80.0), hop: 0, kind: MsgBlocLeave
+  } in
+  let (wsLvQ, _) = enqueueWebMessage(wsDone, leaveMsg) in
+  let wsLv = advanceWebTo(wsLvQ, daysOfYears(90.0)) in
+  let leaveOk = not areMutuallyAllied(wsLv, "A", "B") in
+  eOfferOk && eAcceptOk && hystOk && sd12Ok && councilOk && leaveOk
+
+-- ------------------------------------------------------------------ 3. Rivals & arms races (§7.2, §7.4, D-208 M14)
+
+pure func checkRivalsAndArmsRaces() -> bool =
+  let ws0 = addWebNode(addWebNode(emptyWebState(), 3, v3(0.0, 0.0, 0.0), mkSoc(3, "R1", 500000), 0), 3, v3(10.0, 0.0, 0.0), mkSoc(3, "R2", 500000), 0) in
+  let wsOneWay = upsertWebEdge(ws0, mkEdge("R1", "R2", 10.0, 200000, 700000, 200000, EdgeRival)) in
+  let wsBoth = upsertWebEdge(wsOneWay, mkEdge("R2", "R1", 10.0, 300000, 600000, 200000, EdgeRival)) in
+  let oneWayNotMutual = not areMutualRivals(wsOneWay, "R1", "R2") in
+  let bothMutual = areMutualRivals(wsBoth, "R1", "R2") && hasAnyMutualRival(wsBoth, "R1") in
+  let wsA1 = stepArmsRace(wsBoth, "R1") in
+  let wsA2 = stepArmsRace(wsA1, "R1") in
+  let wsA3 = stepArmsRace(wsA2, "R1") in
+  let wsA4 = stepArmsRace(wsA3, "R1") in -- capped at maxArmsLevel() = 3!
+  let armOk = match findWebNode(wsA4, "R1") {
+    Some(n) => n.armsLevel == maxArmsLevel() && n.guardsBubble,
+    None => false
+  } in
+  let m0 = armsMultipliers(0, false) in
+  let m1 = armsMultipliers(1, false) in
+  let m3 = armsMultipliers(3, false) in
+  let mPure = armsMultipliers(3, true) in
+  let multOk = m0.ecocideMultPpm == 1000000 && m0.probeLaunchMultPpm == 1000000
+    && m1.ecocideMultPpm == 1500000 && m1.collapseMultPpm == 1250000 && m1.probeLaunchMultPpm == 2000000
+    && m3.ecocideMultPpm == 2500000 && m3.collapseMultPpm == 1750000 && m3.probeLaunchMultPpm == 2000000
+    && mPure.ecocideMultPpm == 1000000 && mPure.collapseMultPpm == 1000000 && mPure.probeLaunchMultPpm == 1000000 in
+  oneWayNotMutual && bothMutual && armOk && multOk
+
+-- ------------------------------------------------------------------ 4. Gift multipliers (D-208 M14)
+
+pure func checkGiftMultipliers() -> bool =
+  let expansionist = { neutralMindBase() | curiosity: 900000, boldness: 900000 } in
+  let reticent = { neutralMindBase() | curiosity: 100000, boldness: 100000 } in
+  let gExp = giftMultipliers(GiftDrive, expansionist, false) in
+  let gRet = giftMultipliers(GiftDrive, reticent, false) in
+  let pExp = giftMultipliers(GiftDrive, expansionist, true) in
+  let pRet = giftMultipliers(GiftDrive, reticent, true) in
+  gExp.ecocideMultPpm > gRet.ecocideMultPpm
+    && gExp.techBoostMultPpm > gRet.techBoostMultPpm
+    && pExp == pRet
+    && pExp.ecocideMultPpm == 1500000
+
+-- ------------------------------------------------------------------ 5. Bubble guard / spread data rows (D-208 M15, §9)
+
+pure func checkBubbleGuardSpreadRows() -> bool =
+  let openTraits = { boldness: 800000, horizon: 500000, curiosity: 850000, strangerTrust: 850000, cohesion: 500000 } in
+  let baseSoc = oneFactionWorld(2, "bw", 700000, 0, 36525) in
+  let openSoc = { baseSoc |
+    factions: [{ name: "Open", traits: openTraits, power: 1000000, unrest: 0 }],
+    anchorOmega: [850000], xPreOmega: [850000], xSettledOmega: [850000]
+  } in
+  let nodeNoDes = { worldId: "bw", pos: v3(0.0, 0.0, 0.0), society: openSoc, armsLevel: 0, guardsBubble: false, hasBubbleDesign: false, lastReportedShipTrustPpm: 700000, lastReportedShipFearPpm: 0 } in
+  let nodeDes = { nodeNoDes | hasBubbleDesign: true } in
+  let nodeArmed = { nodeDes | armsLevel: 1 } in
+  let polStellar = { forgeRule: ForgeStellarHole, driveSource: DriveFusionPhoton } in
+  let polNone = { forgeRule: ForgeNone, driveSource: DriveSpireOnly } in
+  let dNoDes = evaluateBubblePolicy(nodeNoDes, 0, 0, polStellar, false, 0) in
+  let dNoForge = evaluateBubblePolicy(nodeDes, 0, 0, polNone, false, 0) in
+  let dSpread = evaluateBubblePolicy(nodeDes, 100000, 100000, polStellar, false, 0) in
+  let dFearGuard = evaluateBubblePolicy(nodeDes, 600000, 0, polStellar, false, 0) in
+  let dArmedGuard = evaluateBubblePolicy(nodeArmed, 0, 0, polStellar, false, 0) in
+  let dLeaked = evaluateBubblePolicy(nodeArmed, 900000, 900000, polStellar, true, 0) in
+  dNoDes.disposition == BubbleNoDesign && not dNoDes.canStrike
+    && dNoForge.disposition == BubbleCannotForge && not dNoForge.canStrike && dNoForge.driveSource == DriveSpireOnly
+    && dSpread.disposition == BubbleSpreadToAllies && dSpread.canStrike && dSpread.sharesOutsideBloc
+    && dFearGuard.disposition == BubbleGuardInBloc && dFearGuard.sharesWithBloc && not dFearGuard.sharesOutsideBloc
+    && dArmedGuard.disposition == BubbleGuardInBloc && not dArmedGuard.sharesOutsideBloc
+    && dLeaked.disposition == BubbleLeakedByFaction && dLeaked.sharesOutsideBloc
+
+-- ------------------------------------------------------------------ 6. Queue caps C1-C3 & determinism
+
+pure func checkWebQueueCapsAndDeterminism() -> bool =
+  let ws0 = addWebNode(addWebNode(emptyWebState(), 9, v3(0.0, 0.0, 0.0), mkSoc(9, "X", 500000), 0), 9, v3(10.0, 0.0, 0.0), mkSoc(9, "Y", 500000), 0) in
+  let acct = { sender: "X", daySent: 0, shipTrustPpm: 800000, shipFearPpm: 0, revealedBase: neutralMindBase(), witnessedStrikeTarget: None, witnessedGift: false, thirdWorldStances: [] } in
+  -- C1: hop 4 > maxHopLimit (3) rejected.
+  let (wsHop, okHop) = enqueueWebMessage(ws0, { id: "h4", sender: "X", receiver: "Y", sentDay: 0, arriveDay: 3652, hop: maxHopLimit() + 1, kind: MsgAccount(acct) }) in
+  -- C2: account cooldown max(10y, 50y) = 50y blocks second account at 20y.
+  let (wsC2a, okC2a) = enqueueWebMessage(ws0, { id: "a1", sender: "X", receiver: "Y", sentDay: 0, arriveDay: 3652, hop: 0, kind: MsgAccount(acct) }) in
+  let (wsC2b, okC2b) = enqueueWebMessage(wsC2a, { id: "a2", sender: "X", receiver: "Y", sentDay: daysOfYears(20.0), arriveDay: daysOfYears(30.0), hop: 0, kind: MsgAccount(acct) }) in
+  let (wsC2c, okC2c) = enqueueWebMessage(wsC2b, { id: "a3", sender: "X", receiver: "Y", sentDay: daysOfYears(51.0), arriveDay: daysOfYears(61.0), hop: 0, kind: MsgAccount(acct) }) in
+  -- C3: worldDeliveries at 512 blocks more.
+  let stFull = ws0.stats in
+  let wsFull = { ws0 | stats: { stFull | worldDeliveries: maxWorldDeliveries() } } in
+  let (wsC3, okC3) = enqueueWebMessage(wsFull, { id: "cap", sender: "X", receiver: "Y", sentDay: 0, arriveDay: 3652, hop: 0, kind: MsgAllianceOffer }) in
+  -- Determinism: advanceWebTo twice yields identical WebState.
+  let runA = advanceWebTo(wsC2c, daysOfYears(100.0)) in
+  let runB = advanceWebTo(wsC2c, daysOfYears(100.0)) in
+  not okHop && wsHop.stats.droppedByHop == 1
+    && okC2a && not okC2b && wsC2b.stats.droppedByCooldown == 1 && okC2c
+    && not okC3 && wsC3.stats.droppedByDeliveryCap == 1
+    && runA == runB
+
+-- ------------------------------------------------------------------ named test blocks & VM entry
+
+test "WM5 edges, delivery, 8-edge and 48-society caps" { assert(checkEdgesAndCaps()) }
+test "WM5 blocs, 0.6/0.4 hysteresis, SD-12 and SD-13 council" { assert(checkBlocsHysteresisAndCouncil()) }
+test "WM5 rivals and arms races with pure option" { assert(checkRivalsAndArmsRaces()) }
+test "WM5 gift multipliers through ruling faction and pure option" { assert(checkGiftMultipliers()) }
+test "WM5 bubble guard and spread data rows" { assert(checkBubbleGuardSpreadRows()) }
+test "WM5 web queue C1-C3 caps and determinism" { assert(checkWebQueueCapsAndDeterminism()) }
+
+pure func line(name: string, ok: bool) -> string =
+  if ok then "${name} ok" else "${name} FAIL"
+
+export pure func worldWebVm(arg: int) -> string =
+  let checks = [
+    ("edgesAndCaps", checkEdgesAndCaps()),
+    ("blocsHysteresisAndCouncil", checkBlocsHysteresisAndCouncil()),
+    ("rivalsAndArmsRaces", checkRivalsAndArmsRaces()),
+    ("giftMultipliers", checkGiftMultipliers()),
+    ("bubbleGuardSpreadRows", checkBubbleGuardSpreadRows()),
+    ("webQueueCapsAndDeterminism", checkWebQueueCapsAndDeterminism())
+  ] in
+  let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
+  let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "world-web-ok" else "world-web-FAIL" in
+  join("\n", lines ++ [verdict])

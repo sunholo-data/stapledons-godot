@@ -34,7 +34,27 @@ import stapledons/sim/loop/society (
   appraiseForFaction, strikeTrustAppraisalPpm, allActEvidenceKinds, consumeDelivery,
   upheavalBaseDaysIn, upheavalDaysIn,
   ProbeStats, SocietyRegistry, emptySocietyRegistry, touchSociety,
-  tryScheduleWorldMessage, applyRevolutionC4, capsHold, runCapSaturatingProbe
+  tryScheduleWorldMessage, applyRevolutionC4, capsHold, runCapSaturatingProbe,
+  UnrestBand, UnrestContent, UnrestUneasy, UnrestStrained, UnrestBreaking,
+  unrestBandOf, updateFactionUnrest, applyDecisionUnrest, applyDecisionUnrestFromTrust,
+  UpheavalKind, UphDisaster, UphRevolution, UphSchism, UphCoup, UphStrike,
+  UpheavalRecord, upheavalKindName, upheavalKindHitPpm, upheavalRecordsIn,
+  strikeUpheavalRecord, applyUpheavalRecord,
+  SchismCut, SchismState, emptySchismState, rulingFactionIdx, buildSchismNet,
+  checkAndApplySchism, schismHitPpm,
+  BroadcastTarget, BroadcastShip, BroadcastRival, BroadcastWarningNeighbours, BroadcastLeakDesign,
+  SabotageKind, SabotageTransmitter, SabotageKillEnvoy, SabotageHostileLight,
+  EscalationAct, EscDefiance, EscBroadcast, EscSabotage, EscCoup,
+  EscalationEvent, EscalationOutcome, escalationProbPpm,
+  rollFactionEscalation, rollSocietyEscalation, applyEscalationEvent,
+  coupPowerPpm, coupHitPpm,
+  EarthBeamKind, BeamSalvationPiece, BeamHabitableOrArk, BeamDoomAlone,
+  BeamHoleConfirm, BeamAlienPhilosophy, BeamSilence,
+  EarthSalvationPath, PathStayAndEngineer, PathDiasporaArks, PathWaitAndVerify,
+  PathListenToWeb, PathUndecided,
+  earthBeamGainPpm, earthBeamAppraisals, applyEarthBeam, applyEarthBeamWithPowerShift,
+  earthSalvationPathName, earthSalvationPathOfFaction, earthRulingFaction,
+  earthSalvationPath, earthPickFromHeardPaths
 )
 import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
@@ -628,6 +648,187 @@ pure func checkCostProbeAndCaps() -> bool =
     && st.maxScaleMacsSeen <= maxScaleMacs()
     && st.totalMacs <= maxRunMacsNoShipActs()
 
+-- ------------------------------------------------------------------ WM3 checks
+
+pure func checkWm3UnrestAndUpheavalRecords() -> bool =
+  let bandsOk = unrestBandOf(0) == UnrestContent
+    && unrestBandOf(249999) == UnrestContent
+    && unrestBandOf(250000) == UnrestUneasy
+    && unrestBandOf(499999) == UnrestUneasy
+    && unrestBandOf(500000) == UnrestStrained
+    && unrestBandOf(749999) == UnrestStrained
+    && unrestBandOf(750000) == UnrestBreaking
+    && unrestBandOf(1000000) == UnrestBreaking in
+  -- nu_i <- nu_i + 0.3 * |stance - policy| * (S - nu_i) / S
+  -- At nu=0, gap=600,000 => 180,000 ppm; at nu=500,000, gap=500,000 => 500,000 + 75,000 = 575,000.
+  let updOk = updateFactionUnrest(0, 800000, 200000) == 180000
+    && updateFactionUnrest(500000, 700000, 200000) == 575000
+    && updateFactionUnrest(400000, 500000, 500000) == 400000 in
+  let recs0 = upheavalRecordsIn(42, "earth", 0.0, 100000.0, 0.005, 0) in
+  let baseDays = upheavalBaseDaysIn(42, "earth", 0.0, 100000.0, 0.005) in
+  let recsHi = upheavalRecordsIn(42, "earth", 0.0, 100000.0, 0.005, 1000000) in
+  let kindsOk = all(\r. r.kind == UphDisaster || r.kind == UphRevolution, recs0)
+    && map(\r. r.day, recs0) == baseDays
+    && length(recsHi) > length(recs0) * 3
+    && upheavalKindName(UphSchism) == "schism"
+    && upheavalKindName(UphCoup) == "coup"
+    && upheavalKindName(UphStrike) == "strike" in
+  let stMid = strikeUpheavalRecord("t", 100, 550000.0) in
+  let stEnd = strikeUpheavalRecord("t", 100, 1000000.0) in
+  let e0 = seedEarthSociety() in
+  let (eAfterDis, fDis) = applyUpheavalRecord(e0, { world: "sol", day: 50, kind: UphDisaster, hitPpm: 300000 }) in
+  let (eAfterRev, fRev) = applyUpheavalRecord(e0, { world: "sol", day: 60, kind: UphRevolution, hitPpm: 500000 }) in
+  let (eAfterSch, fSch) = applyUpheavalRecord(e0, { world: "sol", day: 70, kind: UphSchism, hitPpm: 300000 }) in
+  let (eAfterCoup, fCoup) = applyUpheavalRecord(e0, { world: "sol", day: 80, kind: UphCoup, hitPpm: 500000 }) in
+  let (eAfterEnd, fEnd) = applyUpheavalRecord(e0, stEnd) in
+  let applyOk = not fDis && not fRev && not fSch && not fCoup && not fEnd
+    && eAfterDis.alive && eAfterRev.alive && eAfterSch.alive && eAfterCoup.alive
+    && not eAfterEnd.alive && factionSupportAt(eAfterEnd, 150) == 0
+    && stMid.hitPpm == 750000 && stEnd.hitPpm == 1000000 in
+  let decUnrest = applyDecisionUnrestFromTrust({ e0 | xSettledTau: [900000, 200000, 400000, 800000] }) in
+  bandsOk && updOk && kindsOk && applyOk && (nthFac(decUnrest.factions, 0)).unrest > 0
+
+pure func mkSchismSociety(pow0: int, pow1: int, traits1: MindBase) -> FactionSociety =
+  let t0 = { boldness: 900000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 900000 } in
+  let fs = [
+    { name: "Alpha", traits: t0, power: pow0, unrest: 200000 },
+    { name: "Beta",  traits: traits1, power: pow1, unrest: 200000 }
+  ] in
+  let net = buildSchismNet(fs, []) in
+  {
+    worldId: "schism_w",
+    factions: fs,
+    net: net,
+    anchorTau: [900000, 100000],
+    anchorPhi: [0, 0],
+    anchorOmega: [900000, 100000],
+    xPreTau: [900000, 100000],
+    xPrePhi: [0, 0],
+    xPreOmega: [900000, 100000],
+    xSettledTau: [900000, 100000],
+    xSettledPhi: [0, 0],
+    xSettledOmega: [900000, 100000],
+    sourceTau: [], sourcePhi: [], sourceOmega: [], sourceWeights: [],
+    edges: [], tCommit: 0, tSettleBase: 0, halfLifeDays: defaultHalfLifeDays(),
+    alive: true, startedProgramme: true, reweightCount: 0,
+    isOneFactionFallback: false, isEarth: false, preTech: false, myth: MythNone,
+    knownShip: true, lastSettleCapReached: false
+  }
+
+pure func checkWm3Schisms() -> bool =
+  let lowKinTraits = { boldness: 100000, horizon: 100000, curiosity: 100000, strangerTrust: 100000, cohesion: 100000 } in
+  -- Kinship = 200,000 < 600,000; stance diff = 800,000 > 600,000; smaller power = 300,000 >= 200,000.
+  let s0 = mkSchismSociety(700000, 300000, lowKinTraits) in
+  let (s1, st1, rec1) = checkAndApplySchism(s0, emptySchismState(), [900000, 100000], 100) in
+  let row0 = match s1.net.w { r :: _ => r, [] => [] } in
+  let row1 = match s1.net.w { _ :: r :: _ => r, _ => [] } in
+  let cutOk = st1.active
+    && length(st1.cuts) == 1
+    && length(s1.factions) == 2
+    && s1.reweightCount == 1
+    && nth(row0, 1) == 0 && nth(row1, 0) == 0
+    && match rec1 { Some(r) => r.kind == UphSchism && r.hitPpm == schismHitPpm(), None => false } in
+  -- Small minority (< 0.2 power) does NOT schism.
+  let sSmall = mkSchismSociety(850000, 150000, lowKinTraits) in
+  let (_, stSmall, recSmall) = checkAndApplySchism(sSmall, emptySchismState(), [900000, 100000], 100) in
+  let smallOk = not stSmall.active && match recSmall { None => true, Some(_) => false } in
+  -- C4 cap blocks new schism.
+  let sCapped = { s0 | reweightCount: maxReweightCommits() } in
+  let (_, stCapped, recCapped) = checkAndApplySchism(sCapped, emptySchismState(), [900000, 100000], 100) in
+  let c4Ok = not stCapped.active && match recCapped { None => true, Some(_) => false } in
+  -- Hysteresis: kinship = 650,000 (between 0.6 and 0.7) keeps cut; kinship = 750,000 (> 0.7) heals cut!
+  let midKin = { boldness: 550000, horizon: 550000, curiosity: 550000, strangerTrust: 550000, cohesion: 550000 } in
+  let hiKin = { boldness: 650000, horizon: 650000, curiosity: 650000, strangerTrust: 650000, cohesion: 650000 } in
+  let f0 = nthFac(s1.factions, 0) in
+  let f1 = nthFac(s1.factions, 1) in
+  let sMid = { s1 | factions: [f0, { f1 | traits: midKin }] } in
+  let (_, stMid, _) = checkAndApplySchism(sMid, st1, [500000, 500000], 200) in
+  let sHi = { s1 | factions: [f0, { f1 | traits: hiKin }] } in
+  let (sHealed, stHealed, _) = checkAndApplySchism(sHi, st1, [500000, 500000], 300) in
+  let healedRow0 = match sHealed.net.w { r :: _ => r, [] => [] } in
+  let hystOk = stMid.active && length(stMid.cuts) == 1
+    && not stHealed.active && length(stHealed.cuts) == 0 && nth(healedRow0, 1) > 0 in
+  cutOk && smallOk && c4Ok && hystOk
+
+pure func checkWm3EscalationLadder() -> bool =
+  let e0 = seedEarthSociety() in
+  let probsOk = escalationProbPpm(EscDefiance) == 300000
+    && escalationProbPpm(EscBroadcast(BroadcastShip)) == 200000
+    && escalationProbPpm(EscSabotage(SabotageKillEnvoy)) == 100000
+    && escalationProbPpm(EscCoup) == 50000 in
+  -- Content never escalates.
+  let fContent = { name: "Calm", traits: neutralMindBase(), power: 400000, unrest: 100000 } in
+  let contentOk = all(\d. match rollFactionEscalation(7, "w", d, 0, fContent, 0, true) { None => true, Some(_) => false }, range(0, 30)) in
+  -- Sample rolls across days for uneasy, strained, breaking (power >= 0.35).
+  let fUneasy = { fContent | unrest: 350000 } in
+  let fStrained = { fContent | unrest: 600000 } in
+  let fBreaking = { fContent | unrest: 850000, power: 400000 } in
+  let sawDefiance = foldl(\ok d. ok || match rollFactionEscalation(11, "w", d, 0, fUneasy, 0, true) { Some(ev) => ev.act == EscDefiance, None => false }, false, range(0, 40)) in
+  let sawBroadcast = foldl(\ok d. ok || match rollFactionEscalation(11, "w", d, 0, fStrained, 0, true) { Some(ev) => match ev.act { EscBroadcast(_) => true, _ => false }, None => false }, false, range(0, 60)) in
+  let sawLeak = foldl(\ok d. ok || match rollFactionEscalation(11, "w", d, 0, fStrained, 0, true) { Some(ev) => match ev.act { EscBroadcast(BroadcastLeakDesign) => true, _ => false }, None => false }, false, range(0, 200)) in
+  let sawSabotage = foldl(\ok d. ok || match rollFactionEscalation(11, "w", d, 0, fBreaking, 0, true) { Some(ev) => match ev.act { EscSabotage(SabotageTransmitter(yrs)) => yrs >= 5 && yrs <= 50, EscSabotage(_) => true, _ => false }, None => false }, false, range(0, 120)) in
+  let sawCoup = foldl(\ok d. ok || match rollFactionEscalation(11, "w", d, 0, fBreaking, 0, true) { Some(ev) => ev.act == EscCoup, None => false }, false, range(0, 200)) in
+  -- Past C4, coup is NOT drawn.
+  let noCoupAtC4 = all(\d. match rollFactionEscalation(11, "w", d, 0, fBreaking, maxReweightCommits(), true) { Some(ev) => ev.act != EscCoup, None => true }, range(0, 200)) in
+  -- Explicit apply of all 4 rungs.
+  let o1 = applyEscalationEvent(e0, { world: "sol", day: 10, factionIdx: 1, factionName: "Leavers", band: UnrestUneasy, act: EscDefiance }) in
+  let o2 = applyEscalationEvent(e0, { world: "sol", day: 10, factionIdx: 1, factionName: "Leavers", band: UnrestStrained, act: EscBroadcast(BroadcastLeakDesign) }) in
+  let o3a = applyEscalationEvent(e0, { world: "sol", day: 10, factionIdx: 1, factionName: "Leavers", band: UnrestBreaking, act: EscSabotage(SabotageTransmitter(20)) }) in
+  let o3b = applyEscalationEvent(e0, { world: "sol", day: 10, factionIdx: 1, factionName: "Leavers", band: UnrestBreaking, act: EscSabotage(SabotageHostileLight) }) in
+  let o4 = applyEscalationEvent(e0, { world: "sol", day: 10, factionIdx: 1, factionName: "Leavers", band: UnrestBreaking, act: EscCoup }) in
+  let applyOk = o1.hedgedMessage
+    && o2.leakedDesign
+    && o3a.transmitterOutageYears == 20
+    && o3b.hostileLight
+    && (nthFac(o4.society.factions, 1)).power == coupPowerPpm()
+    && sumPows(o4.society.factions) == 1000000
+    && o4.society.reweightCount == 1
+    && match o4.upheaval { Some(r) => r.kind == UphCoup && r.hitPpm == coupHitPpm(), None => false } in
+  probsOk && contentOk && sawDefiance && sawBroadcast && sawLeak && sawSabotage && sawCoup && noCoupAtC4 && applyOk
+
+-- ------------------------------------------------------------------ WM4 checks
+
+pure func checkWm4EarthBeamsAndSalvation() -> bool =
+  let e0 = seedEarthSociety() in
+  let d100 = defaultHalfLifeDays() in
+  let appTableOk = earthBeamGainPpm() == 500000
+    && earthBeamAppraisals(BeamSalvationPiece) == [800000, 200000, 400000, 300000]
+    && earthBeamAppraisals(BeamHabitableOrArk) == [100000, 800000, 100000, 300000]
+    && earthBeamAppraisals(BeamDoomAlone) == [0 - 200000, 300000, 0 - 600000, 0 - 200000]
+    && earthBeamAppraisals(BeamHoleConfirm) == [400000, 400000, 700000, 200000]
+    && earthBeamAppraisals(BeamAlienPhilosophy) == [0, 0, 0 - 200000, 700000]
+    && earthBeamAppraisals(BeamSilence) == [0, 0, 0, 0] in
+  -- At day 36,525 (100 y), Earth's decayed anchors are all 500,000 ppm.
+  let eSalv = applyEarthBeam(e0, BeamSalvationPiece, d100) in
+  let eArk = applyEarthBeam(e0, BeamHabitableOrArk, d100) in
+  let eDoom = applyEarthBeam(e0, BeamDoomAlone, d100) in
+  let eHole = applyEarthBeam(e0, BeamHoleConfirm, d100) in
+  let ePhil = applyEarthBeam(e0, BeamAlienPhilosophy, d100) in
+  let eSilent = applyEarthBeam(e0, BeamSilence, d100) in
+  let anchorOk = eSalv.anchorTau == [700000, 550000, 600000, 575000]
+    && eArk.anchorTau == [525000, 700000, 525000, 575000]
+    && eDoom.anchorTau == [450000, 575000, 350000, 450000]
+    && eHole.anchorTau == [600000, 600000, 675000, 550000]
+    && ePhil.anchorTau == [500000, 500000, 450000, 675000]
+    && eSilent == e0
+    && (nthFac(eDoom.factions, 1)).unrest > 0 in
+  -- Ruling-faction salvation path (D-208 M11): starts Builders -> PathStayAndEngineer;
+  -- shifting power via repeated BeamHabitableOrArk flips ruler to Leavers -> PathDiasporaArks.
+  let startPathOk = (earthRulingFaction(e0)).name == "Builders"
+    && earthSalvationPath(e0) == PathStayAndEngineer
+    && earthSalvationPathName(PathDiasporaArks) == "diaspora_arks" in
+  let e1 = applyEarthBeamWithPowerShift(e0, BeamHabitableOrArk, 1000, 600000) in
+  let e2 = applyEarthBeamWithPowerShift(e1, BeamHabitableOrArk, 2000, 600000) in
+  let flippedOk = sumPows(e2.factions) == 1000000
+    && (earthRulingFaction(e2)).name == "Leavers"
+    && earthSalvationPath(e2) == PathDiasporaArks in
+  -- Heard-paths filter (galactic-web §9.2 rule 1): Earth only aims at plans it has heard.
+  let heardOk = earthPickFromHeardPaths(e0, []) == PathUndecided
+    && earthPickFromHeardPaths(e0, [PathDiasporaArks, PathListenToWeb]) == PathDiasporaArks
+    && earthPickFromHeardPaths(e0, [PathStayAndEngineer, PathDiasporaArks]) == PathStayAndEngineer
+    && earthPickFromHeardPaths(e2, [PathStayAndEngineer, PathDiasporaArks]) == PathDiasporaArks in
+  appTableOk && anchorOk && startPathOk && flippedOk && heardOk
+
 -- ------------------------------------------------------------------ named test blocks & VM entry
 
 test "SD-1 and SD-2 two-faction FJ and support" { assert(checkSd1AndSd2()) }
@@ -651,6 +852,10 @@ test "WM2 SD-14 upheavals with unrest thinning" { assert(checkSd14UpheavalThinni
 test "WM2 SD-15 strike witnessed" { assert(checkSd15StrikeWitness()) }
 test "WM2 path independence" { assert(checkPathIndependence()) }
 test "WM2 SD-16 cost probe and C1-C4 caps" { assert(checkCostProbeAndCaps()) }
+test "WM3 unrest bands, updates, upheaval records, and strike" { assert(checkWm3UnrestAndUpheavalRecords()) }
+test "WM3 schisms, 5-cap, C4, and 0.7 hysteresis" { assert(checkWm3Schisms()) }
+test "WM3 escalation ladder all 4 rungs and C4 coup guard" { assert(checkWm3EscalationLadder()) }
+test "WM4 Earth 4-faction beam reactions and salvation path" { assert(checkWm4EarthBeamsAndSalvation()) }
 
 pure func line(name: string, ok: bool) -> string =
   if ok then "${name} ok" else "${name} FAIL"
@@ -677,7 +882,11 @@ export pure func societyVm(arg: int) -> string =
     ("sd14UpheavalThinning", checkSd14UpheavalThinning()),
     ("sd15StrikeWitness", checkSd15StrikeWitness()),
     ("pathIndependence", checkPathIndependence()),
-    ("costProbeAndCaps", checkCostProbeAndCaps())
+    ("costProbeAndCaps", checkCostProbeAndCaps()),
+    ("wm3UnrestAndUpheavals", checkWm3UnrestAndUpheavalRecords()),
+    ("wm3Schisms", checkWm3Schisms()),
+    ("wm3EscalationLadder", checkWm3EscalationLadder()),
+    ("wm4EarthBeamsAndSalvation", checkWm4EarthBeamsAndSalvation())
   ] in
   let lines = map(\p. match p { (n, ok) => line(n, ok) }, checks) in
   let verdict = if all(\p. match p { (_, ok) => ok }, checks) then "society-ok" else "society-FAIL" in

@@ -37,6 +37,7 @@ modules = [
   "stapledons/sim/loop/hunt_screens", "stapledons/sim/loop/knowledge", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test", "stapledons/sim/loop/counsel", "stapledons/sim/loop/heed", "stapledons/sim/loop/advice", "stapledons/sim/loop/counsel_test",
   "stapledons/sim/loop/society", "stapledons/sim/loop/society_test",
   "stapledons/sim/loop/mind", "stapledons/sim/loop/mind_truth", "stapledons/sim/loop/mind_test",
+  "stapledons/sim/loop/world_web", "stapledons/sim/loop/world_web_test",
   "stapledons/sim/loop/cohorts", "stapledons/sim/loop/cohorts_test",
   "stapledons/sim/loop/landing", "stapledons/sim/loop/landing_test",
   "stapledons/sim/loop/tech", "stapledons/sim/loop/tech_screens", "stapledons/sim/loop/tech_test",
