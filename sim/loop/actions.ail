@@ -1039,6 +1039,19 @@ export pure func unsweptFgk(s: GameState, p: SweepPlan) -> float = {
   if rem <= 0.0 then 0.0 else p.stars.fgk * rem
 }
 
+-- Captain's age at the current ship clock, and D-21 lifespan cost line for a deep sweep.
+pure func captainAgeAt(s: GameState) -> float = s.params.startAge + s.tau
+
+pure func sweepAgeLine(s: GameState, p: SweepPlan) -> string = {
+  let age0 = captainAgeAt(s);
+  let age1 = age0 + p.cost.shipYears;
+  let pastEnd = if age1 >= s.setup.endAge then " (past end age ${formatFixed(s.setup.endAge, 0)})" else "";
+  let founders = if s.life.on then filter(\f. f.generation == 1, s.life.featured) else [];
+  let lost = length(filter(\f. f.age0 + s.tau + p.cost.shipYears >= 80.0, founders));
+  let founderNote = if length(founders) > 0 && lost > 0 then "; ${show(lost)}/${show(length(founders))} founders past 80" else "";
+  "captain age ${formatFixed(age0, 0)} -> ${formatFixed(age1, 0)}${pastEnd}${founderNote}"
+}
+
 -- The card (D-21): what is swept, how, what a stop reads, every preset's costs, the ship's forecast
 -- (H7, §B1, OQ-H11: expected finds and P(>=1), never "recommended"), what a find is.
 export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
@@ -1048,6 +1061,7 @@ export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
    "a general scan, minds first: keeps every world showing makers' gases (CF4, CFC-11) and the living worlds (oxygen, a red edge) within 100 ly; counts every living world it reads; night lights and radio need a single look (g)",
    "a crew card pauses the sweep: answering it goes on; the card also offers to stop the sweep there"]
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
+  ++ [sweepAgeLine(s, p)]
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
   ++ [sweepForecastLine(sweepProspect(s.knowledge, unsweptFgk(s, p), true))]
   ++ ["a find is a candidate: a single look (g) at it confirms"]

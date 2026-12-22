@@ -65,7 +65,7 @@ pure func checkArchivePrompt() -> bool {
   says({a | context: [{ name: "canon", value: CList(["archive.fig"]) }]}, "- archive.fig: Light at a figure on the instruments.")
 }
 
-export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt() && checkEventAuthorPrompt()
+export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt() && checkEventAuthorPrompt() && checkCounselPrompt()
 
 test "AI.5 prompts carry the no-verdict guardrail, the palette, no_numerals and the cap" { checkPromptGuardrails() }
 test "AI.5 prompts name the speaker, the context and lore snippets by id" { checkPromptContext() }
@@ -166,3 +166,42 @@ pure func checkEventAuthorPrompt() -> bool {
   !says(e, "Speaker:")
 }
 test "W10-1 event_author prompt: in-world chronicle rules, 1400-char cap, zero digits, no spoilers" { checkEventAuthorPrompt() }
+
+-- W3.5 counsel prompt: supports both single-voice counselAsk and batched counselBatchAsk requests.
+export pure func counselRq() -> Request = {promptRq("counsel", ["neutral", "angry", "fearful", "curious"], true) |
+  key: { kind: "text", entityId: "pilot", emotion: "-", ageStage: 0, variant: "-" },
+  constraints: { maxChars: 200, noNumerals: true, emotions: ["neutral", "angry", "fearful", "curious"] },
+  context: [
+    { name: "name", value: CStr("Omar Aziz") },
+    { name: "role", value: CStr("pilot") },
+    { name: "backs_key", value: CStr("G1") },
+    { name: "severity_band", value: CStr("most_of_a_life") }
+  ],
+  cast: None}
+export pure func counselBatchRq() -> Request = {promptRq("counsel", ["neutral", "angry", "fearful", "curious"], true) |
+  key: { kind: "text", entityId: "crew", emotion: "-", ageStage: 0, variant: "-" },
+  constraints: { maxChars: 1200, noNumerals: true, emotions: ["neutral", "angry", "fearful", "curious"] },
+  context: [
+    { name: "roles", value: CStr("pilot,medic") },
+    { name: "batch_prompt", value: CStr("--- OFFICER pilot (Omar Aziz) ---\nbacks_key: G1\n\n--- OFFICER medic (Isha Rao) ---\nbacks_key: G1") }
+  ],
+  cast: None}
+pure func checkCounselPrompt() -> bool = {
+  let single = counselRq();
+  let batch = counselBatchRq();
+  says(single, "ship's officer giving counsel") &&
+  says(single, "Fixed backing") &&
+  says(single, "Calibrate gravity") &&
+  says(single, "Write no digits at all") &&
+  says(single, "under 200 characters") &&
+  says(single, "Speaker: Omar Aziz, pilot") &&
+  !says(single, "batch_prompt") &&
+  says(single, "backs_key: G1") &&
+  says(batch, "<role>: {<emotion>} <spoken line>") &&
+  says(batch, "Officers: pilot,medic") &&
+  says(batch, "--- OFFICER pilot (Omar Aziz) ---") &&
+  says(batch, "under 1200 characters") &&
+  !says(batch, "Speaker:") &&
+  !says(batch, "batch_prompt:")
+}
+test "W3.5 counsel prompt: single and batched requests carry backing, gravity, zero-digit, and format rules" { checkCounselPrompt() }
