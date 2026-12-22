@@ -145,11 +145,11 @@ pure func profileShort(kind: string) -> string = match kind {
 }
 
 pure func kindGlyph(kind: string) -> Span = match kind {
-  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), "darklens" => sp(Warn, "◉"), _ => sp(Dim, "·")
+  "techno" => sp(Warn, "◆"), "remnant" => sp(Warn, "◇"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), "darklens" => sp(Warn, "◉"), _ => sp(Dim, "·")
 }
 
 pure func kindWord(kind: string) -> string = match kind {
-  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", "darklens" => "lone black hole", _ => kind
+  "techno" => "technosignature", "remnant" => "remnant", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", "darklens" => "lone black hole", _ => kind
 }
 
 pure func sureTone(sure: string) -> Tone = match sure { "strong" => Good, "hint" => Warn, _ => Dim }

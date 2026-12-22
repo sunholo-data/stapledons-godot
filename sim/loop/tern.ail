@@ -814,11 +814,11 @@ pure func logShare(f: float) -> float = if f <= 0.000001 then 0.0 else if f >= 1
   let digits = foldl(\acc t. if f < t then acc + 1.0 else acc, 0.0, [0.1, 0.01, 0.001, 0.0001, 0.00001])
   1.0 - digits / 6.0
 }
-pure func kindShort(k: string) -> string = match k { "techno" => "signal heard", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
+pure func kindShort(k: string) -> string = match k { "techno" => "signal heard", "remnant" => "remnant", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
 pure func findKindLabel(f: FindView) -> string =
   if f.kind == "techno" then (if any(\g. g == "leakage" || g == "beacon", f.signals) then "signal heard" else "makers' gas")
   else kindShort(f.kind)
-pure func kindTone(k: string) -> string = match k { "techno" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
+pure func kindTone(k: string) -> string = match k { "techno" => "warning", "remnant" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
 
 -- The star picked: what its light says, then its burns side by side, each with what it costs in
 -- ship years, Earth years and mass and the light on arrival; a button each chooses it; the lens look.
