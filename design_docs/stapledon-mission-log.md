@@ -1001,3 +1001,34 @@ Append-only. One entry per iteration, newest at the bottom.
   No shared skill edit.
 - **Record:** STATUS 210 added; 207 archived. Row 7bt BUILT, new rows 7cm and 7cn, D-244 filed. Dashboard and index updated. Evaluation report filed.
 - **Next:** 7bs (D-184 C), then 7cm, 7bq (D-183 A), then LL-20. If D-244 is answered A, merge #582 first.
+
+## 211 — 2026-12-22 — 7bs BUILT, not merged (#583, D-184 C): the commit dialog's reason card survives the captain's chair; one visible effect the ruling did not expect waits on D-245. Sonnet 93 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. R1 goal unmoved. Definition-of-done gate 1 (main's nightly): `captain-command-parity-test` goes green when this merges.
+- **Pick:** 7bs, iteration 210's Next, ruled D-184 C. No routable row moves clause 4 (AC12 waits on Mark, #511).
+- **Preflight / observation:** armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797959652-97450` attempt 1. No directive on #574 or #547. Main `1ec3e9e5`, fast tier success (`checks=1`). The two crash notices on #547 (2026-12-20 and 21) are already in this log. All 14 skill files match ailang `origin/dev`. An early command printed driver variables with their values, against the names-only rule; no credential was among them.
+- **Baseline, controller, `1ec3e9e5`:** `captain-command-parity-test` rc 2 in 181 s: 52 checks pass, then one SCRIPT ERROR, "previously freed", in `GalaxyMap.refresh` from `open_commit_dialog`.
+- **Cause:** `GalaxyMap._exit_tree` freed the card whenever it had no parent. The captain's chair moves the chart between viewports (`ui/chair_screen_host.gd`), and every move fires `_exit_tree`. The next commit dialog then used the freed card.
+- **Build:** `f2c0a81e`, two files, +50/−5. The chart frees the card when the chart itself is freed (`NOTIFICATION_PREDELETE`). New case `test_commit_card_survives_moves` in `tests/test_galaxy_map.gd`, run by `make ui`: 206 passed, 2 failures on the old code, 214 passed on the new.
+- **Gates (`f2c0a81e`):** `ui` 214/0 (executor, judge and controller), `captain-command-parity-test` 52/0 with no script error (executor and judge), `captain-command-test` 54/0, `captain-command-guided-test` 10/0, `captain-command-contact-test` 15/0, `survey-map-test` 26/0, `telescope-map-test` 49/0, `map-origin-test` 58/0, `finder-ui-test` 45/0, `chair-reading-viewport-test` 14/0, `uid-guard`, `python-guard`, `script-gate-lint` pass. No GPU gate was run.
+- **Evaluation:** Sonnet, one round, 93 PASS, nothing blocking. Six mutants killed, two survived and are equivalent. It probed freeing in and out of the tree, a pending refresh and scene quit, with no double free and no leak from the fix. Report: `.ailang/state/evaluations/7bs-iter211.md`.
+- **Why not merged:** the judge filed N1 as non-blocking: with the crash gone, the card appears in the chair's commit dialog and is cut off. The controller measured it in the real ship scene on both trees. Old: script error, no card, dialog 460 x 291. New: card shown, dialog 744 x 721 on a 1024 x 640 screen, buttons still visible. D-184 C was ruled as "nothing visible changes", and the merge rule asks for Mark's OK on anything visible, so D-245 asks. The commit message still says "Nothing visible changes"; the PR text is corrected.
+- **CI:** GitHub fast tier success on `f2c0a81e` in 29 min, run 51125144880.
+- **Routing evidence**
+
+  base=1ec3e9e5c42ae662c0984fdce25efc2d76e87956@2026-12-22T17:49:06Z (Gate 4; unchanged since Gate 1). The shared checkout was not touched. Game work in slot exec-1, old code in base-1, judge in judge-1, record in record-1. Record continues on draft #532.
+
+  - Controller `claude:claude-opus-5-6` (tok: not reported).
+  - Designer and planner: not spawned. A small ruled fix, briefed directly, as in iteration 210.
+  - Executor `agent-tool opus declared:alias-pin`: 135,701 tok. The `agy:gemini-4-neon-high` lane was unusable at the start (probe rc 75) and the driver handed the role to opus.
+  - Evaluator `agent-tool sonnet declared:alias-pin`: 99,399 tok. **judge-independence: same vendor, different model** (Opus generated, Sonnet judged).
+  - No role failed to spawn. Metered tally $0 of $5.
+- **Upstream (clause 5):** nothing new.
+- **Ruled out:** keeping the card permanently in the dialog (row 7bn broke that way). Fixing the cut-off card or the lost pill in this PR (outside D-184 C).
+- **Leftovers:** the new test case ends with a Godot leak warning (788 objects), because it builds a chart that never enters the tree; no result depends on it (judge N3). `make import` rewrites 12 tracked `tests/fixtures/catalogue/*.translation` files; both roles restored them.
+- **Retro:**
+  1. A ruling's premise is a claim. "Nothing visible changes" was written before anyone had seen the dialog without the error; removing a crash can show what the crash was hiding. Ask of every crash fix what appears once it stops.
+  2. A judge's non-blocking finding decided the disposition. Re-measuring it took one minute.
+  No shared skill edit.
+- **Record:** STATUS 211 added; 208 archived. Row 7bs BUILT, new rows 7co and 7cp, D-245 filed. Dashboard and index updated. Evaluation report filed.
+- **Next:** 7cm (a) and (b), 7bq (D-183 A), then LL-20. If D-244 or D-245 is answered A, merge #582 or #583 first; after D-245, row 7co.
