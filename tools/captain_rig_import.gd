@@ -10,7 +10,7 @@ extends SceneTree
 const Frames := preload("res://tools/captain_frames.gd")
 const DIR := "res://assets/characters/captain"
 const FACINGS := ["back", "back_34", "profile", "front_34", "front"]
-const IDLE_FPS := 6.0
+const IDLE_FPS := 3.0 ## every second rendered idle frame: she moves under half a cell px between them, and the stage stays inside 3 MiB / 32 MiB
 
 
 func _initialize() -> void:
@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var cycle_px := 0.0
 	var count := 0
 	for f: String in FACINGS:
-		var stand := _cells(src.path_join("idle_" + f), "idle_" + f, s)
+		var stand := _cells(src.path_join("idle_" + f), "idle_" + f, s, 2)
 		var dy := -int(Frames.sole_below_anchor_px(stand[0], s) + Frames.SETTLE_LIFT_PX)
 		var steps := _cells(src.path_join("walk_" + f), "walk_" + f, s)
 		var track: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src.path_join("walk_%s/track.json" % f)))
@@ -56,10 +56,11 @@ func _initialize() -> void:
 	quit()
 
 
-func _cells(dir: String, name: String, s: float) -> Array:
+func _cells(dir: String, name: String, s: float, every := 1) -> Array:
 	var out := []
 	var files := Array(DirAccess.get_files_at(dir)).filter(func(f: String) -> bool: return f.ends_with(".png"))
 	files.sort()
+	files = range(0, files.size(), every).map(func(k: int) -> String: return files[k])
 	for i in files.size():
 		var img := Image.load_from_file(dir.path_join(files[i]))
 		img.convert(Image.FORMAT_RGBA8)

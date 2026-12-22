@@ -50,7 +50,7 @@ const STANCE_PX_MAX := 2.0
 ## Ingest pins a planted frame by its planted sole along the travel axis, at most this far (canvas px).
 const PIN_MAX := 64
 const SCREEN_PX_PER_M := 161.144 / 1.754
-const DISK_STAGE_MAX := 4 * 1024 * 1024 ## 3 MiB until D-242: five walking views and a moving idle (was two and a still)
+const DISK_STAGE_MAX := 3 * 1024 * 1024
 const GPU_STAGE_MAX := 32 * 1024 * 1024
 const PALETTE_K := 6
 const PALETTE_SHARE_MIN := 0.08 ## the still's colour clusters checked: each >= 8% of the figure (coat, trousers, yoke, boots)
