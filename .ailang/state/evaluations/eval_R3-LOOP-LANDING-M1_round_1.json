@@ -1,0 +1,209 @@
+{
+ "sprint_id": "R3-LOOP-LANDING-M1",
+ "round": 1,
+ "evaluator": "claude-sonnet via Agent tool",
+ "score": 95,
+ "pass": true,
+ "rubric": {
+  "tests_pass": 19,
+  "lint_clean": 10,
+  "acceptance_criteria_AC1_AC2": 30,
+  "code_quality": 14,
+  "documentation": 14,
+  "design_fidelity": 8,
+  "conditional_regression_surface": "n/a (no engine code touched)"
+ },
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "NON-BLOCKING",
+   "summary": "Sprint JSON is not updated: status null, no milestone passes/completed/notes",
+   "evidence": "sprint_R3-LOOP-LANDING-M1.json: M1.1..M1.4 have passes=None, completed empty, notes None; status None. Artifact inconsistency only."
+  },
+  {
+   "id": "F2",
+   "severity": "NON-BLOCKING",
+   "summary": "HB-151 passes with a 0.25 m margin to its half-unit limit",
+   "evidence": "Exact value 62.06475 km vs test 62.06 +/- 0.005 (limit 62.065). Correct at 4 s.f. under the 1976 constants (R*=8.31432), but a mutation of pi to 3.1416 (2e-6 relative) reddens HB-151. Acceptable and honest, but fragile to constant choice; keep the 1976 constants frozen."
+  },
+  {
+   "id": "F3",
+   "severity": "NON-BLOCKING",
+   "summary": "Magnitude zero point is the solar V value (-26.74) applied to a bolometric flux",
+   "evidence": "apparentMagnitude uses m=-26.74-2.5log10(F/1361). IAU 2015 B2 bolometric m_sun is -26.832. The design (section 4.7) fixes -26.74, so it matches the doc, but the docstring/CHANGELOG say 'bolometric magnitude'; label it 'on the solar-V scale (-26.74 at 1361 W/m^2)'. Also 1361 W/m^2 implies L=3.8246e26 W whereas fluxOverSun uses 3.828e26 (0.09 %): the magnitude chain and the power ratio use slightly different solar references; invisible at the row's 4 s.f. for OB-233/235, shifts the 4th figure of OB-234 if rebuilt from magnitudes (3.4249 vs 3.4279e-6)."
+  },
+  {
+   "id": "F4",
+   "severity": "NON-BLOCKING",
+   "summary": "Several altitude rows are checked by inversion against hard-coded table pressures, and isothermal 72.03 km is a self-referenced regression value",
+   "evidence": "HB-176/177/244-246 use fixed log-interpolated pressure knots (tolerance +/-0.5 km, row precision 2-3 s.f.); a 10 % column error still passes HB-244 (87 km). isothermalFloatAltitude 72.03041069 km is the package's own output (independently confirmed: H=8431.4 m * ln(5131.4)=72.03 km). H_rho=10,420 m in HB-154 is an input, not derived from the profile."
+  },
+  {
+   "id": "F5",
+   "severity": "NON-BLOCKING",
+   "summary": "Pre-existing test-runner exits: relativity full ailang test rc=1 (10 properties never ran), observe rc=1 (7)",
+   "evidence": "relativity full run 983 tests: 825 passed, 0 failed, 158 skipped, 504 s; the 10 'no generator' properties are Vec3/Sphere/LensTrace parameters, none in bubble. observe 892 tests: 411 passed, 0 failed, 481 skipped, rc=1 with 7 never-ran, identical 7 at base 0.8.0 (884 tests, 408 passed). The change adds 0 never-ran properties."
+  },
+  {
+   "id": "F6",
+   "severity": "NON-BLOCKING",
+   "summary": "_smoke main() is evaluator-only under --strict-bytecode (register allocator), same at both bases",
+   "evidence": "BC001 'contiguous block of 4/3 would exceed 256' at _smoke.ail main; reproduced on pristine 960da3e and b9c6143. Not introduced here; the digest probes themselves run strict."
+  },
+  {
+   "id": "F7",
+   "severity": "NON-BLOCKING",
+   "summary": "observe 0.9.0 version collides with the unshipped view bank's claim",
+   "evidence": "Design doc line 18 says observe OB-233..OB-235 land 'after the view bank's 0.9.0 rows'; sprint plan notes the controller re-checks registry availability. Controller must confirm 0.9.0 is free at publish time."
+  },
+  {
+   "id": "F8",
+   "severity": "NON-BLOCKING",
+   "summary": "Design-doc corrections are proposed, not applied",
+   "evidence": "doc-corrections-i182.diff exists in mission/ only; the design doc still prints 62.0/23.9/46.5 and 3.6e-6 until the controller applies it. Apply it (and the check-row registry copy) in the same step as publishing so the sim pins and the doc agree."
+  }
+ ],
+ "mutations_run": [
+  {
+   "row": "HB-151/152/153",
+   "mutation": "bubble.ail layer-0 lapse -0.0065 -> -0.0066",
+   "result": "RED: HB-151, HB-152, HB-153"
+  },
+  {
+   "row": "HB-154",
+   "mutation": "bobPeriod 1.5 -> 1.4",
+   "result": "RED: HB-154 only"
+  },
+  {
+   "row": "HB-157",
+   "mutation": "windForce drop pi",
+   "result": "RED: HB-157 only"
+  },
+  {
+   "row": "HB-158",
+   "mutation": "crushRadius x1.01 inside sqrt",
+   "result": "RED: HB-158 only"
+  },
+  {
+   "row": "HB-160..163",
+   "mutation": "strikeEnergy x1.0001",
+   "result": "RED: HB-160,161,162,163"
+  },
+  {
+   "row": "HB-164",
+   "mutation": "strikeMeffFor x1.0001",
+   "result": "RED: HB-164 (and HB-172 downstream)"
+  },
+  {
+   "row": "HB-167/169",
+   "mutation": "G 6.6743e-11 -> 6.68e-11 (8.5e-4)",
+   "result": "RED: HB-167, HB-169"
+  },
+  {
+   "row": "HB-170",
+   "mutation": "strikeMomentum x1.001",
+   "result": "RED: HB-170, HB-171, HB-172"
+  },
+  {
+   "row": "HB-175/177",
+   "mutation": "stopColumn x1.001",
+   "result": "RED: HB-175, HB-177 (others within printed half-unit, correct)"
+  },
+  {
+   "row": "HB-176/178/242/243/245/246",
+   "mutation": "stopColumn x1.1",
+   "result": "RED: HB-175,176,177,178,242,243,245,246 (HB-244 passes: 87 km at 2 s.f. tolerance +/-0.5 km)"
+  },
+  {
+   "row": "HB-179",
+   "mutation": "strikeGlowFluence x1.002",
+   "result": "RED: HB-179"
+  },
+  {
+   "row": "HB-181",
+   "mutation": "gravityDropEnergy 0.5 -> 0.51",
+   "result": "RED: HB-181"
+  },
+  {
+   "row": "HB-174",
+   "mutation": "vaporizationEnergy x1.002",
+   "result": "RED: HB-174"
+  },
+  {
+   "row": "HB-150/151/153",
+   "mutation": "mAir 0.0289644 -> 0.02896",
+   "result": "RED: HB-150, HB-151, HB-153"
+  },
+  {
+   "row": "HB-151 (iso)",
+   "mutation": "scaleH x1.001",
+   "result": "RED: HB-151"
+  },
+  {
+   "row": "HB-151..153",
+   "mutation": "bisection steps 60 -> 6",
+   "result": "RED: HB-151, HB-152, HB-153"
+  },
+  {
+   "row": "HB-151",
+   "mutation": "rEarth1976 6356766 -> 6371000",
+   "result": "RED: HB-151"
+  },
+  {
+   "row": "HB-151",
+   "mutation": "t4 270.65 -> 270.0 (layer 4 temp)",
+   "result": "RED: HB-151"
+  },
+  {
+   "row": "OB-233/234",
+   "mutation": "zero point -26.74 -> -26.75",
+   "result": "RED: OB-233, OB-234"
+  },
+  {
+   "row": "OB-234",
+   "mutation": "L_sun 3.828e26 -> 3.83e26",
+   "result": "RED: OB-234 only"
+  },
+  {
+   "row": "OB-234",
+   "mutation": "fluxOverHost x1.001",
+   "result": "RED: OB-234 only"
+  },
+  {
+   "row": "OB-233/234",
+   "mutation": "1361 -> 1360",
+   "result": "RED: OB-233, OB-234"
+  },
+  {
+   "row": "OB-233/234",
+   "mutation": "flux denominator x1.01",
+   "result": "RED: OB-233, OB-234"
+  }
+ ],
+ "commands_run": [
+  "ailang v1.0.0 runtime/bin/ailang",
+  "relativity: ailang test bubble_{landing,stop,strike}_test.ail: interpreter, --bytecode, --strict-bytecode: 39 tests 39 passed 0 failed, rc=0 each",
+  "observe: ailang test flash_test.ail interpreter/--bytecode/--strict-bytecode: 3/3 passed rc=0 each",
+  "relativity bubbleDigest n=1 (1524 B) and n=8 (4123 B): interpreter vs --bytecode --strict-bytecode cmp identical, rc=0",
+  "observe flashProbe n=1 (550 B) and n=8 (1087 B): interpreter vs strict VM cmp identical, rc=0",
+  "relativity: ailang check --package . rc=0 (62 files); ailang pkg quality: no gates, 36 test files 769 passed 0 failed (contracts 39/150 verified, 0 refuted; PUB011/PUB016 advisory)",
+  "observe: ailang check --package . rc=0 (29 files); ailang pkg quality: no gates (97/155 verified, 0 refuted, 2 verifier_error also reported at base class)",
+  "relativity full ailang test: ran, 504 s, 983 tests 825 passed 0 failed 158 skipped, rc=1 (10 pre-existing never-ran properties)",
+  "observe full ailang test: 892 tests 411 passed 0 failed 481 skipped rc=1 (7 never-ran) vs base 884/408/476 rc=1 (same 7)",
+  "independent python3 re-derivation of USSA-1976 (7 layers, geopotential H=r0 z/(r0+z)), HB-151..153, HB-160..HB-175/178/242..246, HB-167..173/241, HB-182, OB-233..235: all agree with package",
+  "git diff 960da3e..edf32c2 and b9c6143..d5ce23b: only removed lines are the toml version/description/ai_summary/kind, README sentence, AGENT.md probe sentence, _smoke import line; no existing export, test or lock edited"
+ ],
+ "independent_numbers": {
+  "HB-151": "62.0648 km",
+  "HB-152": "23.8921 km",
+  "HB-153": "46.3006 km",
+  "rho0": "1.2249992",
+  "OB-233": "15.9273 mag",
+  "OB-234": "3.42795e-6 (13.662 mag)",
+  "OB-235": "25.523 mag (6.346e19 J) / 25.535 (15000 Mt)",
+  "HB-176": "76.44 km at u=1 for 6892 kg",
+  "HB-182": "1.1426e-3 s"
+ },
+ "verdict_on_doc_corrections": "Justified. From the US Standard Atmosphere 1976 definition (layers at H=0,11,20,32,47,51,71 km, lapse -6.5,0,+1,+2.8,0,-2.8,-2 K/km, R*=8.31432, M0=0.0289644, g0=9.80665, r0=6356766 m, p0=101325 Pa, T0=288.15 K) the float altitudes of 1 t / 200 t / 6,892 kg in a 4/3 pi 100^3 m^3 pocket are 62.065 / 23.892 / 46.301 km, which round to 62.06 / 23.89 / 46.30 at 4 s.f. The approved 62.0 / 23.9 / 46.5 came from a coarse 10 km log-interpolated read-off; 46.5 is 0.2 km (0.4 %) wrong and 62.0 is wrong at 4 s.f. (AC1 requires 4 s.f.). OB-234 3.6e-6 was built from two rounded magnitudes; the power ratio (4.374e23*0.3/100)/3.828e26 = 3.4279e-6 (13.66 mag, not 13.6). I would ship the package with the corrected values and apply doc-corrections-i182.diff to the design doc; reproducing the doc as written would make the package assert wrong physics. The corrections change no ruling (all deltas under 0.5 %, the 'floats up to 46.3 km' and '13.7 magnitudes fainter' prose edits are consistent). The M0 finding already read 62.06/23.89/46.31.",
+ "publish_recommendation": "Publish sunholo/relativity 0.15.0 and sunholo/observe 0.9.0, provided the controller (a) confirms observe 0.9.0 is still free in the registry (view-bank collision, F7), (b) applies the doc corrections diff, (c) accepts that ailang test exits 1 from pre-existing 'never ran' properties in both packages. No blocking defects found."
+}
