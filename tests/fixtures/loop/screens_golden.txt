@@ -39,6 +39,8 @@ here  what the ship can do at Sol
    [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
    [e] end the voyage                                                                               
                                                                                                     
+[B] tech ◆0 ◷0 ●☉                                                                                   
+                                                                                                    
 leave  m Chart: pick a star (its number), then a burn: c conserve · s cruise · p push               
 ▣ picture: Sol below                                                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -258,6 +260,8 @@ decision Tau Ceti e: how long to stay
    [3] 90-day harvest [water] [garden]                                                              
        a season; water and garden                                                                   
                                                                                                     
+[B] tech ◆0 ◷0 ●☉                                                                                   
+                                                                                                    
 leave  the burns open after the survey, their costs recalculated                                    
 ▣ picture: Tau Ceti e at arrival                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -368,7 +372,9 @@ keys   the action bar at the bottom always lists what you can do now, and every 
   any panel                                                                                         
    [b] bridge: the ship  [o] orbit: where the ship is, its report and what it can do there  [m]     
      chart: where to go, the burns and the plan                                                     
-   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters)                             
+   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters on Log)                      
+   [L] landing & float altitude card on Orbit (from any screen except Log)  [B] tech & beams overlay
+     (any screen; [u] builds, [Esc] closes)                                                         
    the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
      card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   

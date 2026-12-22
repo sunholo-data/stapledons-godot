@@ -156,6 +156,10 @@ loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 
+.PHONY: loop-harm
+loop-harm: ## R3-LOOP-ALIEN-TEMPERAMENT AM10: headless harm/strike/lure report by year t and galaxy darkness (a finding for Mark, not a gate)
+	@$(LOOP_RUN) --bytecode --strict-bytecode --entry main --caps IO sim/tools/loop_harm.ail
+
 .PHONY: loop-sweep-learn
 loop-sweep-learn: ## D-200: how far a G1 or G2 sweep's absences move the ship's minds estimate, seeds 1-8, select and pure; a finding, not a gate
 	@for u in select pure; do env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json "{\"from\":1,\"to\":8,\"universe\":\"$$u\"}" sim/tools/loop_sweep_learn.ail; done

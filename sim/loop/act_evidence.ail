@@ -1,0 +1,132 @@
+module stapledons/sim/loop/act_evidence
+
+-- Shared ActEvidence v2 types and reach geometry
+-- (design_docs/planned/r3/loop-landing-contact.md §6 [Q181];
+--  design_docs/planned/r3/loop-world-minds.md §3.1, §10.1, AC-W3; D-68, D-206).
+--
+-- Single canonical definition consumed by sim/loop/society.ail and cleanly bridgeable
+-- to sim/loop/landing.ail. Imports only pkg/sunholo/celestial/kepler and std/*.
+--
+-- THE FIREWALL (D-68). Kernel-only module: NO client (view.ail, screens, draw, tui,
+-- session, loop_play, knowledge, catalogue, hunt, counsel, society_screens, agent)
+-- may import this module or expose ActEvidence / reachAt. Enforced by R13 in
+-- tools/loop_firewall.sh.
+--
+-- Pure and strict-bytecode clean.
+
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub, dot)
+import std/math (cos, floor, floatToInt)
+import std/option (Option, Some, None)
+
+-- ------------------------------------------------------------------ visibility & ActEvidence v2
+
+export type Visibility =
+    Local
+  | Sphere
+  | Cone(Vec3, float)
+  | To(string)
+  deriving (Eq)
+
+export type ActEvidence = {
+  act: string,
+  world: string,
+  tEmit: float,
+  kind: string,
+  magnitude: float,
+  extent: string,
+  attributable: bool,
+  id: string,
+  actSeq: int,
+  origin: string,
+  originPos: Vec3,
+  visibility: Visibility,
+  payload: string
+} deriving (Eq)
+
+-- Exhaustive list of all 17 ActEvidence kinds from loop-landing-contact.md §6.
+export pure func allActEvidenceKinds() -> [string] = [
+  "seen_point", "seen_light", "beam", "streak", "seen_object", "duration",
+  "landed", "crush", "signal", "power", "band",
+  "flash", "damage", "silence", "pulse", "plan", "gift"
+]
+
+-- Unique deterministic record id per §6: "<actSeq>.<kind>.<ordinal>".
+export pure func evidenceId(actSeq: int, kind: string, ordinal: int) -> string =
+  "${show(actSeq)}.${kind}.${show(ordinal)}"
+
+-- Delivery envelope id and integer galaxy-clock day timestamp per §6 (for world-minds consumption).
+export pure func deliveryId(ev: ActEvidence, observer: string) -> string =
+  "${ev.id}@${observer}"
+
+export pure func deliveryDay(reachT: float) -> int =
+  if reachT <= 0.0 then 0 else floatToInt(floor(365.25 * reachT))
+
+pure func countKindSeq(xs: [ActEvidence], actSeq: int, kind: string) -> int =
+  match xs {
+    [] => 0,
+    e :: rest => (if e.actSeq == actSeq && e.kind == kind then 1 else 0) + countKindSeq(rest, actSeq, kind)
+  }
+
+-- Assign 0-based ordinals per (actSeq, kind) across a batch (combining float + descent + landing
+-- in one act keeps every ev.id unique per §6 and AC13 (e)).
+export pure func assignEvidenceOrdinals(existing: [ActEvidence], batch: [ActEvidence]) -> [ActEvidence] =
+  match batch {
+    [] => [],
+    e :: rest => {
+      let ord = countKindSeq(existing, e.actSeq, e.kind);
+      let fixed = { e | id: evidenceId(e.actSeq, e.kind, ord) };
+      fixed :: assignEvidenceOrdinals(fixed :: existing, rest)
+    }
+  }
+
+export pure func makeEvidence(
+  act: string,
+  world: string,
+  tEmit: float,
+  kind: string,
+  magnitude: float,
+  extent: string,
+  attributable: bool,
+  actSeq: int,
+  ordinal: int,
+  origin: string,
+  originPos: Vec3,
+  visibility: Visibility,
+  payload: string
+) -> ActEvidence = {
+  act: act,
+  world: world,
+  tEmit: tEmit,
+  kind: kind,
+  magnitude: magnitude,
+  extent: extent,
+  attributable: attributable,
+  id: evidenceId(actSeq, kind, ordinal),
+  actSeq: actSeq,
+  origin: origin,
+  originPos: originPos,
+  visibility: visibility,
+  payload: payload
+}
+
+-- The single reach function (loop-landing-contact.md §6, [Q181]):
+-- returns Some(tEmit + |observerPos - originPos|) iff visibility admits observer,
+-- timed strictly from ev.originPos (NOT ev.world!).
+export pure func reachAt(ev: ActEvidence, observer: string, observerPos: Vec3) -> Option[float] = {
+  let d = norm(sub(observerPos, ev.originPos));
+  match ev.visibility {
+    Local => if observer == ev.world then Some(ev.tEmit + d) else None,
+    Sphere => Some(ev.tEmit + d),
+    Cone(axis, halfAngleDeg) => {
+      let ax = norm(axis);
+      if d <= 0.0 || ax <= 0.0 then None
+      else {
+        let delta = sub(observerPos, ev.originPos);
+        let cosA = dot(delta, axis) / (d * ax);
+        let lim = cos(halfAngleDeg * 3.141592653589793 / 180.0);
+        if cosA >= lim then Some(ev.tEmit + d) else None
+      }
+    },
+    To(receiver) => if observer == receiver then Some(ev.tEmit + d) else None
+  }
+}

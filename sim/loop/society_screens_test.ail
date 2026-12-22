@@ -1,0 +1,195 @@
+module stapledons/sim/loop/society_screens_test
+
+-- R3-LOOP-WORLD-MINDS WM7 checks (design_docs/planned/r3/loop-world-minds.md §10.2-§10.4;
+-- D-21, D-68, D-208 OQ-M12): strict-VM + interpreter tests for sim/loop/society_screens.ail.
+-- Verifies:
+--   - exact column widths across 48, 60, 100, and 160 columns (plus <48 and >160 clamping)
+--   - single-cell glyph safety (draw.cells == 1 for every glyph)
+--   - stillSoFan fades monotonically with no probability figure (%)
+--   - D-68 zero-leak formatting (no hidden traits, unrest, powers, opinion scalars, or judgement words)
+--   - contact evidence, faction posture, and Earth reaction cards render cleanly
+--   - deterministic byte-identical output across repeated calls (plain and coloured)
+--
+-- Pure client-side test: imports ONLY ./society_screens, ./draw, and std/*.
+
+import ./society_screens (
+  VoiceHeardView, ContactEvidenceCard, FactionPostureCard, EarthReactionCard,
+  WorldSocietyKnown, WebEdgeKnownView, SocietyKnown, SocietyView,
+  societyGlyphs, stillSoFan,
+  renderSocietyStrip, renderContactEvidenceCard, renderFactionPostureCard,
+  renderEarthReactionCard, renderWebPanel, renderSocietyCard
+)
+import ./draw (Span, lineCells, cells, renderLines)
+import std/list (all, map, length, foldl)
+import std/option (Option, Some, None)
+import std/string (contains, toLower)
+
+pure func widths() -> [int] = [48, 60, 100, 160]
+
+pure func allExactWidth(lines: [[Span]], w: int) -> bool =
+  length(lines) > 0 && all(\l. lineCells(l) == w, lines)
+
+pure func sampleWorld() -> WorldSocietyKnown = {
+  world: "tau_ceti_e",
+  name: "Tau Ceti e",
+  kind: "minds",
+  lightAgeYears: 11.9,
+  voices: [
+    { label: "A", stance: "answered", heardEarthYear: 1204.0, lightAgeYears: 11.9, active: true },
+    { label: "B", stance: "warned", heardEarthYear: 1198.0, lightAgeYears: 17.9, active: true },
+    { label: "C", stance: "silent", heardEarthYear: 1150.0, lightAgeYears: 65.9, active: false }
+  ],
+  foldedVoices: 2,
+  beamToUs: "on",
+  lastBeamYear: Some(1204.0),
+  ourWordYear: Some(1190.0),
+  newsLine: "upheaval seen",
+  newsYear: Some(1201.0),
+  moodBand: "open",
+  namedGroup: "League",
+  inferredGroup: true,
+  contactCards: [
+    { kind: "signal", summary: "directed beacon heard from inner system", heardEarthYear: 1204.0, lightAgeYears: 11.9, attributableLabel: "attributed" },
+    { kind: "beam", summary: "narrowband pass noted near dusk", heardEarthYear: 1198.0, lightAgeYears: 17.9, attributableLabel: "unattributed" }
+  ],
+  postureCards: [
+    { voiceLabel: "A", posture: "answered", lastTopic: "directed beacon", heardEarthYear: 1204.0, lightAgeYears: 11.9, hedged: false },
+    { voiceLabel: "B", posture: "warned", lastTopic: "caution broadcast", heardEarthYear: 1198.0, lightAgeYears: 17.9, hedged: true }
+  ]
+}
+
+pure func sampleEarthReaction() -> EarthReactionCard = {
+  beamLabel: "salvation piece",
+  arrivedEarthYear: 1210.0,
+  lightAgeYears: 12.0,
+  announcedPath: "stay_and_engineer",
+  publicMood: "converging",
+  voiceNote: "builders welcomed the engineering piece"
+}
+
+pure func sampleKnown() -> SocietyKnown = {
+  worlds: [sampleWorld()],
+  edges: [
+    { fromWorld: "sol", fromName: "Sol", toWorld: "tau_ceti_e", toName: "Tau Ceti e", linkKind: "direct", lightAgeYears: 11.9, label: "12 y" },
+    { fromWorld: "tau_ceti_e", fromName: "Tau Ceti e", toWorld: "eps_eri", toName: "Epsilon Eridani", linkKind: "flash", lightAgeYears: 140.0, label: "flash" }
+  ],
+  earthReactions: [sampleEarthReaction()],
+  earthYearNow: 1222.0
+}
+
+pure func emptyKnown() -> SocietyKnown = {
+  worlds: [],
+  edges: [],
+  earthReactions: [],
+  earthYearNow: 0.0
+}
+
+pure func sampleView() -> SocietyView = {
+  known: sampleKnown(),
+  focusedWorld: Some(sampleWorld()),
+  hasAnyEvidence: true
+}
+
+pure func emptyView() -> SocietyView = {
+  known: emptyKnown(),
+  focusedWorld: None,
+  hasAnyEvidence: false
+}
+
+pure func checkGlyphWidths() -> bool =
+  all(\g. cells(g) == 1, societyGlyphs())
+
+pure func checkStillSoFan() -> bool =
+  let fYoung = stillSoFan(5.0, 7) in
+  let fMid = stillSoFan(40.0, 7) in
+  let fOld = stillSoFan(300.0, 7) in
+  let fMin = stillSoFan(10.0, 1) in
+  cells(fYoung) == 7
+    && cells(fMid) == 7
+    && cells(fOld) == 7
+    && cells(fMin) == 3
+    && contains(fYoung, "▓")
+    && contains(fOld, "░")
+    && not contains(fYoung, "%")
+    && not contains(fMid, "%")
+    && not contains(fOld, "%")
+
+pure func checkColumnBounds() -> bool =
+  let wk = sampleWorld() in
+  let sk = sampleKnown() in
+  let sv = sampleView() in
+  let ek = emptyKnown() in
+  let ev = emptyView() in
+  let rx = sampleEarthReaction() in
+  let okStd = all(\w.
+    allExactWidth(renderSocietyStrip(wk, w), w)
+      && allExactWidth(renderContactEvidenceCard(wk.name, wk.contactCards, w), w)
+      && allExactWidth(renderContactEvidenceCard(wk.name, [], w), w)
+      && allExactWidth(renderFactionPostureCard(wk.name, wk.postureCards, w), w)
+      && allExactWidth(renderFactionPostureCard(wk.name, [], w), w)
+      && allExactWidth(renderEarthReactionCard(rx, w), w)
+      && allExactWidth(renderWebPanel(sk, w), w)
+      && allExactWidth(renderWebPanel(ek, w), w)
+      && allExactWidth(renderSocietyCard(sv, w), w)
+      && allExactWidth(renderSocietyCard(ev, w), w)
+  , widths()) in
+  let okClampLo = allExactWidth(renderSocietyCard(sv, 12), 48) in
+  let okClampHi = allExactWidth(renderSocietyCard(sv, 240), 160) in
+  okStd && okClampLo && okClampHi
+
+pure func noForbiddenLeaks(txt: string) -> bool =
+  let low = toLower(txt) in
+  let forbidden = [
+    "sigma", "σ", "support", "unrest", "factionpower", "factionunrest",
+    "mindbase", "boldness", "strangertrust", "cohesion", "anchor",
+    "bloc", "ppm", "reweight", "hostile", "friendly", "%"
+  ] in
+  all(\tok. not contains(low, tok), forbidden)
+
+pure func checkD68ZeroLeakFormatting() -> bool =
+  let sv = sampleView() in
+  all(\w.
+    let plain = renderLines(false, renderSocietyCard(sv, w)) in
+    let ansi = renderLines(true, renderSocietyCard(sv, w)) in
+    noForbiddenLeaks(plain) && noForbiddenLeaks(ansi)
+  , widths())
+
+pure func checkContentCardsPresent() -> bool =
+  let sv = sampleView() in
+  let txt = renderLines(false, renderSocietyCard(sv, 100)) in
+  contains(txt, "Tau Ceti e")
+    && contains(txt, "CONTACT EVIDENCE")
+    && contains(txt, "directed beacon heard")
+    && contains(txt, "VOICES & POSTURE")
+    && contains(txt, "hedged")
+    && contains(txt, "EARTH REACTION")
+    && contains(txt, "stay and engineer")
+    && contains(txt, "converging")
+    && contains(txt, "THE WEB AS WE HAVE HEARD IT")
+    && contains(txt, "still so?")
+
+pure func checkDeterminism() -> bool =
+  let sv = sampleView() in
+  all(\w.
+    let p1 = renderLines(false, renderSocietyCard(sv, w)) in
+    let p2 = renderLines(false, renderSocietyCard(sv, w)) in
+    let c1 = renderLines(true, renderSocietyCard(sv, w)) in
+    let c2 = renderLines(true, renderSocietyCard(sv, w)) in
+    p1 == p2 && c1 == c2
+  , widths())
+
+test "WM7 society glyphs are all single-cell" { assert(checkGlyphWidths()) }
+test "WM7 stillSoFan fades with light age and prints no probability" { assert(checkStillSoFan()) }
+test "WM7 all cards fit exact widths 48/60/100/160 and clamp extremes" { assert(checkColumnBounds()) }
+test "WM7 D-68 zero-leak formatting across all widths" { assert(checkD68ZeroLeakFormatting()) }
+test "WM7 contact, posture, Earth reaction, and web cards render" { assert(checkContentCardsPresent()) }
+test "WM7 rendering is deterministic plain and coloured" { assert(checkDeterminism()) }
+
+export pure func societyScreensVm(arg: int) -> string =
+  let ok = checkGlyphWidths()
+    && checkStillSoFan()
+    && checkColumnBounds()
+    && checkD68ZeroLeakFormatting()
+    && checkContentCardsPresent()
+    && checkDeterminism() in
+  if ok then "society-screens-ok" else "society-screens-FAIL"

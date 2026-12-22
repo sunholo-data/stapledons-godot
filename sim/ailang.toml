@@ -35,13 +35,15 @@ modules = [
   "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test",
   "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/catalogue", "stapledons/sim/loop/chart_test", "stapledons/sim/loop/bask", "stapledons/sim/loop/lens", "stapledons/sim/loop/hole", "stapledons/sim/loop/study", "stapledons/sim/loop/voice", "stapledons/sim/loop/life", "stapledons/sim/loop/biosphere", "stapledons/sim/loop/convert", "stapledons/sim/loop/look", "stapledons/sim/loop/picture", "stapledons/sim/loop/media", "stapledons/sim/loop/tern", "stapledons/sim/loop/scope", "stapledons/sim/loop/viewbank", "stapledons/sim/loop/viewbank_geo", "stapledons/sim/loop/viewbank_test", "stapledons/sim/loop/world_card", "stapledons/sim/loop/world_card_svg", "stapledons/sim/loop/world_card_test", "stapledons/sim/loop/truth", "stapledons/sim/loop/hunt", "stapledons/sim/loop/hunt_test",
   "stapledons/sim/loop/hunt_screens", "stapledons/sim/loop/knowledge", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test", "stapledons/sim/loop/counsel", "stapledons/sim/loop/heed", "stapledons/sim/loop/advice", "stapledons/sim/loop/counsel_test",
-  "stapledons/sim/loop/society", "stapledons/sim/loop/society_test",
+  "stapledons/sim/loop/act_evidence", "stapledons/sim/loop/society", "stapledons/sim/loop/society_screens", "stapledons/sim/loop/society_test", "stapledons/sim/loop/society_screens_test",
   "stapledons/sim/loop/mind", "stapledons/sim/loop/mind_truth", "stapledons/sim/loop/mind_test",
+  "stapledons/sim/loop/reading", "stapledons/sim/loop/temper_exposure", "stapledons/sim/loop/reading_test",
+  "stapledons/sim/loop/harm", "stapledons/sim/loop/harm_test",
   "stapledons/sim/loop/world_web", "stapledons/sim/loop/world_web_test",
   "stapledons/sim/loop/cohorts", "stapledons/sim/loop/cohorts_test",
-  "stapledons/sim/loop/landing", "stapledons/sim/loop/landing_test",
+  "stapledons/sim/loop/landing", "stapledons/sim/loop/landing_screens", "stapledons/sim/loop/landing_test",
   "stapledons/sim/loop/tech", "stapledons/sim/loop/tech_screens", "stapledons/sim/loop/tech_test",
-  "stapledons/sim/loop/interject", "stapledons/sim/loop/interject_test", "stapledons/sim/loop/chat", "stapledons/sim/loop/chat_screens", "stapledons/sim/loop/chat_test", "stapledons/sim/loop/salvation", "stapledons/sim/loop/salvation_test", "stapledons/sim/loop_bots"]
+  "stapledons/sim/loop/interject", "stapledons/sim/loop/interject_test", "stapledons/sim/loop/chat", "stapledons/sim/loop/chat_screens", "stapledons/sim/loop/chat_test", "stapledons/sim/loop/salvation", "stapledons/sim/loop/salvation_test", "stapledons/sim/loop/salvation_paths", "stapledons/sim/loop/salvation_paths_test", "stapledons/sim/loop_bots"]
 
 [effects]
 max = ["IO", "FS", "Clock"]

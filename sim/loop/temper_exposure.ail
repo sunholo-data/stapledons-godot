@@ -1,0 +1,441 @@
+module stapledons/sim/loop/temper_exposure
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM6 + AM8 (design_docs/planned/r3/loop-alien-temperament.md §4.1-§4.4,
+-- §7.1, §7.3; D-68, D-219, D-221): truth-side bridge between sim/loop/mind_truth.ail and
+-- sim/exposure.ail evaluating listener dish scaling, emission exposure dates (AT-17, AT-18),
+-- temperament-driven responses & first-touch events (AT-19), and pathology guardrail helpers (§7.3).
+--
+-- THE FIREWALL (D-68). This module is a kernel TRUTH module alongside sim/loop/truth.ail,
+-- sim/loop/society.ail, and sim/loop/mind_truth.ail. No client module (view.ail, screens, draw,
+-- tui, session, counsel, reading.ail, knowledge, catalogue, hunt) may import it.
+--
+-- Pure, total, strict-bytecode clean, zero GameState edits. Live strikes remain OFF pending
+-- Mark's review of the AM10 loop_harm report; RStrike records metadata only here.
+
+import std/list (map, filter, foldl, find, any, length)
+import std/option (Option, Some, None)
+import std/math (intToFloat, round, floatToInt)
+import pkg/sunholo/celestial/kepler (Vec3)
+import stapledons/sim/data/detect (Receiver)
+import stapledons/sim/exposure (
+  Listener, Emission, Geometry, Isotropic, Ray, BudgetClass, TvCarrier, PlanetaryRadar, OpticalBeam,
+  Heard, Never, HeardAt,
+  dishReceiver, tvLookS, distanceLy, inEmissionGeometry,
+  emissionFirstHeard, firstHeardInOverlaps, horizonT,
+  tvLeakageEmission, radarLeakageEmission, solOrigin
+)
+import stapledons/sim/loop/mind (
+  MindBase, SignalPolicy, PBeacon, PLeak, PHush,
+  SignalOutcome, OBeacon, OLeak, OHush, OQuiet,
+  ResponseKind, RReachOut, RHide, RHideAndWarn, RStrike, RLure, RWatch,
+  clampPpm, contactAppetiteAtPpm, responseAt, hushAgeMilli
+)
+import stapledons/sim/loop/mind_truth (WorldMindTruth)
+
+-- ------------------------------------------------------------------ integer helpers
+
+pure func nthI(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nthI(t, idx - 1)
+}
+
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+
+-- 21-knot LUT for 10^(3*x) in milli-scale (x in [0.0, 1.0] -> [1.0, 1000.0] x 1000).
+-- At x = 0.0 -> 1000 (1x ship dish); at x = 1.0 -> 1000000 (1000x ship dish) (§4.1).
+pure func dishAreaScaleMilliKnots() -> [int] = [
+  1000, 1413, 1995, 2818, 3981, 5623, 7943, 11220, 15849, 22387, 31623,
+  44668, 63096, 89125, 125893, 177828, 251189, 354813, 501187, 707946, 1000000
+]
+
+export pure func listenerAreaScaleMilli(curiosityPpm: int) -> int =
+  let p = clampPpm(curiosityPpm) in
+  let scaled = p * 20 in
+  let idx = scaled / 1000000 in
+  let frac = scaled - idx * 1000000 in
+  if idx >= 20 then nthI(dishAreaScaleMilliKnots(), 20)
+  else
+    let lo = nthI(dishAreaScaleMilliKnots(), idx) in
+    let hi = nthI(dishAreaScaleMilliKnots(), idx + 1) in
+    lo + ((hi - lo) * frac) / 1000000
+
+-- Listener dish effective area A_L = A_ship * 10^(3*x) (§4.1).
+export pure func listenerDishAreaM2(baseAreaM2: float, curiosityPpm: int) -> float =
+  baseAreaM2 * (intToFloat(listenerAreaScaleMilli(curiosityPpm)) / 1000.0)
+
+-- Listener receiver plugged directly into sim/exposure.ail radiometer link budgets (§4.1-§4.2).
+export pure func listenerReceiverFor(curiosityPpm: int) -> Receiver =
+  let base = dishReceiver() in
+  { base | id: "listener-dish", areaM2: listenerDishAreaM2(base.areaM2, curiosityPpm) }
+
+-- Listener look integration window: 30 days (matching shipSuite().stopLookS / exposure.tvLookS()).
+export pure func listenerLookSeconds() -> float = tvLookS()
+
+-- ------------------------------------------------------------------ emissions & listeners (§4.2)
+
+export type ExposureKind =
+    ExpEarthLeakage
+  | ExpEarthBeam
+  | ExpShipPlan
+  | ExpShipBroadcast
+  deriving (Eq)
+
+export pure func exposureKindName(k: ExposureKind) -> string = match k {
+  ExpEarthLeakage => "earth_leakage",
+  ExpEarthBeam => "earth_beam",
+  ExpShipPlan => "ship_plan",
+  ExpShipBroadcast => "ship_broadcast"
+}
+
+export type TemperEmission = {
+  id: string,
+  kind: ExposureKind,
+  emission: Emission,
+  targetLabel: string
+}
+
+export type WorldListener = {
+  listener: Listener,
+  mind: WorldMindTruth,
+  hasWebEdges: bool,
+  hasLauncher: bool
+}
+
+export type ExposureRecord = {
+  worldId: string,
+  emissionId: string,
+  kind: ExposureKind,
+  distLy: float,
+  lightArrivedAt: float,
+  exposedAt: Heard,
+  inBeam: bool
+} deriving (Eq)
+
+-- Standard Earth leakage emissions wrapped as TemperEmission rows.
+export pure func earthLeakageTemperEmissions() -> [TemperEmission] = [
+  { id: "earth-tv", kind: ExpEarthLeakage, emission: tvLeakageEmission(), targetLabel: "isotropic" },
+  { id: "earth-radar", kind: ExpEarthLeakage, emission: radarLeakageEmission(), targetLabel: "isotropic" }
+]
+
+-- Construct a directed optical beam emission (Earth beam, ship plan, or ship broadcast).
+export pure func beamTemperEmission(
+  id: string,
+  kind: ExposureKind,
+  source: Vec3,
+  rayDir: Vec3,
+  tolRad: float,
+  tOn: float,
+  tOff: float,
+  powerW: float,
+  targetLabel: string
+) -> TemperEmission = {
+  id: id,
+  kind: kind,
+  emission: {
+    label: id,
+    source: source,
+    tOn: tOn,
+    tOff: tOff,
+    geometry: Ray(rayDir, tolRad),
+    budget: OpticalBeam(powerW)
+  },
+  targetLabel: targetLabel
+}
+
+-- Pure geometric light-cone & beam exposure date (AT-17, AT-18):
+-- returns HeardAt(tOn + d) exactly when listener lies in the beam and is technological during [tOn+d, tOff+d].
+export pure func geometricExposure(em: TemperEmission, wl: WorldListener) -> ExposureRecord =
+  let d = distanceLy(em.emission.source, wl.listener.pos) in
+  let arrival = em.emission.tOn + d in
+  let inside = inEmissionGeometry(em.emission, wl.listener.pos) in
+  let heard =
+    if not inside then Never
+    else firstHeardInOverlaps(arrival, em.emission.tOff + d, wl.listener.spans, 0.0, 0.0, horizonT())
+  in
+  {
+    worldId: wl.listener.id,
+    emissionId: em.id,
+    kind: em.kind,
+    distLy: d,
+    lightArrivedAt: arrival,
+    exposedAt: heard,
+    inBeam: inside
+  }
+
+-- Full link-budget exposure using sim/exposure.ail and the listener's scaled dish A_L (§4.1-§4.2).
+export pure func linkBudgetExposure(em: TemperEmission, wl: WorldListener) -> ExposureRecord =
+  let d = distanceLy(em.emission.source, wl.listener.pos) in
+  let arrival = em.emission.tOn + d in
+  let inside = inEmissionGeometry(em.emission, wl.listener.pos) in
+  let heard =
+    if not inside then Never
+    else
+      let rx = listenerReceiverFor(wl.mind.effectiveBase.curiosity) in
+      emissionFirstHeard(em.emission, wl.listener, rx)
+  in
+  {
+    worldId: wl.listener.id,
+    emissionId: em.id,
+    kind: em.kind,
+    distLy: d,
+    lightArrivedAt: arrival,
+    exposedAt: heard,
+    inBeam: inside
+  }
+
+-- Evaluate all (emission, listener) pairs geometrically.
+export pure func evaluateGeometricExposures(emissions: [TemperEmission], listeners: [WorldListener]) -> [ExposureRecord] =
+  foldl(\acc em. acc ++ map(\wl. geometricExposure(em, wl), listeners), [], emissions)
+
+-- Evaluate all (emission, listener) pairs via sim/exposure.ail link budgets.
+export pure func evaluateLinkExposures(emissions: [TemperEmission], listeners: [WorldListener]) -> [ExposureRecord] =
+  foldl(\acc em. acc ++ map(\wl. linkBudgetExposure(em, wl), listeners), [], emissions)
+
+-- ------------------------------------------------------------------ exposure report summary (§4.2)
+
+export type ExposureSummary = {
+  byYear: float,
+  earthLeakageCount: int,
+  earthBeamCount: int,
+  shipPlanCount: int,
+  shipBroadcastCount: int,
+  totalExposed: int
+} deriving (Eq)
+
+pure func exposedByYear(r: ExposureRecord, byYear: float) -> bool = match r.exposedAt {
+  HeardAt(t) => t <= byYear,
+  Never => false
+}
+
+export pure func summarizeExposuresByYear(records: [ExposureRecord], byYear: float) -> ExposureSummary =
+  foldl(\acc r.
+    if not exposedByYear(r, byYear) then acc
+    else
+      let el = acc.earthLeakageCount + (if r.kind == ExpEarthLeakage then 1 else 0) in
+      let eb = acc.earthBeamCount + (if r.kind == ExpEarthBeam then 1 else 0) in
+      let sp = acc.shipPlanCount + (if r.kind == ExpShipPlan then 1 else 0) in
+      let sb = acc.shipBroadcastCount + (if r.kind == ExpShipBroadcast then 1 else 0) in
+      {
+        byYear: byYear,
+        earthLeakageCount: el,
+        earthBeamCount: eb,
+        shipPlanCount: sp,
+        shipBroadcastCount: sb,
+        totalExposed: acc.totalExposed + 1
+      }
+  , { byYear: byYear, earthLeakageCount: 0, earthBeamCount: 0, shipPlanCount: 0, shipBroadcastCount: 0, totalExposed: 0 }, records)
+
+-- ------------------------------------------------------------------ responses & first-touch events (AM8, §4.3, AT-19)
+
+export type FirstTouchEvent = {
+  worldId: string,
+  emissionId: string,
+  emissionKind: ExposureKind,
+  exposedYear: float,
+  distLy: int,
+  appetiteAtDistPpm: int,
+  response: ResponseKind,
+  hushTriggered: bool,
+  beaconStopped: bool,
+  warningIssued: bool,
+  strikeLaunched: bool,
+  lureDeployed: bool,
+  watchAdded: bool
+} deriving (Eq)
+
+pure func isHidingResponse(r: ResponseKind) -> bool = match r {
+  RHide => true,
+  RHideAndWarn => true,
+  RStrike => true,
+  RLure => true,
+  _ => false
+}
+
+export pure func responseName(r: ResponseKind) -> string = match r {
+  RReachOut => "reach_out",
+  RHide => "hide",
+  RHideAndWarn => "hide_and_warn",
+  RStrike => "strike",
+  RLure => "lure",
+  RWatch => "watch"
+}
+
+-- Classify a listener's response to one exposure using real distance d (§4.3, AT-19).
+export pure func respondToExposure(exp: ExposureRecord, wl: WorldListener) -> Option[FirstTouchEvent] =
+  match exp.exposedAt {
+    Never => None,
+    HeardAt(tExp) =>
+      let dLy = maxI(0, floatToInt(round(exp.distLy))) in
+      let app = contactAppetiteAtPpm(wl.mind.effectiveBase, dLy) in
+      let resp = responseAt(wl.mind.effectiveBase, dLy, wl.hasWebEdges, wl.hasLauncher) in
+      let hiding = isHidingResponse(resp) in
+      let hush = hiding && wl.mind.policy == PLeak in
+      let stopBeacon = hiding && wl.mind.policy == PBeacon in
+      let warn = resp == RHideAndWarn in
+      let strike = resp == RStrike in
+      let lure = resp == RLure in
+      let watch = resp == RWatch in
+      Some({
+        worldId: wl.listener.id,
+        emissionId: exp.emissionId,
+        emissionKind: exp.kind,
+        exposedYear: tExp,
+        distLy: dLy,
+        appetiteAtDistPpm: app,
+        response: resp,
+        hushTriggered: hush,
+        beaconStopped: stopBeacon,
+        warningIssued: warn,
+        strikeLaunched: strike,
+        lureDeployed: lure,
+        watchAdded: watch
+      })
+  }
+
+pure func findListener(listeners: [WorldListener], worldId: string) -> Option[WorldListener] =
+  find(\wl. wl.listener.id == worldId, listeners)
+
+-- Evaluate responses for a batch of exposures (never mutates GameState; emits pure event records).
+export pure func evaluateResponses(exps: [ExposureRecord], listeners: [WorldListener]) -> [FirstTouchEvent] =
+  foldl(\acc exp.
+    match findListener(listeners, exp.worldId) {
+      None => acc,
+      Some(wl) => match respondToExposure(exp, wl) {
+        None => acc,
+        Some(ev) => acc ++ [ev]
+      }
+    }
+  , [], exps)
+
+-- True if this event seeds a first-touch contact for world-minds (§4.3, AM8).
+export pure func eventIsWorldMindFirstTouch(ev: FirstTouchEvent) -> bool =
+  ev.response == RReachOut
+
+-- True if a hiding-with-warning event was emitted by `worldId` to its known web neighbours.
+export pure func hasWebWarningFrom(events: [FirstTouchEvent], worldId: string) -> bool =
+  any(\ev. ev.worldId == worldId && ev.warningIssued, events)
+
+-- Apply a triggered hush to a world's truth record (pure; sets hush age to present age if earlier).
+export pure func applyHushAtAgeMilli(w: WorldMindTruth, ageMilliAtExposure: int) -> WorldMindTruth =
+  let newAge = minI(w.hushAgeMilli, maxI(0, ageMilliAtExposure)) in
+  { w | policy: PHush, hushAgeMilli: newAge }
+
+export type ResponseCounts = {
+  reachOut: int,
+  hide: int,
+  hideAndWarn: int,
+  strike: int,
+  lure: int,
+  watch: int,
+  total: int
+} deriving (Eq)
+
+export pure func countResponses(events: [FirstTouchEvent]) -> ResponseCounts =
+  foldl(\acc ev. match ev.response {
+    RReachOut    => { acc | reachOut: acc.reachOut + 1, total: acc.total + 1 },
+    RHide        => { acc | hide: acc.hide + 1, total: acc.total + 1 },
+    RHideAndWarn => { acc | hideAndWarn: acc.hideAndWarn + 1, total: acc.total + 1 },
+    RStrike      => { acc | strike: acc.strike + 1, total: acc.total + 1 },
+    RLure        => { acc | lure: acc.lure + 1, total: acc.total + 1 },
+    RWatch       => { acc | watch: acc.watch + 1, total: acc.total + 1 }
+  }, { reachOut: 0, hide: 0, hideAndWarn: 0, strike: 0, lure: 0, watch: 0, total: 0 }, events)
+
+-- ------------------------------------------------------------------ pathology guardrails (§7.3)
+
+export type OutcomeCoverage = {
+  beaconSeen: bool,
+  leakSeen: bool,
+  hushSeen: bool,
+  quietSeen: bool,
+  allOutcomesLive: bool
+} deriving (Eq)
+
+export pure func checkOutcomeCoverage(worlds: [WorldMindTruth]) -> OutcomeCoverage =
+  let b = any(\w. w.outcome == OBeacon, worlds) in
+  let l = any(\w. w.outcome == OLeak, worlds) in
+  let h = any(\w. w.outcome == OHush, worlds) in
+  let q = any(\w. w.outcome == OQuiet, worlds) in
+  { beaconSeen: b, leakSeen: l, hushSeen: h, quietSeen: q, allOutcomesLive: b && l && h && q }
+
+export type ResponseCoverage = {
+  reachOutSeen: bool,
+  hideSeen: bool,
+  hideWarnSeen: bool,
+  strikeSeen: bool,
+  lureSeen: bool,
+  watchSeen: bool,
+  allResponsesLive: bool
+} deriving (Eq)
+
+export pure func checkResponseCoverage(events: [FirstTouchEvent]) -> ResponseCoverage =
+  let ro = any(\e. e.response == RReachOut, events) in
+  let h = any(\e. e.response == RHide, events) in
+  let hw = any(\e. e.response == RHideAndWarn, events) in
+  let st = any(\e. e.response == RStrike, events) in
+  let lu = any(\e. e.response == RLure, events) in
+  let wa = any(\e. e.response == RWatch, events) in
+  {
+    reachOutSeen: ro,
+    hideSeen: h,
+    hideWarnSeen: hw,
+    strikeSeen: st,
+    lureSeen: lu,
+    watchSeen: wa,
+    allResponsesLive: ro && h && hw && st && lu && wa
+  }
+
+export type GambleCheck = {
+  exposedCount: int,
+  reachOutCount: int,
+  hideCount: int,
+  isRealGamble: bool
+} deriving (Eq)
+
+-- "Broadcast is a real gamble": with >= 5 exposed listeners, at least one reaches out and one hides (§7.3).
+export pure func checkBroadcastGamble(events: [FirstTouchEvent]) -> GambleCheck =
+  let n = length(events) in
+  let ro = length(filter(\e. e.response == RReachOut, events)) in
+  let hd = length(filter(\e. isHidingResponse(e.response), events)) in
+  { exposedCount: n, reachOutCount: ro, hideCount: hd, isRealGamble: n >= 5 && ro >= 1 && hd >= 1 }
+
+export type CausalityCheck = {
+  totalChecked: int,
+  violations: int,
+  allCausal: bool
+} deriving (Eq)
+
+-- Verify no exposure occurs earlier than emission start + light travel time (§4.2, AC-T7).
+export pure func checkExposureCausality(records: [ExposureRecord], emissions: [TemperEmission]) -> CausalityCheck =
+  foldl(\acc r.
+    match r.exposedAt {
+      Never => acc,
+      HeardAt(tExp) =>
+        match find(\e. e.id == r.emissionId, emissions) {
+          None => { totalChecked: acc.totalChecked + 1, violations: acc.violations + 1, allCausal: false },
+          Some(em) =>
+            let minT = em.emission.tOn + distanceLy(em.emission.source, { x: 0.0, y: 0.0, z: 0.0 }) * 0.0 + r.distLy in
+            let ok = tExp + 0.000001 >= minT in
+            let v = acc.violations + (if ok then 0 else 1) in
+            { totalChecked: acc.totalChecked + 1, violations: v, allCausal: v == 0 }
+        }
+    }
+  , { totalChecked: 0, violations: 0, allCausal: true }, records)
+
+export type DominanceCheck = {
+  transmitAlwaysWins: bool,
+  silenceAlwaysWins: bool,
+  balanced: bool
+} deriving (Eq)
+
+-- Check whether one policy dominates the other across (answers, contacts, worlds_kept) tuples (§7.3).
+pure func dominatesTuple(a: (int, int, int), b: (int, int, int)) -> bool =
+  match (a, b) {
+    ((a1, a2, a3), (b1, b2, b3)) =>
+      a1 >= b1 && a2 >= b2 && a3 >= b3 && (a1 > b1 || a2 > b2 || a3 > b3)
+  }
+
+export pure func checkPolicyDominance(broadcasterStats: (int, int, int), silentStats: (int, int, int)) -> DominanceCheck =
+  let txDom = dominatesTuple(broadcasterStats, silentStats) in
+  let silDom = dominatesTuple(silentStats, broadcasterStats) in
+  { transmitAlwaysWins: txDom, silenceAlwaysWins: silDom, balanced: not txDom && not silDom }
