@@ -34,10 +34,20 @@ import stapledons/sim/loop/chat (
   earthDelayOf, buildEarthThread,
   CallPanelView, buildCallPanel, ChatsLogView, buildChatsLog
 )
+import stapledons/sim/loop/chat_screens (
+  ChatUiState, initialChatUi, openCall, closeCall, setCallTopic, startCompose,
+  appendDraft, backspaceDraft, cancelCompose, selectLogThread, submitTalk,
+  applyLiveTalkReply, dismissInterject, maybeEvaluateInterject,
+  crewCallPanelNodes, earthThreadNodes, chatsLogNodes, interjectCardNodes, interjectLogNodes,
+  crewCallTextLines, earthThreadTextLines, chatsLogTextLines, interjectCardTextLines, interjectLogTextLines
+)
+import stapledons/sim/loop/interject (defaultTriggerCtx, drySpellYears, minCooldownYears, unrestTriggerThreshold)
+import stapledons/sim/loop/draw (lineCells, renderLines)
+import std/json (encode, ja)
 import std/list (map, filter, foldl, length, all, any, nthOr)
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
-import std/string (join, contains, toLower)
+import std/string (join, contains, toLower, split, trim)
 
 pure func verdict(rs: [(string, bool)]) -> string =
   join("\n", map(\r. match r { (n, ok) => "${n} ${if ok then "ok" else "FAIL"}" }, rs)
@@ -277,6 +287,164 @@ pure func checkCallPanelAndChatsLog(seed: int) -> bool = {
   }
 }
 
+-- ------------------------------------------------------------------ 8. W3.1 Crew call panel <-> Log > Chats UI sync + widths + live swap
+
+pure func checkCrewCallUiAndLogSync(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  let beforeClocks = show(v.clocks);
+  let beforeCrew = show(v.crew);
+  let cui0 = openCall(initialChatUi(), v, "pilot");
+  match submitTalk(cui0, v, "pilot", "course", "Are we on track?", None, [], 1) {
+    Err(_) => false,
+    Ok((cui1, out)) => {
+      let callJson = encode(ja(crewCallPanelNodes(v, cui1, [])));
+      let logAllJson = encode(ja(chatsLogNodes(v, cui1, [], [])));
+      let logPilotJson = encode(ja(chatsLogNodes(v, selectLogThread(cui1, "pilot"), [], [])));
+      let widths = [48, 56, 60, 80, 100, 160];
+      let flat = \txt. join(" ", filter(\x. x != "", map(trim, split(txt, "\n"))));
+      let textWidthsOk = all(\w. {
+        let cLines = crewCallTextLines(v, cui1, w);
+        let lLines = chatsLogTextLines(v, cui1, w);
+        let cTxt = flat(renderLines(false, cLines));
+        let lTxt = flat(renderLines(false, lLines));
+        all(\ln. lineCells(ln) <= w, cLines)
+          && all(\ln. lineCells(ln) <= w, lLines)
+          && contains(cTxt, "talk.pilot")
+          && contains(cTxt, "Are we on track?")
+          && contains(cTxt, "no clock")
+          && contains(lTxt, "Earth thread")
+          && contains(lTxt, "Are we on track?")
+          && contains(lTxt, out.turn.reply)
+      }, widths);
+      -- Live voice swap: rejects digits, accepts clean line without moving clocks/crew.
+      let rejected = applyLiveTalkReply(cui1, v, "pilot", out.turn.index, Some({ text: "{neutral} Only 99 days left.", via: "live-stub" }), [], 1);
+      let accepted = applyLiveTalkReply(cui1, v, "pilot", out.turn.index, Some({ text: "{happy} The course looks clean, Captain.", via: "live-stub" }), [], 1);
+      let rejectOk = show(rejected) == show(cui1);
+      let acceptOk = contains(encode(ja(crewCallPanelNodes(v, accepted, []))), "course looks clean")
+        && contains(encode(ja(chatsLogNodes(v, accepted, [], []))), "course looks clean");
+      -- Composer draft editing (zero clock move).
+      let draftOk = {
+        let d1 = appendDraft(startCompose(cui1), "H");
+        let d2 = appendDraft(d1, "i");
+        let d3 = backspaceDraft(d2);
+        d2.draft == "Hi" && d3.draft == "H" && (cancelCompose(d3)).draft == "" && not (cancelCompose(d3)).composing
+      };
+      not out.clocksMoved && not out.moraleOrTrustMoved
+        && show(v.clocks) == beforeClocks && show(v.crew) == beforeCrew
+        && contains(callJson, "\"id\":\"call\"")
+        && contains(callJson, "talk=pilot")
+        && contains(callJson, "Are we on track?")
+        && contains(callJson, "Moves no clock")
+        && contains(logAllJson, "\"id\":\"chattabs\"")
+        && contains(logAllJson, "\"id\":\"earth\"")
+        && contains(logAllJson, "Are we on track?")
+        && contains(logPilotJson, "Are we on track?")
+        && contains(logPilotJson, "Open call panel")
+        && textWidthsOk && rejectOk && acceptOk && draftOk
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ 9. W3.2 Earth thread render light-delay
+
+pure func checkEarthThreadRenderDelay(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v0 = observe(s);
+  let tx = { id: "tx9", label: "Course note", body: "Heading out", tEmit: 10.0, distLy: 4.3, fromName: "Sol" };
+  let cs = recordEarthSent(emptyChatState(), tx);
+  let evFuture = {
+    shipYears: 12.0, earthYears: 30.0, captainAge: 42.0, newestLightYears: 25.7,
+    sentYears: Some(14.3), kind: "reply", title: "Future reply", text: "HIDDEN_FUTURE_REPLY", needsDecision: false
+  };
+  let v = {
+    v0 |
+    clocks: { v0.clocks | earthYears: 12.0, newestLightYears: 7.7 },
+    ship: { v0.ship | distanceFromSolLy: 4.3 },
+    recent: [evFuture]
+  };
+  let ej = encode(ja(earthThreadNodes(v, cs)));
+  let widthsOk = all(\w. {
+    let lines = earthThreadTextLines(v, cs, w);
+    let txt = renderLines(false, lines);
+    all(\ln. lineCells(ln) <= w, lines)
+      && contains(txt, "read-only")
+      && contains(txt, "14.3")
+      && contains(txt, "18.6")
+      && not contains(txt, "HIDDEN_FUTURE_REPLY")
+  }, [48, 56, 60, 80, 100, 160]);
+  contains(ej, "read-only")
+    && contains(ej, "14.3")
+    && contains(ej, "18.6")
+    && not contains(ej, "HIDDEN_FUTURE_REPLY")
+    && widthsOk
+}
+
+-- ------------------------------------------------------------------ 10. W3.6 advisor face card, anti-spam & twin-truth
+
+pure func checkInterjectCardAntiSpamAndTwinTruth(seed: int) -> bool = {
+  let s1 = newGame(seed, { canonSetup("standard") | life: true });
+  let s2 = { s1 | truth: (newGame(seed + 999, { canonSetup("standard") | life: true })).truth };
+  let v1 = observe(s1);
+  let v2 = observe(s2);
+  let ctx = defaultTriggerCtx();
+  let vDry = { v1 | clocks: { v1.clocks | shipYears: drySpellYears() } };
+  let vDry2 = { v2 | clocks: { v2.clocks | shipYears: drySpellYears() } };
+  let c1 = maybeEvaluateInterject(initialChatUi(), vDry, ctx, seed, 1, []);
+  let c2 = maybeEvaluateInterject(initialChatUi(), vDry2, ctx, seed, 1, []);
+  let firedOk = match (c1.activeCard, c2.activeCard) {
+    (Some(a), Some(b)) =>
+      show(a) == show(b)
+        && not a.choosesForCaptain
+        && length(c1.interjectLog) == 1
+        && show(c1.interjectLog) == show(c2.interjectLog)
+        && fourthWallFree(a.line),
+    _ => false
+  };
+  let renderOk = {
+    let ijJson = encode(ja(interjectCardNodes(c1, [])));
+    let logJson = encode(ja(interjectLogNodes(c1)));
+    let widthsOk = all(\w. {
+      let cLines = interjectCardTextLines(c1, w);
+      let lLines = interjectLogTextLines(c1, w);
+      let cTxt = renderLines(false, cLines);
+      let lTxt = renderLines(false, lLines);
+      all(\ln. lineCells(ln) <= w, cLines)
+        && all(\ln. lineCells(ln) <= w, lLines)
+        && contains(cTxt, "ADVISOR SPEAKS UP")
+        && contains(cTxt, "dismiss")
+        && fourthWallFree(cTxt)
+        && fourthWallFree(lTxt)
+    }, [48, 56, 60, 80, 100, 160]);
+    contains(ijJson, "\"id\":\"interject\"")
+      && contains(ijJson, "ij=dismiss")
+      && contains(logJson, "\"id\":\"ijlog\"")
+      && fourthWallFree(ijJson)
+      && widthsOk
+  };
+  -- Dismiss stays dismissed at the same moment without erasing Log entry.
+  let isNone = \o. match o { None => true, Some(_) => false };
+  let dis = dismissInterject(c1);
+  let reEval = maybeEvaluateInterject(dis, vDry, ctx, seed, 1, []);
+  let dismissOk = isNone(dis.activeCard) && isNone(reEval.activeCard) && length(reEval.interjectLog) == 1;
+  -- Anti-spam: global cooldown (0.5y) and per-kind cooldown (1.5y) block rapid repeat fires.
+  let vSpamGlobal = { v1 | clocks: { v1.clocks | shipYears: drySpellYears() + 0.5 }, crew: { v1.crew | unrest: unrestTriggerThreshold() + 0.1 } };
+  let vSpamKind = { v1 | clocks: { v1.clocks | shipYears: drySpellYears() + 1.5 } };
+  let gBlocked = maybeEvaluateInterject(dis, vSpamGlobal, ctx, seed, 2, []);
+  let kBlocked = maybeEvaluateInterject(dis, vSpamKind, ctx, seed, 3, []);
+  let spamOk = isNone(gBlocked.activeCard) && length(gBlocked.interjectLog) == 1
+    && isNone(kBlocked.activeCard) && length(kBlocked.interjectLog) == 1;
+  -- Rolling window cap: 4 fires within 10 ship years block a 5th.
+  let stepFire = \c tau n. maybeEvaluateInterject(c, { v1 | clocks: { v1.clocks | shipYears: tau }, crew: { v1.crew | unrest: unrestTriggerThreshold() + 0.1 } }, ctx, seed, n, []);
+  let w1 = stepFire(initialChatUi(), 1.0, 10);
+  let w2 = stepFire(w1, 3.1, 11);
+  let w3 = stepFire(w2, 5.2, 12);
+  let w4 = stepFire(w3, 7.3, 13);
+  let w5 = stepFire(w4, 9.4, 14);
+  let capOk = length(w4.interjectLog) == 4 && length(w5.interjectLog) == 4;
+  firedOk && renderOk && dismissOk && spamOk && capOk
+}
+
 -- ------------------------------------------------------------------ entries
 
 export pure func chatVm(_u: int) -> string =
@@ -287,7 +455,10 @@ export pure func chatVm(_u: int) -> string =
     ("d7LiveReplyAndCodec", checkD7LiveReplyAndCodec(7)),
     ("talkTwinTruth", checkTalkTwinTruth(7)),
     ("earthThreadLightDelay", checkEarthThreadLightDelay(7)),
-    ("callPanelAndChatsLog", checkCallPanelAndChatsLog(7))
+    ("callPanelAndChatsLog", checkCallPanelAndChatsLog(7)),
+    ("crewCallUiAndLogSync", checkCrewCallUiAndLogSync(7)),
+    ("earthThreadRenderDelay", checkEarthThreadRenderDelay(7)),
+    ("interjectCardAntiSpamAndTwinTruth", checkInterjectCardAntiSpamAndTwinTruth(7))
   ])
 
 test "oceanD220Parity (W3.1/D-220): oceanMixOf and mindBaseFromOcean match life.founders and society" { checkOceanAndD220Parity() }
@@ -297,3 +468,6 @@ test "d7LiveReplyAndCodec (W3.1/D-7): validates live replies, rejects digits/fou
 test "talkTwinTruth (W3.1/D-68): twin truths yield identical prompts, replies, and ChatsLogView" { checkTalkTwinTruth(7) }
 test "earthThreadLightDelay (W3.2): tEmit+distLy, tEmit+2*distLy, read-only, no future reply leak" { checkEarthThreadLightDelay(7) }
 test "callPanelAndChatsLog (W3.1): Crew call panel and Log > Chats share the exact same thread" { checkCallPanelAndChatsLog(7) }
+test "crewCallUiAndLogSync (W3.1): Crew click -> call panel -> talk.<crewId> syncs with Log > Chats, 48-160 cols" { checkCrewCallUiAndLogSync(7) }
+test "earthThreadRenderDelay (W3.2): Tern TSP & text Earth thread display light delays without future leak" { checkEarthThreadRenderDelay(7) }
+test "interjectCardAntiSpamAndTwinTruth (W3.6/D-238): advisor face card, anti-spam caps, dismiss, twin-truth" { checkInterjectCardAntiSpamAndTwinTruth(7) }

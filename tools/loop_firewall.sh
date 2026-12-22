@@ -73,7 +73,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/world_card.ail sim/loop/world_card_svg.ail sim/loop/draw.ail sim/loop/tern.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/chat_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/world_card.ail sim/loop/world_card_svg.ail sim/loop/draw.ail sim/loop/tern.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -98,7 +98,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tech_screens tui session picture media scope viewbank world_card world_card_svg catalogue counsel advice tern"
+  allowed="types record draw screens hunt_screens tech_screens chat chat_screens interject tui session picture media scope viewbank world_card world_card_svg catalogue counsel advice tern"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -290,6 +290,12 @@ control "chat.ail importing the truth" r1 "$scratch/firewall-chat-truth.ail"
 control "chat.ail importing the kernel's state" r9_voice "$scratch/firewall-chat-state.ail"
 { cat sim/loop/chat.ail; printf '%s\n' 'import ./society (MindBase)'; } > "$scratch/firewall-chat-society.ail"
 control "chat.ail importing society" r12 "$scratch/firewall-chat-society.ail"
+{ cat sim/loop/chat_screens.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-chatscreens-truth.ail"
+control "chat_screens.ail importing the truth" r1 "$scratch/firewall-chatscreens-truth.ail"
+{ cat sim/loop/chat_screens.ail; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-chatscreens-state.ail"
+control "chat_screens.ail importing state" r5 "$scratch/firewall-chatscreens-state.ail"
+{ cat sim/loop/chat_screens.ail; printf '%s\n' 'import ./society (MindBase)'; } > "$scratch/firewall-chatscreens-society.ail"
+control "chat_screens.ail importing society" r12 "$scratch/firewall-chatscreens-society.ail"
 { cat sim/loop/interject.ail; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-interject-truth.ail"
 control "interject.ail importing the truth" r1 "$scratch/firewall-interject-truth.ail"
 { cat sim/loop/interject.ail; printf '%s\n' 'import stapledons/sim/loop/knowledge (galaxyOf)'; } > "$scratch/firewall-interject-knowledge.ail"

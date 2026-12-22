@@ -1122,6 +1122,20 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [L]  All ▸Chats  Events  Stops  Notes                                                              
                                                                                                     
+⌂ Earth thread (light-delayed, read-only)                                                           
+   4.3 ly from Sol · light yr 0.13                                                                  
+   Read-only: the loop kernel has no send-to-Earth action yet (only commit transmits the course     
+   via earth_link.sendPlan).                                                                        
+   ▸ Committed: Standard Cruise to Alpha Centauri A · world 2 [reached Earth (reply not yet due)]   
+     sent 0.00 · arrives Earth 4.32 · earliest reply 8.64                                           
+     The course is sent home. Nothing undoes it.                                                    
+   ⌂ Earth (year 0.00, sent 0.00): Earth answers                                                    
+     Earth heard the course; its answer reaches the ship.                                           
+   incoming light-cone news:                                                                        
+     sent 0.02: News from home                                                                      
+     sent 0.04: News from home                                                                      
+     sent 0.13: News from home                                                                      
+                                                                                                    
 the conversation  1 exchange, newest last                                                           
                                                                                                     
   ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
@@ -1266,6 +1280,24 @@ colours
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [L]  All ▸Chats  Events  Stops  Notes                                                              
                                                                                                     
+⌂ Earth thread (light-delayed, read-only)                                                           
+   2.2 ly from Sol · light yr 4.39                                                                  
+   Read-only: the loop kernel has no send-to-Earth action yet (only commit transmits the course     
+   via earth_link.sendPlan).                                                                        
+   ▸ Committed: Standard Cruise to Alpha Centauri A · world 2 [reply window open]                   
+     sent 0.00 · arrives Earth 2.20 · earliest reply 4.40                                           
+     The course is sent home. Nothing undoes it.                                                    
+   ▸ Committed: Standard Cruise to Sol [in transit to Earth]                                        
+     sent 4.45 · arrives Earth 6.65 · earliest reply 8.85                                           
+     The course is sent home. Nothing undoes it.                                                    
+   ⌂ Earth (year 0.00, sent 0.00): Earth answers                                                    
+     Earth heard the course; its answer reaches the ship.                                           
+   incoming light-cone news:                                                                        
+     sent 0.13: News from home                                                                      
+     sent 1.30: News from home                                                                      
+     sent 2.48: News from home                                                                      
+     sent 3.65: News from home                                                                      
+                                                                                                    
 the conversation  2 exchanges, newest last                                                          
                                                                                                     
   ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 0                                              
@@ -1335,6 +1367,26 @@ radiator 300 K
  b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [L]  All ▸Chats  Events  Stops  Notes                                                              
+                                                                                                    
+⌂ Earth thread (light-delayed, read-only)                                                           
+   0.0 ly from Sol · light yr 8.81                                                                  
+   Read-only: the loop kernel has no send-to-Earth action yet (only commit transmits the course     
+   via earth_link.sendPlan).                                                                        
+   ▸ Committed: Standard Cruise to Alpha Centauri A · world 2 [answered]                            
+     sent 0.00 · arrives Earth 0.00 · earliest reply 0.00                                           
+     The course is sent home. Nothing undoes it.                                                    
+     ⌂ Earth (year 0.00, sent 0.00): Earth answers                                                  
+       Earth heard the course; its answer reaches the ship.                                         
+   ▸ Committed: Standard Cruise to Sol [answered]                                                   
+     sent 4.45 · arrives Earth 4.45 · earliest reply 4.45                                           
+     The course is sent home. Nothing undoes it.                                                    
+     ⌂ Earth (year 8.79, sent 8.77): Earth answers                                                  
+       Earth heard the course; its answer reaches the ship.                                         
+   incoming light-cone news:                                                                        
+     sent 4.83: News from home                                                                      
+     sent 6.00: News from home                                                                      
+     sent 7.18: News from home                                                                      
+     sent 8.35: News from home                                                                      
                                                                                                     
 the conversation  5 exchanges, newest last                                                          
                                                                                                     

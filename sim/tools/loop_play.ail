@@ -37,11 +37,18 @@ import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substr
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
-import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, PriorPage, FollowingPage)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, Accept, Cancel, Erase, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown)
-import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
-import stapledons/sim/loop/tui (uiView, ribbonRows)
+import stapledons/sim/loop/screens (render, renderPaged, renderWithChat, renderPagedWithChat, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
+import stapledons/sim/loop/tui (uiView, ribbonRows, onChatUiKey)
+import stapledons/sim/loop/interject (defaultTriggerCtx)
+import stapledons/sim/loop/chat (recordEarthSent)
+import stapledons/sim/loop/chat_screens (
+  ChatUiState, initialChatUi, openCall, closeCall, setCallTopic, startCompose,
+  cancelCompose, appendDraft, backspaceDraft, selectLogThread, submitTalk,
+  applyLiveTalkReply, dismissInterject, maybeEvaluateInterject
+)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, catalogueKnown, catalogueRefusal, isMeasured, measuredCatalogue, withPlanets)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
@@ -51,10 +58,10 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues, Busy, busyFor)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
 import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
-import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart, Log, chartLensesIn)
+import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart, Crew, Log, chartLensesIn)
 import stapledons/sim/loop/draw (cells, clip, years)
 import stapledons/sim/loop/scope (viewMessage)
-import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard, revealOps, busyKids, busyBar)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, pageKidsWithChat, dockKids, portraitsWanted, portraitsWantedWithChat, loadingCard, revealOps, busyKids, busyBar)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -614,17 +621,19 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {IO, FS} =
 
 -- ------------------------------------------------------------------ native: raw keys, paced ribbon
 
-func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
+func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} = drawChat(ctx, s, initialChatUi(), cols, rows)
+
+func drawChat(ctx: Ctx, s: Session, cui: ChatUiState, cols: int, rows: int) -> () ! {IO, FS} {
   let last = match artNow(ctx, s, rows) {
     None => {
-      let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows, s.ui.page)
+      let fr = renderPagedWithChat(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, cols, rows, s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J"))
       fr.last
     },
     Some(art) => {
       -- D-193: the panel gives up its last rows to the picture, drawn below it (the transcript
       -- keeps the caption line; nothing here reaches the run).
-      let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows(), s.ui.page)
+      let fr = renderPagedWithChat(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cui, cols, rows - artRows(), s.ui.page)
       print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J\n"))
       print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s, cols)))))
       fr.last
@@ -697,18 +706,20 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
 -- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
 pure func digitWindowMs() -> int = 600
 
-func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopP(ctx, session, s, cols, rows, None)
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopPC(ctx, session, s, initialChatUi(), cols, rows, None)
+
+func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} = nativeLoopPC(ctx, session, s, initialChatUi(), cols, rows, pend)
 
 -- pend: the step just taken and its wall-clock time, logged once the next frame is drawn (timing).
-func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
-  if s.ui.quit then s else if isWaiting(s) then nativeLoopP(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows, pend)
+func nativeLoopPC(ctx: Ctx, session: TerminalSession, s: Session, cui0: ChatUiState, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
+  if s.ui.quit then s else if isWaiting(s) then nativeLoopPC(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cui0, cols, rows, pend)
   else if wantedPicture(s) != None && not needsRibbon(s) then {
     let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
     sendPicture(ctx, pictured.s)
     -- view-bank M1: a key pressed while the picture was painting goes on to the game.
     match pictured.key {
-      None => nativeLoopP(ctx, session, pictured.s, cols, rows, pend),
-      Some(ev) => onEvent(ctx, session, pictured.s, ev, cols, rows)
+      None => nativeLoopPC(ctx, session, pictured.s, cui0, cols, rows, pend),
+      Some(ev) => onEventC(ctx, session, pictured.s, cui0, ev, cols, rows)
     }
   }
   else if needsRibbon(s) then {
@@ -716,12 +727,13 @@ func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows
     let (c2, r2) = playRibbon(ctx, session, driven, 1, cols, rows)
     let settled = settle(driven)
     save(ctx, settled)
-    nativeLoopP(ctx, session, settled, c2, r2, pend)
+    let cui1 = evalInterjectIfMoved(cui0, settled)
+    nativeLoopPC(ctx, session, settled, cui1, c2, r2, pend)
   } else {
     -- view-bank M1: each tick adopts a paint that landed late (never mid-number).
     let sent = sendCues(ctx, if digitsPending(s) then s else adoptLanded(ctx, s), false)
     let t0 = now()
-    draw(ctx, sent, cols, rows)
+    drawChat(ctx, sent, cui0, cols, rows)
     logTiming(ctx, pend, now() - t0)
     let got = if digitsPending(sent) then { s: sent, ev: readKey(session, digitWindowMs()) }
       else if idleWork(ctx, sent) then idleWait(ctx, session, sent, picturePolls(), bakeMissing(ctx, sent))
@@ -729,37 +741,42 @@ func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows
     let after = got.s
     match got.ev {
       None => { after | ui: { after.ui | quit: true } },
-      Some(e) => onEvent(ctx, session, after, e, cols, rows)
+      Some(e) => onEventC(ctx, session, after, cui0, e, cols, rows)
     }
   }
 
 -- A key (or resize, or the digit boundary) read by the loop goes to the game.
-func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
+func onEventC(ctx: Ctx, session: TerminalSession, sent: Session, cui0: ChatUiState, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
   Sized(c, r) => {
     resend(ctx, sent)
-    nativeLoop(ctx, session, sent, c, r)
+    nativeLoopPC(ctx, session, sent, cui0, c, r, None)
   },
-  NoInput => if digitsPending(sent) then nativeLoop(ctx, session, feed(sent, NoInput), cols, rows) else nativeLoop(ctx, session, sent, cols, rows),
+  NoInput => if digitsPending(sent) then nativeLoopPC(ctx, session, feed(sent, NoInput), cui0, cols, rows, None) else nativeLoopPC(ctx, session, sent, cui0, cols, rows, None),
   -- PgDn and PgUp page a screen taller than the terminal (Mark, 2026-12-17): the shell's own, never
   -- fed to the game nor logged, so a run and its replay are the same with or without them.
   Input(FollowingPage) => {
     let last = lastPage(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cols, panelRows(ctx, sent, rows))
-    nativeLoop(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cols, rows)
+    nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cui0, cols, rows, None)
   },
-  Input(PriorPage) => nativeLoop(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cols, rows),
-  ev => match busyFor(sent, ev) {
-    None => {
-      let next = feed(sent, ev)
-      saveIfChanged(ctx, sent, next)
-      nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
-    },
-    Some(b) => {
-      busyLine(b.text, cols, rows)
-      let t0 = now()
-      let next = feed(sent, ev)
-      let ms = now() - t0
-      saveIfChanged(ctx, sent, next)
-      nativeLoopP(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+  Input(PriorPage) => nativeLoopPC(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cui0, cols, rows, None),
+  ev => match onChatUiKey(sent.ui, view(sent), cui0, ev, length(sent.inputs)) {
+    Some(nextCui) => nativeLoopPC(ctx, session, sent, nextCui, cols, rows, None),
+    None => match busyFor(sent, ev) {
+      None => {
+        let next = feed(sent, ev)
+        saveIfChanged(ctx, sent, next)
+        let nextCui = syncChatUiAfterStep(cui0, sent, next)
+        nativeLoopPC(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, cols, rows, None)
+      },
+      Some(b) => {
+        busyLine(b.text, cols, rows)
+        let t0 = now()
+        let next = feed(sent, ev)
+        let ms = now() - t0
+        saveIfChanged(ctx, sent, next)
+        let nextCui = syncChatUiAfterStep(cui0, sent, next)
+        nativeLoopPC(ctx, session, pagedTo(ctx, sent, next, cols, rows), nextCui, cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+      }
     }
   }
 }
@@ -852,9 +869,51 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
 --   pg, bar  the blocks drawn now (id and JSON): a frame sends only the ones that changed
 -- A voice fetched in the background (W1 item 1): archived line shown immediately, live reply polled on Tick.
 type VoicePend = { req: int, left: int, speaker: string, name: string, emotion: string, text: string } deriving (Eq)
+-- Background D-7 live voice request for a crew talk turn (W3.1): archived fallback shown immediately,
+-- validated live reply swapped into the exact turn on Tick if accepted.
+type TalkPend = { req: int, left: int, crewId: string, turnIndex: int, ask: VoiceAsk }
 -- Chunked advance playback (W1 item 2): shows "ship year X → Y" progress while keeping reading live.
 type Advancing = { shown: int, total: int, curY: float, toY: float } deriving (Eq)
-type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], advancing: Option[Advancing], slide: int }
+type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], talkPend: Option[TalkPend], advancing: Option[Advancing], slide: int, chatUi: ChatUiState }
+
+-- Evaluate W3.6 unasked advisor interjection triggers whenever ship time advances (UI-only, zero GameState fields).
+-- Also records explicit commit transmissions with their emission distance (`before.ship.distanceFromSolLy`)
+-- so the read-only light-delayed Earth thread preserves exact emit-time arrival/reply years even after moving.
+pure func syncChatUiAfterStep(cui0: ChatUiState, before: Session, after: Session) -> ChatUiState = {
+  let vb = view(before)
+  let va = view(after)
+  let withTx = if length(after.inputs) > length(before.inputs) then
+    match reverse(after.inputs) {
+      last :: _ => if last.key == "y" then
+        match vb.plan {
+          Some(pl) => {
+            let tx = {
+              id: "commit@${show(length(after.inputs))}",
+              label: "Committed: ${pl.name}",
+              body: "Course transmitted home via light-cone.",
+              tEmit: vb.clocks.earthYears,
+              distLy: vb.ship.distanceFromSolLy,
+              fromName: vb.ship.atName
+            }
+            { cui0 | chat: recordEarthSent(cui0.chat, tx) }
+          },
+          None => cui0
+        }
+        else cui0,
+      [] => cui0
+    }
+  else cui0
+  if withTx.lastEvalTau < 0.0 || va.clocks.shipYears > withTx.lastEvalTau
+  then maybeEvaluateInterject(withTx, va, defaultTriggerCtx(), after.seed, length(after.inputs), [])
+  else withTx
+}
+
+pure func evalInterjectIfMoved(cui: ChatUiState, s: Session) -> ChatUiState = {
+  let v = view(s)
+  if cui.lastEvalTau < 0.0 || v.clocks.shipYears > cui.lastEvalTau
+  then maybeEvaluateInterject(cui, v, defaultTriggerCtx(), s.seed, length(s.inputs), [])
+  else cui
+}
 
 -- The game's surface and its loading card, step 1 (the star catalogue), before the catalogue loads:
 -- the launcher drew step 0 (compiling); this replaces it, and the game's first frame replaces this.
@@ -891,7 +950,8 @@ func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { 
       adoptEarlier(args)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setup, args.universe), cat, args.profile), args.voices != ""), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
-      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, advancing: None, slide: 0 }, true)
+      let cui0 = evalInterjectIfMoved(initialChatUi(), s0)
+      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, talkPend: None, advancing: None, slide: 0, chatUi: cui0 }, true)
       let tf = settleVoiceOffline(ctx, t)
       print(closeMsg())
       flush()
@@ -929,9 +989,32 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
     let nextS = { t.s | ui: { t.s.ui | chart: { q | kind: "all", host: "all", band: "all", search: "", find: "" }, message: "filters cleared" } }
     ternLoop(ctx, { t | s: nextS }, true)
   },
+  Act("call", target) =>
+    if target == "close" then ternLoop(ctx, { t | chatUi: closeCall(t.chatUi) }, true)
+    else {
+      let nextCui = openCall(t.chatUi, view(t.s), target)
+      let nextS = { t.s | ui: { t.s.ui | screen: Crew, digits: "", message: "" } }
+      ternLoop(ctx, { t | s: nextS, chatUi: nextCui }, true)
+    },
+  Act("topic", tp) => ternLoop(ctx, { t | chatUi: setCallTopic(t.chatUi, tp) }, true),
+  Act("compose", target) =>
+    if target == "cancel" then ternLoop(ctx, { t | chatUi: cancelCompose(t.chatUi) }, true)
+    else {
+      let opened = openCall(t.chatUi, view(t.s), target)
+      ternLoop(ctx, { t | chatUi: startCompose(opened) }, true)
+    },
+  Act("talk", role) => ternLoop(ctx, ternDoTalk(ctx, t, role, if t.chatUi.composing then t.chatUi.draft else ""), true),
+  Act("thread", id) => ternLoop(ctx, { t | chatUi: selectLogThread(t.chatUi, id) }, true),
+  Act("ij", cmd) =>
+    if cmd == "dismiss" then ternLoop(ctx, { t | chatUi: dismissInterject(t.chatUi) }, true)
+    else if cmd == "log" then {
+      let nextS = { t.s | ui: { t.s.ui | screen: Log, chart: { t.s.ui.chart | logFilter: "events" }, digits: "", message: "" } }
+      ternLoop(ctx, { t | s: nextS }, true)
+    } else ternLoop(ctx, t, false),
   Act(a, v) => ternLoop(ctx, { t | queue: keysForAct(a, v) }, false),
   Pick("lenses", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target) }, false),
   Pick("logf", target) => ternLoop(ctx, { t | queue: logFilterKeys(t.s.ui.chart.logFilter, target) }, false),
+  Pick("chattabs", target) => ternLoop(ctx, { t | chatUi: selectLogThread(t.chatUi, target) }, true),
   Pick(i, it) => ternLoop(ctx, { t | queue: keysForPick(i, it) }, false),
   Activate(i, it) => ternLoop(ctx, { t | queue: keysForActivate(i, it) }, false),
   Acked(n) => ternLoop(ctx, { t | acked: maxInt(t.acked, n) }, false),
@@ -939,9 +1022,13 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
   Hello(c) => ternLoop(ctx, { t | cols: if c > 0 then c else t.cols }, c > 0 && c != t.cols),
   Tick => {
     let tv = ternTickVoice(ctx, t)
-    let ta = ternTickAdvance(tv.t)
-    let td = if digitsPending(ta.t.s) && now() - ta.t.keyAt >= digitWindowMs() then { ta.t | s: feed(ta.t.s, NoInput) } else ta.t
-    let changed = tv.changed || ta.changed || (digitsPending(ta.t.s) && not digitsPending(td.s))
+    let tt = ternTickTalk(ctx, tv.t)
+    let ta = ternTickAdvance(tt.t)
+    let nextCui = evalInterjectIfMoved(ta.t.chatUi, ta.t.s)
+    let ijChanged = length(nextCui.interjectLog) != length(ta.t.chatUi.interjectLog)
+    let td0 = { ta.t | chatUi: nextCui }
+    let td = if digitsPending(td0.s) && now() - td0.keyAt >= digitWindowMs() then { td0 | s: feed(td0.s, NoInput) } else td0
+    let changed = tv.changed || tt.changed || ta.changed || ijChanged || (digitsPending(td0.s) && not digitsPending(td.s))
     ternLoop(ctx, td, changed)
   },
   Other => ternLoop(ctx, t, false)
@@ -953,24 +1040,67 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
   Input(PriorPage) => t,
   Input(FollowingPage) => t,
   NoInput => { t | s: feed(t.s, NoInput) },
-  ev => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
-    Some(nextSlide) => { t | slide: nextSlide },
-    None => {
-      let uiOnly = isUiOnlyKey(t.s, ev)
-      let quitting = match ev { Input(Character("q")) => true, Finished => true, Cancelled => true, _ => false }
-      -- Never block quit; ignore mutating keys while advancing; settle pending voices cleanly offline before mutating or quitting.
-      if t.advancing != None && not uiOnly && not quitting then t else {
-        let t0 = if (not uiOnly || quitting) && t.voicePend != None then settleVoiceOffline(ctx, t) else t
-        let busy = if uiOnly || quitting then t0 else match busyFor(t0.s, ev) { Some(b) => ternDraw(ctx, t0, b.text), None => t0 }
-        let next = feed(busy.s, ev)
-        saveIfChanged(ctx, busy.s, next)
-        let tv = if isWaiting(next) && busy.voicePend == None then startTernVoice(ctx, { busy | s: next }) else { busy | s: next }
-        let pictured = pictureNowResolved(ctx, None, tv.s).s
-        let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
-        if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
-        let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
-        { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0 }
+  ev => if t.chatUi.composing then match ev {
+    Input(Cancel) => { t | chatUi: cancelCompose(t.chatUi) },
+    Input(Erase) => { t | chatUi: backspaceDraft(t.chatUi) },
+    Input(Accept) => ternDoTalk(ctx, t, t.chatUi.callCrew, t.chatUi.draft),
+    Input(Character(ch)) => { t | chatUi: appendDraft(t.chatUi, ch) },
+    _ => t
+  } else match (ev, t.chatUi.activeCard) {
+    (Input(Character("X")), Some(_)) => { t | chatUi: dismissInterject(t.chatUi) },
+    _ => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
+      Some(nextSlide) => { t | slide: nextSlide },
+      None => {
+        let uiOnly = isUiOnlyKey(t.s, ev)
+        let quitting = match ev { Input(Character("q")) => true, Finished => true, Cancelled => true, _ => false }
+        -- Never block quit; ignore mutating keys while advancing; settle pending voices cleanly offline before mutating or quitting.
+        if t.advancing != None && not uiOnly && not quitting then t else {
+          let t0 = if (not uiOnly || quitting) && t.voicePend != None then settleVoiceOffline(ctx, t) else t
+          let busy = if uiOnly || quitting then t0 else match busyFor(t0.s, ev) { Some(b) => ternDraw(ctx, t0, b.text), None => t0 }
+          let next = feed(busy.s, ev)
+          saveIfChanged(ctx, busy.s, next)
+          let tv = if isWaiting(next) && busy.voicePend == None then startTernVoice(ctx, { busy | s: next }) else { busy | s: next }
+          let pictured = pictureNowResolved(ctx, None, tv.s).s
+          let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
+          if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
+          let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
+          let nextCui = syncChatUiAfterStep(tv.chatUi, busy.s, adv.s)
+          { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0, chatUi: nextCui }
+        }
       }
+    }
+  }
+}
+
+-- Execute `talk.<role>` via chat.stepTalk (zero clock move, zero morale/trust move, zero GameState fields).
+-- Immediately shows the deterministic archived line; if VOICES=live is active, also queues a
+-- background D-7 voice request and swaps in the validated live reply on Tick.
+func ternDoTalk(ctx: Ctx, t: Tern, role: string, question: string) -> Tern ! {IO, FS, Clock} =
+  match submitTalk(t.chatUi, view(t.s), role, t.chatUi.topic, question, None, [], length(t.s.inputs)) {
+    Err(ref) => { t | s: { t.s | ui: { t.s.ui | message: ref.reason } } },
+    Ok((nextCui, out)) => {
+      let nextS = { t.s | ui: { t.s.ui | message: "" } }
+      if ctx.args.voices == "" then { t | s: nextS, chatUi: nextCui }
+      else {
+        let req = 2000000 + out.turn.index
+        appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(out.ask, req, t.s.seed, castOf(out.ask.speaker))}\n")
+        { t | s: nextS, chatUi: nextCui, talkPend: Some({ req: req, left: voicePolls() * voicePollMs() / 200, crewId: out.turn.speaker, turnIndex: out.turn.index, ask: out.ask }) }
+      }
+    }
+  }
+
+func ternTickTalk(ctx: Ctx, t: Tern) -> { t: Tern, changed: bool } ! {IO, FS} = match t.talkPend {
+  None => { t: t, changed: false },
+  Some(tp) => {
+    let path = "${ctx.args.voices}/out.ndjson"
+    match (if fileExists(path) then voiceAnswer(readFile(path), tp.req) else None) {
+      Some(Ok(h)) => {
+        let nextCui = applyLiveTalkReply(t.chatUi, view(t.s), tp.crewId, tp.turnIndex, Some(h.reply), [], length(t.s.inputs))
+        { t: { t | chatUi: nextCui, talkPend: None }, changed: true }
+      },
+      Some(Err(_)) => { t: { t | talkPend: None }, changed: false },
+      None => if tp.left <= 0 then { t: { t | talkPend: None }, changed: false }
+        else { t: { t | talkPend: Some({ tp | left: tp.left - 1 }) }, changed: false }
     }
   }
 }
@@ -1071,10 +1201,10 @@ func ternDraw(ctx: Ctx, t0: Tern, busy0: string) -> Tern ! {IO, FS, Clock} = {
   }
   let u = { uiView(s.ui) | message: if busy == "" then s.ui.message else busy }
   let pic = ternPicture(ctx, t)
-  let ports = ternPortraits(pic.t, portraitsWanted(u, view(s)))
+  let ports = ternPortraits(pic.t, portraitsWantedWithChat(u, view(s), pic.t.chatUi))
   let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits, slide: ports.slide }
   let v = view(s)
-  let rawPg = pageKids(s.profile, u, v, x)
+  let rawPg = pageKidsWithChat(s.profile, u, v, x, ports.chatUi)
   let voicedPg = match t.voicePend { Some(vp) => withPendingVoice(rawPg, pendingVoiceNode(vp.speaker, vp.name, vp.emotion, vp.text, x)), None => rawPg }
   let pg = busyKids(busy, voicedPg)
   let bar = busyBar(busy, dockKids(u, v, x))
