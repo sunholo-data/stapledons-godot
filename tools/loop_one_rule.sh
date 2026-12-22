@@ -52,19 +52,37 @@ check_no_build_project() {
   git grep -nP '\bstepVoice\b' -- sim/loop/step.ail >/dev/null || ctrl2_rc=$?
   [ "$ctrl2_rc" -eq 0 ] || fail "noBuildProject positive control failed: stepVoice not found in sim/loop/step.ail (rc $ctrl2_rc)"
 
+  # Note: sim/loop/actions.ail imports buildActions from stapledons/sim/loop/tech (R3-LOOP-TECH);
+  # the retired hot-radiators build project remains forbidden (buildAction/buildKey/buildRadiators/
+  # radiatorsOnline anywhere in actions.ail or step.ail, buildActions in step.ail, local func
+  # buildActions in actions.ail, or importing buildActions from anything other than sim/loop/tech).
   rc=0
-  hits=$(git grep -nP '\b(buildActions|buildAction|buildKey|buildRadiators|radiatorsOnline)\b' -- sim/loop/actions.ail sim/loop/step.ail) || rc=$?
-  if [ "$rc" -eq 0 ]; then
-    echo "loop-one-rule: FAIL noBuildProject found radiator-project identifiers:" >&2
-    printf '%s\n' "$hits" >&2
-    exit 1
-  elif [ "$rc" -eq 1 ]; then
-    echo "loop-one-rule: noBuildProject ok (controls: legal, stepVoice)"
-    return 0
-  else
-    echo "loop-one-rule: FAIL noBuildProject git grep error (rc $rc)" >&2
-    exit "$rc"
+  hits=$(git grep -nP '\b(buildAction|buildKey|buildRadiators|radiatorsOnline)\b' -- sim/loop/actions.ail sim/loop/step.ail) || rc=$?
+  [ "$rc" -le 1 ] || fail "noBuildProject git grep error (rc $rc)"
+
+  rc2=0
+  hits2=$(git grep -nP '\bbuildActions\b' -- sim/loop/step.ail) || rc2=$?
+  [ "$rc2" -le 1 ] || fail "noBuildProject git grep error (rc $rc2)"
+
+  rc3=0
+  hits3=$(git grep -nP '\bfunc[[:space:]]+buildActions\b' -- sim/loop/actions.ail) || rc3=$?
+  [ "$rc3" -le 1 ] || fail "noBuildProject git grep error (rc $rc3)"
+
+  rc4=0
+  hits4=$(git grep -nP '\bimport[[:space:]].*\bbuildActions\b' -- sim/loop/actions.ail) || rc4=$?
+  [ "$rc4" -le 1 ] || fail "noBuildProject git grep error (rc $rc4)"
+  if [ -n "$hits4" ]; then
+    hits4=$(printf '%s\n' "$hits4" | grep -v 'stapledons/sim/loop/tech' || true)
   fi
+
+  all_hits=$(printf '%s\n%s\n%s\n%s\n' "$hits" "$hits2" "$hits3" "$hits4" | sed '/^$/d')
+  if [ -n "$all_hits" ]; then
+    echo "loop-one-rule: FAIL noBuildProject found radiator-project identifiers:" >&2
+    printf '%s\n' "$all_hits" >&2
+    exit 1
+  fi
+  echo "loop-one-rule: noBuildProject ok (controls: legal, stepVoice)"
+  return 0
 }
 
 check_sweep_only_general() {

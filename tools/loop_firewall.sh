@@ -18,8 +18,9 @@
 #      projection of a question), observe or isEnded (so `show(s.st)`, `let g = s.st` or
 #      an encoder over it fail);
 #   R5 a rendering client imports, from the game, only the client contract and the TUI's own
-#      modules (types, record, draw, screens, hunt_screens, tui, session, picture, media, scope,
-#      viewbank, counsel, advice, tern) and the ship's star catalogue
+#      modules (types, record, draw, screens, hunt_screens, tech_screens, chat, chat_screens,
+#      interject, society_screens, landing_screens, tui, session, picture, media, scope,
+#      viewbank, world_card, world_card_svg, counsel, advice, tern) and the ship's star catalogue
 #      (catalogue: measured public astrometry the shell reads from disk, loop-real-chart M1; itself
 #      held to R1-R3 below); session.ail alone may also import state (GameState and nothing
 #      else), step and view, to step the kernel and observe it;
@@ -54,9 +55,9 @@
 #      worldUnrest, worldSigma, bloc or blocs (crew unrest in CrewView.unrest and astrometric sigmaMas
 #      stay distinct).
 #   R13 (R3-LOOP-LANDING-CONTACT M4, D-68, §3.3, §6, AC12) ActEvidence, struck events and gift gates
-#      are kernel-only: no client imports landing by any path or names ActEvidence, actEvidence, reachAt,
-#      StruckEvent, struckEvents, GiftGate, giftGates, or evidence* emitters; types.ail declares no
-#      actEvidence/struckEvents/giftGates field on the client contract.
+#      are kernel-only: no client imports landing or act_evidence by any path or names ActEvidence,
+#      actEvidence, reachAt, StruckEvent, struckEvents, GiftGate, giftGates, or evidence* emitters;
+#      types.ail declares no actEvidence/struckEvents/giftGates field on the client contract.
 #   R14 (R3-LOOP-VIEW-BANK M9, D-68, AC19) viewbank_geo is truth: no client (the projection, every
 #      renderer, knowledge.ail, catalogue.ail, hunt.ail, counsel.ail) imports viewbank_geo by any path
 #      or names GeoSurface, drawGeoSurface, surfaceSliceAlbedo, rawLongitudeAlbedos, smoothAlbedoSlices,
@@ -72,6 +73,13 @@
 #      worldLeakFactorAtAge, worldBeaconActiveAtAge, darknessDeltaPpm, galaxyDarkness, appetitePpm,
 #      alienBase), and types.ail declares no View field for appetite, hushAge, darknessDelta,
 #      galaxyDarkness, alienBase, WorldMindTruth or signalPolicy. Public mind.ail may import only std.
+#   R17 (R3-LOOP-ALIEN-TEMPERAMENT AM6-AM9, D-68, §7.2) temper_exposure is truth and reading.ail is
+#      View-side: no client imports temper_exposure by any path or names temper_exposure truth helpers,
+#      and reading.ail is held to client() and imports only std/* and stapledons/sim/loop/mind.
+#   R18 (R3-LOOP-ALIEN-TEMPERAMENT AM10-AM12, D-68, D-221 A2) harm.ail is truth: no client imports
+#      harm by any path or names harm truth types/helpers, and types.ail declares no harm truth field.
+#   R19 (R3-LOOP-SALVATION-BILLIARDS SB2-table/SB5-SB7, D-68) salvation_paths.ail is public/client-safe:
+#      held to client() and imports no game modules beyond salvation and mind.
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail and society.ail read histories.
 #
@@ -82,7 +90,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/chat_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/world_card.ail sim/loop/world_card_svg.ail sim/loop/draw.ail sim/loop/tern.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/hunt_screens.ail sim/loop/tech_screens.ail sim/loop/chat_screens.ail sim/loop/society_screens.ail sim/loop/landing_screens.ail sim/loop/advice.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/scope.ail sim/loop/viewbank.ail sim/loop/world_card.ail sim/loop/world_card_svg.ail sim/loop/draw.ail sim/loop/tern.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -107,7 +115,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens hunt_screens tech_screens chat chat_screens interject tui session picture media scope viewbank world_card world_card_svg catalogue counsel advice tern"
+  allowed="types record draw screens hunt_screens tech_screens chat chat_screens interject society_screens landing_screens tui session picture media scope viewbank world_card world_card_svg catalogue counsel advice tern"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -147,7 +155,7 @@ r12_types() {
   hits=$(code "$1" | grep -E "$re_soc_type") && { echo "$1: declares a society-truth field on the client contract (R12): $hits"; return 1; }
   return 0
 }
-re_land_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?landing[[:space:](]'
+re_land_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?(landing|act_evidence)[[:space:](]'
 re_land_name='(^|[^[:alnum:]_])(ActEvidence|actEvidence|reachAt|StruckEvent|struckEvents|GiftGate|giftGates|evidenceOrbit1000|evidenceOrbit400|evidenceFloat|evidenceDescent|evidenceLanding|evidenceSignalling|evidenceLiftOff|evidencePlanHome)([^[:alnum:]_]|$)|\.actEvidence[^[:alnum:]_]|\.contact\.actEvidence'
 re_land_type='(^|[^[:alnum:]_])(actEvidence|ActEvidence|struckEvents|StruckEvent|giftGates|GiftGate)[[:space:]]*:'
 r13() {
@@ -183,8 +191,29 @@ r16_types() {
   hits=$(code "$1" | grep -E "$re_mindt_type") && { echo "$1: declares a hidden alien-mind/darkness field on the client contract (R16): $hits"; return 1; }
   return 0
 }
+# R17 (R3-LOOP-ALIEN-TEMPERAMENT AM6-AM9, D-68, §7.2): temper_exposure is truth; reading is View-side.
+re_texp_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?temper_exposure[[:space:](]'
+re_texp_name='(^|[^[:alnum:]_])(WorldListener|worldMindTruth|evaluateLinkExposures|evaluateGeometricExposures|linkBudgetExposure|geometricExposure|respondToExposure|evaluateResponses|applyHushAtAgeMilli)([^[:alnum:]_]|$)'
+r17() {
+  hits=$(code "$1" | grep -E "$re_texp_import") && { echo "$1: imports temper_exposure truth module (R17): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_texp_name") && { echo "$1: names temper_exposure truth helpers (R17): $hits"; return 1; }
+  return 0
+}
+# R18 (R3-LOOP-ALIEN-TEMPERAMENT AM10-AM12, D-68, D-221 A2): harm.ail is truth.
+re_harm_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?harm[[:space:](]'
+re_harm_name='(^|[^[:alnum:]_])(ProjectileRecord|LureRecord|FalseAccount|HarmScenarioReport|runHarmScenario|earthFateImpactOf|strikeLatticeAt|decodeMessage|flagContradictions|earthCatchesLaunch|resolveImpact|BubbleWallRule|BubbleReflects|BubblePenetrates)([^[:alnum:]_]|$)'
+re_harm_type='(^|[^[:alnum:]_])(lureFlag|isDeceiver|launchCaught|strikeCount|salvoCount|ProjectileRecord|FalseAccount|BubbleWallRule)([[:space:]:]|$)'
+r18() {
+  hits=$(code "$1" | grep -E "$re_harm_import") && { echo "$1: imports harm truth module (R18): $hits"; return 1; }
+  hits=$(code "$1" | grep -E "$re_harm_name") && { echo "$1: names harm truth helpers/types (R18): $hits"; return 1; }
+  return 0
+}
+r18_types() {
+  hits=$(code "$1" | grep -E "$re_harm_type") && { echo "$1: declares a harm truth field on the client contract (R18): $hits"; return 1; }
+  return 0
+}
 
-client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r13 "$1" || rc=1; r14 "$1" || rc=1; r16 "$1" || rc=1; return $rc; }
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; r10 "$1" || rc=1; r11 "$1" || rc=1; r12 "$1" || rc=1; r13 "$1" || rc=1; r14 "$1" || rc=1; r16 "$1" || rc=1; r17 "$1" || rc=1; r18 "$1" || rc=1; return $rc; }
 renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
 
 fail=0
@@ -239,10 +268,29 @@ r12_types sim/loop/types.ail || fail=1
 r13_types sim/loop/types.ail || fail=1
 r14_types sim/loop/types.ail || fail=1
 r16_types sim/loop/types.ail || fail=1
+r18_types sim/loop/types.ail || fail=1
 mind_pub="sim/loop/mind.ail"
 [ -f "$mind_pub" ] || { echo "loop-firewall: FAIL $mind_pub is missing"; fail=1; }
 client "$mind_pub" || fail=1
 if grep -E '^import ' "$mind_pub" | grep -vE '^import std/'; then echo "$mind_pub imports beyond std (R16)"; fail=1; fi
+# R17: reading.ail is strictly View-side (only std/* and public mind.ail).
+reading="sim/loop/reading.ail"
+[ -f "$reading" ] || { echo "loop-firewall: FAIL $reading is missing"; fail=1; }
+client "$reading" || fail=1
+if grep -E '^import ' "$reading" | grep -vE '^import (std/|stapledons/sim/loop/mind\b)'; then
+  echo "$reading imports beyond std and public mind.ail (R17)"; fail=1
+fi
+# R19 (R3-LOOP-SALVATION-BILLIARDS SB2-table/SB5-SB7, D-68): salvation_paths.ail is public/client-safe
+# and imports no truth module (only std/*, salvation, and mind).
+salvation_paths="sim/loop/salvation_paths.ail"
+r19() {
+  bad=$(game_imports "$1" | grep -vEx 'salvation|mind' || true)
+  [ -z "$bad" ] || { echo "$1: imports game modules beyond salvation|mind (R19): $bad"; return 1; }
+  return 0
+}
+[ -f "$salvation_paths" ] || { echo "loop-firewall: FAIL $salvation_paths is missing"; fail=1; }
+client "$salvation_paths" || fail=1
+r19 "$salvation_paths" || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
@@ -415,8 +463,35 @@ control "mind.ail importing mind_truth (R16)" r16 "$scratch/firewall-mind-mindt.
 control "types.ail declaring an appetite View field (R16)" r16_types "$scratch/firewall-types-appetite.ail"
 { cat sim/loop/types.ail; printf '%s\n' 'export type BadMindView2 = { darknessDeltaPpm: int }'; } > "$scratch/firewall-types-dark.ail"
 control "types.ail declaring a darknessDeltaPpm View field (R16)" r16_types "$scratch/firewall-types-dark.ail"
+{ cat sim/loop/society_screens.ail; printf '%s\n' 'import ./society (Society)'; } > "$scratch/firewall-socscreens-society.ail"
+control "society_screens.ail importing society (R12)" r12 "$scratch/firewall-socscreens-society.ail"
+{ cat sim/loop/society_screens.ail; printf '%s\n' 'import ./act_evidence (ActEvidence)'; } > "$scratch/firewall-socscreens-actev.ail"
+control "society_screens.ail importing act_evidence (R13)" r13 "$scratch/firewall-socscreens-actev.ail"
+control "absolute act_evidence import (R13)" r13 "$(c actev-abs 'import stapledons/sim/loop/act_evidence (ActEvidence)')"
+{ cat sim/loop/landing_screens.ail; printf '%s\n' 'import ./landing (ActEvidence)'; } > "$scratch/firewall-landingscreens-kernel.ail"
+control "landing_screens.ail importing the kernel's landing (R13)" r13 "$scratch/firewall-landingscreens-kernel.ail"
+{ cat sim/loop/landing_screens.ail; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-landingscreens-state.ail"
+control "landing_screens.ail importing state (R5)" r5 "$scratch/firewall-landingscreens-state.ail"
+control "absolute temper_exposure import (R17)" r17 "$(c texp-abs 'import stapledons/sim/loop/temper_exposure (WorldListener)')"
+control "relative ./temper_exposure import (R17)" r17 "$(c texp-rel 'import ./temper_exposure (geometricExposure)')"
+{ cat "$reading"; printf '%s\n' 'import ./mind_truth (seedAlienBase)'; } > "$scratch/firewall-reading-mindt.ail"
+control "reading.ail importing mind_truth (R16/R17)" r16 "$scratch/firewall-reading-mindt.ail"
+{ cat "$reading"; printf '%s\n' 'import ./temper_exposure (geometricExposure)'; } > "$scratch/firewall-reading-texp.ail"
+control "reading.ail importing temper_exposure (R17)" r17 "$scratch/firewall-reading-texp.ail"
+control "absolute harm import (R18)" r18 "$(c harm-abs 'import stapledons/sim/loop/harm (ProjectileRecord)')"
+control "relative ./harm import (R18)" r18 "$(c harm-rel 'import ./harm (runHarmScenario)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let r = runHarmScenario("dark", -300000, 7, 10, 300.0)'; } > "$scratch/firewall-view-harm.ail"
+control "view.ail calling runHarmScenario (R18)" client "$scratch/firewall-view-harm.ail"
+{ cat sim/loop/types.ail; printf '%s\n' 'export type BadHarmView = { isDeceiver: bool }'; } > "$scratch/firewall-types-harm.ail"
+control "types.ail declaring isDeceiver View field (R18)" r18_types "$scratch/firewall-types-harm.ail"
+{ cat "$salvation_paths"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-salvation-truth.ail"
+control "salvation_paths.ail importing truth (R19)" r1 "$scratch/firewall-salvation-truth.ail"
+{ cat "$salvation_paths"; printf '%s\n' 'import stapledons/sim/loop/society (Society)'; } > "$scratch/firewall-salvation-society.ail"
+control "salvation_paths.ail importing society (R19)" r12 "$scratch/firewall-salvation-society.ail"
+{ cat "$salvation_paths"; printf '%s\n' 'import stapledons/sim/loop/state (GameState)'; } > "$scratch/firewall-salvation-state.ail"
+control "salvation_paths.ail importing state (R19)" r19 "$scratch/firewall-salvation-state.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); mind_truth is truth and no client or mind.ail imports mind_truth or names hidden alien-draw/darkness symbols (R16); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); mind_truth is truth and no client or mind.ail imports mind_truth or names hidden alien-draw/darkness symbols (R16); temper_exposure is truth and reading.ail is View-side (R17); harm.ail is truth and types.ail declares no harm truth fields (R18); salvation_paths.ail is public/client-safe (R19); $n controls caught)"
