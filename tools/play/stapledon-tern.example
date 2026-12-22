@@ -85,9 +85,9 @@ log=${TMPDIR:-/tmp}/stapledon-tern-$$.log
 # Live crew and Archive voices are on by default (same US$2 ceiling and key handling as stapledon:
 # saved app key or GOOGLE_API_KEY / OPENROUTER_API_KEY); `stapledon-tern VOICES=off` plays offline.
 # Later make arguments win. The voice wrapper only passes stdin through to the game (the fifo).
-# Known rough edges (W1 item 10): Orbit at Sol has no picture yet (W2); Help is still text;
-# Tern uppercases key labels so `w` and `W` both read "W" (their button text says "1 y" vs "10 y").
-# Integration note: tools/loop_voices.sh checks `[ -t 0 ]`, which is false when stdin is the fifo.
+# Known rough edges (W1 item 10): Help is still text; Tern uppercases key labels so `w` and `W`
+# both read "W" (their button text says "1 y" vs "10 y"). Live voices work over the FIFO via
+# tools/loop_voices.sh (when stdout is a tty and TERM_PROGRAM=tern).
 make play UI=tern AILANG=runtime/bin/ailang VOICES=live CEILING=2.00 MEDIA=off "$@" < "$fifo" 2> "$log"
 rc=$?
 # The game closes its own surface on q and at the end; a failed game may not have.

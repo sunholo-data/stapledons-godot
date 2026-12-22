@@ -52,7 +52,7 @@ cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n
 trap cleanup EXIT INT TERM HUP
 
 allowed=0
-if [ -t 0 ] && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
+if { [ -t 0 ] || { [ -p 0 ] && [ "${TERM_PROGRAM:-}" = tern ]; }; } && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
 if [ $allowed = 1 ]; then
 	# Text only (voices are words), unless pictures are on (D-193): then the image route serves world
 	# pictures too; the TUI asks for no other media kind.

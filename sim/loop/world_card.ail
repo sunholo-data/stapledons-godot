@@ -493,7 +493,11 @@ export pure func worldCardCarouselNode(card: WorldCardData, activeIndex: int) ->
     ])
   }, enumerate(card.slides))
   let toggleBtns = map(\is. match is {
-    (i, sl) => tspKeyButton("wc.tab.${sl.id}", sl.title, if i == 0 then "M" else show(i), if i == idx then "primary" else "quiet")
+    (i, sl) => tspNode("wc.tab.${sl.id}", "button", [
+      kv("text", js(sl.title)),
+      kv("variant", js(if i == idx then "primary" else "quiet")),
+      kv("actions", jo([kv("click", js("slide=${show(i)}"))]))
+    ] ++ (if i == 0 then [kv("keys", ja([js("M")]))] else []), [])
   }, enumerate(card.slides))
   tspNode("wc.carousel", "carousel", [
     kv("active", js(activeSlide.id)),

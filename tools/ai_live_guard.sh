@@ -139,7 +139,7 @@ if [ -f $V ]; then
 	for need in 'GOOGLE_APPLICATION_CREDENTIALS=/nonexistent' 'GOOGLE_GENAI_USE_VERTEXAI=false' 'CLOUDSDK_CONFIG=/nonexistent' '--ai-no-adc' '--ai-key-file "$g"' '--net-allow-domains generativelanguage.googleapis.com,openrouter.ai'; do
 		printf '%s\n' "$launch" | grep -qF -- "$need" || echo "F $V: the launch line must carry $need" >> $T
 	done
-	[ "$(grep -cE '(^|[^A-Za-z_])allowed=1' $V)" = 1 ] && grep -qE '^if \[ -t 0 \] && \[ -t 1 \] && \[ -n "\$g\$o" \]; then allowed=1; fi$' $V || echo "F $V: allowed=1 only once, only when both ends are a terminal and a key exists" >> $T
+	[ "$(grep -cE '(^|[^A-Za-z_])allowed=1' $V)" = 1 ] && grep -qE '^if (\{ \[ -t 0 \] \|\| \{ \[ -p 0 \] && \[ "\$\{TERM_PROGRAM:-\}" = tern \]; \}; \}|\[ -t 0 \]) && \[ -t 1 \] && \[ -n "\$g\$o" \]; then allowed=1; fi$' $V || echo "F $V: allowed=1 only once, only when attended in a terminal (or Tern FIFO on a tty) and a key exists" >> $T
 fi
 grep -nE 'loop_voices\.sh' mk/*.mk Makefile 2>/dev/null | grep -vE '^mk/ai\.mk:|^[^:]+:[0-9]+:[[:space:]]*#|^mk/loop-tui\.mk:[0-9]+:.*"\$\(VOICES\)" = live' | while IFS= read -r l; do echo "F $l (loop_voices.sh only behind VOICES=live in make play)"; done >> $T
 # E

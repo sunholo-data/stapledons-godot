@@ -7,7 +7,7 @@ loop-kernel-0.2.0 · setup canon-standard · screen profile default · 100 colum
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -43,7 +43,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
@@ -87,12 +87,13 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ◇ PLANNED Rogue black hole by conserve: y commits (final), x cancels   STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
 │ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -135,12 +136,13 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ◇ PLANNED Rogue black hole by conserve: y commits (final), x cancels   STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
 │ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -183,12 +185,13 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ◇ PLANNED Rogue black hole by push: y commits (final), x cancels       STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
 │ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -231,12 +234,13 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ◇ PLANNED Rogue black hole by push: y commits (final), x cancels       STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
 │ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -279,12 +283,13 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ◇ PLANNED Rogue black hole by cruise: y commits (final), x cancels     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Rogue black hole by cruise ─────────────────────────────────┐                            
 │ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -327,12 +332,23 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the voyage  1 leg · every stop, what arriving found under it                                        
  ○ emerged at the rogue black hole · ship 0.00 · Earth 0                                            
  ○ thrown to Sol · ship 0.00 · Earth 4                                                              
  ◉ Rogue black hole · ship 0.51 · Earth 7                                                           
+                                                                                                    
+the conversation  2 exchanges, newest last                                                          
+                                                                                                    
+  ⌂ Earth: Arrival at Sol   · Sol · ship 0.00 · Earth 4                                             
+     “Earth: "Welcome back. We lost contact four years ago. Did the Alpha Centauri mission succeed?"
+       Nobody aboard remembers.”                                                                    
+                                                                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 4                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
                                                                                                     
 the last stretch  8 rows                                                                            
  ship 0.00 → 0.51 y  Earth 3.60 → 7.24 y  age 30.0 → 30.5                                           
@@ -380,7 +396,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 1 legs flown                                                                                        
 while away  Earth +3.64 y  ship +0.51 y  ✉ 2 news + Earth's answer, newest sent 3.63                
@@ -416,7 +432,7 @@ radiator 300 K
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
                                                                                                     
@@ -466,7 +482,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 22.5 
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
                                                                                                     
@@ -506,12 +522,13 @@ reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ COMMIT? Sol by cruise ──────────────────────────────────────────────┐                            
 │ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
 │ final: no going back, Earth moves on  [y] commit  [x] back           │                            
 └──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
  [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
@@ -551,13 +568,29 @@ reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 the voyage  2 legs · every stop, what arriving found under it                                       
  ○ emerged at the rogue black hole · ship 0.00 · Earth 0                                            
  ○ thrown to Sol · ship 0.00 · Earth 4                                                              
  ◉ Rogue black hole · ship 0.51 · Earth 7                                                           
  ▶ bound for Sol · ship 1.03 · Earth 11                                                             
+                                                                                                    
+the conversation  3 exchanges, newest last                                                          
+                                                                                                    
+  ⌂ Earth: Arrival at Sol   · Sol · ship 0.00 · Earth 4                                             
+     “Earth: "Welcome back. We lost contact four years ago. Did the Alpha Centauri mission succeed?"
+       Nobody aboard remembers.”                                                                    
+                                                                                                    
+  ⌂ Earth: Earth answers   · Sol · ship 0.00 · Earth 4                                              
+     “Earth heard the course; its answer reaches the ship.”                                         
+                                                                                                    
+  (^_^) Omar Aziz: Drive Watch High-Gamma Fatigue   · bound for Sol · ship 1.00 · Earth 11          
+     “Extended relativistic transit under heavy interstellar dust flux is wearing down the          
+       drive-watch technicians. Reaction times on dust-deflector balancing are drifting unless watch
+       rotations ease.”                                                                             
                                                                                                     
 the last stretch  7 rows                                                                            
  ship 0.51 → 1.00 y  Earth 7.24 → 10.7 y  age 30.5 → 31.0                                           
@@ -602,7 +635,7 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · ███████████▍ 0.49 of 0.51 ship y                                        
 decision Drive Watch High-Gamma Fatigue                                                             
@@ -647,7 +680,7 @@ radiator 300 K
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · ███████████▍ 0.49 of 0.51 ship y                                        
 decision Drive Watch High-Gamma Fatigue                                                             

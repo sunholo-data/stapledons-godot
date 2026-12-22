@@ -36,6 +36,9 @@ import stapledons/sim/loop/world_card (
   worldCardCarouselNode, worldCardEvidenceNodes, worldCardNodes,
   voyageLegCards, voyageScreenNodes
 )
+import stapledons/sim/loop/screens (Orbit, Chart, profileNamed)
+import stapledons/sim/loop/tui (initialUi, uiView)
+import stapledons/sim/loop/tern (pageKids)
 import std/json (encode, getString)
 import std/list (map, all, length, any, filter)
 import std/math (round, floatToInt)
@@ -421,6 +424,35 @@ export pure func checkLensStarAndVisitedHzKind() -> bool = {
   (not (contains(orbCard.modelSlide.svg, "fill=\"#2563eb\"")))
 }
 
+-- ------------------------------------------------------------------ 11. Tern TSP hook: Orbit + Chart world card + Voyage view
+
+export pure func checkTernWorldCardAndVoyage() -> bool = {
+  let v = observe(newGame(7, defaultSetup()))
+  let p = profileNamed("default")
+  let x0 = { build: "test", picture: None, wait: "", cols: 120, portraits: [], slide: 0 }
+  let x1 = { x0 | slide: 1 }
+  let u0 = uiView(initialUi())
+  let orbitKids = pageKids(p, { u0 | screen: Orbit }, v, x0)
+  let hasOrbitWc = any(\j. getString(j, "id") == Some("wc"), orbitKids)
+  let hasOrbitEv = any(\j. getString(j, "id") == Some("wc.ev"), orbitKids)
+  let (hasChartWc, slideChanges) = match v.candidates {
+    c :: _ => {
+      let uChart = { u0 | screen: Chart, selected: c.index }
+      let ks0 = pageKids(p, uChart, v, x0)
+      let ks1 = pageKids(p, uChart, v, x1)
+      let hasWc = any(\j. getString(j, "id") == Some("wc"), ks0) && any(\j. getString(j, "id") == Some("wc.ev"), ks0)
+      let s0 = join("", map(encode, filter(\j. getString(j, "id") == Some("wc"), ks0)))
+      let s1 = join("", map(encode, filter(\j. getString(j, "id") == Some("wc"), ks1)))
+      (hasWc, s0 != s1 && contains(s0, "\"active\":\"model\"") && contains(s1, "\"active\":\"true-"))
+    },
+    [] => (false, false)
+  }
+  let uVoy = { u0 | screen: Chart, chart: { u0.chart | lens: "voyage" } }
+  let voyKids = pageKids(p, uVoy, v, x0)
+  let hasVoyMap = any(\j. getString(j, "id") == Some("vg.map"), voyKids)
+  hasOrbitWc && hasOrbitEv && hasChartWc && slideChanges && hasVoyMap
+}
+
 -- ------------------------------------------------------------------ suite & VM entry
 
 test "orbit at Sol always pictured (Sun & Earth)" { checkOrbitAtSolPictured() }
@@ -433,6 +465,7 @@ test "voyage SVG route map, time ribbon, and leg cards" { checkVoyageSvgRouteAnd
 test "D-68 twin-truth Model view firewall" { checkD68TwinTruthModelFirewall() }
 test "SVG determinism and base64 data URI" { checkSvgDeterminismAndDataUri() }
 test "Sun lens on M-dwarf target & visited hz kind" { checkLensStarAndVisitedHzKind() }
+test "Tern TSP hook renders Orbit/Chart World Card and Voyage SVGs" { checkTernWorldCardAndVoyage() }
 
 export pure func worldCardVm(_x: int) -> string = verdict([
   ("orbitAtSolPictured", checkOrbitAtSolPictured()),
@@ -444,5 +477,6 @@ export pure func worldCardVm(_x: int) -> string = verdict([
   ("voyageSvgRouteAndRibbon", checkVoyageSvgRouteAndRibbon()),
   ("d68TwinTruthModelFirewall", checkD68TwinTruthModelFirewall()),
   ("svgDeterminismAndDataUri", checkSvgDeterminismAndDataUri()),
-  ("lensStarAndVisitedHzKind", checkLensStarAndVisitedHzKind())
+  ("lensStarAndVisitedHzKind", checkLensStarAndVisitedHzKind()),
+  ("ternWorldCardAndVoyage", checkTernWorldCardAndVoyage())
 ])

@@ -21,7 +21,7 @@ module stapledons/sim/loop/tern
 -- the same in the light and the dark appearance (Mark, 2026-12-20: the 256-colour pastels washed
 -- out on a light background).
 --
--- Known rough edges (W1 item 10): Orbit at Sol has no picture yet (W2); Help is still text;
+-- Known rough edges (W1 item 10): Help is still text;
 -- Tern uppercases key labels so `w` and `W` both read "W" (button text distinguishes "1 y" vs "10 y").
 -- Also note: `Talk` stays in ScreenId solely so untouched sim/loop/loop_test.ail keeps compiling (D-237
 -- hides it from tabScreens(), frees "T", and routes it to the merged Log).
@@ -37,6 +37,7 @@ import ./draw (Span, Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, 
 import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, Profile, HomeItem, barItems, barNav, shownScreen, screenName, screenKey, tabScreens, findsLens, groupIcon,
   hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows, sortWord, kindWord2, bandWord,
   logFilters, logFilterWord, chartOpen)
+import ./world_card (worldCardAt, worldCardNodes, voyageScreenNodes)
 import std/json (Json, JObject, JArray, JBool, JString, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
 import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
@@ -310,7 +311,7 @@ pure func portraitNode(id: string, x: Extras, role: string, name: string, emotio
 -- sha256 of its bytes, already sent), a world being pictured, the pane's width in columns, and the
 -- portraits sent (path, blob id).
 export type PicNode = { blob: string, name: string, caption: string, label: string } deriving (Eq)
-export type Extras = { build: string, picture: Option[PicNode], wait: string, cols: int, portraits: [(string, string)] }
+export type Extras = { build: string, picture: Option[PicNode], wait: string, cols: int, portraits: [(string, string)], slide: int }
 
 -- D-234 (Mark, 2026-12-20: six screens; "tailor, don't stack"): each screen is drawn from its own
 -- rich parts, each piece of information once. Text stays only where there is no rich form yet (the
@@ -569,7 +570,7 @@ pure func orbitKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let cardK = if hasText(open) then [lensCardNode(u, open ++ textSection("counsel", p, u, v, textW(x)))] else []
   match v.cruise {
     Some(c) => cardK ++ [cruiseNode(v, c)] ++ heldNode(v) ++ lastArrival(v),
-    None => cardK ++ [orbitHead(v)] ++ arrivalNode(v, x) ++ (if v.phase == "survey" then decisionNode(v, x, "dec") else []) ++ heldNode(v) ++ planNode(v) ++
+    None => cardK ++ [orbitHead(v)] ++ arrivalNode(v, x) ++ worldCardNodes(worldCardAt(v, "", [], []), x.slide) ++ (if v.phase == "survey" then decisionNode(v, x, "dec") else []) ++ heldNode(v) ++ planNode(v) ++
       lifeNode(v) ++ hereNode(v) ++ leaveNode(v)
   }
 }
@@ -695,8 +696,13 @@ pure func chartKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let open = textSection("card", p, u, v, textW(x))
   planNode(v) ++ [lensTabs(u, v)] ++ (if hasText(open) then [lensCardNode(u, open)] else []) ++
   (if findsLens(u.chart) then findsKids(p, u, v, x)
-   else if u.chart.lens == "voyage" then [textBlock("voyage", "The voyage", textSection("voyage", p, u, v, textW(x)))]
-   else burnsNode(u, v) ++ counselNode(p, u, v, x) ++ plotNode(u, v) ++ starsNode(u, v))
+   else if u.chart.lens == "voyage" then voyageScreenNodes(v)
+   else burnsNode(u, v) ++ chartWorldCard(u, v, x) ++ counselNode(p, u, v, x) ++ plotNode(u, v) ++ starsNode(u, v))
+}
+
+pure func chartWorldCard(u: UiView, v: View, x: Extras) -> [Json] = match candidateBy(v, u.selected) {
+  Some(c) => if c.kind == "home" then [] else worldCardNodes(worldCardAt(v, c.world, [], []), x.slide),
+  None => []
 }
 
 -- A voice still being fetched in the background (W1 item 1): shows the archived line first and
@@ -825,7 +831,7 @@ pure func findsKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
   let rows = chartRows(v, u.chart)
   let picked = pickedFind(v, u.chart)
   let pickedId = match picked { Some((n, _)) => "f${show(n)}", None => "" }
-  let activeCard = match picked { Some((n, f)) => [findCardNode(v, n, f)], None => [] }
+  let activeCard = match picked { Some((n, f)) => [findCardNode(v, n, f)] ++ worldCardNodes(worldCardAt(v, f.world, [], []), x.slide), None => [] }
   let unfiltered = u.chart.search == "" && u.chart.kind == "all" && u.chart.host == "all" && u.chart.band == "all"
   if length(rows) == 0 && unfiltered then emptyLens(cid, l, v) else
   activeCard ++ [card(cid, [span(lensTitle(l), "strong")], "${thousands(length(rows))} finds · click a row for its card", "", [

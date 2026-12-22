@@ -612,20 +612,19 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 COUNSEL · who backs what                                                                            
- (-_-) Pilot       → [2gf]  ⌖ short legs      crew years Earth years                                
-       “Nearest first, Captain. Life on that world: as sure as a plotted course. It does cost       
-         Earth's time. I won't pretend otherwise.”                                                  
- (^_^) Medic       → [2gf]  ♥ crew years      crew years Earth years                                
-       “Spare the crew's years. Something living there: as near certain as I'll ever say. It does   
-         cost the crew's years. I won't pretend otherwise.”                                         
- (°_°) Engineer    → [2gs]  ⚙ mass            crew years Earth years                                
-       “It keeps the mass in hand. Life at the target: bolted down, Captain. It costs us no mass. It
-         does cost the crew's years and Earth's time.”                                              
- (>_<) Analyst     → [2gf]  ✦ finds a year    ~crew years~ ~Earth years~                            
-       “Most found per year of ours. Life at that world: the records leave no doubt.”               
- (;_;) Counselor   → [2g]   ☁ calm            ~crew years~ ~Earth years~                            
-       “Nobody aboard minds much which. Something alive there: I can feel it, Captain. It costs us  
-         no goodwill.”                                                                              
+ (-_-) Yusuf (pil)   → [2gf]  ⌖ short legs     crew years Earth years                               
+       “Target ecology: clear plot. Plot the shorter crossing. Modest bite: crew-time and           
+         home-clock.”                                                                               
+ (^_^) Lakshmi (med) → [2gf]  ♥ crew years     crew years Earth years                               
+       “Light pulse on lifetimes and Sol's centuries. Green pulse: solid diagnosis. Guard pulses    
+         before distance.”                                                                          
+ (°_°) Niamh (eng)   → [2gs]  ⚙ mass           crew years Earth years                               
+       “Hoard propellant margins. Wet rocks confirmed, hammered solid. Small draw: hull-years and   
+         Sol-clock.”                                                                                
+ (°_°) Isha (ana)    → [2gf]  ✦ finds a year   ~crew years~ ~Earth years~                           
+       “Maximise yield per proper span. Biomarker column reads airtight. Clean yield ratio.”        
+ (°_°) Selam (csl)   → [2g]   ☁ calm           ~crew years~ ~Earth years~                           
+       “Keeps corridors calm. Living shores promise comfort. Habitation accepts this track.”        
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ k C Esc n q                 

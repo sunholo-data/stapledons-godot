@@ -854,7 +854,7 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
 type VoicePend = { req: int, left: int, speaker: string, name: string, emotion: string, text: string } deriving (Eq)
 -- Chunked advance playback (W1 item 2): shows "ship year X → Y" progress while keeping reading live.
 type Advancing = { shown: int, total: int, curY: float, toY: float } deriving (Eq)
-type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], advancing: Option[Advancing] }
+type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], advancing: Option[Advancing], slide: int }
 
 -- The game's surface and its loading card, step 1 (the star catalogue), before the catalogue loads:
 -- the launcher drew step 0 (compiling); this replaces it, and the game's first frame replaces this.
@@ -891,7 +891,7 @@ func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { 
       adoptEarlier(args)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setup, args.universe), cat, args.profile), args.voices != ""), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
-      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, advancing: None }, true)
+      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, advancing: None, slide: 0 }, true)
       let tf = settleVoiceOffline(ctx, t)
       print(closeMsg())
       flush()
@@ -915,7 +915,11 @@ func ternLoop(ctx: Ctx, t: Tern, redraw: bool) -> Tern ! {IO, FS, Clock} =
 
 func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match inp {
   Keys(evs) => ternLoop(ctx, { t | queue: evs }, false),
-  Act("lens", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target) }, false),
+  Act("lens", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target), slide: 0 }, false),
+  Act("slide", idxStr) => match stringToInt(idxStr) {
+    Some(i) => ternLoop(ctx, { t | slide: maxInt(0, i) }, true),
+    None => ternLoop(ctx, t, false)
+  },
   Act("resetq", _) => {
     let q = t.s.ui.chart
     let nextS = { t.s | ui: { t.s.ui | chart: { q | kind: "all", host: "all", band: "all", search: "", find: "" }, message: "filters cleared" } }
@@ -944,6 +948,9 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
 func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match e {
   Input(PriorPage) => t,
   Input(FollowingPage) => t,
+  Input(Character("[")) => { t | slide: maxInt(0, t.slide - 1) },
+  Input(Character("]")) => { t | slide: t.slide + 1 },
+  Input(Character("M")) => { t | slide: 0 },
   NoInput => { t | s: feed(t.s, NoInput) },
   ev => {
     let uiOnly = isUiOnlyKey(t.s, ev)
@@ -958,7 +965,8 @@ func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match 
       let pictured = pictureNowResolved(ctx, None, tv.s).s
       let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
       if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
-      { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv }
+      let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
+      { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0 }
     }
   }
 }
@@ -1060,7 +1068,7 @@ func ternDraw(ctx: Ctx, t0: Tern, busy0: string) -> Tern ! {IO, FS, Clock} = {
   let u = { uiView(s.ui) | message: if busy == "" then s.ui.message else busy }
   let pic = ternPicture(ctx, t)
   let ports = ternPortraits(pic.t, portraitsWanted(u, view(s)))
-  let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits }
+  let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits, slide: ports.slide }
   let v = view(s)
   let rawPg = pageKids(s.profile, u, v, x)
   let voicedPg = match t.voicePend { Some(vp) => withPendingVoice(rawPg, pendingVoiceNode(vp.speaker, vp.name, vp.emotion, vp.text, x)), None => rawPg }
