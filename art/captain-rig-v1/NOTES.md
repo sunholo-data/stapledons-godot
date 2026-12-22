@@ -15,9 +15,9 @@ The accepted paintings are cut into layers and moved on a Blender skeleton, inst
 - **Rendering:** Cycles on the CPU, no GPU.
 
 Known limits: sitting and turning need their own art; the game walks at 2.2 m/s (`WALK_SPEED_MPS`), which would play this cycle at about 216 steps a minute; the review plays it at 1.2 m/s, about 118, and the elder walk at 0.9 m/s, about 101, so installing it goes with a slower click-to-walk pace.
-Not run yet: `make captain-frames-check` (it checks installed frames only).
 
-## Back, front and diagonal views (2026-12-22, awaiting Mark's look)
+
+## Back, front and diagonal views (2026-12-22, accepted by Mark: "yeah thats great")
 
 - **Scripts:** `stapledon_captain_views_v1` (cut lines and joints per view), `view_layers_v1 -- <view>`, then `view_rig_v1 -- walk|idle <out dir> <frames|all> <percent> <view>`; views are `back`, `front`, `back_34`, `front_34`. They reuse the side view's layer helpers and gait (v3 scripts above).
 - **Method:** the accepted side walk is solved as before, then each joint is projected to the view (camera 29 degrees above level) and the painted limb between two joints is turned and shortened to fit. 24 walk frames and 96 idle frames a view (8 s at 12 fps; the side idle stays at 48). Ankle slide while planted: 0.0 px along the walking direction in all four views.
@@ -28,3 +28,10 @@ Not run yet: `make captain-frames-check` (it checks installed frames only).
 - **Mark, next round (2026-12-22):** fine from a distance, but close up her face got narrower as she glanced, and the angled view toward us still had too long a neck. Changed: the face, ears and jaw slide as one rigid piece (up to 14 px) and only the hair beside them gives way; in `front_34` the head sits 14 px lower and 4 px back, with the neck on its own layer behind it.
 - **Mark, next round (2026-12-22):** "now it looks like her head is sliding off her neck". The sideways glance is removed: sliding or warping one flat face cannot stand in for a turned head. The idle head now only tilts, about 2 degrees either way, about the base of the neck, following the weight shift. A real look to the side needs its own painted head.
 - **Mark, next round (2026-12-22):** "very close to done"; a neck tendon that did not match the face showed close up when facing us. It was a join between the seated painting's neck and the looking-up painting's strained throat. In `front` the face, throat and chest now all come from `seated_front_00`.
+
+## Installed in the game (2026-12-22)
+
+- **Speed:** Mark chose 1.6 m/s for the test build ("Brisk, 1.6 m/s (Recommended)"), down from 2.2 (D-138): 167 steps a minute with this 1.149 m cycle.
+- **Render for the game:** `rig -- walk <dir>/walk_<facing> all 50 [view]` and `rig -- idle <dir>/idle_<facing> <every second frame> 50 [view]` (`profile` is the side view), then `tools/captain_rig_import.gd -- --src <dir>`, then `make import`. Idles play at 6 frames a second.
+- **Toe fixed:** the trailing boot used to roll over the ball of the foot, so its stiff toe swung about 5 cm through the deck. It now rolls over the toe tip, in every view.
+- **Feet in depth:** a foot in front is drawn below the walk point. `interior/captain_fx.gdshader` gives those pixels the deck's depth so the floor does not hide them.

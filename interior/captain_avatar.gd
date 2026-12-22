@@ -112,7 +112,7 @@ const CLIP_STAND_IN := {"start": "walk", "stop": "idle", "look_up": "idle", "lif
 var anim := {} # the manifest's "anim" section
 var anim_dir := ""
 var shown := {} # what show_anim() drew: {source: "frame"|"still", file, flip, frame, clip}
-var _frames := {} # file -> Texture2D
+var _images := {} # file -> Image (decoded once, kept off the GPU)
 
 
 ## file: the manifest holding the "anim" section (manifest.json: the painted walk is the game's since D-120).
@@ -150,12 +150,11 @@ func show_anim(o: Dictionary) -> void:
 	if not frames.is_empty():
 		var i := frame_index(clip, o, frames.size())
 		var f: Dictionary = frames[i]
-		var tex := _frame(str(f["file"]))
-		if tex != null:
+		var img := _image(str(f["file"]))
+		if img != null:
 			var s: float = anim.get("cell_scale", 1.0)
-			var crop: Array = f.get("crop", [0, 0, tex.get_width(), tex.get_height()])
+			var crop: Array = f.get("crop", [0, 0, img.get_width(), img.get_height()])
 			var flip: bool = bool(f.get("flip", false)) != bool(o.get("flip", false))
-			texture = tex
 			pixel_size = 1.0 / (720.0 * s)
 			flip_h = flip
 			var ax := anchor_px.x * s
@@ -182,10 +181,11 @@ func show_anim(o: Dictionary) -> void:
 ## frames are drawn on the full cell canvas so they share coordinates. `t` comes from the walk phase:
 ## 1 at a frame change, 0 after EFFECT_MS of walking (deterministic).
 const EFFECTS := ["none", "echo", "trail", "blur"]
-const EFFECT_MS := 60.0
+const EFFECT_MS := 60.0 ## or one frame's time when that is shorter (the 24-frame walk at 1.6 m/s: 30 ms), so it always fades out
 var effect := "none" ## the demo sets "echo" (D-118 recommendation; shows only on painted walk frames)
 var _fx: ShaderMaterial
-var _canvas := {} # "file|flip" -> the frame on the full cell canvas
+var _canvas := {} # "file|flip" -> the frame on the full cell canvas, least recently used first
+const CANVAS_MAX := 64 ## the most frames kept on the GPU (about 19 MB): the longest loop is 48
 
 
 ## D-132: use the original low desk from its real working point; no sprite-origin offset.
@@ -225,7 +225,7 @@ func _effect(o: Dictionary, clip: String, frames: Array, i: int, flip: bool, s: 
 	_fx.set_shader_parameter("work_direction", Vector3.FORWARD)
 	_fx.set_shader_parameter("cur_tex", cur)
 	_fx.set_shader_parameter("prev_tex", _canvas_tex(prev, prev_flip, s))
-	_fx.set_shader_parameter("t", clampf(1.0 - since_ms / EFFECT_MS, 0.0, 1.0) if speed > 0.0 else 0.0)
+	_fx.set_shader_parameter("t", clampf(1.0 - since_ms / minf(EFFECT_MS, frame_ms), 0.0, 1.0) if speed > 0.0 else 0.0)
 	_fx.set_shader_parameter("moving", 1.0 if speed > 0.0 else 0.0)
 	_fx.set_shader_parameter("dir", Vector2(sd.x, -sd.y).normalized()) # sampling at UV + dir shifts the image back along the travel (uv: v down)
 	_fx.set_shader_parameter("px", 1.0 / float(cur.get_width()))
@@ -243,10 +243,7 @@ func _effect(o: Dictionary, clip: String, frames: Array, i: int, flip: bool, s: 
 func _canvas_tex(e: Dictionary, flip: bool, s: float) -> Texture2D:
 	var key := "%s|%s|%s" % [e.file, flip, e.crop] # the crop too: a settle moves it
 	if not _canvas.has(key):
-		var src := _frame(str(e.file)).get_image()
-		if src.is_compressed():
-			src.decompress()
-		src.convert(Image.FORMAT_RGBA8)
+		var src := _image(str(e.file))
 		var w := int(1024.0 * s)
 		var h := int(1536.0 * s)
 		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -258,12 +255,25 @@ func _canvas_tex(e: Dictionary, flip: bool, s: float) -> Texture2D:
 			img = sh
 		img.generate_mipmaps()
 		_canvas[key] = ImageTexture.create_from_image(img)
+		if _canvas.size() > CANVAS_MAX:
+			_canvas.erase(_canvas.keys()[0])
+	else:
+		var hit: Texture2D = _canvas[key]
+		_canvas.erase(key) # to the back of the queue
+		_canvas[key] = hit
 	return _canvas[key]
 
-func _frame(file: String) -> Texture2D:
-	if not _frames.has(file):
-		_frames[file] = make_texture(anim_dir.path_join(file))
-	return _frames[file]
+func _image(file: String) -> Image:
+	if not _images.has(file):
+		var tex := make_texture(anim_dir.path_join(file))
+		var img: Image = tex.get_image() if tex != null else null
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			img.clear_mipmaps()
+			img.convert(Image.FORMAT_RGBA8)
+		_images[file] = img
+	return _images[file]
 
 
 ## The sprite as a mipmapped texture: imported (editor and export) or the raw PNG.
