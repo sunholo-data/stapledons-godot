@@ -1044,7 +1044,7 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Gates (`dc5cd5e9`):** `no-twitch-test` 50 passed, 4 failures, same lines from the controller and the judge; `uid-guard`, `python-guard`, `script-gate-lint` pass. No GPU gate applies.
 - **What stays red:** M, the radar's title button and the dock's navigation button each end the opening and send `crew_orders critical_only` recorded as the player's (2 checks, D-246). NT3 (2 checks, row 7bt, #582). No waiver was added.
 - **Evaluation:** Sonnet, one round, 89 PASS, nothing blocking. Seven of eight mutants killed; the survivor (an allowed key that also starts the guided voyage) is row 7cq (a). The executor's own three mutations were killed too. Report: `.ailang/state/evaluations/7cm-iter212.md`.
-- **CI:** fast tier success on `dc5cd5e9` in 33 min (run 51166948050). Merged as `de54b8fb`, same tree as the judged commit; merge run 51174110937: merge CI pending.
+- **CI:** fast tier success on `dc5cd5e9` in 33 min (run 51166948050). Merged as `de54b8fb`, same tree as the judged commit; merge run 51174110937: merge CI success in 34 min.
 - **Routing evidence**
 
   base=1ec3e9e5c42ae662c0984fdce25efc2d76e87956@2026-12-22T21:26:15Z (Gate 4; unchanged since Gate 1). The shared checkout was not touched. Slots: exec-1 build, base-1 baseline, judge-1 judge, record-1 record. Record continues on draft #532.
