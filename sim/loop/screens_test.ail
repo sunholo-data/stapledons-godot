@@ -6,15 +6,16 @@ module stapledons/sim/loop/screens_test
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (kernelVersion, shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
-  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView)
-import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render, renderWithChat,
+  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView, TechView)
+import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render, renderWithChat, renderWithOverlays,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
   chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor, chartLensesIn)
-import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf, onChatUiKey)
+import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf, onChatUiKey, onTechUiKey)
+import ./tech_screens (TechUiState, initialTechUi, toggleTech, closeTech)
 import ./chat (recordEarthSent, emptyChatState)
 import ./chat_screens (ChatUiState, initialChatUi, openCall, startCompose, submitTalk, dismissInterject, maybeEvaluateInterject, selectLogThread, interjectLogTextLines)
 import ./interject (defaultTriggerCtx, drySpellYears)
-import ./tern (pageKidsWithChat, portraitsWantedWithChat)
+import ./tern (pageKidsWithChat, pageKidsWithOverlays, portraitsWantedWithChat)
 import std/json (encode, ja)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext, Finished, Cancelled)
@@ -77,7 +78,8 @@ export pure func baseView() -> View = {
   kernel: kernelVersion(), setupId: "sol", destRank: "interest", seed: 7, phase: "docked",
   clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
   ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
-          archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0, radiatorK: 300.0, hotRadiatorsAt: None, baskKgPerYear: 0.0203, baskedKg: 0.0 },
+          archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0, radiatorK: 300.0, hotRadiatorsAt: None, baskKgPerYear: 0.0203, baskedKg: 0.0,
+          altitude: "orbit1000", meffKg: 1.0, onWater: false, canLand: false, landingCard: None },
   needs: { ranked: [{ id: "water", tightness: 0.8, kind: "consumable" }, { id: "garden", tightness: 0.5, kind: "life" }, { id: "power", tightness: 0.2, kind: "energy" }],
            tightest: ["water"], basis: "ship", crewNeedKind: "rest", crewNeedLabel: "the crew wants a planet under them", crewNeedTightness: 0.4 },
   candidates: [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),
@@ -97,7 +99,23 @@ export pure func baseView() -> View = {
   hole: None,
   finds: [],
   voyage: None,
-  hunt: None
+  hunt: None,
+  tech: techFixture()
+}
+
+export pure func techFixture() -> TechView = {
+  beams: [{ sender: "Earth", senderGlyph: "☉", inBeam: true, reason: "in beam", doppler: 1.0, newestLightYear: 12.0,
+            photonsPerS: 1.8e10, distanceLy: 0.0, windowYears: 0.0, lastBeamYear: Some(12.0), lastWordArrivedYear: None,
+            news: None, newsYear: None }],
+  items: [{ id: "basking", name: "basking", section: "built", source: "known", sourceGlyph: "☀",
+            effectNow: "+0.020 kg/y · 300 K", effectNext: "", massKg: 0.0, readyYear: None,
+            bitsShare: 1.0, bitsTotal: 0.0, toFinishAtRestYears: None, toFinishOnLegYears: None,
+            catchText: "a trickle: about 0.02 kg a year at 300 K", sharedGapNote: "", reachable: true, buildKey: "" }],
+  notInTree: ["hot radiators", "zero-point energy", "virtual matter", "atoms from light", "warp", "Unruh heating"],
+  notInTreeReason: "A radiator that hot sheds a year of sunlight as a few grams of mass.",
+  freeMassKg: 50000.0,
+  mindsBelieved: 470,
+  beamEventNote: ""
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -688,7 +706,7 @@ pure func checkSixScreens() -> bool = {
     tFreed.ui.screen == Bridge, tFreed.act == None, contains(tFreed.ui.message, "does nothing"),
     (keys(ui(Bridge), v, ["t"])).ui.screen == Bridge, (keys(ui(Bridge), v, ["t"])).ui.watch == 1,
     (keys(ui(Log), v, ["L"])).ui.chart.logFilter == "chats",
-    (keys(ui(Bridge), v, ["L"])).ui.screen == Log, (keys(ui(Bridge), v, ["L"])).ui.chart.logFilter == "chats",
+    (keys(ui(Bridge), v, ["L"])).ui.screen == Bridge, contains((keys(ui(Bridge), v, ["L"])).ui.message, "no landing"),
     length(talk) == 3,
     (match talk { e0 :: a :: b :: _ => e0.side == "earth" && a.side == "captain" && a.text == "What did the light say?" && b.side == "earth" && b.who == "Earth", _ => false }),
     contains(f, "What did the light say?"), contains(f, "Earth heard the course."), contains(f, "Earth answers"),
@@ -1142,6 +1160,76 @@ pure func checkChatUiIntegration() -> bool = {
 }
 test "chatUiIntegration (W3.1/W3.2/W3.6): Crew call panel, Log > Chats Earth thread, advisor face card, 48-160 cols & Tern TSP" { checkChatUiIntegration() }
 
+pure func checkLandingAndTechUi() -> bool = {
+  let wt = { id: "standard", label: "Standard", mult: 1.5, meffKg: 300000.0, netWeightN: 1500000.0, socketDepthM: 2.0, heldWindMs: 18.0 }
+  let lc = {
+    world: "alpha-cen-b", worldName: "Alpha Centauri", site: 0, siteKind: "heartland", stayDays: 1.0,
+    weightOptions: [wt], selectedWeight: wt, crushSubject: "canopy", crushHeightM: 20.0, crushRadiusM: 14.0, crushAreaHa: 0.06,
+    waterDraftM: 0.0, onWater: false, deorbitMassKg: 42.0, climbMassKg: 48.0, roundTripMassKg: 90.0,
+    ladderSteps: 23, descentTimeS: 5760.0, stayTimeS: 86400.0, climbTimeS: 2880.0, floatAltitudeM: 35000.0,
+    floatModelNote: "buoyant scale height", visibilitySummary: "seen in optical", heatSummary: "cool",
+    cdCaveat: "C_d = 2", refusal: None
+  }
+  let base = baseView()
+  let landActs = [
+    { key: "land.2", kind: "land", label: "Land Standard", target: "alpha-cen-b", choice: "standard", cost: cost(0.1, 0.1, 42.0, 0.0), reasons: ["ladder"] },
+    { key: "alt.400", kind: "altitude", label: "Drop to 400 km orbit", target: "alpha-cen-b", choice: "orbit400", cost: cost(0.01, 0.01, 5.0, 0.0), reasons: ["hohmann"] },
+    { key: "u.shield", kind: "build", label: "Build shield", target: "ship", choice: "shield", cost: cost(0.0, 0.0, 500.0, 0.0), reasons: ["from Earth beam"] }
+  ]
+  let tf = techFixture()
+  let techReady = { tf |
+    items: [
+      { id: "shield", name: "dust shield", section: "can_build", source: "earth", sourceGlyph: "☉",
+        effectNow: "", effectNext: "cuts dust wear", massKg: 500.0, readyYear: Some(12.0),
+        bitsShare: 1.0, bitsTotal: 1.0e12, toFinishAtRestYears: None, toFinishOnLegYears: None,
+        catchText: "500 kg free mass", sharedGapNote: "", reachable: true, buildKey: "u.shield" }
+    ]
+  }
+  let v = { base | ship: { base.ship | at: "alpha-cen-b", atName: "Alpha Centauri", canLand: true, landingCard: Some(lc) }, actions: base.actions ++ landActs, tech: techReady }
+  -- Key checks: l stays Log, b stays Bridge, L on Log cycles filter, L on Bridge opens Landing on Orbit.
+  let openL = onKey(ui(Bridge), v, Input(Character("L")))
+  let closeL = onKey(openL.ui, v, Input(Character("L")))
+  let logFilter = onKey(ui(Log), v, Input(Character("L")))
+  let stayLog = onKey(ui(Bridge), v, Input(Character("l")))
+  let stayBridge = onKey(ui(Orbit), v, Input(Character("b")))
+  -- Writing guard: neither L nor B steals keys when a text field is open.
+  let writingUi = (onKey(ui(Bridge), v, Input(Character("n")))).ui
+  let writeL = onKey(writingUi, v, Input(Character("L")))
+  let writeB = onTechUiKey(writingUi, v, initialTechUi(), Input(Character("B")))
+  -- Tech & Beams overlay: B opens, u triggers build key u.shield, B/Esc closes, q falls through.
+  let openB = onTechUiKey(ui(Bridge), v, initialTechUi(), Input(Character("B")))
+  let techUiOpen = match openB { Some((t, None)) => t, _ => initialTechUi() }
+  let buildB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("u")))
+  let closeB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Cancel))
+  let quitB = onTechUiKey(ui(Bridge), v, techUiOpen, Input(Character("q")))
+  -- Text frame widths 48-160 cols for both Tech overlay and Landing card.
+  let textOk = allOf(flatMap(\w. {
+    let techTxt = frameText(renderWithOverlays(defaultProfile(), uiView(ui(Bridge)), v, initialChatUi(), techUiOpen, w, 0))
+    let orbTxt = frameText(render(defaultProfile(), uiView(openL.ui), v, w, 0))
+    [widthsOk(techTxt, w), widthsOk(orbTxt, w), contains(techTxt, "Tech & Beams"), contains(techTxt, "dust shield"), contains(orbTxt, "LANDING")]
+  }, [48, 60, 80, 100, 160]))
+  -- Tern TSP output checks: clickable buttons & modal cards.
+  let x = { build: "test", picture: None, wait: "", cols: 120, portraits: [], slide: 0 }
+  let ternOrb = encode(ja(pageKidsWithOverlays(defaultProfile(), uiView(openL.ui), v, x, initialChatUi(), initialTechUi())))
+  let ternTech = encode(ja(pageKidsWithOverlays(defaultProfile(), uiView(ui(Bridge)), v, x, initialChatUi(), techUiOpen)))
+  allOf([
+    openL.ui.screen == Orbit, openL.ui.lens == "land.2", openL.act == None,
+    closeL.ui.lens == "", closeL.act == None,
+    logFilter.ui.screen == Log, logFilter.ui.chart.logFilter == "chats",
+    stayLog.ui.screen == Log, stayBridge.ui.screen == Bridge,
+    writeL.ui.field != None, writeL.ui.lens == "",
+    (match writeB { None => true, _ => false }),
+    techUiOpen.open,
+    (match buildB { Some((_, Some(k))) => k == "u.shield", _ => false }),
+    (match closeB { Some((t, None)) => not t.open, _ => false }),
+    (match quitB { None => true, _ => false }),
+    textOk,
+    contains(ternOrb, "landing=open"), contains(ternOrb, "\"id\":\"lnd\""), contains(ternOrb, "landing_pick=land.2"),
+    contains(ternTech, "tech=toggle"), contains(ternTech, "tech=close"), contains(ternTech, "tech_build=u.shield"), contains(ternTech, "\"id\":\"tech\"")
+  ])
+}
+test "landingAndTechUi (W6): L Landing card & B Tech overlay, writing guard, l/b preserved, 48-160 cols & Tern TSP" { checkLandingAndTechUi() }
+
 export pure func screensVm(n: int) -> string =
-  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkZeroLifeGlyph() && checkSixScreens() && checkFindsLastRowDetail() && checkChatUiIntegration()
+  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkZeroLifeGlyph() && checkSixScreens() && checkFindsLastRowDetail() && checkChatUiIntegration() && checkLandingAndTechUi()
   then "screens-ok" else "screens-BAD"

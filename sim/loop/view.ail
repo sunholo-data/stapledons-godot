@@ -8,7 +8,10 @@ module stapledons/sim/loop/view
 
 import stapledons/sim/loop/types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, StopView, SweepView, LookView, VoyageView, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
-  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, CoverageView, WatchView, FoundHoleView, HuntView, WatchOptView)
+  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, CoverageView, WatchView, FoundHoleView, HuntView, WatchOptView, LandingCardView, WeightOptionView, BeamView, TechItemView, TechView)
+import stapledons/sim/loop/tech (dopplerFor, observeTech)
+import stapledons/sim/earth_link (LinkLeg)
+import pkg/sunholo/relativity/optics (Vec3 as OptVec3)
 import stapledons/sim/loop/hunt (Hunt, FoundHole, Watch, distanceRangeLy, forecastFor, forecastRadiiLy, watchPresets, watchDepthLy, massBand, baselineAt, densityLowPc3, densityHighPc3, candidatesOf)
 import stapledons/sim/loop/actions (watchActions, watchLeft)
 import stapledons/sim/loop/hole (holeName, holeId, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
@@ -17,7 +20,7 @@ import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare,
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, LensLook, SweepDone, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
-import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere, worldNameIn, signalsOf)
+import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere, worldNameIn, signalsOf, canLandHere, landingCardViewOf)
 import stapledons/sim/evidence (WorldBelief)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/map as M
@@ -32,7 +35,7 @@ import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (map, enumerate, filter, flatMap, length, foldl, range)
-import std/math (sqrt, cos, sin, PI, pow, intToFloat)
+import std/math (sqrt, cos, sin, PI, pow, intToFloat, round, floatToInt)
 import std/string (endsWith)
 import std/option (Option, Some, None)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
@@ -72,7 +75,12 @@ pure func shipOf(s: GameState) -> ShipView = {
   radiatorK: radiatorKNow(s),
   hotRadiatorsAt: s.hotRadiatorsAt,
   baskKgPerYear: match s.phase { InFlight(_) => 0.0, _ => match baskHere(s) { Some((_, b)) => b.kgPerYear, None => 0.0 } },
-  baskedKg: s.baskedKg
+  baskedKg: s.baskedKg,
+  altitude: s.altitude,
+  meffKg: s.meffKg,
+  onWater: s.contact.onWater,
+  canLand: canLandHere(s),
+  landingCard: landingCardViewOf(s)
 }
 
 pure func needsOf(s: GameState) -> NeedsView {
@@ -266,7 +274,25 @@ pure func observeWith(s: GameState, fs: [FindView]) -> View = {
   hole: holeOf(s),
   finds: fs,
   voyage: Some(voyageOf(s, length(fs))),
-  hunt: huntOf(s)
+  hunt: huntOf(s),
+  tech: techOf(s)
+}
+
+pure func toOptVecV(p: Vec3) -> OptVec3 = { x: p.x, y: p.y, z: p.z }
+
+pure func techOf(s: GameState) -> TechView = {
+  let leg: Option[LinkLeg] = match s.phase {
+    InFlight(f) => Some({ planId: f.leg.index, from: toOptVecV(f.leg.from), port: toOptVecV(f.leg.option.pos), t0: f.leg.t0, legT: f.leg.profile.cost.earthYears, flying: true }),
+    _ => None
+  };
+  let gamma = match s.phase { InFlight(f) => f.leg.profile.cruiseGamma, _ => 1.0 };
+  let heading = match s.phase { InFlight(f) => Some(f.leg.heading), _ => None };
+  let approaching = match heading { Some(h) => (h.x * s.pos.x + h.y * s.pos.y + h.z * s.pos.z) < 0.0, None => false };
+  let d = if gamma <= 1.0 then 1.0 else dopplerFor(gamma, approaching);
+  let bask = match s.phase { InFlight(_) => 0.0, _ => match baskHere(s) { Some((_, b)) => b.kgPerYear, None => 0.0 } };
+  let minds = floatToInt(round((galaxyOf(s.knowledge)).mindsExpected));
+  let note = foldl(\acc e. if e.kind == "beam" || e.kind == "tech" then e.title else acc, "", recentEvents(s));
+  observeTech(s.tech, s.link, s.t, s.pos, leg, d, s.lessons, s.ledger.waterReserve, s.ledger.gardenYield, s.ledger.freeMassKg, bask, minds, note)
 }
 
 -- ------------------------------------------------------------------ every find (loop-real-chart M5)
@@ -606,12 +632,29 @@ pure func clocksJ(c: Clocks) -> Json =
     kv("earth_clock_years", jnum(c.earthClockYears)), kv("earth_years_left", jnum(c.earthYearsLeft)), kv("newest_light_years", jnum(c.newestLightYears)),
     kv("newest_light_age_years", jnum(c.newestLightAgeYears))])
 
+pure func weightOptJ(o: WeightOptionView) -> Json =
+  jo([kv("id", js(o.id)), kv("label", js(o.label)), kv("mult", jnum(o.mult)), kv("meff_kg", jnum(o.meffKg)),
+    kv("net_weight_n", jnum(o.netWeightN)), kv("socket_depth_m", jnum(o.socketDepthM)), kv("held_wind_ms", jnum(o.heldWindMs))])
+
+pure func landingCardJ(c: LandingCardView) -> Json =
+  jo([kv("world", js(c.world)), kv("world_name", js(c.worldName)), kv("site", jint(c.site)), kv("site_kind", js(c.siteKind)),
+    kv("stay_days", jnum(c.stayDays)), kv("weight_options", ja(map(weightOptJ, c.weightOptions))), kv("selected_weight", weightOptJ(c.selectedWeight)),
+    kv("crush_subject", js(c.crushSubject)), kv("crush_height_m", jnum(c.crushHeightM)), kv("crush_radius_m", jnum(c.crushRadiusM)),
+    kv("crush_area_ha", jnum(c.crushAreaHa)), kv("water_draft_m", jnum(c.waterDraftM)), kv("on_water", jb(c.onWater)),
+    kv("deorbit_mass_kg", jnum(c.deorbitMassKg)), kv("climb_mass_kg", jnum(c.climbMassKg)), kv("round_trip_mass_kg", jnum(c.roundTripMassKg)),
+    kv("ladder_steps", jint(c.ladderSteps)), kv("descent_time_s", jnum(c.descentTimeS)), kv("stay_time_s", jnum(c.stayTimeS)),
+    kv("climb_time_s", jnum(c.climbTimeS)), kv("float_altitude_m", jnum(c.floatAltitudeM)), kv("float_model_note", js(c.floatModelNote)),
+    kv("visibility_summary", js(c.visibilitySummary)), kv("heat_summary", js(c.heatSummary)), kv("cd_caveat", js(c.cdCaveat)),
+    kv("refusal", match c.refusal { Some(r) => js(r), None => jn() })])
+
 pure func shipJ(v: ShipView) -> Json =
   jo([kv("at", js(v.at)), kv("at_name", js(v.atName)), kv("x", jnum(v.x)), kv("y", jnum(v.y)), kv("z", jnum(v.z)),
     kv("distance_from_sol_ly", jnum(v.distanceFromSolLy)), kv("free_mass_kg", jnum(v.freeMassKg)), kv("start_mass_kg", jnum(v.startMassKg)),
     kv("water", jnum(v.water)), kv("garden", jnum(v.garden)), kv("cohesion", jnum(v.cohesion)), kv("archive_trust", jnum(v.archiveTrust)),
     kv("signal_intel", jnum(v.signalIntel)), kv("calibration", jnum(v.calibration)), kv("legs_flown", jint(v.legsFlown)),
-    kv("radiator_k", jnum(v.radiatorK)), kv("hot_radiators_at", optF(v.hotRadiatorsAt)), kv("bask_kg_per_year", jnum(v.baskKgPerYear)), kv("basked_kg", jnum(v.baskedKg))])
+    kv("radiator_k", jnum(v.radiatorK)), kv("hot_radiators_at", optF(v.hotRadiatorsAt)), kv("bask_kg_per_year", jnum(v.baskKgPerYear)), kv("basked_kg", jnum(v.baskedKg)),
+    kv("altitude", js(v.altitude)), kv("meff_kg", jnum(v.meffKg)), kv("on_water", jb(v.onWater)), kv("can_land", jb(v.canLand)),
+    kv("landing_card", match v.landingCard { Some(c) => landingCardJ(c), None => jn() })])
 
 pure func needsJ(n: NeedsView) -> Json =
   jo([kv("ranked", ja(map(\r. jo([kv("id", js(r.id)), kv("tightness", jnum(r.tightness)), kv("kind", js(r.kind))]), n.ranked))),
@@ -638,7 +681,31 @@ export pure func viewJson(v: View) -> Json =
     (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }) ++
     (if length(v.finds) == 0 then [] else [kv("finds", ja(map(findJ, v.finds)))]) ++
     (match v.voyage { Some(vg) => [kv("voyage", voyageJ(vg))], None => [] }) ++
-    (match v.hunt { Some(h) => [kv("hunt", huntJ(h))], None => [] }))
+    (match v.hunt { Some(h) => [kv("hunt", huntJ(h))], None => [] }) ++
+    [kv("tech", techJ(v.tech))])
+
+pure func optStrJ(o: Option[string]) -> Json = match o { Some(s) => js(s), None => jn() }
+
+pure func beamJ(b: BeamView) -> Json =
+  jo([kv("sender", js(b.sender)), kv("sender_glyph", js(b.senderGlyph)), kv("in_beam", jb(b.inBeam)),
+    kv("reason", js(b.reason)), kv("doppler", jnum(b.doppler)), kv("newest_light_year", jnum(b.newestLightYear)),
+    kv("photons_per_s", jnum(b.photonsPerS)), kv("distance_ly", jnum(b.distanceLy)), kv("window_years", jnum(b.windowYears)),
+    kv("last_beam_year", optF(b.lastBeamYear)), kv("last_word_arrived_year", optF(b.lastWordArrivedYear)),
+    kv("news", optStrJ(b.news)), kv("news_year", optF(b.newsYear))])
+
+pure func techItemJ(it: TechItemView) -> Json =
+  jo([kv("id", js(it.id)), kv("name", js(it.name)), kv("section", js(it.section)), kv("source", js(it.source)),
+    kv("source_glyph", js(it.sourceGlyph)), kv("effect_now", js(it.effectNow)), kv("effect_next", js(it.effectNext)),
+    kv("mass_kg", jnum(it.massKg)), kv("ready_year", optF(it.readyYear)), kv("bits_share", jnum(it.bitsShare)),
+    kv("bits_total", jnum(it.bitsTotal)), kv("to_finish_at_rest_years", optF(it.toFinishAtRestYears)),
+    kv("to_finish_on_leg_years", optF(it.toFinishOnLegYears)), kv("catch_text", js(it.catchText)),
+    kv("shared_gap_note", js(it.sharedGapNote)), kv("reachable", jb(it.reachable)), kv("build_key", js(it.buildKey))])
+
+pure func techJ(tv: TechView) -> Json =
+  jo([kv("beams", ja(map(beamJ, tv.beams))), kv("items", ja(map(techItemJ, tv.items))),
+    kv("not_in_tree", strs(tv.notInTree)), kv("not_in_tree_reason", js(tv.notInTreeReason)),
+    kv("free_mass_kg", jnum(tv.freeMassKg)), kv("minds_believed", jint(tv.mindsBelieved)),
+    kv("beam_event_note", js(tv.beamEventNote))])
 
 pure func findJ(f: FindView) -> Json =
   jo([kv("world", js(f.world)), kv("host", js(f.host)), kv("name", js(f.name)), kv("kind", js(f.kind)), kv("sure", js(f.sure)), kv("host_class", js(f.hostClass)),

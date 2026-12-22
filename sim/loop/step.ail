@@ -17,9 +17,9 @@ module stapledons/sim/loop/step
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView, VoiceAsk, VoiceField, VoiceReply, SpokenView)
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, spokenTitle, askDigest)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
-  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
+  loopParams, startMassKg, origin, phaseName, isOver, endTau, captainAgeAt, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLifeWith, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli, successorLine)
-import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey, meffPhase, checkMeffChange)
+import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey, meffPhase, checkMeffChange, siteInfoHere)
 import stapledons/sim/loop/landing (
   defaultMeffKg, defaultAltitude, validateAltitudeAt,
   emptyContactState, ContactRecord, ActEvidence, AtmoParams, LandingCard,
@@ -44,7 +44,12 @@ import stapledons/sim/loop/lens (lensIntegrationYears, darkLensRate, lensSettleY
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
-import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
+import stapledons/sim/loop/tech (
+  TechState, defaultTechState, recordEarthContact, announceEarthProgramme, ensureUpheavalsThrough,
+  applyEarthFate, earthOutReasonAt, advanceBeamDelivery, buildTech, isBuildTechKey, idFromBuildKey, techSpecById
+)
+import stapledons/sim/earth_link (emptyLink, sendPlan, Message, Link, LinkLeg, inBeam as elInBeam)
+import pkg/sunholo/relativity/optics (Vec3 as OptVec3)
 import stapledons/sim/earth_feed (feedAt, frameOf)
 import stapledons/sim/strategy_decisions (BurnProfile, StrategyLedger, Dilemma, DilemmaOption, DilemmaEffect, GenerationalCrisis,
   defaultLedger, commitBurnProfile, applyDilemmaChoice, checkMidVoyageCrisis, stopoverDilemma, burnProfilePhi)
@@ -108,8 +113,87 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   meffKg: defaultMeffKg(),
   altitude: defaultAltitude(),
   contact: emptyContactState(),
+  tech: defaultTechState(seed),
   truth: newTruthIn(seed, setup, cat)
 }
+
+pure func toOptVec(p: Vec3) -> OptVec3 = { x: p.x, y: p.y, z: p.z }
+
+pure func techLinkLeg(planId: int, from: Vec3, port: Vec3, t0: float, legT: float, flying: bool) -> LinkLeg =
+  { planId: planId, from: toOptVec(from), port: toOptVec(port), t0: t0, legT: legT, flying: flying }
+
+pure func maybeAnnounceTech(ts: TechState, link: Link, atId: string, t1: float, te1: float) -> TechState =
+  if ts.programmeAnnounced then ts
+  else if atId == "Sol" then announceEarthProgramme(ts, t1)
+  else {
+    let firstHeard = foldl(\acc m. if m.heardT <= te1 then (match acc { Some(x) => if m.heardT < x then Some(m.heardT) else acc, None => Some(m.heardT) }) else acc, None, link.messages);
+    match firstHeard {
+      Some(ht) => announceEarthProgramme(ts, ht),
+      None => ts
+    }
+  }
+
+pure func syncTechInit(s: GameState) -> GameState = {
+  let sol = origin();
+  let te1 = seenAt(s.t, s.pos, sol);
+  let ts1 = ensureUpheavalsThrough(maybeAnnounceTech(s.tech, s.link, s.at, s.t, te1), te1);
+  let geomInBeam = elInBeam(s.link, s.t, toOptVec(s.pos), None);
+  let outReason = earthOutReasonAt(s.link, ts1, s.t, s.pos, None);
+  let res = advanceBeamDelivery(ts1, te1, te1, norm(s.pos), geomInBeam, outReason, s.tau, s.t, captainAgeAt(s, s.tau));
+  { s | tech: res.state }
+}
+
+pure func syncTech(before: GameState, after: GameState, evs: [Event]) -> (GameState, [Event]) = {
+  let ended = match after.phase { Over(_) => true, _ => false };
+  if not ended && after.t <= before.t && norm(sub(after.pos, before.pos)) < 0.000001 then (after, evs)
+  else {
+    let leg = match after.phase {
+      InFlight(f) => Some(techLinkLeg(f.leg.index, f.leg.from, f.leg.option.pos, f.leg.t0, f.leg.profile.cost.earthYears, true)),
+      _ => None
+    };
+    let fateOpt = match after.phase { Over(e) => (match e.fate { Some(f) => Some(f.fate), None => None }), _ => None };
+    let sol = origin();
+    let te0 = seenAt(before.t, before.pos, sol);
+    let te1 = seenAt(after.t, after.pos, sol);
+    let ts1 = ensureUpheavalsThrough(maybeAnnounceTech(after.tech, after.link, after.at, after.t, te1), te1);
+    let ts2 = match (fateOpt, ts1.earthEndedAt) {
+      (Some(f), None) => applyEarthFate(ts1, after.setup.earthClockYears, f),
+      _ => ts1
+    };
+    let dAvg = 0.5 * (norm(before.pos) + norm(after.pos));
+    let geomInBeam = elInBeam(after.link, after.t, toOptVec(after.pos), leg);
+    let outReason = earthOutReasonAt(after.link, ts2, after.t, after.pos, leg);
+    let res = advanceBeamDelivery(ts2, te0, te1, dAvg, geomInBeam, outReason, after.tau, after.t, captainAgeAt(after, after.tau));
+    ({ after | tech: res.state }, foldl(\acc e. beforeFirst(acc, ["ending"], e), evs, res.events))
+  }
+}
+
+pure func buildTechAction(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] = {
+  let id = idFromBuildKey(a.key);
+  let te = seenAt(s.t, s.pos, origin());
+  match buildTech(s.tech, id, s.lessons, s.ledger.waterReserve, s.ledger.gardenYield, s.ledger.freeMassKg, s.tau, s.t, captainAgeAt(s, s.tau), te) {
+    Err(reason) => Err({ key: a.key, reason: reason }),
+    Ok(r) => {
+      let s1 = refreshOptions({ s | tech: r.state, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - r.spentKg, waterReserve: r.waterAfter, gardenYield: r.gardenAfter } });
+      Ok((s1, r.events))
+    }
+  }
+}
+
+pure func buildTechRefusal(s: GameState, key: string) -> Option[string] =
+  if not isBuildTechKey(key) then None
+  else {
+    let id = idFromBuildKey(key);
+    match (techSpecById(id), find(\it. it.id == id, s.tech.programme)) {
+      (Some(sp), None) => Some("${sp.name} has not been received from Earth's beam yet"),
+      (Some(sp), Some(it)) =>
+        if not it.received then Some("${sp.name} is still arriving on Earth's beam")
+        else if it.built then Some("${sp.name} is already built")
+        else if s.ledger.freeMassKg < sp.buildKg then Some("needs ${formatFixed(sp.buildKg, 0)} kg free mass to build ${sp.name}")
+        else Some("${sp.name} cannot be built now"),
+      _ => None
+    }
+  }
 
 -- The opening. At Sol (setup opening "sol", the start before §1.7): Earth year 0, the captain at
 -- core defaultParams' startAge, the free mass core.availableKgStart, and the first look at the sky
@@ -122,7 +206,7 @@ export pure func newGame(seed: int, setup: Setup) -> GameState = newGameIn(seed,
 export pure func newGameIn(seed: int, setup0: Setup, cat: Catalogue) -> GameState = {
   let setup = { setup0 | stars: cat.id };
   if setup.opening == "hole" then holeOpening(seed, setup, cat) else {
-    let s0 = baseState(seed, setup, cat);
+    let s0 = syncTechInit(baseState(seed, setup, cat));
     let start = eventNow(s0, "start", "The ship waits at Sol", "Earth's clock is running. The captain chooses where to go.");
     let (s1, evs) = lookAround(s0, stopLookS(), stopLookS(), true);
     logEvents(s1, (start :: catalogueEvents(s0)) ++ evs)
@@ -150,7 +234,7 @@ pure func holeOpening(seed: int, setup: Setup, cat: Catalogue) -> GameState {
   let emerge = eventNow(s0, "start", "Emergence", "The ship tumbles out of the ergosphere of a spinning black hole, ${lyWords(d)} from the Sun. Nobody aboard remembers how it got there; the Archive is confused.");
   let records = eventNow(s0, "hole", "The ship's records", "A dark mass of ${formatFixed(holeMassSun(), 0)} suns closing on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: it passes the Sun when Earth's clock reads ${groupedYears(n)}. Astern the sky is lensed, a dark disc inside a ring of bent starlight.");
   let thrown = eventNow(s0, "hole", "Thrown clear", "The ergosphere flings the ship out, towards Earth. The drive spends nothing: the hole's own spin pays.");
-  let s1 = { s0 | tau: trip.tauTotal, t: trip.trip.galaxyTime, pos: origin(), at: "Sol", atName: "Sol", lastNewsFrame: frameOf(trip.trip.galaxyTime) };
+  let s1 = syncTechInit({ s0 | tau: trip.tauTotal, t: trip.trip.galaxyTime, pos: origin(), at: "Sol", atName: "Sol", lastNewsFrame: frameOf(trip.trip.galaxyTime), tech: recordEarthContact(s0.tech, 0, trip.trip.galaxyTime, "arrival") });
   let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact ${if startsWith(setup.setupId, "hole-") then "years" else yearsAgoWords(s1.t)} ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
   let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${groupedYears(n - s1.t)} years.");
   let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
@@ -717,8 +801,9 @@ pure func commitPlan(s: GameState, sel: PlanSel) -> Result[(GameState, [Event]),
         shipYears: bp.cost.shipYears, earthYears: bp.cost.earthYears, massKg: bp.cost.massKg,
         departShipYears: s.tau, departEarthYears: s.t, arrived: false
       };
+      let tech2 = recordEarthContact(s.tech, idx, heard, "plan");
       let f = { leg: leg, done: 0.0, pending: None, crisisRaised: false, testDone: s.testDone };
-      let s1 = { s | ledger: l2, legCount: idx, link: link2, pendingReply: Some(heard), legs: s.legs ++ [lv], at: "", atName: "", phase: InFlight(f) };
+      let s1 = { s | ledger: l2, legCount: idx, link: link2, tech: tech2, pendingReply: Some(heard), legs: s.legs ++ [lv], at: "", atName: "", phase: InFlight(f) };
       let ce = eventNow(s, "commit", "Committed: ${bp.label} to ${o.name}", "The course is sent home. Nothing undoes it.");
       let (s2, evs) = continueFlight(s1, f);
       Ok((s2, [ce] ++ evs))
@@ -1183,15 +1268,21 @@ pure func stopSweep(s: GameState, d: Dilemma) -> (GameState, [Event]) = {
 pure func thousandsWords(x: float) -> string = formatFixed(x, 0)
 
 pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
-  if a.kind == "plan" then match findPlan(s, a.key) {
-    None => Err({ key: a.key, reason: "no plan with key ${a.key}" }),
-    Some(sel) => Ok(({ s | phase: Planned(sel) }, [eventNow(s, "plan", "Plan: ${sel.profile.label} to ${sel.option.name}", "Not yet committed.")]))
-  }
+  if a.kind == "plan" then
+    if s.altitude == "ground" || s.altitude == "float"
+    then Err({ key: a.key, reason: "cannot plan an interstellar burn from ${s.altitude}: lift off to orbit first" })
+    else match findPlan(s, a.key) {
+      None => Err({ key: a.key, reason: "no plan with key ${a.key}" }),
+      Some(sel) => Ok(({ s | phase: Planned(sel) }, [eventNow(s, "plan", "Plan: ${sel.profile.label} to ${sel.option.name}", "Not yet committed.")]))
+    }
   else if a.kind == "cancel" then Ok(({ s | phase: Docked }, [eventNow(s, "plan", "Plan cancelled", "The chart is open again.")]))
-  else if a.kind == "commit" then match s.phase {
-    Planned(sel) => commitPlan(s, sel),
-    _ => Err({ key: a.key, reason: "nothing planned to commit" })
-  }
+  else if a.kind == "commit" then
+    if s.altitude == "ground" || s.altitude == "float"
+    then Err({ key: a.key, reason: "cannot commit an interstellar burn from ${s.altitude}: lift off to orbit first" })
+    else match s.phase {
+      Planned(sel) => commitPlan(s, sel),
+      _ => Err({ key: a.key, reason: "nothing planned to commit" })
+    }
   else if a.kind == "choose" then match s.phase {
     InFlight(f) => match f.pending {
       Some(d) => answer(s, f, d, a),
@@ -1213,7 +1304,33 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "ask" then Ok((s, []))
   else if a.kind == "chart" then chartStep(s, a.target)
   else if a.kind == "holewatch" then Ok(match watchPresetOf(a.key) { Some(pr) => watchRun(s, pr, a.label, false), None => (s, []) })
+  else if a.kind == "altitude" then altitudeActionStep(s, a)
+  else if a.kind == "land" then landActionStep(s, a)
+  else if a.kind == "signal" then signalAtRest(s, a.choice, 1.0, 0.0, "")
+  else if a.kind == "lift" then liftActionStep(s, a)
+  else if a.kind == "build" then buildTechAction(s, a)
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
+
+pure func altitudeActionStep(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
+  match siteInfoHere(s) {
+    None => Err({ key: a.key, reason: "no landing site here" }),
+    Some(si) => stepAltitude(s, a.choice, si.atmo)
+  }
+
+pure func landActionStep(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
+  match siteInfoHere(s) {
+    None => Err({ key: a.key, reason: "no landing site here" }),
+    Some(si) => {
+      let mult = if a.key == "land.1" then 1.2 else if a.key == "land.3" then 2.0 else 1.5;
+      landAt(s, si.atmo, si.site, si.siteKind, mult, 1.0, si.crushSubject, si.crushHeightM, si.onWater)
+    }
+  }
+
+pure func liftActionStep(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
+  match siteInfoHere(s) {
+    None => Err({ key: a.key, reason: "no landing site here" }),
+    Some(si) => liftOffFrom(s, si.atmo, a.choice)
+  }
 
 -- loop-real-chart M5: a find goes on the chart. No clock moves and nothing is
 -- spent; the chart is priced again with it among the destinations (actions.refreshOptions), the
@@ -1263,18 +1380,22 @@ pure func studyRefusalHere(s: GameState) -> string =
 
 pure func refusalFor(s: GameState, key: string) -> Refusal =
   if isOver(s) then { key: key, reason: "the run has ended" }
-  else if any(\ky. match ky { (k, _) => k == key }, studySpans()) then { key: key, reason: studyRefusal(s) }
-  else match find(\ab. match ab { (a, _) => a.key == key }, allPlanActions(s)) {
-    Some((a, false)) =>
-      if a.cost.massKg > s.ledger.freeMassKg
-      then { key: key, reason: "unaffordable: the leg needs ${show(a.cost.massKg)} kg of mass and ${show(s.ledger.freeMassKg)} kg is free" }
-      else { key: key, reason: "unaffordable: the drive cannot hold this cruise against the medium" },
-    _ => { key: key, reason: "no action with key \"${key}\" while ${phaseName(s.phase)}" }
+  else match buildTechRefusal(s, key) {
+    Some(reason) => { key: key, reason: reason },
+    None =>
+      if any(\ky. match ky { (k, _) => k == key }, studySpans()) then { key: key, reason: studyRefusal(s) }
+      else match find(\ab. match ab { (a, _) => a.key == key }, allPlanActions(s)) {
+        Some((a, false)) =>
+          if a.cost.massKg > s.ledger.freeMassKg
+          then { key: key, reason: "unaffordable: the leg needs ${show(a.cost.massKg)} kg of mass and ${show(s.ledger.freeMassKg)} kg is free" }
+          else { key: key, reason: "unaffordable: the drive cannot hold this cruise against the medium" },
+        _ => { key: key, reason: "no action with key \"${key}\" while ${phaseName(s.phase)}" }
+      }
   }
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens" || kind == "deepsurvey" || kind == "holewatch"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens" || kind == "deepsurvey" || kind == "holewatch" || kind == "altitude" || kind == "land" || kind == "lift"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);
@@ -1384,10 +1505,11 @@ export pure func stepVoice(s: GameState, key: string, question: Option[string], 
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),
       Ok((s2c, evs0)) => {
-        let (s2, hevs) = heeded(s, key, s2c);
+        let (s2h, hevs) = heeded(s, key, s2c);
         let ask = voiceFor(s, key, question);
         let sp = match ask { Some(q) => Some(heard(q, reply, secretsOf(s))), None => None };
-        let evs = hevs ++ (match (ask, sp) { (Some(q), Some(h)) => withVoice(evs0, voiceEvents(s, q, h)), _ => evs0 });
+        let evs1 = hevs ++ (match (ask, sp) { (Some(q), Some(h)) => withVoice(evs0, voiceEvents(s, q, h)), _ => evs0 });
+        let (s2, evs) = syncTech(s, s2h, evs1);
         let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
         Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st, spoken: sp }, evs), evs))
       }

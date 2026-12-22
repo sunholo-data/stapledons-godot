@@ -39,6 +39,8 @@ import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, L
   logFilters, logFilterWord, chartOpen)
 import ./world_card (worldCardAt, worldCardNodes, voyageScreenNodes)
 import ./chat_screens (ChatUiState, initialChatUi, chatPortraitPaths, crewCallPanelNodes, chatsLogNodes, interjectCardNodes, interjectLogNodes)
+import ./landing_screens (isLandingCardKey, shouldShowAltitudeStrip, altitudeStripNodes, landingCardNodes)
+import ./tech_screens (TechUiState, initialTechUi, techPanelNodes, techReadyCount)
 import std/json (Json, JObject, JArray, JBool, JString, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
 import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
@@ -330,6 +332,28 @@ export pure func pageKidsWithChat(p: Profile, u: UiView, v: View, x: Extras, cui
   [headRow(v, x), tabsNode(v, screen)] ++ interjectCardNodes(cui, x.portraits) ++ screenKidsWithChat(p, u, v, x, screen, cui)
 }
 
+export pure func pageKidsWithOverlays(p: Profile, u: UiView, v: View, x: Extras, cui: ChatUiState, techUi: TechUiState) -> [Json] = {
+  let screen = shownScreen(u, v)
+  let readyN = techReadyCount(v.tech)
+  let techLbl = if readyN > 0 then "Tech & Beams (${show(readyN)} ready)" else "Tech & Beams"
+  let techBtn = node("tb.tech", "button", [
+    kv("text", js(techLbl)),
+    kv("keys", ja([js("B")])),
+    kv("variant", js(if techUi.open || readyN > 0 then "primary" else "secondary")),
+    kv("actions", jo([kv("click", js("tech=toggle"))]))
+  ], [])
+  let landBtn = if shouldShowAltitudeStrip(v.ship) then [node("tb.land", "button", [
+    kv("text", js(if v.ship.altitude == "ground" then "Lift / Signal" else "Landing")),
+    kv("keys", ja([js("L")])),
+    kv("variant", js(if v.ship.altitude == "ground" || v.ship.altitude == "float" then "primary" else "secondary")),
+    kv("actions", jo([kv("click", js("landing=open"))]))
+  ], [])] else []
+  let navRow = node("navtop", "row", [kv("wrap", jb(true)), kv("gap", js("sm")), kv("align", js("center"))],
+    [tabsNode(v, screen), node("navtop.sp", "spacer", [kv("grow", jint(1))], []), techBtn] ++ landBtn)
+  let body = if techUi.open then techPanelNodes(v, techUi) else screenKidsWithChat(p, u, v, x, screen, cui)
+  [headRow(v, x), navRow] ++ interjectCardNodes(cui, x.portraits) ++ body
+}
+
 pure func screenKidsWithChat(p: Profile, u: UiView, v: View, x: Extras, screen: ScreenId, cui: ChatUiState) -> [Json] = match screen {
   Bridge => bridgeKids(u, v, x),
   Orbit => orbitKids(p, u, v, x),
@@ -402,7 +426,7 @@ pure func toneOfShare(f: float) -> string = if f >= 0.66 then "success" else if 
 -- just heard, the hole), the clocks, the crew in one strip, the stocks and needs, the minds.
 pure func bridgeKids(u: UiView, v: View, x: Extras) -> [Json] =
   spokenNode(v, x) ++ decisionNode(v, x, "dec") ++ planNode(v) ++ surveyAlert(v) ++ strideNode(v) ++ (match v.cruise { Some(c) => [cruiseNode(v, c)], None => [] }) ++ holeNode(v) ++
-  [clockNode(v), crewStrip(v, x), shipNode(v), mindsNode(v)]
+  altitudeStripNodes(v.ship) ++ [clockNode(v), crewStrip(v, x), shipNode(v), mindsNode(v)]
 
 pure func clockNode(v: View) -> Json = {
   let c = v.clocks
@@ -573,11 +597,13 @@ pure func optionRow(id: string, i: int, o: OptionView) -> Json =
 -- the survey's options as buttons, every action here as a card with its costs, how to leave. In
 -- flight: the leg and what the ship is bound for.
 pure func orbitKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
-  let open = textSection("card", p, u, v, textW(x))
-  let cardK = if hasText(open) then [lensCardNode(u, open ++ textSection("counsel", p, u, v, textW(x)))] else []
+  let cardK = if isLandingCardKey(u.lens) && any(\a. a.key == u.lens, v.actions) then landingCardNodes(v, u.lens) else {
+    let open = textSection("card", p, u, v, textW(x))
+    if hasText(open) then [lensCardNode(u, open ++ textSection("counsel", p, u, v, textW(x)))] else []
+  }
   match v.cruise {
     Some(c) => cardK ++ [cruiseNode(v, c)] ++ heldNode(v) ++ lastArrival(v),
-    None => cardK ++ [orbitHead(v)] ++ arrivalNode(v, x) ++ worldCardNodes(worldCardAt(v, "", [], []), x.slide) ++ (if v.phase == "survey" then decisionNode(v, x, "dec") else []) ++ heldNode(v) ++ planNode(v) ++
+    None => cardK ++ [orbitHead(v)] ++ altitudeStripNodes(v.ship) ++ arrivalNode(v, x) ++ worldCardNodes(worldCardAt(v, "", [], []), x.slide) ++ (if v.phase == "survey" then decisionNode(v, x, "dec") else []) ++ heldNode(v) ++ planNode(v) ++
       lifeNode(v) ++ hereNode(v) ++ leaveNode(v)
   }
 }

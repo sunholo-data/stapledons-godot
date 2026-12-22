@@ -10,6 +10,8 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
 import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault)
+import ./landing_screens (isLandingCardKey, landingDefault, landingKeyOfChar)
+import ./tech_screens (TechUiState, toggleTech, closeTech, moveTechSel, techSelectedBuildKey)
 import ./advice (counselHere)
 import ./screens (ScreenId, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, NoteRec, TalkRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
@@ -176,14 +178,27 @@ pure func pickWatch(u: Ui, v: View) -> Outcome = {
   else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Orbit })
 }
 
+-- R3-LOOP-LANDING-CONTACT: L opens/toggles the Landing & Float Altitude card on Orbit (when not
+-- on Log, where L keeps cycling Log filters). Guarded by onWriting when a text box is open.
+pure func pickLanding(u: Ui, v: View) -> Outcome = {
+  let k = landingDefault(v)
+  if k == "" then say(u, "no landing or altitude action now: only docked at a visited world")
+  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Orbit })
+}
+
 -- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
 -- D-201: on a card with speeds, 1 2 3 switch speed, and f and s too (fast, slow), so a look's
 -- kernel key typed as a line (`3gf`, `Gs`: the step mode's offers) opens the card on that speed.
 pure func takeLens(u: Ui, v: View) -> Outcome =
-  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else if isWatchCardKey(u.lens) then "that watch is not open now" else "that lens look is not open now")
+  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else if isWatchCardKey(u.lens) then "that watch is not open now" else if isLandingCardKey(u.lens) then "that landing or altitude action is not open now" else "that lens look is not open now")
 
 pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "y" then takeLens(u, v)
+  else if isLandingCardKey(u.lens) && (k == "x" || k == "L") then say(dropLens(u), "landing card closed: nothing moved")
+  else if isLandingCardKey(u.lens) && landingKeyOfChar(v, k) != "" then {
+    let to = landingKeyOfChar(v, k)
+    if legalKey(v, to) then stay({ u | lens: to, message: "" }) else say(u, "that option is not open from ${v.ship.altitude}")
+  }
   else if isWatchCardKey(u.lens) && (k == "1" || k == "2" || k == "3") then
     (if legalKey(v, watchKeyOfDigit(k)) then stay({ u | lens: watchKeyOfDigit(k), message: "" }) else say(u, "that watch is not open now"))
   else if isWatchCardKey(u.lens) && k == "x" then say(dropLens(u), "watch dropped: nothing moved")
@@ -320,12 +335,12 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if k == "C" then toggleCounsel(u, v)
   else if k == "v" && legalKey(v, k) then startAsk(u)
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey" || startsWith(k, "alt.") || startsWith(k, "land.") || startsWith(k, "lift.") || startsWith(k, "sig.") || startsWith(k, "u."))
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else if isQueryKey(k) then onQueryKey(u, v, k)
   else if k == "V" && voyageOn(v) then withQuery(u, { u.chart | lens: if u.screen == Chart && u.chart.lens == "voyage" then "chart" else "voyage" })
-  else if k == "L" then stay({ u | screen: Log, chart: { u.chart | logFilter: if u.screen == Log then nextLogFilter(u.chart.logFilter) else "chats" }, digits: "", message: "" })
+  else if k == "L" then (if u.screen == Log then stay({ u | chart: { u.chart | logFilter: nextLogFilter(u.chart.logFilter) }, digits: "", message: "" }) else pickLanding(u, v))
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
@@ -415,7 +430,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
 export pure func movesTime(kind: string) -> bool =
-  kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
+  kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end" || kind == "altitude" || kind == "land" || kind == "lift"
 
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
   let timeMoves = movesTime(kind)
@@ -476,7 +491,7 @@ export pure func lineEvents(line: string, writing: bool) -> [KeyEvent] =
     "tab" => [Input(FocusNext)],
     "esc" => [Input(Cancel)],
     "enter" => [Input(Accept)],
-    t => charEvents(chars(t))
+    t => if startsWith(t, "alt.") || startsWith(t, "land.") || startsWith(t, "lift.") || startsWith(t, "sig.") || startsWith(t, "u.") then [Input(Character(t))] else charEvents(chars(t))
   }
 
 pure func charEvents(cs: [string]) -> [KeyEvent] = match cs {
@@ -581,4 +596,39 @@ export pure func onChatUiKey(
       Err(_) => Some(startCompose(cui))
     } else None,
     _ => None
+  }
+
+-- ------------------------------------------------------------------ W6 pure Tech & Beams UI handler
+
+-- Pure overlay handler for capital B (Tech & Beams). Guarded when typing a note/search/ask,
+-- watching a ribbon, or holding an open lens/landing card so B never steals characters.
+-- Returns Some((nextTechUi, optKernelKey)) when handled, or None to fall through.
+export pure func onTechUiKey(
+  u: Ui,
+  v: View,
+  tui: TechUiState,
+  ev: KeyEvent
+) -> Option[(TechUiState, Option[string])] =
+  if u.field != None || u.watching || u.lens != "" then None
+  else if not tui.open then match ev {
+    Input(Character("B")) => Some((toggleTech(tui), None)),
+    _ => None
+  }
+  else match ev {
+    Finished => None,
+    Cancelled => None,
+    Input(Character("q")) => None,
+    Input(Character("B")) => Some((closeTech(tui), None)),
+    Input(Cancel) => Some((closeTech(tui), None)),
+    Input(Next) => Some((moveTechSel(tui, v.tech, 1), None)),
+    Input(Previous) => Some((moveTechSel(tui, v.tech, 0 - 1), None)),
+    Input(Character("u")) => match techSelectedBuildKey(v, tui) {
+      Ok(k) => Some((tui, Some(k))),
+      Err(_) => Some((tui, None))
+    },
+    Input(Accept) => match techSelectedBuildKey(v, tui) {
+      Ok(k) => Some((tui, Some(k))),
+      Err(_) => Some((tui, None))
+    },
+    _ => Some((tui, None))
   }

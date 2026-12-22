@@ -223,6 +223,10 @@ pure func busyText(v: View, k: string) -> string = {
   else if kind == "stare" then "◷ Listening…"
   else if kind == "lens" then "◷ Looking through the lens…"
   else if kind == "study" then "◷ Studying…"
+  else if kind == "build" then "◷ Building…"
+  else if kind == "land" then "◷ Landing…"
+  else if kind == "lift" then "◷ Lifting off…"
+  else if kind == "altitude" then "◷ Changing orbit…"
   else if pausedSweep(v) && not stopsSweep(v, k) then "◷ The sweep goes on… (a minute or so between pauses)"
   else "◷ Working…"
 }

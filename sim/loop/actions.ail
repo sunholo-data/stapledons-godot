@@ -6,9 +6,17 @@ module stapledons/sim/loop/actions
 -- and finder.candidate). legal(s) lists the actions legal now; every cost is copied from those
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
-import stapledons/sim/loop/types (Action, Refusal, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar)
+import stapledons/sim/loop/types (Action, Refusal, Cost, noCost, Interest, byInterestIn, isInterestRank, namedStar, HindsightView, WeightOptionView, LandingCardView)
 import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, startMassKg, origin, chartedMax)
-import stapledons/sim/loop/landing (shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange, AtmoParams, LandingCard, buildLandingCard, landingCardAction)
+import stapledons/sim/loop/landing (
+  shipContentsKg, meffCeilingWith, altitudeDensityKgM3, checkAtRestForMeff, validateMeffChange,
+  AtmoParams, LandingCard, WeightOption, buildLandingCard, landingCardAction,
+  earthTwinAtmo, airlessAtmo, alienAtmo, earthSeaLevelDensity, earthAirMolarMassKgMol, earthGmM3S2,
+  hasAtmosphere, isTooHotToStay, seawaterDensityKgM3, waterDraftM,
+  validateAltitudeTransition, defaultMeffKg, floatAltitudeAtM, climbFromFloatBurn,
+  orbitTransferMassKg, liftOffTimeS
+)
+import stapledons/sim/loop/tech (buildActions)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt, sweepProspect, watchProspect, sweepForecastLine, watchForecastLine)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -1131,13 +1139,18 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ [chartAction()],
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ [askAction()] ++ [chartAction()],
+    Docked =>
+      if s.altitude == "ground" || s.altitude == "float" then landingActions(s) ++ techBuildActions(s) ++ [askAction()]
+      else planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ landingActions(s) ++ techBuildActions(s) ++ [askAction()] ++ [chartAction()],
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ watchActions(s) ++ techBuildActions(s) ++ [askAction()] ++ [chartAction()],
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],
     Over(_) => []
   }
+
+pure func techBuildActions(s: GameState) -> [Action] =
+  buildActions(s.tech, s.lessons, s.ledger.waterReserve, s.ledger.gardenYield, s.ledger.freeMassKg)
 
 -- The option and profile index a plan key names.
 export pure func findPlan(s: GameState, key: string) -> Option[PlanSel] {
@@ -1248,3 +1261,213 @@ export pure func landingCardFor(
 
 export pure func landingActionFor(card: LandingCard, key: string) -> Action =
   landingCardAction(card, key)
+
+-- ------------------------------------------------------------------ live landing & altitude wiring (M3/M4/M9)
+
+-- Ship-visible site description derived solely from arrival hindsight (D-68 safe; never reads truth).
+export type SiteInfo = {
+  atmo: AtmoParams,
+  site: int,
+  siteKind: string,
+  onWater: bool,
+  crushSubject: string,
+  crushHeightM: float
+}
+
+pure func bucketVal(h: HindsightView, key: string) -> string =
+  match h.biosphere {
+    None => "",
+    Some(b) => match find(\kvp. match kvp { (k, _) => k == key }, b.buckets) { Some((_, v)) => v, None => "" }
+  }
+
+pure func siteFromHindsight(h: HindsightView) -> Option[SiteInfo] = {
+  let realm = bucketVal(h, "realm");
+  let biome = bucketVal(h, "biome");
+  let ocean = realm == "ocean" || biome == "substellar-sea" || biome == "under-ice";
+  let (atmoOpt, st) = match h.look {
+    None =>
+      match h.biosphere {
+        Some(_) => (Some({ earthTwinAtmo() | name: h.name }), h.actualState),
+        None => (None, h.actualState)
+      },
+    Some(lk) => {
+      let hasAir = lk.oxygen || lk.methane || lk.redEdge || (match h.biosphere { Some(_) => true, None => false });
+      let teq = match lk.teqK { Some(t) => t, None => 288.15 };
+      let rad = match lk.radiusEarth { Some(r) => r, None => 1.0 };
+      let g = if rad > 0.2 then rad else 1.0;
+      let a = if hasAir then (
+        if teq >= 240.0 && teq <= 320.0 && rad >= 0.85 && rad <= 1.15 && lk.oxygen
+        then { earthTwinAtmo() | name: h.name, hasWater: true }
+        else alienAtmo(h.name, earthSeaLevelDensity() * g, if teq > 0.0 then teq else 288.15, g, earthAirMolarMassKgMol(), ocean)
+      ) else airlessAtmo(h.name, g * 9.80665, 6371000.0 * rad, earthGmM3S2() * g * rad * rad);
+      (Some(a), lk.state)
+    }
+  };
+  match atmoOpt {
+    None => None,
+    Some(atmo) => {
+      let (site, siteKind, onWater, subj, hM) =
+        if ocean && hasAtmosphere(atmo) then (2, "contrast", true, "open sea", 0.0)
+        else if st == "technological" || st == "remnant" then (0, "works", false, "buildings", 10.0)
+        else if st == "complex" || st == "pretech" || st == "transcended" then (0, "heartland", false, "canopy", 20.0)
+        else if st == "microbial" then (1, "edge", false, "mats and shrubs", 2.0)
+        else (1, "edge", false, "open ground", 0.0);
+      Some({ atmo: atmo, site: site, siteKind: siteKind, onWater: onWater, crushSubject: subj, crushHeightM: hM })
+    }
+  }
+}
+
+-- Resolve atmosphere and landing site for the currently docked visited world (None at Sol, hole, or unvisited).
+export pure func siteInfoHere(s: GameState) -> Option[SiteInfo] =
+  if s.at == "" || s.at == "Sol" || s.at == holeId() then None
+  else match find(\h. h.world == s.at, s.hindsights) {
+    None => None,
+    Some(h) => siteFromHindsight(h)
+  }
+
+export pure func atmoForHere(s: GameState) -> Option[AtmoParams] =
+  match siteInfoHere(s) { Some(si) => Some(si.atmo), None => None }
+
+export pure func canLandHere(s: GameState) -> bool =
+  match siteInfoHere(s) {
+    Some(si) => hasAtmosphere(si.atmo) && not isTooHotToStay(si.atmo),
+    None => false
+  }
+
+pure func weightOptView(o: WeightOption) -> WeightOptionView = {
+  id: o.id,
+  label: o.label,
+  mult: o.mult,
+  meffKg: o.meffKg,
+  netWeightN: o.netWeightN,
+  socketDepthM: o.socketDepthM,
+  heldWindMs: o.heldWindMs
+}
+
+-- Read-only D-21 landing card projection for ShipView (ZERO ActEvidence or truth fields; D-68 safe).
+export pure func landingCardViewOf(s: GameState) -> Option[LandingCardView] =
+  match siteInfoHere(s) {
+    None => None,
+    Some(si) => {
+      let mult = if s.contact.restWeightMult > 0.0 then s.contact.restWeightMult else 1.5;
+      let card = buildLandingCard(s.at, s.atName, si.atmo, si.site, si.siteKind, mult, 1.0, si.crushSubject, si.crushHeightM);
+      let draft = if si.onWater then waterDraftM(card.selectedWeight.meffKg, seawaterDensityKgM3(), si.atmo.bubbleRadiusM) else 0.0;
+      Some({
+        world: card.world,
+        worldName: card.worldName,
+        site: card.site,
+        siteKind: card.siteKind,
+        stayDays: card.stayDays,
+        weightOptions: map(weightOptView, card.weightOptions),
+        selectedWeight: weightOptView(card.selectedWeight),
+        crushSubject: card.crushSubject,
+        crushHeightM: card.crushHeightM,
+        crushRadiusM: card.crushRadiusM,
+        crushAreaHa: card.crushAreaHa,
+        waterDraftM: draft,
+        onWater: si.onWater,
+        deorbitMassKg: card.deorbitMassKg,
+        climbMassKg: card.climbMassKg,
+        roundTripMassKg: card.roundTripMassKg,
+        ladderSteps: card.ladderSteps,
+        descentTimeS: card.descentTimeS,
+        stayTimeS: card.stayTimeS,
+        climbTimeS: card.climbTimeS,
+        floatAltitudeM: card.floatAltitudeM,
+        floatModelNote: card.floatModelNote,
+        visibilitySummary: card.visibilitySummary,
+        heatSummary: card.heatSummary,
+        cdCaveat: card.cdCaveat,
+        refusal: card.refusal
+      })
+    }
+  }
+
+pure func altAction(s: GameState, si: SiteInfo, key: string, toAlt: string, label: string) -> [Action] =
+  match validateAltitudeTransition(meffPhase(s.phase), s.altitude, toAlt, si.atmo, s.meffKg) {
+    Err(_) => [],
+    Ok(tr) =>
+      if tr.driveMassKg > s.ledger.freeMassKg then []
+      else [{
+        key: key,
+        kind: "altitude",
+        label: label,
+        target: s.at,
+        choice: toAlt,
+        cost: { shipYears: tr.durationS / julianYearS(), earthYears: tr.durationS / julianYearS(), massKg: tr.driveMassKg, lightAgeOnArrivalYears: None },
+        reasons: [tr.description, "altitude ${s.altitude} -> ${toAlt}"]
+      }]
+  }
+
+pure func landPresetAction(s: GameState, si: SiteInfo, key: string, mult: float) -> [Action] = {
+  let card = buildLandingCard(s.at, s.atName, si.atmo, si.site, si.siteKind, mult, 1.0, si.crushSubject, si.crushHeightM);
+  match card.refusal {
+    Some(_) => [],
+    None =>
+      if card.deorbitMassKg > s.ledger.freeMassKg then []
+      else {
+        let base = landingCardAction(card, key);
+        [{ base | label: "Land ${card.selectedWeight.label}" }]
+      }
+  }
+}
+
+pure func liftAction(s: GameState, si: SiteInfo, key: string, toAlt: string, label: string) -> [Action] = {
+  let hf = floatAltitudeAtM(si.atmo, defaultMeffKg());
+  let extra = if toAlt == "orbit1000" then orbitTransferMassKg(si.atmo, hf, 1000000.0, defaultMeffKg()) else 0.0;
+  let climbKg = (climbFromFloatBurn(si.atmo, defaultMeffKg())).massKg + extra;
+  if climbKg > s.ledger.freeMassKg then []
+  else {
+    let dtYr = liftOffTimeS(hf, si.atmo.bubbleRadiusM, si.atmo.gravityMs2) / julianYearS();
+    [{
+      key: key,
+      kind: "lift",
+      label: label,
+      target: s.at,
+      choice: toAlt,
+      cost: { shipYears: dtYr, earthYears: dtYr, massKg: climbKg, lightAgeOnArrivalYears: None },
+      reasons: ["m_eff lowered to 1 kg at zero cost; buoyant climb to float then ${toAlt}"]
+    }]
+  }
+}
+
+pure func signalLightAction(s: GameState) -> Action = {
+  key: "sig.light",
+  kind: "signal",
+  label: "Signal with light",
+  target: s.at,
+  choice: "images",
+  cost: noCost(),
+  reasons: ["light crosses the wall both ways (images, math, archive, radio); no sound, touch, or matter"]
+}
+
+-- Live orbital altitude, float, landing, light-only signalling, and lift-off actions when docked
+-- at a visited non-Sol, non-hole world. Sol opening legal actions remain untouched.
+export pure func landingActions(s: GameState) -> [Action] =
+  match (s.phase, siteInfoHere(s)) {
+    (Docked, Some(si)) =>
+      if s.altitude == "orbit1000" then
+        altAction(s, si, "alt.400", "orbit400", "Drop to 400 km orbit") ++
+        altAction(s, si, "alt.float", "float", "Descend to float") ++
+        landPresetAction(s, si, "land.1", 1.2) ++
+        landPresetAction(s, si, "land.2", 1.5) ++
+        landPresetAction(s, si, "land.3", 2.0)
+      else if s.altitude == "orbit400" then
+        altAction(s, si, "alt.1000", "orbit1000", "Climb to 1,000 km orbit") ++
+        altAction(s, si, "alt.float", "float", "Descend to float") ++
+        landPresetAction(s, si, "land.1", 1.2) ++
+        landPresetAction(s, si, "land.2", 1.5) ++
+        landPresetAction(s, si, "land.3", 2.0)
+      else if s.altitude == "float" then
+        altAction(s, si, "alt.400", "orbit400", "Climb to 400 km orbit") ++
+        altAction(s, si, "alt.1000", "orbit1000", "Climb to 1,000 km orbit") ++
+        landPresetAction(s, si, "land.1", 1.2) ++
+        landPresetAction(s, si, "land.2", 1.5) ++
+        landPresetAction(s, si, "land.3", 2.0)
+      else if s.altitude == "ground" then
+        [signalLightAction(s)] ++
+        liftAction(s, si, "lift.400", "orbit400", "Lift off to 400 km orbit") ++
+        liftAction(s, si, "lift.1000", "orbit1000", "Lift off to 1,000 km orbit")
+      else [],
+    _ => []
+  }
