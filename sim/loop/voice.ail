@@ -1,6 +1,6 @@
 module stapledons/sim/loop/voice
 
--- R3-LOOP-LAB A2 (design §6.3; D-7, D-67, D-68): the Archive and the crew speak.
+-- R3-LOOP-LAB A2 + W3.5 (design §6.3; D-7, D-67, D-68): the Archive and the crew speak.
 --
 -- The kernel decides WHEN someone speaks and WHAT they may know; a model only chooses the words.
 -- voiceFor (step.ail) turns a key into an ask: who speaks, the reaction already decided (a crew
@@ -16,9 +16,19 @@ module stapledons/sim/loop/voice
 -- not heard: the speaker's offline line is, and the log says "transmission damaged" (archive-
 -- voice.md §4). With no reply at all (no key, no AI_LIVE, no network, a timeout) the offline line
 -- is heard and nothing is said about damage.
-import std/string (concat, join, trim, contains, toLower, words, replaceMany, length as strLength, substring, foldChars)
+--
+-- W3.5: AI-worded counsel adds pure single- and batched-card prompt builders plus a strict counsel
+-- reply validator that rejects (falling back to the authored calibrated line) if a reply:
+--   1. adds digits ("numeral")
+--   2. breaks marker grammar / empty ("empty" / markup error)
+--   3. runs too long ("length")
+--   4. leaks out-of-world wording or hidden truth ("out_of_world" / "truth")
+--   5. leaks prompt scaffolding / ungrounded internal tokens ("prompt_leak")
+--   6. contradicts the fixed backing ("contradicts_backing")
+--   7. under-states a heavy+ severity band ("understates_severity")
+import std/string (concat, join, trim, contains, toLower, words, split, replaceMany, startsWith, length as strLength, substring, foldChars)
 import std/crypto (sha256Hex)
-import std/list (map, length, drop, any)
+import std/list (map, filter, foldl, length, drop, find, any, all)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import stapledons/sim/markers (Segment, parseLine, displayText)
@@ -74,9 +84,14 @@ export pure func outOfWorldPhrases() -> [string] =
 
 pure func spaced(s: string) -> string =
   concat([" ", join(" ", words(replaceMany(toLower(s), [(".", " "), (",", " "), (";", " "), (":", " "), ("!", " "), ("?", " "),
-    ("\"", " "), ("'", " "), ("(", " "), (")", " "), ("-", " "), ("—", " "), ("–", " "), ("{", " "), ("}", " "), ("…", " "), ("/", " ")]))), " "])
+    ("\"", " "), ("'", " "), ("(", " "), (")", " "), ("-", " "), ("—", " "), ("–", " "), ("{", " "), ("}", " "), ("…", " "), ("/", " "), ("_", " ")]))), " "])
 
-pure func hasPhrase(s: string, ps: [string]) -> bool = any(\p. contains(s, concat([" ", p, " "])), ps)
+-- Exact token-preserving lowercased spacing (keeps underscores intact so prompt scaffold names match).
+pure func rawSpaced(s: string) -> string =
+  concat([" ", join(" ", words(replaceMany(toLower(s), [(".", " "), (",", " "), (";", " "), (":", " "), ("!", " "), ("?", " "),
+    ("\"", " "), ("'", " "), ("(", " "), (")", " "), ("{", " "), ("}", " "), ("…", " "), ("/", " ")]))), " "])
+
+pure func hasPhrase(s: string, ps: [string]) -> bool = any(\p. p != "" && contains(s, concat([" ", p, " "])), ps)
 
 pure func isDigit(c: string) -> bool = c == "0" || c == "1" || c == "2" || c == "3" || c == "4" || c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
 export pure func hasDigit(s: string) -> bool = foldChars(\acc c. acc || isDigit(c), false, s)
@@ -103,6 +118,182 @@ export pure func accept(ask: VoiceAsk, reply: string, secrets: [string]) -> Resu
     }
   }
 
+-- ------------------------------------------------------------------ W3.5: counsel prompts & strict validator
+
+export type CounselPrompt = { system: string, user: string } deriving (Eq)
+
+pure func ctxVal(ask: VoiceAsk, name: string) -> string =
+  match find(\f. f.name == name, ask.context) { Some(f) => f.value, None => "" }
+
+pure func promptScaffoldTokens() -> [string] = [
+  "severity_band", "ship_severity", "severity_facts", "backs_key", "other_keys",
+  "trust_band", "recent_events", "chance_words", "names_costs", "omitted_costs",
+  "most_of_a_life", "beyond_a_life", "cares_about", "ship_years", "earth_years",
+  "mass_kg", "fixed backing", "system prompt", "json", "prompt_leak", "counsel_batch"
+]
+
+-- Phrases that indicate an advisor is rejecting / opposing their own backed key (when refuses=no).
+pure func rejectOwnPhrases() -> [string] = [
+  "do not pick", "don t pick", "refuse to back", "cannot back", "can t back",
+  "will not back", "won t back", "i refuse", "vote against", "rule out",
+  "abort this", "skip this", "against this option", "hard no"
+]
+
+-- Phrases that indicate an advisor is endorsing / accepting an option (contradicts refuses=yes).
+pure func endorsePhrases() -> [string] = [
+  "i back it", "go for it", "take it", "let us go", "let s go",
+  "my pick", "good call", "great idea", "worth doing", "do it now", "i endorse"
+]
+
+-- Phrases that dismiss or minimize a heavy+ severity band.
+pure func minimizingPhrases() -> [string] = [
+  "trifling", "minor", "barely", "nothing to worry", "easy",
+  "small price", "little cost", "won t hurt", "costs us little", "harmless",
+  "safe enough", "no real risk", "fine by me", "hardly any", "no big deal",
+  "cheap", "effortless", "breeze", "trivial", "routine"
+]
+
+-- Words showing gravity / lifespan / cost recognition required at most_of_a_life / beyond_a_life.
+pure func gravityWords() -> [string] = [
+  "life", "lives", "lifespan", "lifetime", "lifetimes", "die", "dies", "dying", "death", "dead",
+  "grave", "graves", "bury", "buried", "funeral", "perish", "vanish", "cost", "costs", "price",
+  "toll", "steep", "heavy", "brutal", "severe", "fatal", "terminal", "refuse", "refused",
+  "unacceptable", "abort", "alarm", "majority", "decades", "founders", "elders", "mortal", "mortality",
+  "outlive", "outlives", "survive", "unsurvivable", "grief", "sacrifice", "drain", "gut", "gutted",
+  "ruins", "exceeds", "spent", "burns", "burn", "swallows", "warning", "danger", "dry"
+]
+
+pure func isHeavyPlus(band: string) -> bool =
+  band == "heavy" || band == "most_of_a_life" || band == "beyond_a_life"
+
+pure func isExtremeBand(band: string) -> bool =
+  band == "most_of_a_life" || band == "beyond_a_life"
+
+-- Checks whether the reply mentions another legal key token on the card (e.g., backing G1 but saying "G2").
+pure func mentionsOtherKey(raw: string, otherKeysCsv: string) -> bool = {
+  let keys = filter(\k. trim(k) != "", split(otherKeysCsv, ","))
+  let padded = rawSpaced(raw)
+  any(\k. contains(padded, concat([" ", toLower(trim(k)), " "])), keys)
+}
+
+-- Pure strict validator for a single counsel reply (W3.5).
+-- Enforces: no digits, valid marker grammar & non-empty, length cap, D-67/D-68 leak checks,
+-- no prompt scaffolding / ungrounded internal tokens, no backing contradiction, and no
+-- under-stating of heavy+ severity bands.
+export pure func validateCounselReply(ask: VoiceAsk, reply: string, secrets: [string]) -> Result[[Segment], string] =
+  validateCounselReplyWithForbidden(ask, reply, secrets, [])
+
+export pure func validateCounselReplyWithForbidden(ask: VoiceAsk, reply: string, secrets: [string], notInPrompt: [string]) -> Result[[Segment], string] =
+  match accept(ask, reply, secrets) {
+    Err(e) => Err(e),
+    Ok(segs) => {
+      let shown = trim(displayText(segs))
+      let sp = spaced(shown)
+      let rsp = rawSpaced(shown)
+      let band = ctxVal(ask, "severity_band")
+      let refuses = ctxVal(ask, "refuses") == "yes"
+      let otherKeys = ctxVal(ask, "other_keys")
+      let forbidden = map(\x. trim(spaced(x)), filter(\x. trim(x) != "", notInPrompt))
+      if any(\tok. contains(rsp, concat([" ", tok, " "])), promptScaffoldTokens()) then Err("prompt_leak")
+      else if hasPhrase(sp, forbidden) then Err("prompt_leak")
+      else if otherKeys != "" && mentionsOtherKey(shown, otherKeys) then Err("contradicts_backing")
+      else if (not refuses) && hasPhrase(sp, rejectOwnPhrases()) then Err("contradicts_backing")
+      else if refuses && hasPhrase(sp, endorsePhrases()) && (not hasPhrase(sp, ["refuse", "cannot", "never", "abort", "no"])) then Err("contradicts_backing")
+      else if isHeavyPlus(band) && hasPhrase(sp, minimizingPhrases()) then Err("understates_severity")
+      else if isExtremeBand(band) && (not hasPhrase(sp, gravityWords())) then Err("understates_severity")
+      else Ok(segs)
+    }
+  }
+
+-- Pure single-voice prompt builder (View-only fields from counselAsk, D-68).
+export pure func counselPrompt(ask: VoiceAsk) -> CounselPrompt = {
+  let system = join("\n", [
+    "Write one short in-world remark spoken by a ship's officer giving counsel to the captain.",
+    "Speak strictly in character: reflect personality, mood, candour and confidence without sounding like anyone else on the crew.",
+    "Fixed backing: never argue for a different option and never contradict whether you support or refuse the backed option.",
+    "Calibrate gravity: at heavy, most-of-a-life, or beyond-a-life severity, name the human cost plainly and never minimize it.",
+    "Start with one emotion marker in curly braces ({neutral}, {happy}, {sad}, {angry}, {fearful}, {curious}, {loving}, {grieving}). Never use square brackets.",
+    "Write no digits at all; refer to scale and chances in plain words only.",
+    "Never echo internal field names, enum labels, or facts not listed in the briefing below.",
+    "Keep the spoken text under ${show(ask.maxChars)} characters."
+  ])
+  let user = join("\n", map(\f. "${f.name}: ${f.value}", ask.context) ++ ["Question: ${ask.question}"])
+  { system: system, user: user }
+}
+
+-- Pure batched card prompt builder: packs all five (or six) voices on one card into ONE request (W3.5).
+export pure func counselBatchPrompt(asks: [VoiceAsk]) -> CounselPrompt = {
+  let maxChars = match asks { a :: _ => a.maxChars, [] => 200 }
+  let system = join("\n", [
+    "Write counsel remarks for every officer listed below in one reply, one line per officer.",
+    "Format each line EXACTLY as: <role>: {<emotion>} <spoken line>",
+    "Give every officer a distinct voice, rhythm, vocabulary and imagery shaped by their personality and mood. Share no stock phrases.",
+    "Keep each officer's fixed backing and refusal stance unchanged. Do not switch options or contradict them.",
+    "At heavy or extreme severity, every voice must carry real gravity and acknowledge the human/lifespan toll; never minimize it.",
+    "Write no digits at all. Never use square brackets. Never echo field names, enum identifiers or anything not provided below.",
+    "Keep each spoken line under ${show(maxChars)} characters."
+  ])
+  let blocks = map(\a. join("\n", ["--- OFFICER ${a.speaker} (${a.name}) ---"] ++ map(\f. "${f.name}: ${f.value}", a.context)), asks)
+  { system: system, user: join("\n\n", blocks) }
+}
+
+-- Builds one batched VoiceAsk compatible with existing voice transport (`purpose: "crew_reply"` or `"counsel"`).
+export pure func counselBatchAsk(asks: [VoiceAsk]) -> VoiceAsk = {
+  let p = counselBatchPrompt(asks)
+  let offlineJoined = join("\n", map(\a. "${a.speaker}: ${a.offline}", asks))
+  let cap = length(asks) * 240
+  {
+    purpose: "counsel",
+    speaker: "crew",
+    name: "Crew Counsel",
+    emotion: "neutral",
+    question: "Give counsel on this card, one line per officer.",
+    context: [
+      { name: "batch_prompt", value: p.user },
+      { name: "roles", value: join(",", map(\a. a.speaker, asks)) }
+    ],
+    offline: offlineJoined,
+    maxChars: if cap > 240 then cap else 240
+  }
+}
+
+-- Parses a batched reply of `<role>: {<emotion>} <text>` lines.
+export pure func parseCounselBatch(body: string) -> [(string, string)] = {
+  let rawLines = filter(\l. trim(l) != "", split(body, "\n"))
+  foldl(\acc l. {
+    let t = trim(l)
+    match split(t, ":") {
+      r :: rest => {
+        let role = toLower(trim(r))
+        let val = trim(join(":", rest))
+        if role != "" && val != "" then acc ++ [(role, val)] else acc
+      },
+      _ => acc
+    }
+  }, [], rawLines)
+}
+
+-- Authored-first batch resolution (W3.5, D-7): starts with each advisor's authored calibrated line
+-- and swaps in the live line ONLY when that voice's entry exists AND passes strict validation.
+export pure func applyCounselBatch(asks: [VoiceAsk], reply: Option[VoiceReply], secrets: [string]) -> [SpokenView] =
+  applyCounselBatchWithForbidden(asks, reply, secrets, [])
+
+export pure func applyCounselBatchWithForbidden(asks: [VoiceAsk], reply: Option[VoiceReply], secrets: [string], notInPrompt: [string]) -> [SpokenView] =
+  match reply {
+    None => map(\a. offlineSpoken(a, false), asks),
+    Some(r) => if r.via == "offline" then map(\a. offlineSpoken(a, false), asks)
+      else {
+        let entries = parseCounselBatch(r.text)
+        map(\a. match find(\e. match e { (role, _) => role == toLower(a.speaker) }, entries) {
+          None => offlineSpoken(a, true),
+          Some((_, text)) => match validateCounselReplyWithForbidden(a, text, secrets, notInPrompt) {
+            Ok(segs) => { speaker: a.speaker, name: a.name, emotion: firstEmotion(segs), text: trim(displayText(segs)), via: r.via, damaged: false },
+            Err(_) => offlineSpoken(a, true)
+          }
+        }, asks)
+      }
+  }
+
 pure func firstEmotion(segs: [Segment]) -> string = match segs { s :: _ => s.emotion, [] => "neutral" }
 
 pure func offlineSpoken(ask: VoiceAsk, damaged: bool) -> SpokenView =
@@ -111,14 +302,17 @@ pure func offlineSpoken(ask: VoiceAsk, damaged: bool) -> SpokenView =
     Err(_) => { speaker: ask.speaker, name: ask.name, emotion: "neutral", text: ask.offline, via: "offline", damaged: damaged }
   }
 
--- What is heard: the reply when it passes, else the offline line (damaged when a reply came and
--- failed the check).
+-- What is heard: the reply when it passes (strict counsel validation when purpose == "counsel"),
+-- else the offline line (damaged when a reply came and failed the check).
 export pure func heard(ask: VoiceAsk, reply: Option[VoiceReply], secrets: [string]) -> SpokenView =
   match reply {
     None => offlineSpoken(ask, false),
-    Some(r) => if r.via == "offline" then offlineSpoken(ask, false) else match accept(ask, r.text, secrets) {
-      Ok(segs) => { speaker: ask.speaker, name: ask.name, emotion: firstEmotion(segs), text: trim(displayText(segs)), via: r.via, damaged: false },
-      Err(_) => offlineSpoken(ask, true)
+    Some(r) => if r.via == "offline" then offlineSpoken(ask, false) else {
+      let check = if ask.purpose == "counsel" then validateCounselReply(ask, r.text, secrets) else accept(ask, r.text, secrets)
+      match check {
+        Ok(segs) => { speaker: ask.speaker, name: ask.name, emotion: firstEmotion(segs), text: trim(displayText(segs)), via: r.via, damaged: false },
+        Err(_) => offlineSpoken(ask, true)
+      }
     }
   }
 

@@ -1,48 +1,94 @@
 module stapledons/sim/loop/advice
 
--- R3-LOOP-SEARCH H14 (design loop-search-and-advisors.md §B6, D-217; Mark's mock-up of 2026-12-18,
--- "mock up looks good"): the counsel strip under a card's costs. A picture first, words last:
+-- R3-LOOP-SEARCH H14 + W3.3-W3.5 (design loop-search-and-advisors.md §B6, D-217): the counsel
+-- strip under a card's costs. A picture first, words last:
 --
 --   COUNSEL · who backs what
---    (^_^) Pilot      → [G1]  ⌖ short legs     crew years  Earth years  mass
---          “The near one is enough for now. Minds out there: likely, I think. …”
---    (>_<) Engineer   → [G1]  ⚙ mass           mass  ~crew years~  ~Earth years~
---          “It keeps the mass in hand. They're out there for certain. Costs us no mass.”
+--    (°_°) Amara (med) → [G1]  ♥ crew years     crew years  Earth years  mass
+--          “Guard pulses before distance. …”
 --
--- One row per advisor: the face in their department's mood, the role (no invented names), an amber
--- arrow to the key they back, their agenda's icon and word, then the costs of their pick: those they
--- named in green, those they left out dimmed and struck through (~like this~), so a careful captain
--- can catch an omission (OQ-H7). The words follow in quotes. On a narrow screen (under 72 columns)
--- the costs are their icons (named ⌖♥ in green, left out ~⚙~ dimmed), and a search card shows
--- faces, arrows and icons only; C opens the words.
+-- W3.3: uses named crew members (not bare role names) with mood-driven faces calibrated by
+-- severity, refusal, trust, and department mood (never cheerful `(^_^)` when warning about
+-- spending most of a life).
 --
--- It shows by itself on a search card (counsel.CounselCard.search: a lens look, a deep survey or the
--- hole's sweep, a card that paused a sweep; OQ-H8); on any other decision card on C. Presentation
--- only: a rendering client, it reads the View and the counsel computed from it, nothing else (D-68).
+-- W3.4: marks heavy / most_of_a_life / beyond_a_life / refusal picks visually when width permits.
+--
+-- W3.5: counselRowsLive shows authored calibrated lines first and swaps in accepted live
+-- SpokenView replies per speaker (D-7, VOICES=live).
+--
+-- Presentation only: a rendering client, it reads the View and the counsel computed from it,
+-- nothing else (D-68).
 
-import ./types (View)
+import ./types (View, SpokenView)
 import ./counsel (Counsel, Advice, CounselCard, counselOn, shownCard, costWord, costIcon)
-import ./draw (Tone, Plain, Dim, Strong, Title, Good, Warn, Note, Key, Span, sp, tx, keycap, padText, cells)
-import std/list (map, flatMap, filter, any, length, foldl)
-import std/string (join, toUpper, substring, length as strLength)
+import ./draw (Tone, Plain, Dim, Strong, Title, Good, Warn, Bad, Note, Key, Span, sp, tx, keycap, padText, cells)
+import std/list (map, flatMap, filter, any, find, length, foldl)
+import std/string (join, toUpper, split, substring, length as strLength)
 import std/option (Option, Some, None)
 
 -- Under this width a search card's strip leaves the words to C.
 export pure func wordsWidth() -> int = 72
 
-pure func roleName(r: string) -> string = if r == "" then r else "${toUpper(substring(r, 0, 1))}${substring(r, 1, strLength(r))}"
+pure func firstName(n: string) -> string = match split(n, " ") {
+  f :: _ => if f == "" then n else f,
+  [] => n
+}
+
+pure func roleShort(r: string) -> string = match r {
+  "pilot" => "pil",
+  "medic" => "med",
+  "engineer" => "eng",
+  "analyst" => "ana",
+  "counselor" => "csl",
+  "apprentice" => "app",
+  _ => substring(r, 0, 3)
+}
+
+pure func clipPad(s: string, width: int) -> string = {
+  let t = if strLength(s) > width then substring(s, 0, width) else s
+  padText(t, width)
+}
+
+-- Named crew label: first name + short role tag on wide screens, first name on narrow screens.
+pure func speakerLabel(a: Advice, narrow: bool) -> string = {
+  let fn = firstName(a.name)
+  let star = if a.heir then "★" else ""
+  if narrow then clipPad("${fn}${star}", 10)
+  else clipPad("${fn} (${roleShort(a.role)})${star}", 14)
+}
+
+-- Mood-driven face emotion (W3.3/W3.4): never smile cheerfully through a severe life cost or refusal.
+export pure func moodEmotion(a: Advice) -> string =
+  if a.refuses then "angry"
+  else if a.severity.overall == "beyond_a_life" then (if a.role == "pilot" || a.role == "engineer" then "angry" else "grieving")
+  else if a.severity.overall == "most_of_a_life" then (if a.role == "medic" || a.role == "counselor" then "grieving" else if a.role == "engineer" then "angry" else "fearful")
+  else if a.severity.overall == "heavy" then "worried"
+  else if a.trust == "none" then "angry"
+  else if a.trust == "low" then "worried"
+  else a.emotion
 
 pure func agendaWord(a: Advice) -> string = match a.agenda {
   "near" => "short legs", "years" => "crew years", "mass" => "mass", "finds" => "finds a year", "calm" => "calm", _ => "the long view"
 }
 
--- One advisor's row: face, role, the arrow to the key, the agenda, the costs named and left out.
--- kw: the longest key on the card, so the agendas line up under keys of every length ([H1], [H10]).
+pure func severityChip(a: Advice) -> [Span] =
+  if a.refuses then [sp(Bad, " !refuses")]
+  else match a.severity.overall {
+    "beyond_a_life" => [sp(Bad, " !beyond-life")],
+    "most_of_a_life" => [sp(Bad, " !most-of-life")],
+    "heavy" => [sp(Warn, " !heavy")],
+    _ => []
+  }
+
+-- One advisor's row: mood face, named crew, arrow to key, agenda, costs named/left out, severity chip.
 pure func headRow(face: string -> Span, a: Advice, kw: int, w: int) -> [Span] = {
   let narrow = w < wordsWidth()
-  [tx(" "), face(a.emotion), tx(" "), sp(Strong, padText("${roleName(a.role)}${if a.heir then " ★" else ""}", if narrow then 11 else 12)),
-   sp(Warn, "→ "), keycap(a.key), tx(padText("", 2 + kw - strLength(a.key))), sp(Note, a.icon), tx(" "), sp(Dim, padText(agendaWord(a), if narrow then 13 else 15))]
-  ++ (if narrow then chipIcons(a) else map(\c. sp(Good, " ${costWord(c)}"), a.named) ++ map(\c. sp(Dim, " ~${costWord(c)}~"), a.omitted))
+  let base = [tx(" "), face(moodEmotion(a)), tx(" "), sp(Strong, speakerLabel(a, narrow)),
+   sp(Warn, "→ "), keycap(a.key), tx(padText("", 2 + kw - strLength(a.key))), sp(Note, a.icon), tx(" "), sp(Dim, padText(agendaWord(a), if narrow then 12 else 14))]
+  let chips = if narrow then chipIcons(a) else map(\c. sp(Good, " ${costWord(c)}"), a.named) ++ map(\c. sp(Dim, " ~${costWord(c)}~"), a.omitted)
+  let sev = severityChip(a)
+  let withSev = base ++ chips ++ sev
+  if foldl(\acc s. acc + cells(s.text), 0, withSev) <= w then withSev else base ++ chips
 }
 
 -- On a narrow screen the costs are their icons: named in green, left out dimmed and struck (~♥⚙~).
@@ -50,15 +96,36 @@ pure func chipIcons(a: Advice) -> [Span] =
   (if a.named == [] then [] else [sp(Good, " ${join("", map(costIcon, a.named))}")]) ++
   (if a.omitted == [] then [] else [sp(Dim, " ~${join("", map(costIcon, a.omitted))}~")])
 
-pure func wordsRow(a: Advice) -> [Span] = [tx("       "), sp(Note, "“${a.words}”")]
+pure func liveFor(a: Advice, spoken: [SpokenView]) -> Option[SpokenView] =
+  find(\s. s.speaker == a.role, spoken)
+
+pure func wordsRowOf(a: Advice, live: Option[SpokenView]) -> [Span] = match live {
+  Some(s) => if s.via != "offline" && not s.damaged then [tx("       "), sp(Note, "“${s.text}”")]
+    else [tx("       "), sp(Note, "“${a.words}”")],
+  None => [tx("       "), sp(Note, "“${a.words}”")]
+}
+
+pure func faceForLive(a: Advice, live: Option[SpokenView]) -> string =
+  match live {
+    Some(s) => if s.via != "offline" && not s.damaged && a.severity.overall == "fine" && not a.refuses then s.emotion else moodEmotion(a),
+    None => moodEmotion(a)
+  }
 
 pure func keyWidth(c: Counsel) -> int = foldl(\m k. if strLength(k) > m then strLength(k) else m, 0, c.card.keys)
 
--- The strip for a counsel: its heading, then each advisor (with their words when `words`).
-export pure func counselRows(c: Counsel, face: string -> Span, w: int, words: bool) -> [[Span]] =
+-- Authored-first rendering with optional live voice swaps (W3.5, D-7).
+export pure func counselRowsLive(c: Counsel, spoken: [SpokenView], face: string -> Span, w: int, words: bool) -> [[Span]] =
   if c.advice == [] then []
   else [[sp(Title, "COUNSEL"), sp(Dim, " · who backs what"), sp(Dim, if words then "" else "   C the words")]]
-    ++ flatMap(\a. [headRow(face, a, keyWidth(c), w)] ++ (if words then [wordsRow(a)] else []), c.advice)
+    ++ flatMap(\a. {
+      let lv = liveFor(a, spoken)
+      let f = \em. face(if em == moodEmotion(a) then faceForLive(a, lv) else em)
+      [headRow(f, a, keyWidth(c), w)] ++ (if words then [wordsRowOf(a, lv)] else [])
+    }, c.advice)
+
+-- The strip for a counsel: its heading, then each advisor (with their words when `words`).
+export pure func counselRows(c: Counsel, face: string -> Span, w: int, words: bool) -> [[Span]] =
+  counselRowsLive(c, [], face, w, words)
 
 -- The strip a screen shows now, if any. open: the lens look or survey whose card is open ("" none);
 -- picked: the destination picked (0 none, -1 home); asked: C pressed on this card.

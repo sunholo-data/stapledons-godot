@@ -1,19 +1,31 @@
 module stapledons/sim/loop/counsel
 
--- R3-LOOP-SEARCH H9 (design loop-search-and-advisors.md §B2-§B3, D-217): the crew's counsel on a
--- decision card. The five featured crew (and, once one is named, the captain's ship-born apprentice)
--- each back one of the card's legal keys by their agenda, the one currency they judge by:
+-- R3-LOOP-SEARCH H9 + W3.3-W3.5 (design loop-search-and-advisors.md §B2-§B3, D-217): the crew's
+-- counsel on a decision card. The five featured crew (and, once one is named, the captain's
+-- ship-born apprentice) each back one of the card's legal keys by their agenda, the one currency
+-- they judge by:
 --
---   pilot      navigation   nearness: Earth's years and the light's age on arrival    ⌂
---   medic      infirmary    the crew's years (ship years)                              ✚
---   engineer   engineering  free mass, against the quartermaster's 5 t reserve         ▮
+--   pilot      navigation   nearness: Earth's years and the light's age on arrival    ⌖
+--   medic      infirmary    the crew's years (ship years)                              ♥
+--   engineer   engineering  free mass, against the quartermaster's 5 t reserve         ⚙
 --   analyst    archive      finds per ship year                                        ✦
---   counselor  habitation   calm: who a choice sours; the founders' and ship-born's    ♡
+--   counselor  habitation   calm: who a choice sours; the founders' and ship-born's    ☁
 --                           voice (founders resist what outlasts them, ship-born favour
 --                           the long view)
---   apprentice (ship-born)  the long view: the most found, whatever it takes             ↗
+--   apprentice (ship-born)  the long view: the most found, whatever it takes           ↗
 --
--- Agendas, icons and every threshold here are Design (OQ-H5, OQ-H7, labelled), not physics.
+-- Agendas, icons and every threshold here are Design (OQ-H5, OQ-H7, W3.4, labelled), not physics.
+--
+-- W3.3: every crew member speaks in a distinct voice shaped by personality (D-220/OCEAN), mood,
+-- candour and severity, with deterministic variants keyed by (seed, inputCount, speaker) and zero
+-- shared stock phrases or 5-word runs across voices on a card.
+--
+-- W3.4: every cost is calibrated against what remains (captain remaining life, founders who would
+-- not see the end, remaining Earth clock, free mass) in five named Design severity bands:
+--   fine < notable < heavy < most_of_a_life < beyond_a_life
+-- Tone rises monotonically with severity band per voice up to refusal; the Analyst explicitly
+-- admits the human cost at heavy+ bands; at extreme bands an advisor whose cause is hurt refuses
+-- to back the option (choosing a less severe legal option when one exists).
 --
 -- Relationship changes the quality of advice, never the truth behind it (§B3). From the speaker's
 -- trust in the captain (high 70+, fair 50+, low 25+, none) and their department's OCEAN mix:
@@ -23,12 +35,12 @@ module stapledons/sim/loop/counsel
 --   candour     high or fair: the costs of the pick are named; low or none: only the upside (high
 --               Agreeableness still names the cost to their own cause)
 --   confidence  high, or fair with Openness 60+: words match the card's own chance; otherwise the
---               words overstate it ("it's there, Captain")
+--               words overstate it
 -- Over-confidence lives in the words only: the card's numbers are the sim's (D-21), the words have no
 -- digits, and the strip shows, dimmed, each cost the speaker left out.
 --
 -- The firewall (§B8, D-68): this module reads only the View, the ship's own records, and imports
--- nothing from the game but the contract's types (make loop-firewall, R8). Twin truths that give the
+-- nothing from the game but the contract's types (make loop-firewall, R9). Twin truths that give the
 -- same View give the same counsel (counsel_test counselTwinTruth). Nobody knows the truth: better
 -- advice means non-dominated, candid and calibrated, never right.
 --
@@ -45,7 +57,7 @@ module stapledons/sim/loop/counsel
 
 import ./types (View, Action, Cost, CrewView, FaceView, CohortView, CandidateView, ProfileView, DecisionView, OptionView, VoiceAsk, VoiceField, HuntView, WatchOptView)
 import std/list (map, filter, flatMap, foldl, find, any, all, length, take, drop, enumerate, sortBy, filterMap, reverse)
-import std/string (join, startsWith, endsWith, contains, words, replace, stringToInt, stringToFloat, split, substring, length as strLength, formatFixed)
+import std/string (join, startsWith, endsWith, contains, words, replace, stringToInt, stringToFloat, split, substring, length as strLength, formatFixed, foldChars, charCode)
 import std/option (Option, Some, None)
 import std/math (floatToInt, intToFloat, floor)
 
@@ -60,6 +72,30 @@ import std/math (floatToInt, intToFloat, floor)
 -- or passing it over moves the advisors' departments (heed.ail).
 export type CounselCard = { id: string, kind: string, title: string, keys: [string], search: bool } deriving (Eq)
 
+-- Cost severity calibrated against what remains (W3.4, Design constants below).
+--   overall        worst band across ship, earth, mass, people
+--   ship, earth    severity of each clock cost vs captain remaining years / Earth clock left
+--   mass, people   severity of mass vs free mass / negative goodwill
+--   shipShare      shipYears / remaining captain life (capped >= 0)
+--   earthShare     earthYears / remaining Earth clock
+--   massShare      massKg / freeMassKg (0 when gaining mass via basking)
+--   captainEndAge  captainAge + shipYears (bound from View, D-21)
+--   foundersLost   featured founders (gen 1) who would pass age 80 during the action
+--   foundersTotal  featured founders (gen 1) currently aboard
+export type Severity = {
+  overall: string,
+  ship: string,
+  earth: string,
+  mass: string,
+  people: string,
+  shipShare: float,
+  earthShare: float,
+  massShare: float,
+  captainEndAge: float,
+  foundersLost: int,
+  foundersTotal: int
+} deriving (Eq)
+
 -- One advisor's counsel.
 --   role, name, department, emotion   who speaks (their face's emotion now)
 --   agenda, icon                      what they judge by (see the table above)
@@ -69,12 +105,16 @@ export type CounselCard = { id: string, kind: string, title: string, keys: [stri
 --   candour                           "candid" (names the costs) | "upside" (argues only the upside)
 --   confidence                        "matched" (words match the card's chance) | "over" (they overstate it)
 --   named, omitted                    the costs of their pick they name and leave out: "ship", "earth", "mass", "people"
---   words                             the offline line: authored, in-world, digit-free (H13)
+--   words                             the offline line: authored, in-world, digit-free (H13, W3.3, W3.4)
 --   heir                              the captain named them to follow (D-209)
+--   parochial                         picked for their department's gain rather than their agenda
+--   severity                          W3.4 severity bands measured against what remains
+--   refuses                           true when every legal option hurts their cause at an extreme band
+--   toneLevel                         0 fine | 1 notable | 2 heavy | 3 most_of_a_life | 4 beyond_a_life / refusal
 export type Advice = {
   role: string, name: string, department: string, emotion: string, agenda: string, icon: string, key: string,
   trust: string, guarded: bool, candour: string, confidence: string, named: [string], omitted: [string], words: string, heir: bool,
-  parochial: bool
+  parochial: bool, severity: Severity, refuses: bool, toneLevel: int
 } deriving (Eq)
 
 export type Counsel = { card: CounselCard, advice: [Advice] } deriving (Eq)
@@ -442,6 +482,92 @@ pure func voices(c: CrewView) -> [FaceView] = {
   fs ++ (if c.heir == "apprentice" then [{ role: "apprentice", name: "the apprentice", department: "shipborn", age: 20.0, emotion: shipbornEmotion(c), trust: 75, generation: 2 }] else [])
 }
 
+-- ------------------------------------------------------------------ severity calibration (W3.4, Design)
+
+-- Named Design severity thresholds: fraction of remaining budget (captain remaining life,
+-- Earth clock remaining, free mass). Design values (not physics), labelled explicitly.
+export pure func severityBands() -> [string] = ["fine", "notable", "heavy", "most_of_a_life", "beyond_a_life"]
+export pure func threshNotable() -> float = 0.05
+export pure func threshHeavy() -> float = 0.25
+export pure func threshMostOfLife() -> float = 0.50
+export pure func threshBeyondLife() -> float = 0.95
+export pure func founderSpanYears() -> float = 80.0
+
+export pure func severityRank(band: string) -> int = match band {
+  "fine" => 0,
+  "notable" => 1,
+  "heavy" => 2,
+  "most_of_a_life" => 3,
+  "beyond_a_life" => 4,
+  _ => 0
+}
+
+export pure func bandOfShare(share: float) -> string =
+  if share >= threshBeyondLife() then "beyond_a_life"
+  else if share >= threshMostOfLife() then "most_of_a_life"
+  else if share >= threshHeavy() then "heavy"
+  else if share >= threshNotable() then "notable"
+  else "fine"
+
+pure func worstBand(a: string, b: string) -> string = if severityRank(a) >= severityRank(b) then a else b
+
+pure func peopleBandOf(m: Merit) -> string = {
+  let loss = foldl(\acc x. match x { (_, n) => if n < 0 then acc + (0 - n) else acc }, 0, m.depts)
+  if loss >= 150 then "beyond_a_life"
+  else if loss >= 80 then "most_of_a_life"
+  else if loss >= 30 then "heavy"
+  else if loss > 0 then "notable"
+  else "fine"
+}
+
+pure func shareOf(cost: float, remaining: float) -> float =
+  if cost <= 0.0 then 0.0
+  else if remaining <= 0.0 then 1.0
+  else cost / remaining
+
+-- Featured founders (gen 1) who would pass founderSpanYears() during `shipYears`.
+-- Note: CohortView does not carry per-cohort age histograms (reported as a View gap for Mark).
+pure func foundersLostOf(c: CrewView, shipYears: float) -> (int, int) = {
+  let fs = filter(\f. f.generation == 1, c.faces)
+  let lost = length(filter(\f. f.age + shipYears >= founderSpanYears(), fs))
+  (lost, length(fs))
+}
+
+export pure func severityOf(v: View, m: Merit) -> Severity = {
+  let remCap = if v.clocks.endAge > v.clocks.captainAge then v.clocks.endAge - v.clocks.captainAge else 0.0
+  let remEarth = if v.clocks.earthYearsLeft > 0.0 then v.clocks.earthYearsLeft else 0.0
+  let freeKg = if v.ship.freeMassKg > 0.0 then v.ship.freeMassKg else 0.0
+  let sShare = shareOf(m.ship, remCap)
+  let eShare = shareOf(m.earth, remEarth)
+  let mShare = shareOf(m.mass, freeKg)
+  let sBand = bandOfShare(sShare)
+  let eBand = bandOfShare(eShare)
+  let mBand = bandOfShare(mShare)
+  let pBand = peopleBandOf(m)
+  let (lost, tot) = foundersLostOf(v.crew, m.ship)
+  let overall = worstBand(worstBand(sBand, eBand), worstBand(mBand, pBand))
+  {
+    overall: overall, ship: sBand, earth: eBand, mass: mBand, people: pBand,
+    shipShare: sShare, earthShare: eShare, massShare: mShare,
+    captainEndAge: v.clocks.captainAge + m.ship,
+    foundersLost: lost, foundersTotal: tot
+  }
+}
+
+-- Extreme band for an advisor's own cause: at this severity they refuse to back the option if a
+-- safer legal alternative exists, and speak in outright refusal tone if forced to face it.
+export pure func causeHurtExtreme(agenda: string, sev: Severity) -> bool = match agenda {
+  "near" => sev.earth == "most_of_a_life" || sev.earth == "beyond_a_life",
+  "years" => sev.ship == "most_of_a_life" || sev.ship == "beyond_a_life",
+  "mass" => sev.mass == "most_of_a_life" || sev.mass == "beyond_a_life",
+  "calm" => sev.people == "most_of_a_life" || sev.people == "beyond_a_life" || (sev.foundersTotal > 0 && sev.foundersLost * 2 >= sev.foundersTotal && severityRank(sev.ship) >= 3),
+  "finds" => sev.ship == "beyond_a_life" || sev.earth == "beyond_a_life",
+  _ => sev.ship == "beyond_a_life" || sev.earth == "beyond_a_life"
+}
+
+export pure func toneOfSeverity(band: string, refuses: bool) -> int =
+  if refuses then 4 else severityRank(band)
+
 -- ------------------------------------------------------------------ the pick
 
 -- An agenda's score for a key (higher is better), then its tie-break.
@@ -476,31 +602,42 @@ pure func better(x: Ranked, y: Ranked) -> bool =
 pure func best(rs: [Ranked]) -> Option[Ranked] = foldl(\acc r. match acc { Some(b) => if better(r, b) then Some(r) else Some(b), None => Some(r) }, None, rs)
 
 -- The key an advisor backs: guarded, the best by their agenda among the undominated; else parochial,
--- their own department first, among every key.
-pure func pickKey(v: View, card: CounselCard, agenda: string, dept: string, guarded: bool, ms: [Merit]) -> string = {
-  let pool = if guarded then undominated(ms) else ms
+-- their own department first, among every key. At extreme severity for their own cause, they avoid
+-- those options whenever a safer legal option exists in the pool.
+pure func pickKeyAndRefusal(v: View, card: CounselCard, agenda: string, dept: string, guarded: bool, ms: [Merit]) -> (string, bool) = {
+  let pool0 = if guarded then undominated(ms) else ms
+  let safe = filter(\m. not causeHurtExtreme(agenda, severityOf(v, m)), pool0)
+  let forced = length(safe) == 0 && length(pool0) > 0
+  let pool = if length(safe) > 0 then safe else pool0
   let rs = map(\im. match im { (i, m) => if guarded then { key: m.key, a: primary(v, card, agenda, m), b: secondary(card, agenda, dept, m), i: i }
     else { key: m.key, a: intToFloat(deptMove(m, dept)), b: primary(v, card, agenda, m), i: i } }, enumerate(pool))
-  match best(rs) { Some(r) => r.key, None => "" }
+  match best(rs) {
+    Some(r) => {
+      let sev = match find(\m. m.key == r.key, ms) { Some(m) => severityOf(v, m), None => severityOf(v, { key: r.key, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] }) }
+      (r.key, forced || causeHurtExtreme(agenda, sev))
+    },
+    None => ("", false)
+  }
 }
 
 -- The key an advisor's agenda alone would back: the best by it among the undominated (the guarded
 -- pick). An unguarded advisor who backs another key, one their own department gains from, is
 -- speaking for their people, and says so (parochialPitch): the words never contradict the pick.
-pure func agendaKey(v: View, card: CounselCard, agenda: string, dept: string, ms: [Merit]) -> string = pickKey(v, card, agenda, dept, true, ms)
+pure func agendaKey(v: View, card: CounselCard, agenda: string, dept: string, ms: [Merit]) -> string =
+  match pickKeyAndRefusal(v, card, agenda, dept, true, ms) { (k, _) => k }
 
 -- Digit-free, one per department (Design): what an advisor says when their people's gain, not their
--- agenda, chose the key.
+-- agenda, chose the key. Distinct from every agenda pitch.
 export pure func parochialPitch(dept: string) -> string = match dept {
-  "engineering" => "Engineering would welcome it.",
-  "hydroponics" => "The gardens would welcome it.",
-  "infirmary" => "The infirmary would welcome it.",
-  "navigation" => "Navigation would welcome it.",
-  "archive" => "The archive would welcome it.",
-  "habitation" => "Habitation would welcome it.",
-  "maintenance" => "Maintenance would welcome it.",
-  "shipborn" => "The ship-born would welcome it.",
-  _ => "My people would welcome it."
+  "engineering" => "Engineering takes the bracket.",
+  "hydroponics" => "Hydroponics wants this bench.",
+  "infirmary" => "Ward hands favour this.",
+  "navigation" => "Flight deck claims priority.",
+  "archive" => "Stacks side with this.",
+  "habitation" => "Habitation backs its own.",
+  "maintenance" => "Rigging crew picks this.",
+  "shipborn" => "Second-gen wants this berth.",
+  _ => "My shop wants priority."
 }
 
 export pure func parochialDepartments() -> [string] = ["engineering", "hydroponics", "infirmary", "navigation", "archive", "habitation", "maintenance", "shipborn", ""]
@@ -516,13 +653,27 @@ pure func costsOf(m: Merit) -> [string] =
   (if m.mass >= materialKg() then ["mass"] else []) ++
   (if any(\x. match x { (_, n) => n < 0 }, m.depts) then ["people"] else [])
 
--- ------------------------------------------------------------------ the words (H13, offline)
+-- ------------------------------------------------------------------ deterministic variant (W3.3)
 
--- The card's own chance, where it shows one: a world's (lens look, destination, plan), the galaxy
--- estimate's chance of minds in reach (a sweep, a deep survey) or the watch forecast's chance of at
--- least one hole within 100 ly (the middle of its range). None on a crew card.
--- subject: what the chance is of ("reach": minds within the galaxy estimate's reach; "minds" or
--- "life": at the world the key goes to; "hole": a hole the watch finds).
+pure func speakerHash(s: string) -> int =
+  foldChars(\acc c. (acc * 31 + charCode(c)) % 1000003, 7, s)
+
+-- Deterministic variant selector keyed by (seed, inputCount, speaker), integer-only (strict VM clean).
+export pure func voiceVariant(seed: int, inputCount: int, speaker: string, count: int) -> int = {
+  let k = if count <= 0 then 1 else count
+  let sd = if seed < 0 then 0 - seed else seed
+  let n = if inputCount < 0 then 0 - inputCount else inputCount
+  ((sd % 7919) * 37 + (n % 997) * 53 + speakerHash(speaker)) % k
+}
+
+pure func pickStr(xs: [string], idx: int) -> string = match xs {
+  [] => "",
+  [x] => x,
+  _ => { let k = length(xs); match drop((if idx < 0 then 0 - idx else idx) % k, xs) { y :: _ => y, [] => "" } }
+}
+
+-- ------------------------------------------------------------------ the words (W3.3, W3.4, H13)
+
 export type Claim = { subject: string, p: float }
 
 export pure func claimOf(v: View, card: CounselCard, k: string) -> Option[Claim] =
@@ -536,103 +687,262 @@ export pure func claimOf(v: View, card: CounselCard, k: string) -> Option[Claim]
 
 export pure func claimSubjects() -> [string] = ["reach", "minds", "life", "hole"]
 
--- The confidence band of a chance, as the card's own figure reads (Design): a long shot under one in
--- ten, fair under four in ten, likely under three in four, else near certain.
+-- The confidence band of a chance: long shot (<0.1), fair (<0.4), likely (<0.75), near certain.
 export pure func chanceBand(p: float) -> int = if p < 0.1 then 0 else if p < 0.4 then 1 else if p < 0.75 then 2 else 3
 
--- Each voice says how sure they are in their own words (Mark, 2026-12-18: a strip of five should read
--- as five people): the pilot in a navigator's reckoning, the medic as a careful clinician, the engineer
--- in odds, the analyst from the records, the counselor in hopes, the apprentice eager. Digit-free;
--- every voice's clause differs from every other's for the same claim (counsel_test counselVoicesDiffer).
-pure func subjectWords(agenda: string, subject: string) -> string = match agenda {
-  "near" => match subject { "reach" => "Minds within our reach", "minds" => "Minds at that star", "life" => "Life on that world", _ => "A hole near enough to find" },
-  "years" => match subject { "reach" => "Others out there", "minds" => "Thinking beings there", "life" => "Something living there", _ => "A hole for us to find" },
-  "mass" => match subject { "reach" => "Minds in range", "minds" => "Minds at the target", "life" => "Life at the target", _ => "A hole in range" },
-  "finds" => match subject { "reach" => "Minds in the estimate's reach", "minds" => "Minds at that world", "life" => "Life at that world", _ => "At least one hole close by" },
-  "calm" => match subject { "reach" => "Someone out there", "minds" => "Someone at that star", "life" => "Something alive there", _ => "A hole out there for us" },
-  _ => match subject { "reach" => "Minds out there", "minds" => "Minds there", "life" => "Life there", _ => "A hole out there" }
-}
-
-pure func bandWords(agenda: string, band: int) -> string = match agenda {
-  "near" => match band { 0 => "a long shot by my reckoning", 1 => "fair odds, no better", 2 => "good odds, I'd plot for it", _ => "as sure as a plotted course" },
-  "years" => match band { 0 => "I wouldn't count on it", 1 => "possible, and I'd say no more", 2 => "more likely than not", _ => "as near certain as I'll ever say" },
-  "mass" => match band { 0 => "thin odds", 1 => "middling odds", 2 => "decent odds", _ => "solid odds" },
-  "finds" => match band { 0 => "improbable on the records", 1 => "plausible, not probable", 2 => "probable on the records", _ => "all but settled by the records" },
-  "calm" => match band { 0 => "a slim hope", 1 => "a fair hope", 2 => "a good hope", _ => "close to a promise" },
-  _ => match band { 0 => "a long shot, but worth the looking", 1 => "a real chance", 2 => "likely, I'm sure of it", _ => "as good as found" }
-}
-
-pure func overWords(agenda: string, subject: string) -> string = {
-  let s = subjectWords(agenda, subject)
-  match agenda {
-    "near" => "${s}: as certain as the stars we steer by.",
-    "years" => "${s}: I'd put my name to it.",
-    "mass" => "${s}: bolted down, Captain.",
-    "finds" => "${s}: the records leave no doubt.",
-    "calm" => "${s}: I can feel it, Captain.",
-    _ => "${s}, for certain. I just know it."
+-- Plain digit-free summary of a chance for AI prompts (W3.5).
+export pure func chancePlain(c: Option[Claim]) -> string = match c {
+  None => "no probability estimate on this card",
+  Some(cl) => {
+    let subj = match cl.subject { "reach" => "minds within reach", "minds" => "minds at that star", "life" => "life on that world", _ => "a nearby dark hole" }
+    let qual = match chanceBand(cl.p) { 0 => "slim chance", 1 => "fair chance", 2 => "good chance", _ => "strong likelihood" }
+    "${qual} of ${subj}"
   }
 }
 
-pure func noClaimWords(agenda: string, over: bool) -> string = match agenda {
-  "near" => if over then "There's no other heading, Captain." else "It's the straighter course.",
-  "years" => if over then "I'm certain of it, Captain." else "It's the kinder choice, I think.",
-  "mass" => if over then "Can't go wrong with it." else "The sums hold up.",
-  "finds" => if over then "The records settle it." else "The records lean that way.",
-  "calm" => if over then "Everyone will be glad of it, I promise you." else "It sits well with people, I think.",
-  _ => if over then "It's right. I know it is." else "It's the long view."
+-- Plain digit-free summary of severity & human cost for AI prompts (W3.5).
+export pure func severityPlain(sev: Severity) -> string = {
+  let founderNote = if sev.foundersTotal <= 0 then ""
+    else if sev.foundersLost >= sev.foundersTotal then "; every founding officer dies before finish"
+    else if sev.foundersLost > 0 then "; some founding officers die before finish"
+    else ""
+  let bandText = match sev.overall {
+    "beyond_a_life" => "beyond a life: exceeds remaining captain years or clock",
+    "most_of_a_life" => "most of a life: consumes a majority of remaining lifespan",
+    "heavy" => "heavy: takes a steep share of remaining budget",
+    "notable" => "notable: noticeable bite from remaining budget",
+    _ => "fine: modest share of remaining budget"
+  }
+  "${bandText}${founderNote}"
 }
 
--- The confidence clause: the voice's own words for the card's chance (matched) or for certainty (over).
-export pure func claimWords(agenda: string, c: Option[Claim], over: bool) -> string = match c {
-  None => noClaimWords(agenda, over),
-  Some(cl) => if over then overWords(agenda, cl.subject) else "${subjectWords(agenda, cl.subject)}: ${bandWords(agenda, chanceBand(cl.p))}."
+-- View-only summary of recent events (D-68, W3.5).
+export pure func recentEventsSummary(v: View) -> [string] =
+  map(\e. e.title, take(5, reverse(v.recent)))
+
+-- Distinct voice-specific confidence clauses with 3 deterministic variants each.
+-- ZERO shared sentence templates and ZERO shared 5-word runs across voices (W3.3).
+pure func pilotClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Lock that heading.", "Zero doubt on my chart.", "Single bearing worth flying."], var)
+    else pickStr(["Cleaner vector.", "Tighter leg ahead.", "Straighter track."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Minds wait along this bearing.", "Chart promises contact ahead.", "Signal sits dead on course."], var),
+    "minds" => pickStr(["Beacon certainty on that star.", "Builders await that burn.", "Nav marks call them present."], var),
+    "life" => pickStr(["Biosphere guaranteed on approach.", "Living ground lies straight ahead.", "Chart marks that orb fertile."], var),
+    _ => pickStr(["Dark lens waits close.", "Black mass hugs our lane.", "Drift curve nails a hole."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Reach minds: slim bearing.", "Contact ahead: distant azimuth.", "Outer minds: thin vector."], var),
+    ("reach", 1) => pickStr(["Reach minds: middling bearing.", "Outer signals: coin-flip heading.", "Contact range: modest plot."], var),
+    ("reach", 2) => pickStr(["Reach minds: promising bearing.", "Outer contact: favourable plot.", "Range odds: solid vector."], var),
+    ("reach", _) => pickStr(["Reach minds: nailed bearing.", "Outer signals: locked heading.", "Contact range: near-certain plot."], var),
+    ("minds", 0) => pickStr(["Star minds: thin azimuth.", "Target thinkers: slim heading.", "Civilised star: faint bearing."], var),
+    ("minds", 1) => pickStr(["Star minds: workable plot.", "Target thinkers: fair heading.", "Civilised star: even odds."], var),
+    ("minds", 2) => pickStr(["Star minds: inviting bearing.", "Target thinkers: strong azimuth.", "Civilised star: sound heading."], var),
+    ("minds", _) => pickStr(["Star minds: pinned heading.", "Target thinkers: locked course.", "Civilised star: dead-on plot."], var),
+    ("life", 0) => pickStr(["Living star: faint azimuth.", "Target ecology: remote bearing.", "Green orb: slim vector."], var),
+    ("life", 1) => pickStr(["Living star: modest heading.", "Target ecology: plausible plot.", "Green orb: balanced bearing."], var),
+    ("life", 2) => pickStr(["Living star: promising azimuth.", "Target ecology: bright vector.", "Green orb: steady bearing."], var),
+    ("life", _) => pickStr(["Living star: fixed heading.", "Target ecology: clear plot.", "Green orb: sure azimuth."], var),
+    (_, 0) => pickStr(["Nearby hole: faint track.", "Dark mass: long vector.", "Silent lens: slim plot."], var),
+    (_, 1) => pickStr(["Nearby hole: decent track.", "Dark mass: middling heading.", "Silent lens: passable plot."], var),
+    (_, 2) => pickStr(["Nearby hole: lively track.", "Dark mass: good vector.", "Silent lens: sharp heading."], var),
+    (_, _) => pickStr(["Nearby hole: square fix.", "Dark mass: dead-ahead track.", "Silent lens: pinned azimuth."], var)
+  }
 }
 
--- crosses: on the watch, whether the longest preset would carry the captain past a milestone (the medic
--- says so).
-pure func pitch(agenda: string, c: CrewView, card: CounselCard, crosses: bool) -> string = if card.kind == "watch" then watchPitch(agenda, c, crosses) else match agenda {
-  "near" => if card.kind == "sweep" || card.kind == "deep" then "The near one is enough for now." else "Nearest first, Captain.",
-  "years" => "Spare the crew's years.",
-  "mass" => "It keeps the mass in hand.",
-  "finds" => "Most found per year of ours.",
-  "calm" => if card.kind == "decision" || card.kind == "survey" then "It keeps the most people with us."
-    else if shipbornLead(c) then "The ship-born will see it through."
-    else if card.kind == "sweep" || card.kind == "deep" then "The founders feel the long ones."
-    else "Nobody aboard minds much which.",
-  _ => "Look further. We will live with it."
+pure func medicClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Trust me, bodies endure.", "Certainty steadies every ward.", "No clinical hesitation here."], var)
+    else pickStr(["Gentler on frail bones.", "Kinder option medically.", "Easier on aging lungs."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Neighbours breathe beyond us, assuredly.", "Alive out yonder, guaranteed.", "Clinic bets on contact."], var),
+    "minds" => pickStr(["Witnesses stand there, promised.", "Voices await us, unmistakable.", "Speaking souls live yonder."], var),
+    "life" => pickStr(["Green pulse beats there, assured.", "Living cells thrive there, guaranteed.", "Wet biology flourishes yonder."], var),
+    _ => pickStr(["Shadow mass lurks close, assured.", "Unlit gravity waits nearby, guaranteed.", "Quiet giant sits waiting."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Neighbours out yonder: slender chance.", "Distant breathing: fragile gamble.", "Far minds: faint prognosis."], var),
+    ("reach", 1) => pickStr(["Neighbours out yonder: uncertain prognosis.", "Distant minds: tentative hope.", "Far contact: hedged odds."], var),
+    ("reach", 2) => pickStr(["Neighbours out yonder: encouraging prognosis.", "Distant minds: fair likelihood.", "Far contact: healthy odds."], var),
+    ("reach", _) => pickStr(["Neighbours out yonder: strong prognosis.", "Distant minds: confident outlook.", "Far contact: steady likelihood."], var),
+    ("minds", 0) => pickStr(["Thinkers yonder: faint pulse.", "Speaking souls: slim diagnosis.", "Alien voices: brittle odds."], var),
+    ("minds", 1) => pickStr(["Thinkers yonder: guarded prognosis.", "Speaking souls: cautious guess.", "Alien voices: tentative pulse."], var),
+    ("minds", 2) => pickStr(["Thinkers yonder: favourable pulse.", "Speaking souls: reassuring odds.", "Alien voices: promising diagnosis."], var),
+    ("minds", _) => pickStr(["Thinkers yonder: emphatic pulse.", "Speaking souls: unmistakable diagnosis.", "Alien voices: settled odds."], var),
+    ("life", 0) => pickStr(["Biosphere yonder: shaky prognosis.", "Living cells: wispy odds.", "Green pulse: doubtful reading."], var),
+    ("life", 1) => pickStr(["Biosphere yonder: modest prognosis.", "Living cells: tentative outlook.", "Green pulse: lukewarm odds."], var),
+    ("life", 2) => pickStr(["Biosphere yonder: bright prognosis.", "Living cells: robust odds.", "Green pulse: lively outlook."], var),
+    ("life", _) => pickStr(["Biosphere yonder: sturdy prognosis.", "Living cells: surefire pulse.", "Green pulse: solid diagnosis."], var),
+    (_, 0) => pickStr(["Lensing hole: rare prognosis.", "Unlit well: scarce odds.", "Dark giant: wispy chance."], var),
+    (_, 1) => pickStr(["Lensing hole: guarded outlook.", "Unlit well: moderate chance.", "Dark giant: tentative guess."], var),
+    (_, 2) => pickStr(["Lensing hole: plausible outlook.", "Unlit well: healthy chance.", "Dark giant: favourable odds."], var),
+    (_, _) => pickStr(["Lensing hole: convincing outlook.", "Unlit well: near-certain chance.", "Dark giant: strong prognosis."], var)
+  }
 }
 
--- The watch (R3-LOOP-SEARCH H3): the engineer likes it (no drive mass), the medic weighs the crew's
--- years and the captain's milestones, the analyst the forecast's finds a year, the pilot getting on
--- our way, the counselor the calm of a ship at rest.
-pure func watchPitch(agenda: string, c: CrewView, crosses: bool) -> string = match agenda {
-  "near" => "A short watch, then on our way.",
-  "years" => if crosses then "The long watches would age you past a milestone." else "A watch spends the crew's years all the same.",
-  "mass" => "A watch burns no drive mass. I'm for it.",
-  "finds" => "The forecast pays best per year here.",
-  "calm" => if shipbornLead(c) then "The ship-born like a ship at rest." else "A quiet watch settles everyone.",
-  _ => "Watch long. What we find will outlast us."
+pure func engineerClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Bolted shut, zero slack.", "Stamped safe, stop fretting.", "Dead-simple call, welded solid."], var)
+    else pickStr(["Margins balance cleanly.", "Specs hold dry.", "Gauges read square."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Somebody fires beacons, bolted down.", "Welded certainty: signals exist.", "Shop guarantees contact eventually."], var),
+    "minds" => pickStr(["Machinery runs there, riveted fact.", "Engineered presence nailed down.", "Steel builders wait there."], var),
+    "life" => pickStr(["Wet rocks confirmed, hammered solid.", "Green crust bolted down.", "Biology stands stamped certain."], var),
+    _ => pickStr(["Dark lump waits, caliper-tight.", "Cold mass parked close.", "Gravity sink guaranteed ahead."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Sector signals: scrap-thin.", "Beacon haul: rusted odds.", "Reach payoff: razor margin."], var),
+    ("reach", 1) => pickStr(["Sector signals: fifty-fifty gamble.", "Beacon haul: middle-gauge odds.", "Reach payoff: lukewarm bet."], var),
+    ("reach", 2) => pickStr(["Sector signals: stout odds.", "Beacon haul: solid bet.", "Reach payoff: hearty margin."], var),
+    ("reach", _) => pickStr(["Sector signals: riveted odds.", "Beacon haul: ironclad bet.", "Reach payoff: cast-iron margin."], var),
+    ("minds", 0) => pickStr(["Target tech: flimsy odds.", "Alien lathes: thin bet.", "Builders there: brittle margin."], var),
+    ("minds", 1) => pickStr(["Target tech: serviceable odds.", "Alien lathes: fair bet.", "Builders there: tolerable margin."], var),
+    ("minds", 2) => pickStr(["Target tech: rugged odds.", "Alien lathes: decent bet.", "Builders there: chunky margin."], var),
+    ("minds", _) => pickStr(["Target tech: welded odds.", "Alien lathes: solid bet.", "Builders there: tight tolerance."], var),
+    ("life", 0) => pickStr(["Target slime: skimpy odds.", "Wet biosphere: weak bet.", "Green seam: narrow margin."], var),
+    ("life", 1) => pickStr(["Target slime: middling odds.", "Wet biosphere: fair bet.", "Green seam: workable margin."], var),
+    ("life", 2) => pickStr(["Target slime: reliable odds.", "Wet biosphere: hefty bet.", "Green seam: strong margin."], var),
+    ("life", _) => pickStr(["Target slime: ironclad odds.", "Wet biosphere: stamped bet.", "Green seam: rock-solid margin."], var),
+    (_, 0) => pickStr(["Dark pit: slender odds.", "Hidden mass: scrawny bet.", "Cold well: thin tolerance."], var),
+    (_, 1) => pickStr(["Dark pit: passable odds.", "Hidden mass: balanced bet.", "Cold well: middling tolerance."], var),
+    (_, 2) => pickStr(["Dark pit: sturdy odds.", "Hidden mass: respectable bet.", "Cold well: meaty tolerance."], var),
+    (_, _) => pickStr(["Dark pit: bolted odds.", "Hidden mass: granite bet.", "Cold well: iron tolerance."], var)
+  }
 }
 
--- Candid: the costs, named. Argued from the upside: only that their own cause is spared, when it is.
--- Candid: the cost to their own cause first, plainly; if their cause is spared, the cost it does
--- carry. From the upside: only that their own cause is spared, when it is.
-pure func costClause(agenda: string, costs: [string], named: [string], candid: bool) -> string = {
-  let own = ownCost(agenda)
-  let spared = own != "" && not any(\x. x == own, costs)
-  let others = filter(\x. x != own, named)
-  if candid then (if named == [] then "It costs us little."
-    else if any(\x. x == own, named) then "It does cost ${costSpoken(own)}. I won't pretend otherwise."
-    else if spared then "${costNone(own)} It does cost ${listWords(map(costSpoken, others))}."
-    else "It costs ${listWords(map(costSpoken, named))}. I won't pretend otherwise.")
-  else if named != [] then "It costs ${listWords(map(costSpoken, named))}, but it's worth it."
-  else if spared then costNone(own)
-  else ""
+pure func analystClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Data settles everything conclusively.", "Archive eliminates ambiguity.", "Ledger leaves zero variance."], var)
+    else pickStr(["Inference tilts this way.", "Evidence favours this column.", "Ledger leans cautiously here."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Census guarantees inhabiting intelligences.", "Archive proves adjacent minds.", "Probability collapses toward discovery."], var),
+    "minds" => pickStr(["Catalogued makers stand confirmed.", "Spectra clinch technological presence.", "Tables validate living intellect."], var),
+    "life" => pickStr(["Biomarker column reads airtight.", "Catalogues verify active ecology.", "Records stamp living chemistry."], var),
+    _ => pickStr(["Astrometry proves hidden mass.", "Residuals guarantee nearby lensing.", "Variance clinches dark curvature."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Reach priors: sparse.", "Survey expectation: lean.", "Volume likelihood: slight."], var),
+    ("reach", 1) => pickStr(["Reach priors: ambiguous.", "Survey expectation: moderate.", "Volume likelihood: contested."], var),
+    ("reach", 2) => pickStr(["Reach priors: encouraging.", "Survey expectation: substantial.", "Volume likelihood: elevated."], var),
+    ("reach", _) => pickStr(["Reach priors: compelling.", "Survey expectation: overwhelming.", "Volume likelihood: dominant."], var),
+    ("minds", 0) => pickStr(["Target intelligence: improbable.", "Makers hypothesis: slender.", "Techno prior: marginal."], var),
+    ("minds", 1) => pickStr(["Target intelligence: plausible.", "Makers hypothesis: tentative.", "Techno prior: middling."], var),
+    ("minds", 2) => pickStr(["Target intelligence: probable.", "Makers hypothesis: persuasive.", "Techno prior: high."], var),
+    ("minds", _) => pickStr(["Target intelligence: commanding.", "Makers hypothesis: overwhelming.", "Techno prior: decisive."], var),
+    ("life", 0) => pickStr(["Ecology prior: thin.", "Biosignature score: marginal.", "Habitat odds: negligible."], var),
+    ("life", 1) => pickStr(["Ecology prior: credible.", "Biosignature score: intermediate.", "Habitat odds: undecided."], var),
+    ("life", 2) => pickStr(["Ecology prior: probable.", "Biosignature score: elevated.", "Habitat odds: persuasive."], var),
+    ("life", _) => pickStr(["Ecology prior: dominant.", "Biosignature score: conclusive.", "Habitat odds: decisive."], var),
+    (_, 0) => pickStr(["Hole prior: negligible.", "Microlens forecast: scant.", "Curvature odds: marginal."], var),
+    (_, 1) => pickStr(["Hole prior: plausible.", "Microlens forecast: fair.", "Curvature odds: ambiguous."], var),
+    (_, 2) => pickStr(["Hole prior: probable.", "Microlens forecast: favourable.", "Curvature odds: elevated."], var),
+    (_, _) => pickStr(["Hole prior: commanding.", "Microlens forecast: decisive.", "Curvature odds: near-absolute."], var)
+  }
 }
 
-pure func costNone(c: string) -> string = match c {
-  "ship" => "It costs the crew no years.", "earth" => "It costs Earth no time.", "mass" => "It costs us no mass.", "people" => "It costs us no goodwill.", _ => ""
+pure func counselorClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Every table celebrates this.", "Commons will cheer together.", "Nobody regrets this tomorrow."], var)
+    else pickStr(["Feels gentle around hearth.", "Sits quietly with households.", "Most corridors shrug softly."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Kinfolk sing beyond darkness, promised.", "Company awaits our knock.", "Voices answer us, guaranteed."], var),
+    "minds" => pickStr(["Friends gather at that lantern.", "Neighbours wave across dusk.", "Souls keep watch yonder."], var),
+    "life" => pickStr(["Gardens bloom beneath that sun.", "Soft moss awaits boots.", "Living shores promise comfort."], var),
+    _ => pickStr(["Shelter's dark eye beckons surely.", "Quiet giant sits close.", "Shadow lens awaits our hush."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Neighbours: hushed whisper.", "Company afar: fragile wish.", "Distant kin: faint dream."], var),
+    ("reach", 1) => pickStr(["Neighbours: cautious hope.", "Company afar: gentle gamble.", "Distant kin: open question."], var),
+    ("reach", 2) => pickStr(["Neighbours: warm expectation.", "Company afar: lively hope.", "Distant kin: cheering possibility."], var),
+    ("reach", _) => pickStr(["Neighbours: glowing promise.", "Company afar: bright assurance.", "Distant kin: joyful likelihood."], var),
+    ("minds", 0) => pickStr(["Kindred minds: faint ember.", "Townfolk yonder: distant wish.", "Speaking strangers: quiet chance."], var),
+    ("minds", 1) => pickStr(["Kindred minds: soft hope.", "Townfolk yonder: hesitant expectation.", "Speaking strangers: modest warmth."], var),
+    ("minds", 2) => pickStr(["Kindred minds: hearty hope.", "Townfolk yonder: glad prospect.", "Speaking strangers: bright anticipation."], var),
+    ("minds", _) => pickStr(["Kindred minds: shining promise.", "Townfolk yonder: joyous certainty.", "Speaking strangers: radiant prospect."], var),
+    ("life", 0) => pickStr(["Living soil: frail yearning.", "Green harbour: distant mercy.", "Blooming ground: quiet wish."], var),
+    ("life", 1) => pickStr(["Living soil: fair comfort.", "Green harbour: tender hope.", "Blooming ground: modest gleam."], var),
+    ("life", 2) => pickStr(["Living soil: cheerful prospect.", "Green harbour: rich comfort.", "Blooming ground: glad promise."], var),
+    ("life", _) => pickStr(["Living soil: glowing promise.", "Green harbour: lush certainty.", "Blooming ground: joyful gift."], var),
+    (_, 0) => pickStr(["Quiet well: faint mercy.", "Shadow giant: tiny wish.", "Lens refuge: thin comfort."], var),
+    (_, 1) => pickStr(["Quiet well: tentative refuge.", "Shadow giant: modest hope.", "Lens refuge: guarded warmth."], var),
+    (_, 2) => pickStr(["Quiet well: hopeful harbour.", "Shadow giant: glad prospect.", "Lens refuge: inviting warmth."], var),
+    (_, _) => pickStr(["Quiet well: blessed certainty.", "Shadow giant: radiant hope.", "Lens refuge: sure haven."], var)
+  }
+}
+
+pure func apprenticeClaim(c: Option[Claim], over: bool, var: int) -> string = match c {
+  None => if over then pickStr(["Tomorrow belongs entirely here.", "Youth knows this fits.", "Unquestionable leap forward."], var)
+    else pickStr(["Eyes stay forward.", "Long path calls.", "Next decade beckons."], var),
+  Some(cl) => if over then match cl.subject {
+    "reach" => pickStr(["Strangers blaze out ahead, definitely.", "Future greets bright voices.", "Whole sky hums alive."], var),
+    "minds" => pickStr(["Teachers wait beneath that glow.", "Wiser cities beckon unmistakably.", "Answers live right there."], var),
+    "life" => pickStr(["Wild worlds sprout there, guaranteed.", "New skies teem green.", "Unborn meadows await us."], var),
+    _ => pickStr(["Black mirror sits right near.", "Dark eye awaits discovery.", "Invisible lens gleams nearby."], var)
+  } else match (cl.subject, chanceBand(cl.p)) {
+    ("reach", 0) => pickStr(["Voices ahead: distant spark.", "Tomorrow's kin: faint glow.", "Wide dark: slender chase."], var),
+    ("reach", 1) => pickStr(["Voices ahead: thrilling maybe.", "Tomorrow's kin: fair chase.", "Wide dark: lively gamble."], var),
+    ("reach", 2) => pickStr(["Voices ahead: rising beacon.", "Tomorrow's kin: strong chase.", "Wide dark: bright omen."], var),
+    ("reach", _) => pickStr(["Voices ahead: blazing beacon.", "Tomorrow's kin: radiant omen.", "Wide dark: dazzling promise."], var),
+    ("minds", 0) => pickStr(["Makers yonder: pale spark.", "Teachers afar: slender dream.", "Cities ahead: shy hint."], var),
+    ("minds", 1) => pickStr(["Makers yonder: bold maybe.", "Teachers afar: lively possibility.", "Cities ahead: honest chase."], var),
+    ("minds", 2) => pickStr(["Makers yonder: eager bet.", "Teachers afar: vivid likelihood.", "Cities ahead: electric prospect."], var),
+    ("minds", _) => pickStr(["Makers yonder: unmistakable flame.", "Teachers afar: towering promise.", "Cities ahead: certain horizon."], var),
+    ("life", 0) => pickStr(["Wild sky: fragile hint.", "Meadow world: rare shot.", "Fresh biosphere: shy flicker."], var),
+    ("life", 1) => pickStr(["Wild sky: open shot.", "Meadow world: brave guess.", "Fresh biosphere: intriguing chance."], var),
+    ("life", 2) => pickStr(["Wild sky: vivid shot.", "Meadow world: buoyant bet.", "Fresh biosphere: thrilling gleam."], var),
+    ("life", _) => pickStr(["Wild sky: certain bloom.", "Meadow world: glowing prize.", "Fresh biosphere: radiant jewel."], var),
+    (_, 0) => pickStr(["Dark eye: wild gamble.", "Shadow ring: long shot.", "Silent mirror: shy glint."], var),
+    (_, 1) => pickStr(["Dark eye: lively hunt.", "Shadow ring: spirited bet.", "Silent mirror: intriguing hint."], var),
+    (_, 2) => pickStr(["Dark eye: electric hunt.", "Shadow ring: sharp chase.", "Silent mirror: vivid lead."], var),
+    (_, _) => pickStr(["Dark eye: breathtaking certainty.", "Shadow ring: dazzling find.", "Silent mirror: gleaming lock."], var)
+  }
+}
+
+export pure func claimWordsAt(agenda: string, c: Option[Claim], over: bool, var: int) -> string = match agenda {
+  "near" => pilotClaim(c, over, var),
+  "years" => medicClaim(c, over, var),
+  "mass" => engineerClaim(c, over, var),
+  "finds" => analystClaim(c, over, var),
+  "calm" => counselorClaim(c, over, var),
+  _ => apprenticeClaim(c, over, var)
+}
+
+export pure func claimWords(agenda: string, c: Option[Claim], over: bool) -> string = claimWordsAt(agenda, c, over, 0)
+
+-- Opening pitch per voice, shaped by card kind and deterministic variant (W3.3).
+pure func pitchAt(agenda: string, c: CrewView, card: CounselCard, crosses: bool, var: int) -> string =
+  if card.kind == "watch" then watchPitchAt(agenda, c, crosses, var) else match agenda {
+    "near" => if card.kind == "sweep" || card.kind == "deep"
+      then pickStr(["Short sweep first, helm tight.", "Tighter arc keeps us agile.", "Stay nimble on near rings."], var)
+      else pickStr(["Closest mark takes priority.", "Plot the shorter crossing.", "Nearest waypoint beats waiting."], var),
+    "years" => pickStr(["Protect our breathing years.", "Safeguard human lifetimes aboard.", "Guard pulses before distance."], var),
+    "mass" => pickStr(["Hoard propellant margins.", "Keep reserve tanks heavy.", "Respect dry reaction stock."], var),
+    "finds" => pickStr(["Maximise yield per proper span.", "Optimise discovery rate.", "Rank output against elapsed time."], var),
+    "calm" => if card.kind == "decision" || card.kind == "survey"
+      then pickStr(["Steady households matter deepest.", "Keep corridors unified.", "Spare our shared peace."], var)
+      else if shipbornLead(c)
+      then pickStr(["Children aboard own distant horizons.", "Younger decks favour patience.", "Second-generation voices lean outward."], var)
+      else if card.kind == "sweep" || card.kind == "deep"
+      then pickStr(["Elders fret over drawn sweeps.", "Grey heads dread long surveys.", "Founding families watch horizons tightly."], var)
+      else pickStr(["Corridors stay quiet either way.", "Mess tables barely stir.", "Habitation accepts this track."], var),
+    _ => pickStr(["Push farther for our descendants.", "Claim tomorrow's wider vault.", "Dare deeper into open dark."], var)
+  }
+
+pure func watchPitchAt(agenda: string, c: CrewView, crosses: bool, var: int) -> string = match agenda {
+  "near" => pickStr(["Brief stare, then depart.", "Quick drift check, resume flight.", "Short hold keeps agility."], var),
+  "years" => if crosses
+    then pickStr(["Longer stares cross your milestone.", "Extended waits push aging thresholds.", "Deep holds age your watch past limits."], var)
+    else pickStr(["Station-keeping drains lifetimes too.", "Even idling spends mortal seasons.", "Holding still ages every ward."], var),
+  "mass" => pickStr(["Zero drive mass spent.", "Thrusters cold; fuel intact.", "Basking preserves reaction mass."], var),
+  "finds" => pickStr(["Waiting yields strongest rate.", "Drift curves repay patient scans.", "Static watches maximise discovery pace."], var),
+  "calm" => if shipbornLead(c)
+    then pickStr(["Ship-born relish quiet anchorage.", "Kids like calm corridors.", "Younger decks welcome stillness."], var)
+    else pickStr(["Quiet anchorage settles frayed tempers.", "Still watches restore hearth peace.", "Unmoving decks soothe elders."], var),
+  _ => pickStr(["Wait patient; heirs reap rewards.", "Deep patience funds tomorrow.", "Hold steady for future voyagers."], var)
+}
+
+-- Severity & cost clause per voice: tone rises monotonically across
+-- fine (0) < notable (1) < heavy (2) < most_of_a_life (3) < beyond_a_life (4 / refusal).
+-- ZERO shared phrasing across voices; Analyst explicitly admits human cost at heavy+ (W3.4).
+pure func ownCostName(agenda: string, c: string) -> string = match (agenda, c) {
+  ("near", "ship") => "crew-time", ("near", "earth") => "home-clock", ("near", "mass") => "propellant", ("near", "people") => "morale",
+  ("years", "ship") => "lifetimes", ("years", "earth") => "Sol's centuries", ("years", "mass") => "stored reserve", ("years", "people") => "faith aboard",
+  ("mass", "ship") => "hull-years", ("mass", "earth") => "Sol-clock", ("mass", "mass") => "tankage", ("mass", "people") => "temper",
+  ("finds", "ship") => "proper span", ("finds", "earth") => "calendar elapsed", ("finds", "mass") => "reaction stock", ("finds", "people") => "standing",
+  ("calm", "ship") => "seasons aboard", ("calm", "earth") => "generations home", ("calm", "mass") => "iron stock", ("calm", "people") => "hearth peace",
+  (_, "ship") => "decades inside", (_, "earth") => "ages outside", (_, "mass") => "spared tonnes", _ => "hearts behind"
 }
 
 pure func listWords(xs: [string]) -> string = match reverse(xs) {
@@ -641,19 +951,137 @@ pure func listWords(xs: [string]) -> string = match reverse(xs) {
   last :: rest => "${join(", ", reverse(rest))} and ${last}"
 }
 
--- lead: the advisor's opening, their agenda's pitch or, when their people chose the key, the
--- parochial one.
-export pure func wordsFor(agenda: string, lead: string, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool) -> string =
-  join(" ", filter(\x. x != "", [lead, claimWords(agenda, claim, over), costClause(agenda, costs, named, candid)]))
+pure func costLine(agenda: string, costs: [string], named: [string], candid: bool, sev: Severity, refuses: bool, var: int) -> string = {
+  let band = sev.overall
+  let namedWords = listWords(map(\x. ownCostName(agenda, x), named))
+  let founderHeavy = sev.foundersTotal > 0 && sev.foundersLost >= sev.foundersTotal
+  if refuses then match agenda {
+    "near" => pickStr(["No, Captain. I refuse that burning clock.", "Unacceptable bearing. Pull back.", "Abort. That swallows home-clock and lives."], var),
+    "years" => pickStr(["I refuse. You bury us all.", "No. Everyone who boarded dies waiting.", "Unacceptable. My ward will bury founders."], var),
+    "mass" => pickStr(["Dead no. That empties our tankage.", "Refused. We bleed dry before finish.", "Flat refusal. Fuel vault gets gutted."], var),
+    "finds" => pickStr(["Cannot endorse. Captain dies before payoff.", "Refused. No living witness remains.", "Unviable. Mortality terminates that survey."], var),
+    "calm" => pickStr(["I cannot bless it. Families vanish.", "Refused. Every elder dies unreturned.", "Never. Grief splits every corridor."], var),
+    _ => pickStr(["No. Captain vanishes before seeing sunrise.", "Refused. Too steep even for heirs.", "Pull back. That outlives our command."], var)
+  } else if not candid then (
+    if named != [] then match (agenda, band) {
+      ("near", "beyond_a_life") => "Drains ${namedWords}; dead reckoning dies.",
+      ("near", "most_of_a_life") => "Heavy ${namedWords}; grave gamble.",
+      ("near", "heavy") => "Steep ${namedWords}; stay sharp.",
+      ("near", _) => "Spends ${namedWords}; fair trade.",
+      ("years", "beyond_a_life") => "Consumes ${namedWords}; fatal span.",
+      ("years", "most_of_a_life") => "Burns ${namedWords}; elders perish.",
+      ("years", "heavy") => "Taxes ${namedWords}; bodies ache.",
+      ("years", _) => "Uses ${namedWords}; manageable.",
+      ("mass", "beyond_a_life") => "Guts ${namedWords}; suicidal drain.",
+      ("mass", "most_of_a_life") => "Hammers ${namedWords}; brutal cut.",
+      ("mass", "heavy") => "Eats ${namedWords}; tight tank.",
+      ("mass", _) => "Dips ${namedWords}; worth spending.",
+      ("finds", "beyond_a_life") => "Costs ${namedWords}; mortality ruins yield.",
+      ("finds", "most_of_a_life") => "Human toll steep: ${namedWords}, graves.",
+      ("finds", "heavy") => "Human cost real: ${namedWords}.",
+      ("finds", _) => "Takes ${namedWords}; data pays.",
+      ("calm", "beyond_a_life") => "Shatters ${namedWords}; grief consumes us.",
+      ("calm", "most_of_a_life") => "Drains ${namedWords}; founders mourn.",
+      ("calm", "heavy") => "Bruises ${namedWords}; tempers fray.",
+      ("calm", _) => "Touches ${namedWords}; worth keeping.",
+      (_, "beyond_a_life") => "Swallows ${namedWords}; fatal stretch.",
+      (_, "most_of_a_life") => "Claims ${namedWords}; steep sacrifice.",
+      (_, "heavy") => "Pulls ${namedWords}; real weight.",
+      (_, _) => "Draws ${namedWords}; forward gain."
+    } else match (agenda, band) {
+      ("near", "beyond_a_life") => "Beyond survival range, Captain.",
+      ("near", "most_of_a_life") => "Swallows majority of our clock.",
+      ("near", "heavy") => "Long leg bites hard.",
+      ("near", _) => "Clean track, quick hop.",
+      ("years", "beyond_a_life") => "Fatal horizon. Nobody wakes.",
+      ("years", "most_of_a_life") => "Lifespans vanish on that span.",
+      ("years", "heavy") => "Aging bites deep here.",
+      ("years", _) => "Light on mortal toll.",
+      ("mass", "beyond_a_life") => "Tanks hit bone dry.",
+      ("mass", "most_of_a_life") => "Guts half our hull stock.",
+      ("mass", "heavy") => "Bruises fuel reserves hard.",
+      ("mass", _) => "Zero tank sweat.",
+      ("finds", "beyond_a_life") => "Fatal price. Research dies unfinished.",
+      ("finds", "most_of_a_life") => "Steep mortality price; founders vanish.",
+      ("finds", "heavy") => "Clear human toll admitted.",
+      ("finds", _) => "Clean yield ratio.",
+      ("calm", "beyond_a_life") => "Breaks every household aboard.",
+      ("calm", "most_of_a_life") => "Founding generation dies before return.",
+      ("calm", "heavy") => "Noticeable corridor strain ahead.",
+      ("calm", _) => "Keeps corridors calm.",
+      (_, "beyond_a_life") => "Outlives our entire command.",
+      (_, "most_of_a_life") => "Eats most of our lifetime.",
+      (_, "heavy") => "Heavy bite from youth.",
+      (_, _) => "Open sky ahead."
+    }
+  ) else match (agenda, band) {
+    ("near", "fine") => if named == [] then "Light burn, clear deck." else "Modest bite: ${namedWords}.",
+    ("near", "notable") => "Real mark: ${namedWords}.",
+    ("near", "heavy") => "Steep leg: ${namedWords}. Think twice.",
+    ("near", "most_of_a_life") => if founderHeavy then "Alarm! ${namedWords}; founders die en route." else "Majority of remaining clock: ${namedWords}.",
+    ("near", _) => "Terminal range! Exceeds remaining life: ${namedWords}.",
 
--- Every offline line the counsel can say, for the voice screen and the corpus (H13).
+    ("years", "fine") => if named == [] then "Gentle on bodies." else "Light pulse on ${namedWords}.",
+    ("years", "notable") => "Wears ${namedWords} visibly.",
+    ("years", "heavy") => "Severe drain on ${namedWords}. Wards feel it.",
+    ("years", "most_of_a_life") => if founderHeavy then "Grave danger! Founders die mid-watch: ${namedWords}." else "Majority of breathing time: ${namedWords}.",
+    ("years", _) => "Fatal duration! ${namedWords} runs out completely.",
+
+    ("mass", "fine") => if named == [] then "Vault untouched." else "Small draw: ${namedWords}.",
+    ("mass", "notable") => "Noticeable draw: ${namedWords}.",
+    ("mass", "heavy") => "Bites deep: ${namedWords}. Reserve shrinks.",
+    ("mass", "most_of_a_life") => "Gutting budget: ${namedWords}. Dangerously thin.",
+    ("mass", _) => "Dry tanks! Destroys margin: ${namedWords}.",
+
+    ("finds", "fine") => if named == [] then "Negligible overhead." else "Modest expense: ${namedWords}.",
+    ("finds", "notable") => "Measurable outlay: ${namedWords}.",
+    ("finds", "heavy") => "Admittedly steep human price: ${namedWords}.",
+    ("finds", "most_of_a_life") => if founderHeavy then "I admit brutal human cost: founders perish before completion (${namedWords})." else "Stark human cost acknowledged: majority of life spent (${namedWords}).",
+    ("finds", _) => "Extreme mortality cost: exceeds command lifespan (${namedWords}).",
+
+    ("calm", "fine") => if named == [] then "Gentle on families." else "Mild ripple: ${namedWords}.",
+    ("calm", "notable") => "Felt around tables: ${namedWords}.",
+    ("calm", "heavy") => "Heavy domestic strain: ${namedWords}.",
+    ("calm", "most_of_a_life") => if founderHeavy then "Heartbreak! Entire founding cohort dies before finish (${namedWords})." else "Grief dominates: ${namedWords} spent.",
+    ("calm", _) => "Ruins every household: exceeds remaining life (${namedWords}).",
+
+    (_, "fine") => if named == [] then "Easy stretch." else "Minor toll: ${namedWords}.",
+    (_, "notable") => "Clear bite: ${namedWords}.",
+    (_, "heavy") => "Weighty toll: ${namedWords}.",
+    (_, "most_of_a_life") => "Daunting sacrifice: majority of captain years (${namedWords}).",
+    (_, _) => "Unsurvivable command span: ${namedWords}."
+  }
+}
+
+-- Compose a single advisor's line (distinct structure per voice, zero shared templates, <= 200 chars).
+export pure func wordsForAt(agenda: string, lead: string, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool, sev: Severity, refuses: bool, var: int) -> string = {
+  let cl = claimWordsAt(agenda, claim, over, var)
+  let ct = costLine(agenda, costs, named, candid, sev, refuses, var)
+  let body = if refuses then [ct, cl]
+    else if var % 3 == 1 then [cl, lead, ct]
+    else if var % 3 == 2 then [ct, cl, lead]
+    else [lead, cl, ct]
+  join(" ", filter(\x. x != "", body))
+}
+
+-- Backwards-compatible wrapper (assumes fine severity, non-refusal, variant 0).
+export pure func wordsFor(agenda: string, lead: string, claim: Option[Claim], over: bool, costs: [string], named: [string], candid: bool) -> string = {
+  let fineSev = { overall: "fine", ship: "fine", earth: "fine", mass: "fine", people: "fine", shipShare: 0.0, earthShare: 0.0, massShare: 0.0, captainEndAge: 30.0, foundersLost: 0, foundersTotal: 5 }
+  wordsForAt(agenda, lead, claim, over, costs, named, candid, fineSev, false, 0)
+}
+
+-- Representative offline corpus across voices, severity bands, claims, candour and variants (W3.3/W3.4/H13).
 export pure func offlineCorpus(c: CrewView) -> [string] = {
   let cards = [{ id: "sweep", kind: "sweep", title: "", keys: [], search: true }, { id: "decision", kind: "decision", title: "", keys: [], search: false },
     { id: "watch", kind: "watch", title: "", keys: [], search: true }]
   let claims = [None] ++ flatMap(\sub. map(\p. Some({ subject: sub, p: p }), [0.05, 0.2, 0.5, 0.9]), claimSubjects())
-  let costSets = [[], ["ship"], ["earth"], ["mass"], ["people"], ["ship", "earth", "mass", "people"]]
-  flatMap(\ag. flatMap(\lead. flatMap(\cl. flatMap(\over. flatMap(\costs. flatMap(\named. map(\candid. wordsFor(ag, lead, cl, over, costs, named, candid), [true, false]), [costs, take(1, costs), []]), costSets), [true, false]), claims),
-    flatMap(\card. map(\x. pitch(ag, c, card, x), [true, false]), cards) ++ map(parochialPitch, parochialDepartments())), agendaIds())
+  let costSets = [[], ["ship"], ["mass"], ["ship", "earth", "mass", "people"]]
+  let sevs = map(\b. { overall: b, ship: b, earth: "fine", mass: "fine", people: "fine", shipShare: 0.0, earthShare: 0.0, massShare: 0.0, captainEndAge: 30.0, foundersLost: if b == "most_of_a_life" || b == "beyond_a_life" then 5 else 0, foundersTotal: 5 }, severityBands())
+  flatMap(\ag. flatMap(\sv. flatMap(\var. flatMap(\cl. flatMap(\costs. map(\candid.
+    wordsForAt(ag, pitchAt(ag, c, { id: "sweep", kind: "sweep", title: "", keys: [], search: true }, false, var), cl, not candid, costs, if candid then costs else take(1, costs), candid, sv, sv.overall == "beyond_a_life" && ag != "finds", var),
+    [true, false]), costSets), take(3, claims)), [0, 1, 2]), sevs), agendaIds())
+  ++ flatMap(\d. map(\ag. parochialPitch(d), take(1, agendaIds())), parochialDepartments())
+  ++ flatMap(\card. flatMap(\ag. map(\var. pitchAt(ag, c, card, true, var), [0, 1, 2]), agendaIds()), cards)
 }
 
 -- ------------------------------------------------------------------ counsel
@@ -662,53 +1090,107 @@ export pure func offlineCorpus(c: CrewView) -> [string] = {
 pure func crossesOn(v: View, card: CounselCard) -> bool =
   card.kind == "watch" && any(\k. match actionOf(v, k) { Some(a) => milestonesPassed(v, a.cost.shipYears) > 0, None => false }, card.keys)
 
-pure func adviceOf(v: View, card: CounselCard, ms: [Merit], f: FaceView) -> Advice = {
+pure func buildAdviceFor(v: View, card: CounselCard, ms: [Merit], f: FaceView, k: string, refuses: bool, guarded: bool, parochial: bool, inputCount: int) -> Advice = {
   let ag = agendaOf(f.role)
   let mix = mixOf(f.department)
   let band = trustBand(f.trust)
-  let guarded = guardsAt(band, mix)
-  let k = pickKey(v, card, ag.id, f.department, guarded, ms)
   let m = match find(\x. x.key == k, ms) { Some(x) => x, None => { key: k, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] } }
+  let sev = severityOf(v, m)
   let costs = costsOf(m)
   let candid = candidAt(band)
   let named = if candid then costs else if ownCostAt(band, mix) then filter(\x. x == ownCost(ag.id), costs) else []
   let over = not calibratedAt(band, mix)
-  let parochial = not guarded && k != agendaKey(v, card, ag.id, f.department, ms) && deptMove(m, f.department) > 0
+  let var = voiceVariant(v.seed, inputCount, f.role, 3)
+  let lead = if parochial then parochialPitch(f.department) else pitchAt(ag.id, v.crew, card, crossesOn(v, card), var)
+  let words = wordsForAt(ag.id, lead, claimOf(v, card, k), over, costs, named, candid, sev, refuses, var)
   {
     role: f.role, name: f.name, department: f.department, emotion: f.emotion, agenda: ag.id, icon: ag.icon, key: k,
     trust: band, guarded: not isDominated(ms, k), candour: if candid then "candid" else "upside", confidence: if over then "over" else "matched",
     named: named, omitted: filter(\x. not any(\y. y == x, named), costs),
-    words: wordsFor(ag.id, if parochial then parochialPitch(f.department) else pitch(ag.id, v.crew, card, crossesOn(v, card)), claimOf(v, card, k), over, costs, named, candid),
-    heir: v.crew.heir == f.role, parochial: parochial
+    words: words,
+    heir: v.crew.heir == f.role, parochial: parochial,
+    severity: sev, refuses: refuses, toneLevel: toneOfSeverity(sev.overall, refuses)
   }
 }
 
--- The counsel on a card: one advice per voice (none when the game plays no counsel or nobody is
--- aboard to give it). Pure, from the View alone.
-export pure func counselOn(v: View, card: CounselCard) -> Counsel = {
-  let ms = map(\k. meritOf(v, card, k), card.keys)
-  { card: card, advice: if v.crew.counsel < 1 || not v.crew.on || card.keys == [] then [] else map(\f. adviceOf(v, card, ms, f), voices(v.crew)) }
+pure func adviceOf(v: View, card: CounselCard, ms: [Merit], f: FaceView, inputCount: int) -> Advice = {
+  let ag = agendaOf(f.role)
+  let mix = mixOf(f.department)
+  let band = trustBand(f.trust)
+  let guarded = guardsAt(band, mix)
+  let (k, refuses) = pickKeyAndRefusal(v, card, ag.id, f.department, guarded, ms)
+  let m = match find(\x. x.key == k, ms) { Some(x) => x, None => { key: k, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] } }
+  let parochial = not guarded && k != agendaKey(v, card, ag.id, f.department, ms) && deptMove(m, f.department) > 0
+  buildAdviceFor(v, card, ms, f, k, refuses, guarded, parochial, inputCount)
 }
+
+-- Direct per-option counsel evaluation (for calibration tests comparing one voice across severities).
+export pure func adviceOnKey(v: View, card: CounselCard, key: string, f: FaceView, inputCount: int) -> Advice = {
+  let ms = map(\k. meritOf(v, card, k), card.keys)
+  let m = match find(\x. x.key == key, ms) { Some(x) => x, None => { key: key, ship: 0.0, earth: 0.0, mass: 0.0, finds: 0.0, calm: 0, stocks: 0, depts: [] } }
+  let sev = severityOf(v, m)
+  let ag = agendaOf(f.role)
+  buildAdviceFor(v, card, ms, f, key, causeHurtExtreme(ag.id, sev), true, false, inputCount)
+}
+
+-- The counsel on a card with explicit inputCount (keyed deterministic variant selection, W3.3).
+export pure func counselOnWith(v: View, card: CounselCard, inputCount: int) -> Counsel = {
+  let ms = map(\k. meritOf(v, card, k), card.keys)
+  { card: card, advice: if v.crew.counsel < 1 || not v.crew.on || card.keys == [] then [] else map(\f. adviceOf(v, card, ms, f, inputCount), voices(v.crew)) }
+}
+
+-- The counsel on a card: one advice per voice (none when the game plays no counsel or nobody is
+-- aboard to give it). Pure, from the View alone (uses legs + recent count as View-derived input count).
+export pure func counselOn(v: View, card: CounselCard) -> Counsel =
+  counselOnWith(v, card, length(v.recent) + v.ship.legsFlown)
 
 -- Who backs a key (for the tally: the agenda icons behind each key, in the card's order).
 export pure func backers(c: Counsel, k: string) -> [Advice] = filter(\a. a.key == k, c.advice)
 
--- ------------------------------------------------------------------ the voice (H13)
+-- ------------------------------------------------------------------ the voice (H13, W3.5)
 
--- What a live voice may be told for one advisor's counsel (purpose "counsel", D-7): the agenda, the
--- backed key's costs as fields, the candour and confidence bands, and the offline line. Only the
--- words may be live; the pick is the pure one above. The feed is the card as the captain sees it.
+pure func oceanWords(mix: [int]) -> string = {
+  let o = if trait(mix, 0) >= 70 then "curious" else if trait(mix, 0) <= 45 then "practical" else "balanced"
+  let c = if trait(mix, 1) >= 75 then "disciplined" else "flexible"
+  let a = if trait(mix, 3) >= 75 then "empathetic" else "blunt"
+  "${o}, ${c}, ${a}"
+}
+
+-- What a live voice may be told for one advisor's counsel (purpose "counsel", D-7, W3.5): fixed
+-- backing, costs, severity band + plain facts, chance in words, mood/personality, and recent events.
+-- View-only (D-68): never carries hidden truth. Only the words may be live; the pick is fixed.
 export pure func counselAsk(v: View, c: Counsel, a: Advice) -> VoiceAsk = {
   let cost = match actionOf(v, a.key) { Some(x) => x.cost, None => { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None } }
+  let otherKeys = filter(\k. k != a.key, c.card.keys)
+  let recents = join("; ", recentEventsSummary(v))
   {
     purpose: "counsel", speaker: a.role, name: a.name, emotion: a.emotion, question: "Which would you choose, and why?",
-    context: [{ name: "name", value: a.name }, { name: "matter", value: c.card.title }, { name: "cares_about", value: (agendaOf(a.role)).cares },
+    context: [
+      { name: "name", value: a.name },
+      { name: "role", value: a.role },
+      { name: "department", value: a.department },
+      { name: "personality", value: oceanWords(mixOf(a.department)) },
+      { name: "mood", value: a.emotion },
+      { name: "trust_band", value: a.trust },
+      { name: "matter", value: c.card.title },
+      { name: "cares_about", value: (agendaOf(a.role)).cares },
+      { name: "backs_key", value: a.key },
       { name: "backs", value: match actionOf(v, a.key) { Some(x) => x.label, None => a.key } },
-      { name: "ship_years", value: formatFixed(cost.shipYears, 2) }, { name: "earth_years", value: formatFixed(cost.earthYears, 2) },
+      { name: "other_keys", value: join(",", otherKeys) },
+      { name: "refuses", value: if a.refuses then "yes" else "no" },
+      { name: "ship_years", value: formatFixed(cost.shipYears, 2) },
+      { name: "earth_years", value: formatFixed(cost.earthYears, 2) },
       { name: "mass_kg", value: formatFixed(cost.massKg, 0) },
+      { name: "severity_band", value: a.severity.overall },
+      { name: "ship_severity", value: a.severity.ship },
+      { name: "severity_facts", value: severityPlain(a.severity) },
+      { name: "chance_words", value: chancePlain(claimOf(v, c.card, a.key)) },
       { name: "candour", value: if a.candour == "candid" then "name the costs plainly" else "argue only the upside" },
       { name: "confidence", value: if a.confidence == "matched" then "as sure as the instruments" else "surer than the instruments" },
-      { name: "names_costs", value: join(", ", map(costSpoken, a.named)) }],
+      { name: "names_costs", value: join(", ", map(costSpoken, a.named)) },
+      { name: "omitted_costs", value: join(", ", map(costSpoken, a.omitted)) },
+      { name: "recent_events", value: if recents == "" then "none yet" else recents }
+    ],
     offline: a.words, maxChars: 200
   }
 }
