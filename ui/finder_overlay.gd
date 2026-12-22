@@ -62,7 +62,7 @@ var _signal_buttons := {}
 var _resource_buttons := {}
 var _sort_buttons := {}
 var _rings_toggle: CheckButton
-var _summary_label: Label
+var _summary_label: ComposedBinding
 var _list_scroll: ScrollContainer
 var _list_box: VBoxContainer
 
@@ -200,10 +200,12 @@ func _build_ui() -> void:
 		sort_row.add_child(btn)
 		_sort_buttons[str(spec.id)] = btn
 
-	_summary_label = Label.new()
-	_summary_label.text = "No survey candidates yet"
+	_summary_label = ComposedBinding.new()
+	_summary_label.record_context = true
 	_summary_label.theme_type_variation = "HUDHint"
 	_summary_label.add_theme_font_size_override("font_size", 11)
+	_summary_label.compose(["No survey candidates yet", ["client.finder.empty", "text"]])
+	_summary_label.update_from({"client": {"finder": {"empty": ""}}})
 	root.add_child(_summary_label)
 
 	_list_scroll = ScrollContainer.new()
@@ -369,7 +371,33 @@ func _rebuild_list() -> void:
 			census_entries.append(entry)
 	var total_cands := indexed.size()
 	var major_count := major_entries.size()
-	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), total_cands, major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), total_cands]
+	var summary_view := {
+		"client": {
+			"finder": {
+				"shown": _filtered.size(),
+				"total": total_cands,
+				"major": major_count,
+			}
+		}
+	}
+	if major_count > 0:
+		var suffix := " major signal)" if major_count == 1 else " major signals)"
+		_summary_label.compose([
+			["client.finder.shown", "%d"],
+			" of ",
+			["client.finder.total", "%d"],
+			" targets (",
+			["client.finder.major", "%d"],
+			suffix,
+		])
+	else:
+		_summary_label.compose([
+			["client.finder.shown", "%d"],
+			" of ",
+			["client.finder.total", "%d"],
+			" candidates",
+		])
+	_summary_label.update_from(summary_view)
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
 		child.queue_free()
