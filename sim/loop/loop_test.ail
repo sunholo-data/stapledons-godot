@@ -42,7 +42,7 @@ import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
 import stapledons/sim/loop/record (Input, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor, runFor, refusalOf)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems, defaultQuery)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Orbit, Chart, Crew, Talk, Log, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems, defaultQuery)
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, runLines, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
@@ -605,7 +605,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery(), counsel: false }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery(), counsel: false, talk: [] }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 
@@ -657,49 +657,43 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let fitsFrame = \ls. length(ls) <= h;
   let s0 = newGame(seed, kindChart());
   let v0 = observe(s0);
-  -- docked at Sol: the Plans list (every destination with its cruise costs, the waits and the end)
-  let plans0 = small(s0)(Plans)(0);
-  let docked = all(\c. cruiseShown(plans0, c), allCands(v0)) && otherShown(plans0, v0) && fitsFrame(plans0);
-  -- a reason card open on the Chart and on Plans: each of its three burns with its costs
+  -- docked at Sol: Orbit (D-234) holds every action here (the waits, the listening, the end)
+  let orbit0 = small(s0)(Orbit)(0);
+  let docked = otherShown(orbit0, v0) && fitsFrame(orbit0);
+  -- a reason card open on the Chart: each of its three burns with its costs
   let n = lastIndex(v0);
   let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
-    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c)
-      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g] lens ${show(sel)}"])),
+    Some(c) => cardShown(small(st)(Chart)(sel), c)
+      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Chart)(sel), ["[g] lens ${show(sel)}"])),
     None => false
   };
   let cards = cardOk(s0)(1) && cardOk(s0)(n);
-  -- planned: the commit and the cancel with the leg's costs, on Plans and on the Bridge
+  -- planned: the commit and the cancel with the leg's costs, on the Chart and on the Bridge
   let sp = press(s0, "${show(n)}s");
   let vp = observe(sp);
-  -- (Plans: the commit's own row carries the costs; the Bridge: the plan's row, keys below it)
-  let commitOk = \ls. \sameLine. match find(\a. a.key == "y", vp.actions) {
-    Some(a) => {
-      let costs = costNeedles(a.cost.shipYears, a.cost.earthYears, a.cost.massKg);
-      (if sameLine then onOneLine(ls, ["[y]"] ++ costs) else onOneLine(ls, costs) && onOneLine(ls, ["[y]"])) && onOneLine(ls, ["[x]"])
-    },
+  -- (the Chart: the plan's rows, keys below them; the Bridge the same)
+  let commitOk = \ls. match find(\a. a.key == "y", vp.actions) {
+    Some(a) => onOneLine(ls, costNeedles(a.cost.shipYears, a.cost.earthYears, a.cost.massKg)) && onOneLine(ls, ["[y]"]) && onOneLine(ls, ["[x]"]),
     None => false
   };
-  let planned = vp.phase == "planned" && commitOk(small(sp)(Plans)(n))(true) && commitOk(small(sp)(Bridge)(0))(false)
-    && (match find(\c. c.index == n, vp.candidates) { Some(c) => cardShown(small(sp)(Plans)(n), c), None => false });
-  -- a decision in flight (the test dilemma) on Plans, where the TUI lands
+  let planned = vp.phase == "planned" && commitOk(small(sp)(Chart)(n)) && commitOk(small(sp)(Bridge)(0))
+    && (match find(\c. c.index == n, vp.candidates) { Some(c) => cardShown(small(sp)(Chart)(n), c), None => false });
+  -- a decision in flight (the test dilemma) on the Bridge, where the TUI lands
   let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
-  let decision = phaseOf(sd) == "decision" && optionsShown(small(sd)(Plans)(0), observe(sd)) && optionsShown(small(sd)(Bridge)(0), observe(sd));
-  -- a survey on arrival, on Hindsight (where the TUI lands) and on Plans
+  let decision = phaseOf(sd) == "decision" && optionsShown(small(sd)(Bridge)(0), observe(sd));
+  -- a survey on arrival, on Orbit (where the TUI lands) and on the Bridge
   let (ss, _) = driveSettled(s0, ["1s", "y"]);
-  let survey = phaseOf(ss) == "survey" && optionsShown(small(ss)(Hindsight)(0), observe(ss)) && optionsShown(small(ss)(Plans)(0), observe(ss))
-    && optionsShown(small(ss)(Bridge)(0), observe(ss));
-  -- docked away from Sol: the way home is on the list too
+  let survey = phaseOf(ss) == "survey" && optionsShown(small(ss)(Orbit)(0), observe(ss)) && optionsShown(small(ss)(Bridge)(0), observe(ss));
+  -- docked away from Sol: Orbit holds the actions there; the way home is on the chart
   let away = press(ss, "2");
   let va = observe(away);
-  let plansA = small(away)(Plans)(0);
-  -- (Mark, 2026-12-15) the bar's groups in two columns at 80 give the list its rows back: every
-  -- destination fits at 80x24 again, with no "more below"
-  let awayOk = phaseOf(away) == "docked" && all(\c. cruiseShown(plansA, c), allCands(va)) && otherShown(plansA, va) && any(\c. c.kind == "home", allCands(va));
+  let orbitA = small(away)(Orbit)(0);
+  let awayOk = phaseOf(away) == "docked" && otherShown(orbitA, va) && any(\c. c.kind == "home", allCands(va));
   docked && cards && planned && decision && survey && awayOk
 }
 
 
-test "choicesFitSmallTerminal: at 80x24 and 100x30 every legal choice and its costs is on screen (decision, survey, plan, chart card, Plans list)" { checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30) }
+test "choicesFitSmallTerminal: at 80x24 and 100x30 every legal choice and its costs is on screen (decision, survey, plan, chart card, Orbit's actions)" { checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30) }
 
 -- LL-21 OR-17: recording must reject every noncanonical setup.
 pure func recordRoundTrip(id: string, universe: string, stars: string) -> bool =
@@ -1201,7 +1195,7 @@ test "arrivalChart: at arrival the chart lists the onward stars from the new sta
 
 -- ------------------------------------------------------------------ Mark 2026-12-14: arrival opens on its report
 
--- A flight's arrival opens on the Hindsight panel (what was there), with the survey's options on it
+-- A flight's arrival opens on Orbit (D-234; it was the Hindsight panel: what was there), with the survey's options on it
 -- and in the action bar. Each column of its kinds table is one belief over the eight kinds (sums to
 -- one), and every chance is shown whole at 48 to 160 columns (seed 126, Sirius A: "1 in 1.3k" was
 -- clipped to "1 in 1.3", read as 77 % beside an empty bar; "1 in 120k" to "1 in 120").
@@ -1221,12 +1215,12 @@ pure func checkArrivalReport(seed: int) -> bool {
           zipWith(\i n. (i, n), range(0, 8), ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]));
         whole && any(\l. contains(l, h.outcomeTitle), ls) && any(\l. contains(l, "[1] Flyby Scan"), ls) && any(\l. contains(l, "[2] Orbital Survey"), ls)
       }, [48, 56, 60, 100, 160]);
-      v.phase == "survey" && s1.ui.screen == Hindsight && sums && widths
+      v.phase == "survey" && s1.ui.screen == Orbit && sums && widths
     }
   }
 }
 
-test "arrivalReport: an arrival opens on the Hindsight report with the survey's options; each kinds column sums to one and every chance shows whole from 48 to 160 columns" { checkArrivalReport(126) }
+test "arrivalReport: an arrival opens on Orbit with its report and the survey's options; each kinds column sums to one and every chance shows whole from 48 to 160 columns" { checkArrivalReport(126) }
 
 -- ------------------------------------------------------------------ biospheres (D-194)
 
@@ -1402,7 +1396,7 @@ pure func stripShown(st: GameState, w: int, h: int) -> bool {
         && contains(second, "Earth ${years(c.earthYears)} of") && contains(second, "${kilograms(v.ship.freeMassKg)} free"),
       _ => false
     }
-  }, [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help])
+  }, [Bridge, Orbit, Chart, Crew, Talk, Log, Help])
 }
 
 pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
@@ -1421,7 +1415,7 @@ pure func checkStatusStrip(seed: int) -> bool {
     Err(_) => false,
     Ok((after, evs)) => {
       let n = length(ribbonRows(evs));
-      let at = \k. frameText(render(defaultProfile(), { uiOn(Timeline, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
+      let at = \k. frameText(render(defaultProfile(), { uiOn(Log, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
       n > 1 && contains(at(1), "▶ UNDER WAY to") && contains(at(1), "ship ${years(0.0)} y") && contains(at(n), "◆ ARRIVED at")
     }
   };
@@ -1565,8 +1559,8 @@ pure func lastKey(sn: Session) -> string = match last(sn.inputs) { Some(i) => i.
 pure func checkHomeScreen() -> bool {
   let s0 = playLines([]);
   let home = split(frameNow(s0), "\n");
-  let menu = screenAfter(["right"]) == Chart && screenAfter(["right", "right"]) == Plans && screenAfter(["left"]) == Help
-    && screenAfter(["tab"]) == Chart && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
+  let menu = screenAfter(["right"]) == Orbit && screenAfter(["right", "right"]) == Chart && screenAfter(["left"]) == Help
+    && screenAfter(["tab"]) == Orbit && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
     && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
   let bar = barText(home);
   let barOnly = s0.ui.screen == Bridge && not any(\l. contains(l, "what you can do now"), home) && not contains(bar, "↑↓ Enter")
@@ -1577,13 +1571,13 @@ pure func checkHomeScreen() -> bool {
   let down = playLines(["down"]);
   let downOk = down.ui.screen == Chart && down.ui.selected == 1 && length(down.inputs) == 0;
   let opened = playLines(["down", ""]);
-  let openOk = opened.ui.screen == Plans && opened.ui.selected == 1 && length(opened.inputs) == 0;
+  let openOk = opened.ui.screen == Chart && opened.ui.selected == 1 && length(opened.inputs) == 0;
   let waited = playLines(["w"]);
   let waitOk = lastKey(waited) == "w";
   -- after a crossing that arrives, the arrival's report is open (Mark, 2026-12-14); its survey
   -- options are keys there and in the bar on the Bridge (Esc); a stray Enter does nothing
   let arrived = playLines(["1sy"]);
-  let arrivedOk = arrived.ui.screen == Hindsight && (observe(arrived.st)).phase == "survey";
+  let arrivedOk = arrived.ui.screen == Orbit && (observe(arrived.st)).phase == "survey";
   let still = playLines(["1sy", ""]);
   let stillOk = length(still.inputs) == length(arrived.inputs);
   let homeStill = playLines(["1sy", "esc", ""]);
@@ -2416,7 +2410,7 @@ pure func lensFlowAt(s0: GameState, word: string) -> bool {
         && contains(taken.ui.message, "lens look done") && contains(taken.ui.message, "while away")
         && (match mine {
           Some(m) => length(m.lensed) == 1 && (match m.lensed { l :: _ => l.at == s0.at && l.earthYears == (observe(match stepKey(s0, k) { Ok((s1, _)) => s1, Err(_) => s0 })).clocks.earthYears, [] => false })
-            && contains(flatText(framed(taken.st, Chart, 0, 60, 0)), "◉ lensed · ") && contains(flatText(framed(taken.st, Plans, 0, 60, 0)), "◉ lensed · ")
+            && contains(flatText(framed(taken.st, Chart, 0, 60, 0)), "◉ lensed · ")
             && contains(flatText(framed(taken.st, Chart, m.index, 60, 0)), "◉ lensed through ")
             && any(\it. it.key == "g" && startsWith(it.label, "◉ lensed: world "), nowItems(v1, m.index)),
           None => false

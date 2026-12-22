@@ -1640,9 +1640,11 @@ include mk/loop-agent.mk
 include mk/loop-pictures.mk
 include mk/loop-views.mk
 include mk/loop-viewbank.mk
+include mk/loop-world-card.mk
 include mk/loop-chart.mk
 include mk/loop-society.mk
 include mk/loop-landing.mk
 include mk/loop-tech.mk
 include mk/loop-interject.mk
+include mk/loop-chat.mk
 include mk/companion.mk

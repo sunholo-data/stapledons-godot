@@ -15,10 +15,10 @@ import ./catalogue (Catalogue, embedded, embeddedId)
 import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRunIn)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
-import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
+import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, movesTime, talkOf, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
 import ./picture (PictureRef, pictureOf, shortKey, canonical as canonicalOf, holePictureOf, holeWorld, pictureWhere, pictureMade)
 import ./media (CueRef, CueRec, cuesOf, cueOf, spireCue, cueRunLine, isCueRunLine, cueRecOf)
-import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName, queryFor)
+import ./screens (ScreenId, Log, Profile, profileNamed, render, frameText, frameAnsi, screenName, queryFor)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber, getBool)
@@ -87,7 +87,8 @@ export pure func startIn(seed: int, setup0: Setup, cat: Catalogue, profileName: 
   let setup = { setup0 | stars: cat.id }
   let st = newGameIn(seed, setup, cat)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: { initialUi() | chart: queryFor(setup.destRank) }, inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], painting: [], media: false, cues: [], cuesSent: 0, stars: cat }
+  let v0 = observe(st)
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: v0, ui: { initialUi() | chart: queryFor(setup.destRank), talk: talkOf(v0, v0, v0.recent) }, inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], painting: [], media: false, cues: [], cuesSent: 0, stars: cat }
   let starsNote = if cat.id == embeddedId() then "" else " · stars ${cat.id}"
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId}${starsNote} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
@@ -128,7 +129,7 @@ pure func joinNotes(ns: [string]) -> Option[string] = if length(ns) == 0 then No
 
 pure func withFrame(s: Session, title: string) -> Session = { s | md: s.md ++ [section(title, frameNow(s))] }
 
--- One key. A key that steps the game and moves time leaves the UI on the Timeline with nothing
+-- One key. A key that steps the game and moves time leaves the UI on the Log with nothing
 -- shown yet (the shell plays it out, then calls settle); the transcript gets the whole ribbon.
 --
 -- NoInput is the digit boundary: the end of a typed line, or (native mode) a pause after a digit
@@ -176,10 +177,11 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
       let (st2, evs) = pair
       let kind = actionKind(v, k)
       let v2 = observe(st2)
-      let ui2 = afterStep(s1.ui, v2, kind, evs)
+      let ui1 = afterStep(s1.ui, v2, kind, evs)
+      let ui2 = { ui1 | talk: ui1.talk ++ talkOf(v, v2, evs) }
       let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then wantedAfter(s1, v, v2, kind) else None,
         cues: if s1.media then s1.cues ++ map(\c. cueRecOf(length(s1.inputs) + 1, c), cuesOf(v, v2, kind, evs)) else s1.cues }
-      if ui2.screen == Timeline then { s2 | md: s2.md ++ [section("${show(n)} · key ${label} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
+      if movesTime(kind) then { s2 | md: s2.md ++ [section("${show(n)} · key ${label} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
       else withFrame(s2, "${show(n)} · key ${label} · step `${k}`")
     }
   }
@@ -546,7 +548,7 @@ pure func answerOf(l: string, req: string) -> Option[Result[Heard, string]] = ma
 
 -- The shell plays the ribbon only with the watch tick off; with a tick the session waits for a
 -- key at each tick row (tui.onWatching), so the shell just draws and reads a key.
-export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Timeline && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
+export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Log && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
 
 -- The ribbon has played out (or was skipped): go to the screen the phase needs.
 export pure func settle(s: Session) -> Session =

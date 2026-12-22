@@ -33,7 +33,7 @@ import std/terminal (TerminalSession, readEvent)
 import std/list (map, mapE, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate, reverse)
 import std/json (Json, encode, decode, get, getString, getNumber, getArray, getBool, jo, kv, js, ja, jb, jint, jnum)
 import std/math (floor, floatToInt, minInt, maxInt)
-import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, length as strLength)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, contains, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
@@ -51,9 +51,10 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues, Busy, busyFor)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
 import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
-import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge)
-import stapledons/sim/loop/draw (cells, clip)
+import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart, Log, chartLensesIn)
+import stapledons/sim/loop/draw (cells, clip, years)
 import stapledons/sim/loop/scope (viewMessage)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard, revealOps, busyKids, busyBar)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -343,10 +344,10 @@ func bakeMissing(ctx: Ctx, s: Session) -> bool ! {FS} =
   }
 
 -- The baked art for the picture shown now, if the terminal can take it and it is baked
--- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on the Hindsight panel, or at the
--- rogue hole (no world, so no report) on the Bridge, where the ship comes home after the arrival.
+-- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on Orbit (D-234: where the ship is,
+-- the arrival report and the rogue hole alike).
 pure func artRows() -> int = 13
-pure func artScreen(s: Session) -> bool = s.ui.screen == Hindsight || (s.ui.screen == Bridge && (match pictureSubject(s) { Some(t) => t.hole, None => false }))
+pure func artScreen(s: Session) -> bool = s.ui.screen == Orbit
 
 -- The words beside the half-block art: where, what, how it came (labelled generated, canon
 -- living-worlds.md acceptance 5), wrapped to the columns the art leaves (Mark, 2026-12-17: at 60
@@ -647,8 +648,8 @@ func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO, FS} =
   if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last, gameName(ctx.base), pictureWait(ctx, s)))
 
 -- View bank rung 2 (Mark, 2026-12-17: "if we are looking through telescope at barnards, we see what
--- we would see"): with each frame the page gets the world in focus (a star picked on the Chart or
--- Plans, a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
+-- we would see"): with each frame the page gets the world in focus (a star picked on the Chart,
+-- a find picked, a lens card) as the 10 m telescope shows it, or rung 0 when nothing is, so it
 -- goes back to where the ship is docked (sim/loop/scope.ail). The page draws only when it changes.
 -- Like the bar, only with media sent: no run, transcript or golden sees it.
 func sendScope(ctx: Ctx, s: Session) -> () ! {IO} =
@@ -833,6 +834,330 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
     }
   }
 
+-- ------------------------------------------------------------------ tern (spike: native Tern UI)
+
+-- make play MODE=tern (tools/play/stapledon-tern.example, in a Tern pane): the game drawn as Tern's
+-- own UI through the Tern Surface Protocol (sim/loop/tern.ail builds every message). Input comes a
+-- line at a time from tools/play/tern_input.zsh, which reads the terminal raw: keys as bytes,
+-- clicks and acks as events, and a tick when nothing happens (std/terminal cannot read the
+-- terminal's APC answers yet; reported upstream). Keys and clicks are fed to the same session as
+-- in native mode, so the run, the transcript and the key log are the same. Live voices and
+-- painting are off here for now (the offline lines and the corpus pictures, as in line mode), and
+-- the time ribbon is shown settled.
+--   seq      the last frame sent; acked: the last frame Tern drew (at most 2 unacknowledged)
+--   cols     the pane's width in columns (the hello reply, resize events)
+--   sent     the blob ids Tern holds (pictures, portraits); portraits: path -> blob id
+--   queue    keys read while waiting for an ack, played next
+--   keyAt    the clock when the last key came (the digit window counts from it)
+--   pg, bar  the blocks drawn now (id and JSON): a frame sends only the ones that changed
+-- A voice fetched in the background (W1 item 1): archived line shown immediately, live reply polled on Tick.
+type VoicePend = { req: int, left: int, speaker: string, name: string, emotion: string, text: string } deriving (Eq)
+-- Chunked advance playback (W1 item 2): shows "ship year X → Y" progress while keeping reading live.
+type Advancing = { shown: int, total: int, curY: float, toY: float } deriving (Eq)
+type Tern = { s: Session, seq: int, acked: int, cols: int, sent: [string], portraits: [(string, string)], queue: [KeyEvent], keyAt: int, pg: [Drawn], bar: [Drawn], voicePend: Option[VoicePend], advancing: Option[Advancing], slide: int }
+
+-- The game's surface and its loading card, step 1 (the star catalogue), before the catalogue loads:
+-- the launcher drew step 0 (compiling); this replaces it, and the game's first frame replaces this.
+func ternOpen(args: Args) -> { sent: [string], pg: [Drawn] } ! {IO, FS} = {
+  print(helloMsg(args.build))
+  print(openMsg())
+  let pic = holePicture(args.pictures)
+  let sent = match pic { Some((sha, path)) => (match readFileBase64(path) { Ok(b64) => { printAll(blobMsgs(b64, "image/png", substring(sha, 0, 12), 60000)); [sha] }, Err(_) => [] }), None => [] }
+  let card = loadingCard(1, args.seed, args.build, match sent { sha :: _ => sha, [] => "" }, false)
+  print(opsMsg(1, initOps([card], [])))
+  flush()
+  { sent: sent, pg: drawnOf([card]) }
+}
+
+-- The rogue hole for the loading card, from the corpus: (its sha256, its file). The title card is
+-- decoration, so it shows the sharp 1,024 px model picture (camera=model, mode=processed) with a
+-- "model view" chip (Mark, 2026-12-20: "its using the blurry version of the black hole?"). Where the
+-- game shows what the ship's instruments see (the arrival, holePictureOf), the 10 m telescope's True
+-- picture stays, blur and all.
+func holePicture(dir: string) -> Option[(string, string)] ! {FS} =
+  if dir == "" then None else match filterE(\e. startsWith(e.canonical, "hole-picture/") && contains(e.canonical, "camera=model") && contains(e.canonical, "mode=processed"), entriesIn(sharedIndex())) {
+    e :: _ => if fileExists(blobPath(dir, e.sha256, "png")) then Some((e.sha256, blobPath(dir, e.sha256, "png"))) else None,
+    [] => None
+  }
+
+func ternPlay(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { sent: [string], pg: [Drawn] }) -> () ! {IO, FS, Clock} =
+  match choose(Plain, Some({ columns: args.cols, rows: args.rows })) {
+    Err(e) => { eprintln("loop_play: no terminal mode: ${show(e)}"); exit(1) },
+    Ok(resolved) => {
+      let ctx = { args: args, base: base, resolved: resolved }
+      let card = loadingCard(2, args.seed, args.build, match opened.sent { sha :: _ => sha, [] => "" }, isMeasured(cat))
+      print(opsMsg(2, diffOps("pg", opened.pg, [card])))
+      flush()
+      adoptEarlier(args)
+      let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setup, args.universe), cat, args.profile), args.voices != ""), args.pictures != ""), mediaOn(args))
+      save(ctx, s0)
+      let t = ternLoop(ctx, { s: s0, seq: 2, acked: 0, cols: args.cols, sent: opened.sent, portraits: [], queue: [], keyAt: 0, pg: drawnOf([card]), bar: [], voicePend: None, advancing: None, slide: 0 }, true)
+      let tf = settleVoiceOffline(ctx, t)
+      print(closeMsg())
+      flush()
+      save(ctx, tf.s)
+      eprintln("loop_play: tern mode; build ${if args.build == "" then "unknown" else args.build}; ${show(length(tf.s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
+    }
+  }
+
+-- Draw when something changed; then read a line and play it.
+func ternLoop(ctx: Ctx, t: Tern, redraw: bool) -> Tern ! {IO, FS, Clock} =
+  if t.s.ui.quit then t else {
+    let t1 = if redraw then ternDraw(ctx, t, "") else t
+    match t1.queue {
+      e :: rest => ternLoop(ctx, ternFeed(ctx, { t1 | queue: rest }, e), length(rest) == 0),
+      [] => match readLineOpt() {
+        None => { t1 | s: { t1.s | ui: { t1.s.ui | quit: true } } },
+        Some(line) => ternOn(ctx, t1, parseInput(line))
+      }
+    }
+  }
+
+func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match inp {
+  Keys(evs) => ternLoop(ctx, { t | queue: evs }, false),
+  Act("lens", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target), slide: 0 }, false),
+  Act("slide", idxStr) => match stringToInt(idxStr) {
+    Some(i) => {
+      let n = worldCardSlideCount(uiView(t.s.ui), view(t.s))
+      let clamped = if n <= 0 then 0 else maxInt(0, minInt(n - 1, i))
+      ternLoop(ctx, { t | slide: clamped }, clamped != t.slide)
+    },
+    None => ternLoop(ctx, t, false)
+  },
+  Act("resetq", _) => {
+    let q = t.s.ui.chart
+    let nextS = { t.s | ui: { t.s.ui | chart: { q | kind: "all", host: "all", band: "all", search: "", find: "" }, message: "filters cleared" } }
+    ternLoop(ctx, { t | s: nextS }, true)
+  },
+  Act(a, v) => ternLoop(ctx, { t | queue: keysForAct(a, v) }, false),
+  Pick("lenses", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target) }, false),
+  Pick("logf", target) => ternLoop(ctx, { t | queue: logFilterKeys(t.s.ui.chart.logFilter, target) }, false),
+  Pick(i, it) => ternLoop(ctx, { t | queue: keysForPick(i, it) }, false),
+  Activate(i, it) => ternLoop(ctx, { t | queue: keysForActivate(i, it) }, false),
+  Acked(n) => ternLoop(ctx, { t | acked: maxInt(t.acked, n) }, false),
+  Resized(c) => ternLoop(ctx, { t | cols: c }, c != t.cols),
+  Hello(c) => ternLoop(ctx, { t | cols: if c > 0 then c else t.cols }, c > 0 && c != t.cols),
+  Tick => {
+    let tv = ternTickVoice(ctx, t)
+    let ta = ternTickAdvance(tv.t)
+    let td = if digitsPending(ta.t.s) && now() - ta.t.keyAt >= digitWindowMs() then { ta.t | s: feed(ta.t.s, NoInput) } else ta.t
+    let changed = tv.changed || ta.changed || (digitsPending(ta.t.s) && not digitsPending(td.s))
+    ternLoop(ctx, td, changed)
+  },
+  Other => ternLoop(ctx, t, false)
+}
+
+-- One key (or click's key) to the game: reading/browsing stays live while a voice arrives or a long
+-- advance chunks through its ribbon. Only game-mutating keys settle a pending voice offline first.
+func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match e {
+  Input(PriorPage) => t,
+  Input(FollowingPage) => t,
+  NoInput => { t | s: feed(t.s, NoInput) },
+  ev => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
+    Some(nextSlide) => { t | slide: nextSlide },
+    None => {
+      let uiOnly = isUiOnlyKey(t.s, ev)
+      let quitting = match ev { Input(Character("q")) => true, Finished => true, Cancelled => true, _ => false }
+      -- Never block quit; ignore mutating keys while advancing; settle pending voices cleanly offline before mutating or quitting.
+      if t.advancing != None && not uiOnly && not quitting then t else {
+        let t0 = if (not uiOnly || quitting) && t.voicePend != None then settleVoiceOffline(ctx, t) else t
+        let busy = if uiOnly || quitting then t0 else match busyFor(t0.s, ev) { Some(b) => ternDraw(ctx, t0, b.text), None => t0 }
+        let next = feed(busy.s, ev)
+        saveIfChanged(ctx, busy.s, next)
+        let tv = if isWaiting(next) && busy.voicePend == None then startTernVoice(ctx, { busy | s: next }) else { busy | s: next }
+        let pictured = pictureNowResolved(ctx, None, tv.s).s
+        let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
+        if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
+        let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
+        { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0 }
+      }
+    }
+  }
+}
+
+pure func isUiOnlyKey(s: Session, ev: KeyEvent) -> bool =
+  match ev {
+    Input(Character("q")) => false,
+    Finished => false,
+    Cancelled => false,
+    _ => match busyFor(s, ev) { None => true, Some(_) => false }
+  }
+
+-- Start a chunked ribbon advance so the busy progress banner shows "ship year X → Y" while reading stays live.
+pure func startAdvance(s: Session) -> { s: Session, adv: Option[Advancing] } = {
+  let ys = ribbonShipYears(uiView(s.ui))
+  let n = length(ys)
+  if n <= 1 then { s: settle(s), adv: None }
+  else {
+    let curY = match ys { y :: _ => y, [] => s.v.clocks.shipYears }
+    let toY = match reverse(ys) { y :: _ => y, [] => s.v.clocks.shipYears }
+    { s: { s | ui: { s.ui | shown: 1 } }, adv: Some({ shown: 1, total: n, curY: curY, toY: toY }) }
+  }
+}
+
+pure func ternTickAdvance(t: Tern) -> { t: Tern, changed: bool } = match t.advancing {
+  None => { t: t, changed: false },
+  Some(av) => {
+    let nextShown = minInt(av.total, av.shown + 4)
+    if nextShown >= av.total then {
+      let prevScreen = t.s.ui.screen
+      let settled0 = settle({ t.s | ui: { t.s.ui | shown: av.total } })
+      -- Keep whichever screen the player was reading, except on survey arrival or game end (D-237).
+      let keep = prevScreen != Log && view(settled0).phase != "survey" && view(settled0).phase != "ended"
+      let settled = if keep then { settled0 | ui: { settled0.ui | screen: prevScreen } } else settled0
+      { t: { t | s: settled, advancing: None }, changed: true }
+    } else {
+      let ys = ribbonShipYears(uiView(t.s.ui))
+      let curY = match drop(maxInt(0, nextShown - 1), ys) { y :: _ => y, [] => av.curY }
+      let nextS = { t.s | ui: { t.s.ui | shown: nextShown } }
+      { t: { t | s: nextS, advancing: Some({ av | shown: nextShown, curY: curY }) }, changed: true }
+    }
+  }
+}
+
+-- Start a live voice request in the background (W1 item 1): shows the archived line immediately and
+-- polls out.ndjson on each Tick without blocking input or aborting when the player browses.
+func startTernVoice(ctx: Ctx, t: Tern) -> Tern ! {IO, FS, Clock} = match waitingVoice(t.s) {
+  None => t,
+  Some(va) => if ctx.args.voices == "" then { t | s: voiceNow(ctx, None, t.s, 0, 0), voicePend: None } else {
+    let req = voiceReq(t.s)
+    appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(va, req, t.s.seed, castOf(va.speaker))}\n")
+    { t | voicePend: Some({ req: req, left: voicePolls() * voicePollMs() / 200, speaker: va.speaker, name: va.name, emotion: va.emotion, text: va.offline }) }
+  }
+}
+
+func settleVoiceOffline(ctx: Ctx, t: Tern) -> Tern ! {IO, FS} = match t.voicePend {
+  None => t,
+  Some(_) => {
+    let next = answerVoice(t.s, None)
+    save(ctx, next)
+    { t | s: next, voicePend: None }
+  }
+}
+
+func ternTickVoice(ctx: Ctx, t: Tern) -> { t: Tern, changed: bool } ! {IO, FS} = match t.voicePend {
+  None => { t: t, changed: false },
+  Some(vp) => {
+    let path = "${ctx.args.voices}/out.ndjson"
+    match (if fileExists(path) then voiceAnswer(readFile(path), vp.req) else None) {
+      Some(Ok(h)) => {
+        let next = answerVoice(t.s, Some(h.reply))
+        save(ctx, next)
+        { t: { t | s: next, voicePend: None }, changed: true }
+      },
+      Some(Err(_)) => {
+        let next = answerVoice(t.s, None)
+        save(ctx, next)
+        { t: { t | s: next, voicePend: None }, changed: true }
+      },
+      None => if vp.left <= 0 then {
+        let next = answerVoice(t.s, None)
+        save(ctx, next)
+        { t: { t | s: next, voicePend: None }, changed: true }
+      } else { t: { t | voicePend: Some({ vp | left: vp.left - 1 }) }, changed: false }
+    }
+  }
+}
+
+-- A frame of the session now (busy: what a long step is working out, "" none), after sending the
+-- pictures it shows; at most two frames wait for Tern's ack. Only the blocks that changed are sent
+-- (tern.diffOps), and nothing at all when none did.
+func ternDraw(ctx: Ctx, t0: Tern, busy0: string) -> Tern ! {IO, FS, Clock} = {
+  let t = waitAck(t0, 10)
+  let s = t.s
+  let busy = if busy0 != "" then busy0 else match t.advancing {
+    Some(av) => "ship year ${years(av.curY)} → ${years(av.toY)}",
+    None => match t.voicePend { Some(vp) => "${vp.name} is answering (archived line shown)", None => "" }
+  }
+  let u = { uiView(s.ui) | message: if busy == "" then s.ui.message else busy }
+  let pic = ternPicture(ctx, t)
+  let ports = ternPortraits(pic.t, portraitsWanted(u, view(s)))
+  let x = { build: buildLine(ctx), picture: pic.node, wait: if pic.node == None then pictureWait(ctx, s) else "", cols: ports.cols, portraits: ports.portraits, slide: ports.slide }
+  let v = view(s)
+  let rawPg = pageKids(s.profile, u, v, x)
+  let voicedPg = match t.voicePend { Some(vp) => withPendingVoice(rawPg, pendingVoiceNode(vp.speaker, vp.name, vp.emotion, vp.text, x)), None => rawPg }
+  let pg = busyKids(busy, voicedPg)
+  let bar = busyBar(busy, dockKids(u, v, x))
+  let changed = diffOps("pg", ports.pg, pg) ++ diffOps("bar", ports.bar, bar)
+  let ops = if changed == [] then [] else changed ++ revealOps(ports.pg, pg)
+  if ops == [] then ports else {
+    let seq = ports.seq + 1
+    print(opsMsg(seq, ops))
+    flush()
+    { ports | seq: seq, pg: drawnOf(pg), bar: drawnOf(bar) }
+  }
+}
+
+-- Read until Tern has drawn all but one frame (or `left` ticks pass); keys read meanwhile wait in
+-- the queue.
+func waitAck(t: Tern, left: int) -> Tern ! {IO} =
+  if t.seq - t.acked < 2 || left <= 0 then t else match readLineOpt() {
+    None => { t | acked: t.seq },
+    Some(line) => match parseInput(line) {
+      Acked(n) => waitAck({ t | acked: maxInt(t.acked, n) }, left),
+      Keys(evs) => waitAck({ t | queue: t.queue ++ evs }, left),
+      Act(a, v) => waitAck({ t | queue: t.queue ++ keysForAct(a, v) }, left),
+      Pick("lenses", target) => waitAck({ t | queue: t.queue ++ lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target) }, left),
+      Pick("logf", target) => waitAck({ t | queue: t.queue ++ logFilterKeys(t.s.ui.chart.logFilter, target) }, left),
+      Pick(i, it) => waitAck({ t | queue: t.queue ++ keysForPick(i, it) }, left),
+      Activate(i, it) => waitAck({ t | queue: t.queue ++ keysForActivate(i, it) }, left),
+      Resized(c) => waitAck({ t | cols: c }, left),
+      Tick => waitAck(t, left - 1),
+      _ => waitAck(t, left)
+    }
+  }
+
+-- The picture an arrival shows (the corpus's own file, sent once as a blob named by its sha256),
+-- on Orbit (D-234), and the Chart while the survey is chosen.
+func ternPicture(ctx: Ctx, t: Tern) -> { t: Tern, node: Option[PicNode] } ! {IO, FS} = {
+  let s = t.s
+  let screen = shownScreen(uiView(s.ui), view(s))
+  let here = screen == Orbit || (screen == Chart && s.v.phase == "survey")
+  if ctx.args.pictures == "" || not here then { t: t, node: None } else match (pictureSubject(s), pictureNow(s)) {
+    (Some(sub), Some(r)) => if r.sha256 == "" then { t: t, node: None } else {
+      let png = blobPath(ctx.args.pictures, r.sha256, "png")
+      let path = if fileExists(png) then png else blobPath(ctx.args.pictures, r.sha256, "jpg")
+      match sendBlob(t, path, r.sha256) {
+        None => { t: t, node: None },
+        Some(t2) => { t: t2, node: Some({ blob: r.sha256, name: sub.name, caption: sub.caption,
+          label: if sub.hole then holeLabel() else if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival" }) }
+      }
+    },
+    _ => { t: t, node: None }
+  }
+}
+
+-- The portraits the page shows, sent once each (named by the sha256 of their bytes).
+func ternPortraits(t: Tern, paths: [string]) -> Tern ! {IO, FS} = match paths {
+  [] => t,
+  p :: rest => if any(\e. match e { (q, _) => q == p }, t.portraits) || not fileExists(p) then ternPortraits(t, rest)
+    else match readFileBase64(p) {
+      Err(_) => ternPortraits(t, rest),
+      Ok(b64) => match fromBase64(b64) {
+        None => ternPortraits(t, rest),
+        Some(data) => {
+          let id = sha256Bytes(data)
+          let t2 = match sendBlob(t, p, id) { Some(x) => x, None => t }
+          ternPortraits({ t2 | portraits: t2.portraits ++ [(p, id)] }, rest)
+        }
+      }
+    }
+}
+
+-- Send a file as a blob unless Tern has it; None when the file is missing.
+func sendBlob(t: Tern, path: string, id: string) -> Option[Tern] ! {IO, FS} =
+  if any(\x. x == id, t.sent) then Some(t)
+  else if not fileExists(path) then None
+  else match readFileBase64(path) {
+    Err(_) => None,
+    Ok(b64) => {
+      printAll(blobMsgs(b64, if endsWith(path, ".jpg") then "image/jpeg" else "image/png", substring(id, 0, 12), 60000))
+      flush()
+      Some({ t | sent: t.sent ++ [id] })
+    }
+  }
+func printAll(xs: [string]) -> () ! {IO} = match xs { x :: rest => { print(x); printAll(rest) }, [] => () }
+
 -- ------------------------------------------------------------------ entries
 
 export func play(args: Args) -> () ! {IO, FS, Clock} {
@@ -841,6 +1166,7 @@ export func play(args: Args) -> () ! {IO, FS, Clock} {
     eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
     exit(2)
   }
+  let opened = if args.mode == "tern" then ternOpen(args) else { sent: [], pg: [] }
   match setupOf(args.setup) {
     Err(e) => {
       eprintln("loop_play: ${e}")
@@ -851,7 +1177,7 @@ export func play(args: Args) -> () ! {IO, FS, Clock} {
         eprintln("loop_play: ${e}")
         exit(2)
       },
-      Ok(cat) => playOn(args, base, setup, cat)
+      Ok(cat) => playOn(args, base, setup, cat, opened)
     }
   }
 }
@@ -875,8 +1201,9 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     flush()
   }
 
-func playOn(args: Args, base: string, setup: Setup, cat: Catalogue) -> () ! {IO, FS, Clock} {
+func playOn(args: Args, base: string, setup: Setup, cat: Catalogue, opened: { sent: [string], pg: [Drawn] }) -> () ! {IO, FS, Clock} {
   if args.out == "" then () else mkdirAll(args.out)
+  if args.mode == "tern" then ternPlay(args, base, setup, cat, opened) else
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => {
       eprintln("loop_play: no terminal mode: ${show(e)}")
@@ -1085,9 +1412,9 @@ export type StepArgs = { run: string, key: string, seed: int, setup: string, pro
 type Offer = { key: string, kind: string, label: string }
 
 pure func lookOffers() -> [Offer] = [
-  { key: "b", kind: "look", label: "Bridge" }, { key: "m", kind: "look", label: "Chart" }, { key: "o", kind: "look", label: "Plans" },
-  { key: "r", kind: "look", label: "Timeline" }, { key: "i", kind: "look", label: "Hindsight" }, { key: "l", kind: "look", label: "Log" },
-  { key: "j", kind: "look", label: "Notes" }, { key: "?", kind: "look", label: "Help" }]
+  { key: "b", kind: "look", label: "Bridge" }, { key: "o", kind: "look", label: "Orbit" }, { key: "m", kind: "look", label: "Chart" },
+  { key: "f", kind: "look", label: "Crew" }, { key: "T", kind: "look", label: "Talk" }, { key: "l", kind: "look", label: "Log" },
+  { key: "?", kind: "look", label: "Help" }]
 
 -- A star's number opens its reason card (a look; it changes nothing). Offered while docked or
 -- planned: in a decision or a survey the digits are the options, already among the actions. Safe

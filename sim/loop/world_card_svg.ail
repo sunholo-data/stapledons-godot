@@ -1,0 +1,643 @@
+module stapledons/sim/loop/world_card_svg
+
+-- W2 (D-235, LL-25): pure deterministic SVG engine for the unified World Card and Voyage view.
+--
+-- THE FIREWALL (D-68). Imports ONLY ./types, ./viewbank, sunholo/observe pure maths,
+-- sunholo/relativity/blackbody, and std/*. Never imports truth, state, step, view, actions,
+-- catalogue, cells, society, landing, or viewbank_geo.
+--
+-- Every SVG produced here is 100% deterministic (no clock, no randomness beyond sha256 of explicit
+-- observable keys), XML-escaped, and strictly honest about unmeasured channels:
+--   * Airy pattern SVG uses real angular sizes from sunholo/observe (Earth at 10 ly is ~498x below
+--     the 10 m mirror's 1.22 lambda/D Rayleigh diffraction limit at 0.55 um).
+--   * Solar gravitational lens SVG renders a coarse resolved planetary disc at the physics pixel
+--     count from sunholo/observe/imaging (lensImagePixels).
+--   * Evidence SVGs (spectrum, light curve, colour swatch) emit ZERO unmeasured channels.
+--   * Voyage SVGs render the route map (visited stars + legs + lens looks) and the ship / Earth /
+--     light time ribbon directly from View.voyage and View.clocks.
+
+import ./types (Clocks, VoyageView, StopView)
+import ./viewbank (LightCurveSlice, shipApertureM, pictureLambdaM)
+import pkg/sunholo/observe/constants (lightYearM, auM, earthRadiusM, masRad)
+import pkg/sunholo/observe/photon (diffractionRad, innerWorkingAngleRad, separationRad, referenceInstrument)
+import pkg/sunholo/observe/imaging (discResolutionElements)
+import pkg/sunholo/relativity/blackbody (rgbUnitLuminance)
+import std/bytes (fromString as bytesFromString, toBase64)
+import std/crypto (sha256Hex)
+import std/list (map, foldl, length, any, enumerate, range, drop)
+import std/math (round, floatToInt, intToFloat, sqrt, minInt, maxInt)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed, substring, indexOf, toLower, length as strLength, replace)
+
+-- ------------------------------------------------------------------ formatting & encoding
+
+export pure func xmlEsc(s: string) -> string =
+  replace(replace(replace(replace(replace(s, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")
+
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func f3(x: float) -> string = formatFixed(x, 3)
+pure func fI(x: float) -> string = show(floatToInt(round(x)))
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+pure func minF(a: float, b: float) -> float = if a < b then a else b
+pure func clamp01(x: float) -> float = if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func hexByte(x: float) -> string = {
+  let n = maxInt(0, minInt(255, floatToInt(round(clamp01(x) * 255.0))))
+  let ds = "0123456789abcdef"
+  let hi = n / 16
+  let lo = n % 16
+  "${substring(ds, hi, hi + 1)}${substring(ds, lo, lo + 1)}"
+}
+
+pure func hexAt(h: string, i: int) -> int = {
+  let k = i % strLength(h)
+  match indexOf("0123456789abcdef", substring(h, k, k + 1)) { Some(v) => v, None => 0 }
+}
+
+-- Base64 and data-URI helpers for sending deterministic SVGs over Tern TSP blobs or inline URIs.
+export pure func svgBase64(svg: string) -> string = toBase64(bytesFromString(svg))
+export pure func svgDataUri(svg: string) -> string = "data:image/svg+xml;base64,${svgBase64(svg)}"
+export pure func svgBlobKey(svg: string) -> string = sha256Hex(svg)
+
+-- ------------------------------------------------------------------ star spectral colour
+
+-- True blackbody sRGB hex colour for a star's effective temperature, scaled to its brightest channel.
+export pure func starHexColour(teffK: float) -> string = {
+  let t = if teffK > 0.0 then teffK else 5772.0
+  let rgb = rgbUnitLuminance(t)
+  let top = maxF(rgb.r, maxF(rgb.g, rgb.b))
+  if top <= 0.0 then "#ffffff"
+  else "#${hexByte(rgb.r / top)}${hexByte(rgb.g / top)}${hexByte(rgb.b / top)}"
+}
+
+-- Conservative Teff estimate strictly from View hostClass ("M" -> 3200 K, else G-type 5772 K).
+export pure func teffFromHostClass(hostClass: string) -> float =
+  if toLower(hostClass) == "m" then 3200.0 else 5772.0
+
+-- ------------------------------------------------------------------ angular sizes (sunholo/observe)
+
+export pure func iwaLambdaM() -> float = 0.00000076
+export pure func iwaScales() -> float = (referenceInstrument()).iwaScales
+
+export type AngularMetrics = {
+  distanceLy: float,
+  apertureM: float,
+  lambdaUm: float,
+  discMas: float,
+  lambdaOverDMas: float,
+  airyFirstNullMas: float,
+  resolutionElements: float,
+  diffractionRatio: float,
+  iwaMas: float,
+  separationMas: Option[float],
+  clearsCoronagraph: bool
+} deriving (Eq)
+
+pure func toMas(rad: float) -> float = rad / masRad()
+
+-- Approximate habitable-zone separation (AU) from hostClass when no catalogue luminosity is
+-- passed: Sun-like 1.0 AU for FGK, 0.12 AU for mid-M dwarfs (keeps this module View-only).
+pure func approxHzAu(hostClass: string) -> float =
+  if toLower(hostClass) == "m" then 0.12 else 1.0
+
+export pure func airyAngularMetrics(distanceLy: float, hostClass: string, isHzWorld: bool) -> AngularMetrics = {
+  let d = if distanceLy > 0.0 then distanceLy else 10.0
+  let dM = d * lightYearM()
+  let ap = shipApertureM()
+  let lam = pictureLambdaM()
+  let lOverD = toMas(diffractionRad(lam, ap))
+  let firstNull = 1.22 * lOverD
+  let disc = toMas(separationRad(2.0 * earthRadiusM(), dM))
+  let resEl = discResolutionElements(earthRadiusM(), dM, lam, ap)
+  let ratio = if resEl > 0.0 then 1.0 / resEl else 0.0
+  let iwa = toMas(innerWorkingAngleRad(iwaScales(), iwaLambdaM(), ap))
+  let sep = if isHzWorld then Some(toMas(separationRad(approxHzAu(hostClass) * auM(), dM))) else None
+  let clears = match sep { Some(s) => s >= iwa, None => false }
+  {
+    distanceLy: d,
+    apertureM: ap,
+    lambdaUm: lam * 1000000.0,
+    discMas: disc,
+    lambdaOverDMas: lOverD,
+    airyFirstNullMas: firstNull,
+    resolutionElements: resEl,
+    diffractionRatio: ratio,
+    iwaMas: iwa,
+    separationMas: sep,
+    clearsCoronagraph: clears
+  }
+}
+
+-- ------------------------------------------------------------------ True view 1: 10 m telescope Airy pattern SVG
+
+pure func airyDefsSvg(starHex: string) -> string = {
+  let sx = xmlEsc(starHex)
+  join("", [
+    "<defs><radialGradient id=\"airyCore\" cx=\"50%\" cy=\"50%\" r=\"50%\">",
+    "<stop offset=\"0%\" stop-color=\"#ffffff\" stop-opacity=\"1\"/>",
+    "<stop offset=\"35%\" stop-color=\"${sx}\" stop-opacity=\"0.95\"/>",
+    "<stop offset=\"78%\" stop-color=\"${sx}\" stop-opacity=\"0.18\"/>",
+    "<stop offset=\"100%\" stop-color=\"${sx}\" stop-opacity=\"0\"/>",
+    "</radialGradient></defs>"
+  ])
+}
+
+pure func airyRingsSvg(cx: float, cy: float, unitPx: float, iwaPx: float, iwaMas: float, starHex: string) -> string = {
+  let sx = xmlEsc(starHex)
+  let cxs = f1(cx)
+  let cys = f1(cy)
+  let rN1 = f1(1.22 * unitPx)
+  let rB1 = f1(1.63 * unitPx)
+  let rN2 = f1(2.23 * unitPx)
+  let rB2 = f1(2.68 * unitPx)
+  let rN3 = f1(3.24 * unitPx)
+  join("", [
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${f1(iwaPx)}\" fill=\"none\" stroke=\"#f59e0b\" stroke-width=\"1\" stroke-dasharray=\"4 3\" opacity=\"0.75\" data-role=\"iwa\"/>",
+    "<text x=\"${f1(cx + iwaPx * 0.72)}\" y=\"${f1(cy + iwaPx * 0.72)}\" fill=\"#f59e0b\" font-size=\"9\" font-family=\"monospace\">IWA ${f1(iwaMas)} mas</text>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rB2}\" fill=\"none\" stroke=\"${sx}\" stroke-width=\"2.2\" opacity=\"0.14\"/>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rB1}\" fill=\"none\" stroke=\"${sx}\" stroke-width=\"3.2\" opacity=\"0.34\"/>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rN1}\" fill=\"url(#airyCore)\" data-role=\"airy-disc\"/>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rN1}\" fill=\"none\" stroke=\"${sx}\" stroke-width=\"0.6\" opacity=\"0.35\" stroke-dasharray=\"2 2\"/>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rN2}\" fill=\"none\" stroke=\"${sx}\" stroke-width=\"0.5\" opacity=\"0.2\"/>",
+    "<circle cx=\"${cxs}\" cy=\"${cys}\" r=\"${rN3}\" fill=\"none\" stroke=\"${sx}\" stroke-width=\"0.4\" opacity=\"0.12\"/>"
+  ])
+}
+
+pure func airyCompanionSvg(cx: float, cy: float, iwaPx: float, unitPx: float, maxR: float, m: AngularMetrics, planetHex: string) -> string = {
+  let compR = match m.separationMas {
+    Some(sep) => minF(maxR, maxF(iwaPx + 10.0, (sep / maxF(1.0, m.lambdaOverDMas)) * unitPx)),
+    None => iwaPx + 18.0
+  }
+  let px = cx + compR * 0.82
+  let py = cy - compR * 0.44
+  let ph = xmlEsc(planetHex)
+  join("", [
+    "<g data-role=\"companion\">",
+    "<circle cx=\"${f1(px)}\" cy=\"${f1(py)}\" r=\"6\" fill=\"${ph}\" opacity=\"0.28\"/>",
+    "<circle cx=\"${f1(px)}\" cy=\"${f1(py)}\" r=\"2.6\" fill=\"${ph}\" opacity=\"0.95\"/>",
+    "<text x=\"${f1(px + 9.0)}\" y=\"${f1(py + 3.0)}\" fill=\"#cbd5e1\" font-size=\"9\" font-family=\"monospace\">planet (exaggerated)</text>",
+    "</g>"
+  ])
+}
+
+pure func airyLabelsSvg(name: string, m: AngularMetrics, h: int) -> string = {
+  let sepText = match m.separationMas {
+    Some(sep) => "sep ${f1(sep)} mas · ${if m.clearsCoronagraph then "outside IWA" else "inside IWA"}",
+    None => "separation unmeasured"
+  }
+  let ratioInt = floatToInt(round(m.diffractionRatio))
+  join("", [
+    "<text x=\"12\" y=\"20\" fill=\"#e2e8f0\" font-size=\"11\" font-family=\"monospace\" font-weight=\"bold\">TRUE · 10 m telescope · ${xmlEsc(name)}</text>",
+    "<text x=\"12\" y=\"${show(h - 26)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">Earth disc ${f3(m.discMas)} mas vs 1.22λ/D ${f2(m.airyFirstNullMas)} mas (${show(ratioInt)}× below limit)</text>",
+    "<text x=\"12\" y=\"${show(h - 11)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">d=${f1(m.distanceLy)} ly · λ/D=${f2(m.lambdaOverDMas)} mas · ${sepText}</text>"
+  ])
+}
+
+export pure func airyPatternSvg(
+  name: string,
+  m: AngularMetrics,
+  starHex: string,
+  planetHex: string,
+  showCompanion: bool,
+  width: int,
+  height: int
+) -> string = {
+  let w = maxInt(240, width)
+  let h = maxInt(180, height)
+  let cx = intToFloat(w) / 2.0
+  let cy = intToFloat(h) * 0.46
+  let minDim = minF(intToFloat(w), intToFloat(h))
+  let unitPx = minDim * 0.068
+  let iwaPx = minF(minDim * 0.39, (m.iwaMas / maxF(1.0, m.lambdaOverDMas)) * unitPx)
+  let comp = if showCompanion && m.clearsCoronagraph then airyCompanionSvg(cx, cy, iwaPx, unitPx, minDim * 0.42, m, planetHex) else ""
+  let openTag = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"airy\" data-star-colour=\"${xmlEsc(starHex)}\" data-diffraction-ratio=\"${f1(m.diffractionRatio)}\">"
+  let bg = "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>"
+  join("", [openTag, airyDefsSvg(starHex), bg, airyRingsSvg(cx, cy, unitPx, iwaPx, m.iwaMas, starHex), comp, airyLabelsSvg(name, m, h), "</svg>"])
+}
+
+-- ------------------------------------------------------------------ True view 2: solar gravitational lens coarse SVG
+
+export pure func sglCoarseSvg(
+  name: string,
+  distanceLy: float,
+  earnedPx: int,
+  darkLens: bool,
+  signals: [string],
+  worldKey: string,
+  starHex: string,
+  width: int,
+  height: int
+) -> string = {
+  let w = maxInt(240, width)
+  let h = maxInt(180, height)
+  let cx = intToFloat(w) / 2.0
+  let cy = intToFloat(h) * 0.44
+  let discR = minF(intToFloat(w), intToFloat(h)) * 0.30
+  let gridN = maxInt(6, minInt(16, if earnedPx <= 16 then earnedPx else if earnedPx <= 64 then 8 else if earnedPx <= 200 then 12 else 16))
+  let cellSz = (2.0 * discR) / intToFloat(gridN)
+  let hKey = sha256Hex("sgl-coarse/1|${worldKey}|${join(",", signals)}")
+  let hasO2 = any(\s. s == "o2" || s == "o2_ch4", signals)
+  let hasVeg = any(\s. s == "red_edge", signals)
+  let hasLights = any(\s. s == "night_lights", signals)
+  let hasGas = any(\s. s == "cf4" || s == "cfc11", signals)
+  let cells = foldl(\acc iy. {
+    foldl(\acc2 ix. {
+      let fx = (intToFloat(ix) + 0.5) / intToFloat(gridN) * 2.0 - 1.0
+      let fy = (intToFloat(iy) + 0.5) / intToFloat(gridN) * 2.0 - 1.0
+      let r2 = fx * fx + fy * fy
+      if r2 > 1.0 then acc2
+      else {
+        let lit = clamp01(0.58 - fx * 0.48 + (1.0 - sqrt(r2)) * 0.25)
+        let n = hexAt(hKey, iy * gridN + ix)
+        let night = fx > 0.32
+        let col = if night && hasLights && n > 10 then "#fbbf24"
+          else if hasVeg && n >= 7 && n <= 12 then (if toLower(starHex) == "#ffffff" then "#2d6a4f" else "#5c3d2e")
+          else if hasO2 && n < 7 then "#1d4ed8"
+          else if hasGas && n > 12 then "#78716c"
+          else if n < 6 then "#334155"
+          else "#475569"
+        let x0 = cx - discR + intToFloat(ix) * cellSz
+        let y0 = cy - discR + intToFloat(iy) * cellSz
+        let op = f2(if night && hasLights && n > 10 then 0.92 else 0.18 + 0.80 * lit)
+        "${acc2}<rect x=\"${f1(x0)}\" y=\"${f1(y0)}\" width=\"${f1(cellSz + 0.3)}\" height=\"${f1(cellSz + 0.3)}\" fill=\"${col}\" opacity=\"${op}\" data-cell=\"${show(ix)},${show(iy)}\"/>"
+      }
+    }, acc, range(0, gridN))
+  }, "", range(0, gridN))
+  let lensName = if darkLens then "dark gravitational lens" else "solar gravitational lens"
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"sgl\" data-earned-px=\"${show(earnedPx)}\" data-grid=\"${show(gridN)}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#060913\"/>",
+    "<circle cx=\"${f1(cx)}\" cy=\"${f1(cy)}\" r=\"${f1(discR + 2.0)}\" fill=\"none\" stroke=\"${if hasO2 then "#38bdf8" else "#64748b"}\" stroke-width=\"1.2\" opacity=\"0.45\"/>",
+    "<g data-role=\"sgl-grid\">${cells}</g>",
+    "<text x=\"12\" y=\"20\" fill=\"#e2e8f0\" font-size=\"11\" font-family=\"monospace\" font-weight=\"bold\">PROCESSED · ${lensName} · ${xmlEsc(name)}</text>",
+    "<text x=\"12\" y=\"${show(h - 26)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">earned ${show(earnedPx)} px across (90 d, S/N 5, 10 m sampling) · displayed ${show(gridN)}×${show(gridN)}</text>",
+    "<text x=\"12\" y=\"${show(h - 11)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">d=${f1(distanceLy)} ly · reconstructed from lens records, never a photograph</text>",
+    "</svg>"
+  ])
+}
+
+-- ------------------------------------------------------------------ Model view fallback SVG & Sol pair SVG
+
+export pure func modelDiscSvg(
+  name: string,
+  signals: [string],
+  kind: string,
+  starHex: string,
+  label: string,
+  worldKey: string,
+  width: int,
+  height: int
+) -> string = {
+  let w = maxInt(240, width)
+  let h = maxInt(180, height)
+  let cx = intToFloat(w) / 2.0
+  let cy = intToFloat(h) * 0.44
+  let r = minF(intToFloat(w), intToFloat(h)) * 0.29
+  let hasO2 = any(\s. s == "o2" || s == "o2_ch4", signals)
+  let hasVeg = any(\s. s == "red_edge", signals)
+  let hasLights = any(\s. s == "night_lights", signals)
+  let hk = sha256Hex("model-disc/1|${worldKey}|${kind}|${join(",", signals)}")
+  let baseFill = if hasO2 then "#1e40af" else if kind == "bio" then "#2563eb" else if kind == "techno" then "#334155" else "#475569"
+  let patchFill = if hasVeg then (if toLower(starHex) == "#ffffff" then "#22c55e" else "#9a3412") else "#94a3b8"
+  let limbFill = if hasO2 then "#38bdf8" else "#cbd5e1"
+  let blobs = foldl(\acc i. {
+    let bx = cx + (intToFloat(hexAt(hk, i * 2)) / 15.0 - 0.5) * r * 1.15
+    let by = cy + (intToFloat(hexAt(hk, i * 2 + 1)) / 15.0 - 0.5) * r * 0.95
+    let br = r * (0.14 + intToFloat(hexAt(hk, i + 10)) / 15.0 * 0.16)
+    "${acc}<circle cx=\"${f1(bx)}\" cy=\"${f1(by)}\" r=\"${f1(br)}\" fill=\"${patchFill}\" opacity=\"0.55\"/>"
+  }, "", range(0, 4))
+  let nightDots = if hasLights then join("", [
+    "<circle cx=\"${f1(cx + r * 0.35)}\" cy=\"${f1(cy - r * 0.12)}\" r=\"1.8\" fill=\"#fbbf24\"/>",
+    "<circle cx=\"${f1(cx + r * 0.48)}\" cy=\"${f1(cy + r * 0.08)}\" r=\"1.5\" fill=\"#fbbf24\"/>",
+    "<circle cx=\"${f1(cx + r * 0.28)}\" cy=\"${f1(cy + r * 0.22)}\" r=\"1.3\" fill=\"#fbbf24\"/>"
+  ]) else ""
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"model\" data-label=\"${xmlEsc(label)}\">",
+    "<defs>",
+    "<clipPath id=\"discClip\"><circle cx=\"${f1(cx)}\" cy=\"${f1(cy)}\" r=\"${f1(r)}\"/></clipPath>",
+    "<radialGradient id=\"limbShade\" cx=\"32%\" cy=\"38%\" r=\"68%\">",
+    "<stop offset=\"0%\" stop-color=\"${xmlEsc(starHex)}\" stop-opacity=\"0.35\"/>",
+    "<stop offset=\"65%\" stop-color=\"#020617\" stop-opacity=\"0.25\"/>",
+    "<stop offset=\"100%\" stop-color=\"#020617\" stop-opacity=\"0.88\"/>",
+    "</radialGradient>",
+    "</defs>",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>",
+    "<circle cx=\"${f1(cx)}\" cy=\"${f1(cy)}\" r=\"${f1(r + 3.0)}\" fill=\"none\" stroke=\"${limbFill}\" stroke-width=\"2.2\" opacity=\"0.35\"/>",
+    "<g clip-path=\"url(#discClip)\">",
+    "<rect x=\"${f1(cx - r)}\" y=\"${f1(cy - r)}\" width=\"${f1(r * 2.0)}\" height=\"${f1(r * 2.0)}\" fill=\"${baseFill}\"/>",
+    blobs,
+    "<rect x=\"${f1(cx - r)}\" y=\"${f1(cy - r)}\" width=\"${f1(r * 2.0)}\" height=\"${f1(r * 2.0)}\" fill=\"url(#limbShade)\"/>",
+    nightDots,
+    "</g>",
+    "<text x=\"12\" y=\"20\" fill=\"#e2e8f0\" font-size=\"11\" font-family=\"monospace\" font-weight=\"bold\">MODEL · ${xmlEsc(name)}</text>",
+    "<text x=\"12\" y=\"${show(h - 14)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">${xmlEsc(label)}</text>",
+    "</svg>"
+  ])
+}
+
+-- Sol Orbit reference SVG: ALWAYS depicts both the Sun and Earth.
+export pure func solPairSvg(width: int, height: int) -> string = {
+  let w = maxInt(240, width)
+  let h = maxInt(180, height)
+  let sunX = intToFloat(w) * 0.30
+  let sunY = intToFloat(h) * 0.46
+  let sunR = minF(intToFloat(w), intToFloat(h)) * 0.21
+  let eX = intToFloat(w) * 0.72
+  let eY = intToFloat(h) * 0.46
+  let eR = minF(intToFloat(w), intToFloat(h)) * 0.14
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"sol-pair\" data-subjects=\"sun,earth\">",
+    "<defs>",
+    "<radialGradient id=\"sunGlow\" cx=\"50%\" cy=\"50%\" r=\"50%\">",
+    "<stop offset=\"0%\" stop-color=\"#ffffff\" stop-opacity=\"1\"/>",
+    "<stop offset=\"55%\" stop-color=\"#fff7ed\" stop-opacity=\"0.92\"/>",
+    "<stop offset=\"80%\" stop-color=\"#fed7aa\" stop-opacity=\"0.28\"/>",
+    "<stop offset=\"100%\" stop-color=\"#fb923c\" stop-opacity=\"0\"/>",
+    "</radialGradient>",
+    "<radialGradient id=\"earthDisc\" cx=\"34%\" cy=\"42%\" r=\"66%\">",
+    "<stop offset=\"0%\" stop-color=\"#93c5fd\"/>",
+    "<stop offset=\"45%\" stop-color=\"#2563eb\"/>",
+    "<stop offset=\"100%\" stop-color=\"#0f172a\"/>",
+    "</radialGradient>",
+    "</defs>",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>",
+    "<g data-body=\"sun\">",
+    "<circle cx=\"${f1(sunX)}\" cy=\"${f1(sunY)}\" r=\"${f1(sunR * 1.6)}\" fill=\"url(#sunGlow)\"/>",
+    "<circle cx=\"${f1(sunX)}\" cy=\"${f1(sunY)}\" r=\"${f1(sunR)}\" fill=\"#ffffff\"/>",
+    "<text x=\"${f1(sunX)}\" y=\"${f1(sunY + sunR + 20.0)}\" text-anchor=\"middle\" fill=\"#fde68a\" font-size=\"10\" font-family=\"monospace\">The Sun (G2V · 5,772 K)</text>",
+    "</g>",
+    "<g data-body=\"earth\">",
+    "<circle cx=\"${f1(eX)}\" cy=\"${f1(eY)}\" r=\"${f1(eR + 2.5)}\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"1.8\" opacity=\"0.4\"/>",
+    "<circle cx=\"${f1(eX)}\" cy=\"${f1(eY)}\" r=\"${f1(eR)}\" fill=\"url(#earthDisc)\"/>",
+    "<circle cx=\"${f1(eX - eR * 0.25)}\" cy=\"${f1(eY - eR * 0.15)}\" r=\"${f1(eR * 0.30)}\" fill=\"#22c55e\" opacity=\"0.72\"/>",
+    "<circle cx=\"${f1(eX + eR * 0.10)}\" cy=\"${f1(eY + eR * 0.22)}\" r=\"${f1(eR * 0.22)}\" fill=\"#22c55e\" opacity=\"0.55\"/>",
+    "<text x=\"${f1(eX)}\" y=\"${f1(eY + sunR + 20.0)}\" text-anchor=\"middle\" fill=\"#93c5fd\" font-size=\"10\" font-family=\"monospace\">Earth (1.0 AU · Home)</text>",
+    "</g>",
+    "<text x=\"12\" y=\"20\" fill=\"#e2e8f0\" font-size=\"11\" font-family=\"monospace\" font-weight=\"bold\">SOL · Sun &amp; Earth (Model)</text>",
+    "<text x=\"12\" y=\"${show(h - 11)}\" fill=\"#94a3b8\" font-size=\"9.5\" font-family=\"monospace\">not to scale · Sol reference pair</text>",
+    "</svg>"
+  ])
+}
+
+-- Reference frame SVG for an orbital photograph after arrival (when raw PNG blob is referenced).
+export pure func orbitalPhotoRefSvg(
+  name: string,
+  caption: string,
+  earthYear: float,
+  corpusKey: string,
+  starHex: string,
+  width: int,
+  height: int
+) -> string = {
+  let w = maxInt(240, width)
+  let h = maxInt(180, height)
+  let cx = intToFloat(w) / 2.0
+  let cy = intToFloat(h) * 0.44
+  let r = minF(intToFloat(w), intToFloat(h)) * 0.26
+  let shortK = substring(corpusKey, 0, minInt(16, strLength(corpusKey)))
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"orbital-photo\" data-corpus-key=\"${xmlEsc(corpusKey)}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>",
+    "<circle cx=\"${f1(cx)}\" cy=\"${f1(cy)}\" r=\"${f1(r + 6.0)}\" fill=\"none\" stroke=\"${xmlEsc(starHex)}\" stroke-width=\"1.2\" stroke-dasharray=\"3 3\" opacity=\"0.55\"/>",
+    "<circle cx=\"${f1(cx)}\" cy=\"${f1(cy)}\" r=\"${f1(r)}\" fill=\"#0f172a\" stroke=\"#e2e8f0\" stroke-width=\"0.9\" opacity=\"0.75\"/>",
+    "<text x=\"${f1(cx)}\" y=\"${f1(cy - 4.0)}\" text-anchor=\"middle\" fill=\"#e2e8f0\" font-size=\"10\" font-family=\"monospace\">ORBITAL PHOTOGRAPH</text>",
+    "<text x=\"${f1(cx)}\" y=\"${f1(cy + 11.0)}\" text-anchor=\"middle\" fill=\"#94a3b8\" font-size=\"8.5\" font-family=\"monospace\">key ${xmlEsc(shortK)}</text>",
+    "<text x=\"12\" y=\"20\" fill=\"#e2e8f0\" font-size=\"11\" font-family=\"monospace\" font-weight=\"bold\">TRUE · orbital photo · ${xmlEsc(name)}</text>",
+    "<text x=\"12\" y=\"${show(h - 24)}\" fill=\"#cbd5e1\" font-size=\"9\" font-family=\"monospace\">when we were there (Earth year ${fI(earthYear)})</text>",
+    "<text x=\"12\" y=\"${show(h - 10)}\" fill=\"#94a3b8\" font-size=\"8.5\" font-family=\"monospace\">${xmlEsc(caption)}</text>",
+    "</svg>"
+  ])
+}
+
+-- ------------------------------------------------------------------ Evidence panel SVGs (STRICTLY measured channels only!)
+
+-- Canonical channels that may appear in spectrumSvg ONLY when explicitly present in measuredSignals.
+export pure func spectrumChannelsOf(measuredSignals: [string]) -> [(string, string, string, float, string)] = {
+  let has = \s. any(\x. toLower(x) == s, measuredSignals)
+  (if has("o2") || has("o2_ch4") then [("o2", "O2", "0.76 um", 0.24, "#38bdf8")] else []) ++
+  (if has("o2_ch4") then [("ch4", "CH4", "1.65 um", 0.44, "#a78bfa")] else []) ++
+  (if has("red_edge") then [("red_edge", "red edge", "0.70 um", 0.18, "#4ade80")] else []) ++
+  (if has("cf4") then [("cf4", "CF4", "7.8 um", 0.66, "#fb923c")] else []) ++
+  (if has("cfc11") then [("cfc11", "CFC-11", "11.8 um", 0.78, "#f97316")] else []) ++
+  (if has("night_lights") then [("night_lights", "lights", "0.59 um", 0.11, "#facc15")] else []) ++
+  (if has("leakage") then [("leakage", "radio", "leakage", 0.88, "#f43f5e")] else []) ++
+  (if has("beacon") then [("beacon", "beacon", "narrow", 0.94, "#ec4899")] else [])
+}
+
+export pure func spectrumSvg(measuredSignals: [string], width: int, height: int) -> string = {
+  let w = maxInt(260, width)
+  let h = maxInt(90, height)
+  let x0 = 18.0
+  let x1 = intToFloat(w) - 18.0
+  let yBase = intToFloat(h) - 24.0
+  let barTop = 28.0
+  let chs = spectrumChannelsOf(measuredSignals)
+  let body = if length(chs) == 0
+    then "<text x=\"${f1(intToFloat(w) / 2.0)}\" y=\"${f1((barTop + yBase) / 2.0 + 3.0)}\" text-anchor=\"middle\" fill=\"#64748b\" font-size=\"10\" font-family=\"monospace\">no spectral bands measured</text>"
+    else foldl(\acc ch. match ch {
+      (id, label, band, pos, col) => {
+        let bx = x0 + pos * (x1 - x0)
+        join("", [
+          acc,
+          "<g data-channel=\"${id}\">",
+          "<rect x=\"${f1(bx - 5.0)}\" y=\"${f1(barTop)}\" width=\"10\" height=\"${f1(yBase - barTop)}\" fill=\"${col}\" opacity=\"0.82\" rx=\"2\"/>",
+          "<text x=\"${f1(bx)}\" y=\"${f1(yBase + 11.0)}\" text-anchor=\"middle\" fill=\"${col}\" font-size=\"8.5\" font-family=\"monospace\">${label}</text>",
+          "<text x=\"${f1(bx)}\" y=\"${f1(barTop - 4.0)}\" text-anchor=\"middle\" fill=\"#94a3b8\" font-size=\"7.5\" font-family=\"monospace\">${band}</text>",
+          "</g>"
+        ])
+      }
+    }, "", chs)
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"spectrum\" data-count=\"${show(length(chs))}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"6\" fill=\"#070b14\"/>",
+    "<text x=\"12\" y=\"14\" fill=\"#cbd5e1\" font-size=\"9.5\" font-family=\"monospace\" font-weight=\"bold\">SPECTRUM · measured only (${show(length(chs))})</text>",
+    "<line x1=\"${f1(x0)}\" y1=\"${f1(yBase)}\" x2=\"${f1(x1)}\" y2=\"${f1(yBase)}\" stroke=\"#334155\" stroke-width=\"1\"/>",
+    body,
+    "</svg>"
+  ])
+}
+
+-- Light-curve SVG: draws ONLY measured slices (zero placeholder points when unmeasured).
+export pure func lightCurveSvg(slices: [LightCurveSlice], locked: bool, turnHours: float, width: int, height: int) -> string = {
+  let w = maxInt(260, width)
+  let h = maxInt(90, height)
+  let x0 = 24.0
+  let x1 = intToFloat(w) - 18.0
+  let yTop = 26.0
+  let yBot = intToFloat(h) - 22.0
+  let n = length(slices)
+  let body = if n == 0
+    then "<text x=\"${f1(intToFloat(w) / 2.0)}\" y=\"${f1((yTop + yBot) / 2.0 + 3.0)}\" text-anchor=\"middle\" fill=\"#64748b\" font-size=\"10\" font-family=\"monospace\">no light curve measured</text>"
+    else {
+      let denom = if n > 1 then intToFloat(n - 1) else 1.0
+      let pt = \i s. (x0 + (if n > 1 then intToFloat(i) / denom else 0.5) * (x1 - x0), yBot - clamp01(s.albedo) * (yBot - yTop))
+      let polyPts = join(" ", map(\is. match is { (i, s) => { let (px, py) = pt(i, s); "${f1(px)},${f1(py)}" } }, enumerate(slices)))
+      let line = if n >= 2 then "<polyline fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"1.4\" points=\"${polyPts}\"/>" else ""
+      let dots = foldl(\acc is. match is {
+        (i, s) => {
+          let (px, py) = pt(i, s)
+          let eh = minF((yBot - yTop) * 0.45, clamp01(s.err) * (yBot - yTop))
+          join("", [
+            acc,
+            "<g data-slice=\"${show(i)}\">",
+            "<line x1=\"${f1(px)}\" y1=\"${f1(maxF(yTop, py - eh))}\" x2=\"${f1(px)}\" y2=\"${f1(minF(yBot, py + eh))}\" stroke=\"#94a3b8\" stroke-width=\"1\"/>",
+            "<circle cx=\"${f1(px)}\" cy=\"${f1(py)}\" r=\"3\" fill=\"#38bdf8\"/>",
+            "</g>"
+          ])
+        }
+      }, "", enumerate(slices))
+      let caption = if locked then "locked · ${f1(turnHours)} h orbit" else "turns in ${f1(turnHours)} h"
+      "${line}${dots}<text x=\"${f1(x1)}\" y=\"${show(h - 7)}\" text-anchor=\"end\" fill=\"#94a3b8\" font-size=\"8.5\" font-family=\"monospace\">${caption}</text>"
+    }
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"light-curve\" data-count=\"${show(n)}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"6\" fill=\"#070b14\"/>",
+    "<text x=\"12\" y=\"14\" fill=\"#cbd5e1\" font-size=\"9.5\" font-family=\"monospace\" font-weight=\"bold\">LIGHT CURVE · measured only (${show(n)})</text>",
+    "<line x1=\"${f1(x0)}\" y1=\"${f1(yBot)}\" x2=\"${f1(x1)}\" y2=\"${f1(yBot)}\" stroke=\"#334155\" stroke-width=\"1\"/>",
+    "<line x1=\"${f1(x0)}\" y1=\"${f1(yTop)}\" x2=\"${f1(x0)}\" y2=\"${f1(yBot)}\" stroke=\"#334155\" stroke-width=\"1\"/>",
+    body,
+    "</svg>"
+  ])
+}
+
+-- Colour swatch SVG: strictly marks whether the colour was actually measured.
+export pure func swatchSvg(hexColour: string, label: string, measured: bool, width: int, height: int) -> string = {
+  let w = maxInt(160, width)
+  let h = maxInt(44, height)
+  let patch = if measured
+    then "<rect x=\"10\" y=\"8\" width=\"28\" height=\"${show(h - 16)}\" rx=\"4\" fill=\"${xmlEsc(hexColour)}\" stroke=\"#e2e8f0\" stroke-width=\"0.8\" data-role=\"swatch\"/>"
+    else "<rect x=\"10\" y=\"8\" width=\"28\" height=\"${show(h - 16)}\" rx=\"4\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1\" stroke-dasharray=\"3 2\" data-role=\"swatch-empty\"/>"
+  let txt = if measured then label else "colour unmeasured"
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"swatch\" data-measured=\"${if measured then "true" else "false"}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"6\" fill=\"#070b14\"/>",
+    patch,
+    "<text x=\"46\" y=\"${f1(intToFloat(h) / 2.0 + 3.5)}\" fill=\"${if measured then "#e2e8f0" else "#64748b"}\" font-size=\"9.5\" font-family=\"monospace\">${xmlEsc(txt)}</text>",
+    "</svg>"
+  ])
+}
+
+-- ------------------------------------------------------------------ Voyage view (V) SVGs
+
+pure func stopColour(st: StopView) -> string =
+  if st.kind == "bound" then "#94a3b8"
+  else if st.kind == "hole" || st.kind == "emergence" then "#ef4444"
+  else if st.kind == "home" || st.kind == "thrown" || st.kind == "start" then "#f59e0b"
+  else match st.found {
+    Some(fd) => if fd.minds == "found" then "#fbbf24" else if fd.life == "found" then "#4ade80" else "#cbd5e1",
+    None => "#e2e8f0"
+  }
+
+-- Pure deterministic SVG route map (top-down x-y plane) for the Voyage view (V).
+export pure func voyageRouteSvg(vg: VoyageView, shipX: float, shipY: float, width: int, height: int) -> string = {
+  let w = maxInt(320, width)
+  let h = maxInt(200, height)
+  let pad = 28.0
+  let xs = map(\st. st.x, vg.stops) ++ foldl(\acc l. if l.placed then acc ++ [l.x] else acc, [], vg.looks) ++ [shipX]
+  let ys = map(\st. st.y, vg.stops) ++ foldl(\acc l. if l.placed then acc ++ [l.y] else acc, [], vg.looks) ++ [shipY]
+  let xMin = foldl(\a b. if b < a then b else a, shipX, xs)
+  let xMax = foldl(\a b. if b > a then b else a, shipX, xs)
+  let yMin = foldl(\a b. if b < a then b else a, shipY, ys)
+  let yMax = foldl(\a b. if b > a then b else a, shipY, ys)
+  let spanX = maxF(2.0, xMax - xMin)
+  let spanY = maxF(2.0, yMax - yMin)
+  let sc = minF((intToFloat(w) - 2.0 * pad) / spanX, (intToFloat(h) - 2.0 * pad - 18.0) / spanY)
+  let cx = (xMin + xMax) / 2.0
+  let cy = (yMin + yMax) / 2.0
+  let sx = \x. intToFloat(w) / 2.0 + (x - cx) * sc
+  let sy = \y. intToFloat(h) / 2.0 + 6.0 - (y - cy) * sc
+  let legsSvg = foldl(\acc i.
+    match (drop(i, vg.stops), drop(i + 1, vg.stops)) {
+      (a :: _, b :: _) =>
+        if b.kind == "bound" then
+          join("", [
+            acc,
+            "<line x1=\"${f1(sx(a.x))}\" y1=\"${f1(sy(a.y))}\" x2=\"${f1(sx(shipX))}\" y2=\"${f1(sy(shipY))}\" stroke=\"#38bdf8\" stroke-width=\"1.8\" data-leg=\"${show(i)}\"/>",
+            "<line x1=\"${f1(sx(shipX))}\" y1=\"${f1(sy(shipY))}\" x2=\"${f1(sx(b.x))}\" y2=\"${f1(sy(b.y))}\" stroke=\"#38bdf8\" stroke-width=\"1.2\" stroke-dasharray=\"4 3\" opacity=\"0.75\" data-leg-bound=\"${show(i)}\"/>"
+          ])
+        else
+          "${acc}<line x1=\"${f1(sx(a.x))}\" y1=\"${f1(sy(a.y))}\" x2=\"${f1(sx(b.x))}\" y2=\"${f1(sy(b.y))}\" stroke=\"#38bdf8\" stroke-width=\"1.8\" data-leg=\"${show(i)}\"/>",
+      _ => acc
+    }
+  , "", range(0, maxInt(0, length(vg.stops) - 1)))
+  let looksSvg = foldl(\acc il. match il {
+    (i, lk) => if not lk.placed then acc else
+      "${acc}<circle cx=\"${f1(sx(lk.x))}\" cy=\"${f1(sy(lk.y))}\" r=\"6\" fill=\"none\" stroke=\"#c084fc\" stroke-width=\"1.1\" data-look=\"${show(i)}\"/>"
+  }, "", enumerate(vg.looks))
+  let stopsSvg = foldl(\acc ist. match ist {
+    (i, st) => {
+      let px = sx(st.x)
+      let py = sy(st.y)
+      let col = stopColour(st)
+      join("", [
+        acc,
+        "<g data-stop=\"${show(i)}\" data-world=\"${xmlEsc(st.world)}\">",
+        "<circle cx=\"${f1(px)}\" cy=\"${f1(py)}\" r=\"4.2\" fill=\"${col}\" stroke=\"#0f172a\" stroke-width=\"1\"/>",
+        "<text x=\"${f1(px + 6.0)}\" y=\"${f1(py - 5.0)}\" fill=\"${col}\" font-size=\"8.5\" font-family=\"monospace\">${show(i)} ${xmlEsc(st.name)}</text>",
+        "</g>"
+      ])
+    }
+  }, "", enumerate(vg.stops))
+  let spx = sx(shipX)
+  let spy = sy(shipY)
+  let shipSvg = "<polygon points=\"${f1(spx - 5.0)},${f1(spy - 4.0)} ${f1(spx + 6.0)},${f1(spy)} ${f1(spx - 5.0)},${f1(spy + 4.0)}\" fill=\"#38bdf8\" stroke=\"#ffffff\" stroke-width=\"0.7\" data-role=\"ship\"/>"
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"voyage-route\" data-stops=\"${show(length(vg.stops))}\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>",
+    "<text x=\"12\" y=\"16\" fill=\"#e2e8f0\" font-size=\"10.5\" font-family=\"monospace\" font-weight=\"bold\">VOYAGE ROUTE · ${show(length(vg.stops))} stops · ${show(length(vg.looks))} lens looks</text>",
+    legsSvg, looksSvg, stopsSvg, shipSvg,
+    "</svg>"
+  ])
+}
+
+-- Three-track SVG time ribbon: ship proper years, Earth years, and newest light year.
+export pure func voyageTimeRibbonSvg(clocks: Clocks, vg: VoyageView, width: int, height: int) -> string = {
+  let w = maxInt(320, width)
+  let h = maxInt(106, height)
+  let x0 = 66.0
+  let x1 = intToFloat(w) - 24.0
+  let spanW = x1 - x0
+  let shipFrac = clamp01(if clocks.endAge > 0.0 then clocks.shipYears / clocks.endAge else 0.0)
+  let earthFrac = clamp01(if clocks.earthClockYears > 0.0 then clocks.earthYears / clocks.earthClockYears else 0.0)
+  let lightFrac = clamp01(if clocks.earthClockYears > 0.0 then clocks.newestLightYears / clocks.earthClockYears else 0.0)
+  let shipTicks = foldl(\acc ist. match ist {
+    (i, st) => {
+      let tx = x0 + clamp01(if clocks.endAge > 0.0 then st.shipYears / clocks.endAge else 0.0) * spanW
+      "${acc}<line x1=\"${f1(tx)}\" y1=\"28\" x2=\"${f1(tx)}\" y2=\"40\" stroke=\"#e2e8f0\" stroke-width=\"1\" data-stop=\"${show(i)}\"/>"
+    }
+  }, "", enumerate(vg.stops))
+  let earthTicks = foldl(\acc ist. match ist {
+    (i, st) => {
+      let tx = x0 + clamp01(if clocks.earthClockYears > 0.0 then st.earthYears / clocks.earthClockYears else 0.0) * spanW
+      "${acc}<line x1=\"${f1(tx)}\" y1=\"52\" x2=\"${f1(tx)}\" y2=\"64\" stroke=\"#fde68a\" stroke-width=\"1\" data-stop=\"${show(i)}\"/>"
+    }
+  }, "", enumerate(vg.stops))
+  join("", [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${show(w)} ${show(h)}\" width=\"${show(w)}\" height=\"${show(h)}\" data-kind=\"time-ribbon\">",
+    "<rect width=\"${show(w)}\" height=\"${show(h)}\" rx=\"8\" fill=\"#05070d\"/>",
+    "<text x=\"12\" y=\"16\" fill=\"#e2e8f0\" font-size=\"10\" font-family=\"monospace\" font-weight=\"bold\">TIME RIBBON · ship / Earth / light</text>",
+    "<g data-track=\"ship\">",
+    "<text x=\"12\" y=\"37\" fill=\"#38bdf8\" font-size=\"9\" font-family=\"monospace\">ship</text>",
+    "<rect x=\"${f1(x0)}\" y=\"30\" width=\"${f1(spanW)}\" height=\"8\" rx=\"4\" fill=\"#1e293b\"/>",
+    "<rect x=\"${f1(x0)}\" y=\"30\" width=\"${f1(shipFrac * spanW)}\" height=\"8\" rx=\"4\" fill=\"#38bdf8\"/>",
+    shipTicks,
+    "<text x=\"${f1(x1)}\" y=\"26\" text-anchor=\"end\" fill=\"#94a3b8\" font-size=\"8\" font-family=\"monospace\">${f1(clocks.shipYears)} / ${f1(clocks.endAge)} y</text>",
+    "</g>",
+    "<g data-track=\"earth\">",
+    "<text x=\"12\" y=\"61\" fill=\"#f59e0b\" font-size=\"9\" font-family=\"monospace\">Earth</text>",
+    "<rect x=\"${f1(x0)}\" y=\"54\" width=\"${f1(spanW)}\" height=\"8\" rx=\"4\" fill=\"#1e293b\"/>",
+    "<rect x=\"${f1(x0)}\" y=\"54\" width=\"${f1(earthFrac * spanW)}\" height=\"8\" rx=\"4\" fill=\"#f59e0b\"/>",
+    earthTicks,
+    "<text x=\"${f1(x1)}\" y=\"50\" text-anchor=\"end\" fill=\"#94a3b8\" font-size=\"8\" font-family=\"monospace\">${fI(clocks.earthYears)} / ${fI(clocks.earthClockYears)} y</text>",
+    "</g>",
+    "<g data-track=\"light\">",
+    "<text x=\"12\" y=\"85\" fill=\"#c084fc\" font-size=\"9\" font-family=\"monospace\">light</text>",
+    "<rect x=\"${f1(x0)}\" y=\"78\" width=\"${f1(spanW)}\" height=\"8\" rx=\"4\" fill=\"#1e293b\"/>",
+    "<rect x=\"${f1(x0)}\" y=\"78\" width=\"${f1(lightFrac * spanW)}\" height=\"8\" rx=\"4\" fill=\"#c084fc\"/>",
+    "<circle cx=\"${f1(x0 + lightFrac * spanW)}\" cy=\"82\" r=\"4\" fill=\"#e9d5ff\"/>",
+    "<text x=\"${f1(x1)}\" y=\"99\" text-anchor=\"end\" fill=\"#94a3b8\" font-size=\"8\" font-family=\"monospace\">newest light yr ${f1(clocks.newestLightYears)} (${f1(clocks.newestLightAgeYears)} y old)</text>",
+    "</g>",
+    "</svg>"
+  ])
+}

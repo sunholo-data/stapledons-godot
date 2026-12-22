@@ -25,10 +25,10 @@ module stapledons/sim/loop/picture
 --
 -- A client module: it imports only the contract's types and std (make loop-firewall), and it is
 -- pure and strict-bytecode clean.
-import ./types (HindsightView, WorldLookView, View)
+import ./types (HindsightView, WorldLookView, View, CandidateView, FindView)
 import std/crypto (sha256Hex)
-import std/list (map, filter, foldl, length, any)
-import std/string (join, substring, length as strLength, split, startsWith, formatFixed)
+import std/list (map, filter, foldl, length, any, find, sortBy, last)
+import std/string (join, substring, length as strLength, split, startsWith, formatFixed, compare, toLower)
 import std/option (Option, Some, None)
 
 -- /2 (2026-12-14): the first live picture drew Earth itself (Africa, Europe, city lights on a world
@@ -405,3 +405,343 @@ export pure func pictureMade(p: PictureRef) -> string = if isHolePicture(p) then
 -- The companion page's label for the hole's picture (canon living-worlds.md acceptance 5 labels a
 -- generated picture; this one is not generated).
 export pure func holeLabel() -> string = "rendered from the physics, not painted (True): the 10 m telescope, 2.7 AU from the hole"
+
+-- ------------------------------------------------------------------ model views, Sol pair & visited layers (W2, D-235)
+
+-- Pure View-only model-picture key/selection helpers so Orbit is ALWAYS pictured (at Sol: Sun &
+-- Earth; at visited worlds: two labelled layers "when we were there (Earth year N)" and "what the
+-- light says now") and Chart worlds show a Model view reconstructed strictly from View fields,
+-- falling back to the nearest corpus picture labelled "a similar world (model)".
+-- Follows the holeModelOf / holeModelConds pattern above: no truth, no state, no catalogue.
+
+export pure func solModelSchema() -> string = "sol-model/1"
+export pure func worldModelSchema() -> string = "world-model/1"
+export pure func solModelLabel() -> string = "the ship's model of Sol (Model)"
+export pure func worldModelLabel() -> string = "the ship's model from what the light says (Model)"
+export pure func similarModelLabel() -> string = "a similar world (model)"
+export pure func visitedThenLabel(earthYear: float) -> string = "when we were there (Earth year ${formatFixed(earthYear, 0)})"
+export pure func visitedNowLabel() -> string = "what the light says now"
+
+export pure func isAtSol(v: View) -> bool = v.ship.at == "Sol" || v.ship.at == "sol"
+
+export pure func solModelConds(body: string) -> [Cond] = {
+  let b = toLower(body)
+  let subject = if b == "earth" then "earth" else "sun"
+  [
+    { name: "subject", value: subject },
+    { name: "system", value: "sol" },
+    { name: "camera", value: "model" },
+    { name: "mode", value: "model" }
+  ]
+}
+
+export pure func solModelCanonical(cs: [Cond]) -> string = join("|", solModelSchema() :: map(\c. "${c.name}=${c.value}", cs))
+
+export pure func solModelCaption(body: string) -> string =
+  if toLower(body) == "earth"
+  then "Earth, homeworld · Sol system · oceans, cloud decks and blue limb (Model)"
+  else "The Sun (G2V, 5,772 K) · Sol system · white photosphere balanced for sunlight (Model)"
+
+export pure func solModelOf(v: View, body: string) -> Option[PictureRef] =
+  if not isAtSol(v) then None
+  else {
+    let b = if toLower(body) == "earth" then "earth" else "sun"
+    let nm = if b == "earth" then "Earth" else "The Sun"
+    let cs = solModelConds(b)
+    Some({
+      key: sha256Hex(solModelCanonical(cs)),
+      conds: cs,
+      prompt: "",
+      caption: solModelCaption(b),
+      world: "sol:${b}",
+      name: nm,
+      tArrive: v.clocks.earthYears
+    })
+  }
+
+-- Orbit at Sol is ALWAYS pictured with both the Sun and Earth.
+export pure func solPairOf(v: View) -> [PictureRef] =
+  match (solModelOf(v, "sun"), solModelOf(v, "earth")) {
+    (Some(sun), Some(earth)) => [sun, earth],
+    _ => []
+  }
+
+pure func dedupSortedStrings(xs: [string]) -> [string] = {
+  let sorted = sortBy(compare, xs)
+  foldl(\acc x. match last(acc) {
+    Some(prev) => if prev == x then acc else acc ++ [x],
+    None => [x]
+  }, [], sorted)
+}
+
+export pure func modelSignalBucket(signals: [string]) -> string = {
+  let clean = dedupSortedStrings(filter(\s. s != "", map(toLower, signals)))
+  if length(clean) == 0 then "none" else join("+", clean)
+}
+
+export pure func modelSureBucket(sure: string) -> string =
+  match toLower(sure) { "strong" => "strong", "hint" => "hint", _ => "none" }
+
+pure func modelLifeGuess(kind: string, signals: [string]) -> string = {
+  let has = \s. any(\x. toLower(x) == s, signals)
+  if kind == "techno" || has("night_lights") || has("cf4") || has("cfc11") || has("leakage") || has("beacon") then "technological"
+  else if kind == "bio" || has("o2_ch4") || has("o2") || has("red_edge") then "complex"
+  else "microbial"
+}
+
+pure func modelStarGuess(hostClass: string) -> string =
+  if toLower(hostClass) == "m" then "M-mid" else "G"
+
+-- Conditions strictly from observable View fields (CandidateView / FindView): never reads truth
+-- or arrival hindsight (D-68).
+export pure func worldModelConds(kind: string, sure: string, hostClass: string, signals: [string], ageNote: string) -> [Cond] = {
+  let star = modelStarGuess(hostClass)
+  let age = if ageNote == "" then "unknown" else "young"
+  [
+    { name: "kind", value: toLower(kind) },
+    { name: "sure", value: modelSureBucket(sure) },
+    { name: "star", value: star },
+    { name: "tint", value: daylightTint(star) },
+    { name: "signals", value: modelSignalBucket(signals) },
+    { name: "age", value: age },
+    { name: "mode", value: "model" }
+  ]
+}
+
+-- Compatible world-picture/3 conditions inferred strictly from observable View fields so nearestOf
+-- can fall back to the closest corpus picture labelled "a similar world (model)".
+export pure func modelCorpusConds(kind: string, hostClass: string, signals: [string]) -> [Cond] = {
+  let star = modelStarGuess(hostClass)
+  let has = \s. any(\x. toLower(x) == s, signals)
+  let o2 = has("o2") || has("o2_ch4")
+  let ch4 = has("o2_ch4")
+  let red = has("red_edge")
+  [
+    { name: "star", value: star },
+    { name: "tint", value: daylightTint(star) },
+    { name: "age", value: "unknown" },
+    { name: "light", value: "temperate" },
+    { name: "size", value: "earth" },
+    { name: "spin", value: "unknown" },
+    { name: "life", value: modelLifeGuess(kind, signals) },
+    { name: "air", value: airBucket(o2, ch4) },
+    { name: "cover", value: if red then "vegetation" else "no-vegetation" },
+    { name: "traits", value: traitSchema() }
+  ]
+}
+
+export pure func worldModelCanonical(cs: [Cond]) -> string = join("|", worldModelSchema() :: map(\c. "${c.name}=${c.value}", cs))
+
+export pure func worldModelCaption(name: string, kind: string, lightAgeYears: float, signals: [string]) -> string = {
+  let sigs = if length(signals) == 0 then "no spectral signals recorded" else "seen: ${join(", ", dedupSortedStrings(signals))}"
+  "${name} · model from light (${kind}) · ${sigs} · light ${formatFixed(lightAgeYears, 1)} y old"
+}
+
+-- Reconstruct a Model view PictureRef strictly from View + CandidateView fields (never hindsight!).
+export pure func worldModelOfCandidate(v: View, c: CandidateView) -> PictureRef = {
+  let hostClass = match find(\f. f.world == c.world, v.finds) { Some(f) => f.hostClass, None => "" }
+  let cs = worldModelConds(c.kind, c.sure, hostClass, c.signals, c.ageNote)
+  {
+    key: sha256Hex(worldModelCanonical(cs)),
+    conds: cs,
+    prompt: "",
+    caption: worldModelCaption(c.name, c.kind, c.lightAgeYears, c.signals),
+    world: c.world,
+    name: c.name,
+    tArrive: v.clocks.earthYears
+  }
+}
+
+-- Reconstruct a Model view PictureRef strictly from View + FindView fields.
+export pure func worldModelOfFind(v: View, f: FindView) -> PictureRef = {
+  let cs = worldModelConds(f.kind, f.sure, f.hostClass, f.signals, "")
+  {
+    key: sha256Hex(worldModelCanonical(cs)),
+    conds: cs,
+    prompt: "",
+    caption: worldModelCaption(f.name, f.kind, f.lightAgeYears, f.signals),
+    world: f.world,
+    name: f.name,
+    tArrive: v.clocks.earthYears
+  }
+}
+
+-- Selection result for a Model view against the picture corpus:
+--   exact=true   exact corpus match for the model key
+--   exact=false  nearest corpus picture stand-in labelled "a similar world (model)" (or None)
+export type ModelSelection = { entry: Option[CorpusEntry], exact: bool, label: string, ref: PictureRef } deriving (Eq)
+
+export pure func selectModelPicture(ref: PictureRef, corpusConds: [Cond], es: [CorpusEntry]) -> ModelSelection =
+  match exactOf(ref.key, es) {
+    Some(e) => { entry: Some(e), exact: true, label: worldModelLabel(), ref: ref },
+    None => match nearestOf(corpusConds, es) {
+      Some(e) => { entry: Some(e), exact: false, label: similarModelLabel(), ref: ref },
+      None => { entry: None, exact: false, label: similarModelLabel(), ref: ref }
+    }
+  }
+
+export pure func modelSelectionForCandidate(v: View, c: CandidateView, es: [CorpusEntry]) -> ModelSelection = {
+  let hostClass = match find(\f. f.world == c.world, v.finds) { Some(f) => f.hostClass, None => "" }
+  let ref = worldModelOfCandidate(v, c)
+  selectModelPicture(ref, modelCorpusConds(c.kind, hostClass, c.signals), es)
+}
+
+export pure func modelSelectionForFind(v: View, f: FindView, es: [CorpusEntry]) -> ModelSelection = {
+  let ref = worldModelOfFind(v, f)
+  selectModelPicture(ref, modelCorpusConds(f.kind, f.hostClass, f.signals), es)
+}
+
+-- One labelled layer on Orbit for a visited world.
+export type VisitedLayer = {
+  id: string,
+  label: string,
+  earthYear: float,
+  sourceLabel: string,
+  caption: string,
+  picture: Option[PictureRef],
+  corpusEntry: Option[CorpusEntry]
+} deriving (Eq)
+
+pure func hindsightForWorld(v: View, world: string) -> Option[HindsightView] =
+  match v.hindsight {
+    Some(h) => if h.world == world then Some(h) else None,
+    None => match v.ending {
+      Some(ch) => find(\h. h.world == world, ch.hindsights),
+      None => None
+    }
+  }
+
+pure func visitedEarthYear(v: View, world: string) -> Option[float] =
+  match hindsightForWorld(v, world) {
+    Some(h) => Some(h.tArrive),
+    None => match find(\f. f.world == world, v.finds) {
+      Some(f) => match f.found { Some(fd) => Some(fd.earthYears), None => None },
+      None => match v.voyage {
+        Some(vg) => match find(\st. st.world == world && st.kind == "world", vg.stops) {
+          Some(st) => Some(st.earthYears),
+          None => None
+        },
+        None => None
+      }
+    }
+  }
+
+-- For a visited world, returns the two labelled layers:
+--   1. "when we were there (Earth year N)" (the arrival record / photograph)
+--   2. "what the light says now" (reconstructed strictly from current View signals/light)
+export pure func visitedLayersOf(v: View, world: string, es: [CorpusEntry]) -> [VisitedLayer] =
+  match visitedEarthYear(v, world) {
+    None => [],
+    Some(tArr) => {
+      let mh = hindsightForWorld(v, world)
+      let thenPic = match mh { Some(h) => pictureOf(h), None => None }
+      let thenEntry = match thenPic {
+        Some(p) => exactOf(p.key, es),
+        None => None
+      }
+      let thenCap = match mh {
+        Some(h) => "${h.name} · ${h.actualLabel} · ${h.outcomeTitle}",
+        None => match find(\f. f.world == world, v.finds) {
+          Some(f) => match f.found { Some(fd) => "${f.name} · ${fd.label} · ${fd.title}", None => f.name },
+          None => world
+        }
+      }
+      let layerThen = {
+        id: "then",
+        label: visitedThenLabel(tArr),
+        earthYear: tArr,
+        sourceLabel: match thenPic { Some(p) => pictureMade(p), None => "arrival record (no photo)" },
+        caption: thenCap,
+        picture: thenPic,
+        corpusEntry: thenEntry
+      }
+      let nowSel = match find(\c. c.world == world, v.candidates) {
+        Some(c) => Some(modelSelectionForCandidate(v, c, es)),
+        None => match find(\f. f.world == world, v.finds) {
+          Some(f) => Some(modelSelectionForFind(v, f, es)),
+          None => None
+        }
+      }
+      let layerNow = match nowSel {
+        Some(sel) => {
+          id: "now",
+          label: visitedNowLabel(),
+          earthYear: v.clocks.earthYears,
+          sourceLabel: sel.label,
+          caption: sel.ref.caption,
+          picture: Some(sel.ref),
+          corpusEntry: sel.entry
+        },
+        None => {
+          let fallbackSigs = match mh { Some(h) => h.observedSignals, None => [] }
+          let fallbackName = match mh { Some(h) => h.name, None => world }
+          let fallbackKind = if any(\s. s == "cf4" || s == "cfc11" || s == "night_lights" || s == "leakage" || s == "beacon", fallbackSigs) then "techno"
+            else if any(\s. s == "o2" || s == "o2_ch4" || s == "red_edge", fallbackSigs) then "bio"
+            else "hz"
+          let cs = worldModelConds(fallbackKind, "hint", "", fallbackSigs, "")
+          let ref = {
+            key: sha256Hex(worldModelCanonical(cs)),
+            conds: cs,
+            prompt: "",
+            caption: worldModelCaption(fallbackName, fallbackKind, 0.0, fallbackSigs),
+            world: world,
+            name: fallbackName,
+            tArrive: v.clocks.earthYears
+          }
+          let sel = selectModelPicture(ref, modelCorpusConds(fallbackKind, "", fallbackSigs), es)
+          {
+            id: "now",
+            label: visitedNowLabel(),
+            earthYear: v.clocks.earthYears,
+            sourceLabel: sel.label,
+            caption: sel.ref.caption,
+            picture: Some(sel.ref),
+            corpusEntry: sel.entry
+          }
+        }
+      }
+      [layerThen, layerNow]
+    }
+  }
+
+-- Orbit picture state: guarantees Orbit is ALWAYS pictured (Sol -> Sun & Earth; hole -> physics
+-- model/true; visited world -> both labelled layers; cruise/fallback -> Model view).
+export type OrbitPictureState = { kind: string, label: string, pictures: [PictureRef], layers: [VisitedLayer] } deriving (Eq)
+
+export pure func orbitPicturesOf(v: View, es: [CorpusEntry]) -> OrbitPictureState =
+  if isAtSol(v) then {
+    kind: "sol",
+    label: solModelLabel(),
+    pictures: solPairOf(v),
+    layers: []
+  } else if v.ship.at == "hole" then {
+    let mp = match holeModelOf(v) { Some(p) => [p], None => [] }
+    let tp = match holePictureOf(v) { Some(p) => [p], None => [] }
+    { kind: "hole", label: holeModelLabel(), pictures: mp ++ tp, layers: [] }
+  } else {
+    let ls = if v.ship.at != "" then visitedLayersOf(v, v.ship.at, es) else []
+    if length(ls) > 0 then {
+      let ps = foldl(\acc l. match l.picture { Some(p) => acc ++ [p], None => acc }, [], ls)
+      { kind: "visited", label: visitedNowLabel(), pictures: ps, layers: ls }
+    } else match v.cruise {
+      Some(cr) => match find(\c. c.world == cr.to, v.candidates) {
+        Some(c) => {
+          let sel = modelSelectionForCandidate(v, c, es)
+          { kind: "cruise", label: sel.label, pictures: [sel.ref], layers: [] }
+        },
+        None => {
+          let cs = worldModelConds("hz", "none", "", [], "")
+          let ref = { key: sha256Hex(worldModelCanonical(cs)), conds: cs, prompt: "", caption: worldModelCaption(cr.toName, "hz", 0.0, []), world: cr.to, name: cr.toName, tArrive: v.clocks.earthYears }
+          { kind: "cruise", label: similarModelLabel(), pictures: [ref], layers: [] }
+        }
+      },
+      None => {
+        let nm = if v.ship.atName != "" then v.ship.atName else "the sky outside"
+        let wd = if v.ship.at != "" then v.ship.at else "sky"
+        let cs = worldModelConds("hz", "none", "", [], "")
+        let ref = { key: sha256Hex(worldModelCanonical(cs)), conds: cs, prompt: "", caption: "${nm} · ${similarModelLabel()}", world: wd, name: nm, tArrive: v.clocks.earthYears }
+        let sel = selectModelPicture(ref, modelCorpusConds("hz", "", []), es)
+        { kind: "model", label: sel.label, pictures: [sel.ref], layers: [] }
+      }
+    }
+  }

@@ -52,7 +52,7 @@ import std/string (join, startsWith, contains, compare)
 import stapledons/sim/loop/scope (Target as ScopeTarget, scopeTarget, scopeJson, viewMessage, separationOf, captionOf, featuresOf, lambdaOverDMas, iwaMas, iwaLambdaM, apertureM, iwaScales, discMas, geomAlbedo, contrastOf)
 import stapledons/sim/data/detect (referenceTelescope, assumedGeomAlbedo)
 import stapledons/sim/loop/tui (initialUi, frame)
-import stapledons/sim/loop/screens (Bridge, Plans, Chart, profileNamed)
+import stapledons/sim/loop/screens (Bridge, Chart, profileNamed)
 import stapledons/sim/loop/session (startIn, feed)
 import pkg/sunholo/terminal_ui/events (Input as TuiInput, Character as TuiChar)
 import std/math (absFloat)
@@ -229,7 +229,7 @@ pure func checkScopeSeparation() -> bool = match c4Res() {
   }
 }
 
--- What is in focus: a star picked on Plans (its card) or the Chart; nothing on the Bridge (the page
+-- What is in focus: a star picked on the Chart (its card); nothing on the Bridge (the page
 -- shows where the ship is docked: rung 0).
 pure func checkScopeFocus(seed: int) -> bool = match c4Res() {
   Err(_) => false,
@@ -238,7 +238,7 @@ pure func checkScopeFocus(seed: int) -> bool = match c4Res() {
     match v.candidates {
       [] => false,
       c :: _ => {
-        let u = { initialUi() | screen: Plans, selected: c.index };
+        let u = { initialUi() | screen: Chart, selected: c.index };
         (match scopeTarget(u, v) { Some(t) => t.world == c.world, None => false })
           && (match scopeTarget({ u | screen: Chart }, v) { Some(t) => t.world == c.world, None => false })
           && (match scopeTarget({ u | screen: Bridge }, v) { Some(_) => false, None => true })

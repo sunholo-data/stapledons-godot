@@ -22,12 +22,16 @@ import stapledons/sim/loop/voice (hasDigit, leakOf)
 import stapledons/sim/archive_health (memoryHealthOf as refHealthOf, memoryHealthWithRepairs as refHealthRepaired, startHealth, decadeLoss, grZoneLoss, integrityRepairPerPass)
 import stapledons/sim/consequence (Entry)
 import stapledons/sim/loop/interject (
-  minCooldownYears, drySpellYears, highResonanceThreshold,
+  minCooldownYears, globalCooldownYears, spamWindowYears, maxInterjectsPerWindow,
+  unrestTriggerThreshold, lowMassShareThreshold,
+  drySpellYears, highResonanceThreshold,
   startMemoryHealth, decadeWear, holeZoneLoss, integrityRepairPerPass as ijRepairPerPass, damageThreshold,
   memoryHealthOf, isArchiveDamaged, RecallFact, smudgeRecall,
   InterjectState, emptyInterjectState, TriggerCtx, defaultTriggerCtx,
+  AdvisorSpeaker, InterjectFaceCard, advisorForTrigger,
   InterjectCandidate, LivePick, ResolvedPick, InterjectResult,
-  isCooledDown, eligibleTriggers, candidatePool, pickCandidatePure, resolveInterjectPick,
+  isCooledDown, isGloballyCooledDown, isUnderSpamCap, isTriggerAllowed,
+  eligibleTriggers, candidatePool, pickCandidatePure, resolveInterjectPick,
   encodeInterjectPick, decodeInterjectPick, evaluateInterject
 )
 import stapledons/sim/loop_bots (
@@ -327,6 +331,86 @@ pure func checkBotsLegalAndDistinct() -> bool = {
 export pure func botIlluminationDemo(_u: int) -> string =
   formatIllumination(illuminationReport(samplePoints()))
 
+-- ------------------------------------------------------------------ W3.6: named advisors, face-card, Log entry & anti-spam
+
+pure func checkAdvisorFaceCardAndLog(seed: int) -> bool = {
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let v = observe(s);
+  let ctx = defaultTriggerCtx();
+  -- crew_unrest -> counselor (named crew face, distinct glyph, face-card + Log event, never chooses for captain).
+  let vUnrest = { v | crew: { v.crew | unrest: unrestTriggerThreshold() } };
+  let rUnrest = evaluateInterject(vUnrest, emptyInterjectState(), ctx, seed, 1, None, []);
+  let unrestOk = match (rUnrest.card, rUnrest.logEvent) {
+    (Some(c), Some(ev)) =>
+      rUnrest.fired && rUnrest.trigger == "crew_unrest"
+        && c.role == "counselor" && c.speakerId == "counselor" && c.name != "The Archive"
+        && not c.choosesForCaptain && not rUnrest.stopsSkip
+        && ev.kind == "interject" && not ev.needsDecision
+        && ev.shipYears == vUnrest.clocks.shipYears && ev.earthYears == vUnrest.clocks.earthYears
+        && not hasDigit(c.line) && fourthWallFree(c.line) && c.face != "",
+    _ => false
+  };
+  -- low_mass -> engineer (named crew face when crew aboard; Archive fallback when crew off).
+  let vLow = { v | ship: { v.ship | freeMassKg: v.ship.startMassKg * lowMassShareThreshold() } };
+  let rLow = evaluateInterject(vLow, emptyInterjectState(), ctx, seed, 2, None, []);
+  let lowOk = rLow.fired && rLow.trigger == "low_mass" && rLow.speaker.role == "engineer" && rLow.speaker.name != "The Archive";
+  let vOff = { vLow | crew: { vLow.crew | on: false } };
+  let spOff = advisorForTrigger(vOff, "low_mass");
+  let offOk = spOff.speakerId == "archive" && spOff.name == "The Archive";
+  -- Named-crew D-7 live pick validation rejects digits.
+  let pool = candidatePool("crew_unrest", ctx, 100, seed, 1);
+  let rBad = evaluateInterject(vUnrest, emptyInterjectState(), ctx, seed, 1,
+    Some({ candidateId: "crew_unrest:point", text: Some("{neutral} Tension hit 99 percent."), via: "live-stub" }), []);
+  let badOk = rBad.damaged && rBad.via == "offline" && not hasDigit(rBad.text) && length(pool) >= 2;
+  unrestOk && lowOk && offOk && badOk
+}
+
+pure func checkSpamWindowSteps(v: View, seed: int) -> bool = {
+  let ctx = defaultTriggerCtx();
+  let v1 = { v | crew: { v.crew | unrest: unrestTriggerThreshold() }, clocks: { v.clocks | shipYears: 1.0 } };
+  let vGlobalBlocked = { v | ship: { v.ship | freeMassKg: v.ship.startMassKg * lowMassShareThreshold() }, clocks: { v.clocks | shipYears: 1.5 } };
+  let v2 = { vGlobalBlocked | clocks: { vGlobalBlocked.clocks | shipYears: 2.5 } };
+  let v3 = { v | clocks: { v.clocks | shipYears: 4.0 }, recent: [{ shipYears: 4.0, earthYears: 4.0, captainAge: 34.0, newestLightYears: 0.0, sentYears: None, kind: "dark_lens", title: "Hole", text: "", needsDecision: false }] };
+  let v4 = { v | clocks: { v.clocks | shipYears: 5.5 } };
+  let v5Blocked = { v | clocks: { v.clocks | shipYears: 7.0 }, crew: { v.crew | unrest: unrestTriggerThreshold() } };
+  let v5AfterWindow = { v5Blocked | clocks: { v5Blocked.clocks | shipYears: 11.5 } };
+  let r1 = evaluateInterject(v1, emptyInterjectState(), ctx, seed, 1, None, []);
+  let rGB = evaluateInterject(vGlobalBlocked, r1.state, ctx, seed, 2, None, []);
+  let r2 = evaluateInterject(v2, r1.state, ctx, seed, 3, None, []);
+  let r3 = evaluateInterject(v3, r2.state, ctx, seed, 4, None, []);
+  let r4 = evaluateInterject(v4, r3.state, ctx, seed, 5, None, []);
+  let r5B = evaluateInterject(v5Blocked, r4.state, ctx, seed, 6, None, []);
+  let r5A = evaluateInterject(v5AfterWindow, r4.state, ctx, seed, 7, None, []);
+  r1.fired && r1.trigger == "crew_unrest"
+    && not rGB.fired && not isGloballyCooledDown(r1.state, 1.5)
+    && r2.fired && r2.trigger == "low_mass"
+    && r3.fired && r3.trigger == "dark_lens"
+    && r4.fired && r4.trigger == "dry_spell"
+    && not r5B.fired && not isUnderSpamCap(r4.state, 7.0)
+    && r5A.fired && isUnderSpamCap(r4.state, 11.5)
+}
+
+pure func checkNamedTwinTruth(seed: int) -> bool = {
+  let ctx = defaultTriggerCtx();
+  let s = newGame(seed, { canonSetup("standard") | life: true });
+  let sTwin = { s | truth: (newGame(seed + 1000, { canonSetup("standard") | life: true })).truth };
+  let v1 = observe(s);
+  let vTwin0 = observe(sTwin);
+  let vUn1 = { v1 | crew: { v1.crew | unrest: unrestTriggerThreshold() }, clocks: { v1.clocks | shipYears: 1.0 } };
+  let vUn2 = { vTwin0 | crew: { vTwin0.crew | unrest: unrestTriggerThreshold() }, clocks: { vTwin0.clocks | shipYears: 1.0 } };
+  let r1 = evaluateInterject(vUn1, emptyInterjectState(), ctx, seed, 1, None, []);
+  let r2 = evaluateInterject(vUn2, emptyInterjectState(), ctx, seed, 1, None, []);
+  r1.fired && show(r1.card) == show(r2.card) && show(r1.logEvent) == show(r2.logEvent)
+}
+
+pure func checkAntiSpamCooldowns(seed: int) -> bool = {
+  let v = observe(newGame(seed, { canonSetup("standard") | life: true }));
+  checkSpamWindowSteps(v, seed)
+    && checkNamedTwinTruth(seed)
+    && isTriggerAllowed(emptyInterjectState(), "crew_unrest", 0.0)
+    && globalCooldownYears() >= 1.0 && maxInterjectsPerWindow() == 4 && spamWindowYears() == 10.0
+}
+
 -- ------------------------------------------------------------------ entries
 
 export pure func interjectVm(_u: int) -> string =
@@ -334,6 +418,8 @@ export pure func interjectVm(_u: int) -> string =
     ("interjectTriggers", checkInterjectTriggers(7)),
     ("interjectFallback", checkInterjectFallback(7)),
     ("interjectTwinTruth", checkInterjectTwinTruth(7)),
+    ("advisorFaceCardAndLog", checkAdvisorFaceCardAndLog(7)),
+    ("antiSpamCooldowns", checkAntiSpamCooldowns(7)),
     ("memoryHealthD113", checkMemoryHealthD113()),
     ("archiveWrongOnlyDamaged", checkArchiveWrongOnlyDamaged(7)),
     ("botsLegalAndDistinct", checkBotsLegalAndDistinct())
@@ -342,6 +428,8 @@ export pure func interjectVm(_u: int) -> string =
 test "interjectTriggers (AC-H13): triggers, >= 2y cooldown, 2-5 digit-free in-world candidates, Spire tell" { checkInterjectTriggers(7) }
 test "interjectFallback (AC-H13): D-7 live pick validation, fallback, JSON round-trip, reply screen" { checkInterjectFallback(7) }
 test "interjectTwinTruth (AC-H13/H14): twin truths yield identical candidates, picks, and smudged recalls" { checkInterjectTwinTruth(7) }
+test "advisorFaceCardAndLog (W3.6/D-238): named crew advisors, face-card, Log feed entry, gate 7" { checkAdvisorFaceCardAndLog(7) }
+test "antiSpamCooldowns (W3.6/D-238): global cooldown, rolling window cap, twin-truth card invariance" { checkAntiSpamCooldowns(7) }
 test "memoryHealthD113 (AC-H14): matches sim/archive_health.ail D-113 formula exactly" { checkMemoryHealthD113() }
 test "archiveWrongOnlyDamaged (AC-H14): wear alone never smudges; damaged recalls seeded from records" { checkArchiveWrongOnlyDamaged(7) }
 test "botsLegalAndDistinct (AC-H17/H19): advisor personas emit legal actions and illuminate distinct cells" { checkBotsLegalAndDistinct() }

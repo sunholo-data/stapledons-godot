@@ -21,6 +21,13 @@
 # Usage: tools/loop_voices.sh <dir> <ailang> <ceiling> -- <the TUI command...>
 #   The TUI command gets "voices":"<dir>" in its arguments from make; this script only starts the
 #   service, runs the TUI in the foreground, and stops the service after.
+#
+# Live counsel smoke check (W3.5, attended only, capped at US$0.50 — DO NOT run in CI/sandbox):
+#   tools/loop_voices.sh .godot/tmp/counsel-smoke runtime/bin/ailang 0.50 -- \
+#     runtime/bin/ailang run --bytecode --package-dir sim --caps IO,FS \
+#     --entry main sim/tools/loop_play.ail --args-json '{"seed":7,"voices":".godot/tmp/counsel-smoke","ceiling":0.50}'
+#   (Batched card counsel uses sim/loop/voice.ail counselBatchAsk / applyCounselBatch; each voice
+#    shows its authored calibrated line first and swaps in the live line only if validateCounselReply passes.)
 set -u
 dir=$1; ailang=$2; ceiling=$3; shift 3
 [ "${1:-}" = "--" ] && shift
@@ -45,7 +52,7 @@ cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n
 trap cleanup EXIT INT TERM HUP
 
 allowed=0
-if [ -t 0 ] && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
+if { [ -t 0 ] || { [ -p 0 ] && [ "${TERM_PROGRAM:-}" = tern ]; }; } && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
 if [ $allowed = 1 ]; then
 	# Text only (voices are words), unless pictures are on (D-193): then the image route serves world
 	# pictures too; the TUI asks for no other media kind.

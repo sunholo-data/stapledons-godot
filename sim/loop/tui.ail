@@ -11,13 +11,13 @@ module stapledons/sim/loop/tui
 import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
 import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault)
 import ./advice (counselHere)
-import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
+import ./screens (ScreenId, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, NoteRec, TalkRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
-  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand)
+  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand, nextLogFilter)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
-import std/list (map, filter, find, any, length, foldl, drop, take, range, findIndex)
+import std/list (map, filter, find, any, length, foldl, drop, take, range, findIndex, flatMap, reverse)
 import std/string (chars, join, stringToInt, trim, startsWith, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -40,7 +40,8 @@ export type Ui = {
   lensWorld: string,
   page: int,
   chart: ChartQuery,
-  counsel: bool
+  counsel: bool,
+  talk: [TalkRec]
 }
 
 -- lens: the lens look whose card is open (its kernel key, "" none); g opens it, y (or Enter)
@@ -48,6 +49,8 @@ export type Ui = {
 -- until the step is done so the screen after it can point at what the lens saw. UI only.
 -- chart: the chart's query (loop-real-chart M5; screens.ChartQuery): the lens, order, filters, search
 -- and the find picked. Keys change it (recorded, D-7); it never reaches step.
+-- talk: the conversation so far (D-234, the Talk screen; talkOf), UI data like the notes: built from
+-- each step's events, never an input to step.
 -- page: the page of a screen taller than the terminal (screens.renderScrolled). Only the shell sets
 -- it, on PgDn and PgUp, which it never feeds here: presentation, never an input or a key logged.
 
@@ -55,14 +58,14 @@ export type Ui = {
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0, chart: defaultQuery(), counsel: false }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0, chart: defaultQuery(), counsel: false, talk: [] }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens, chart: u.chart, counsel: u.counsel
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens, chart: u.chart, counsel: u.counsel, talk: u.talk
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -75,28 +78,34 @@ pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
 pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
 
+-- D-237: five screens and Help (Talk merged into Log with filters All, Chats, Events, Stops, Notes;
+-- capital T is freed; t stays the watch tick, which recorded runs press).
 pure func screenFor(k: string) -> Option[ScreenId] = match k {
-  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "f" => Some(Crew), "r" => Some(Timeline), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
+  "b" => Some(Bridge), "o" => Some(Orbit), "m" => Some(Chart), "f" => Some(Crew), "l" => Some(Log), "?" => Some(Help),
   _ => None
 }
 
 pure func nextScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Chart, Chart => Plans, Plans => Crew, Crew => Timeline, Timeline => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
+  Bridge => Orbit, Orbit => Chart, Chart => Crew, Crew => Log, Talk => Help, Log => Help, Help => Bridge, Chronicle => Help
 }
 
 pure func prevScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Help, Chart => Bridge, Plans => Chart, Crew => Plans, Timeline => Crew, Hindsight => Timeline, Log => Hindsight, Notes => Log, Help => Notes, Chronicle => Help
+  Bridge => Help, Orbit => Bridge, Chart => Orbit, Crew => Chart, Talk => Crew, Log => Crew, Help => Log, Chronicle => Crew
 }
+
+-- The Chart on its destinations (D-234: Plans folded in): a star picked, a burn, a plan, a find put on
+-- the chart all show the destinations and the picked star's card, whatever lens was open.
+pure func toDest(u: Ui) -> Ui = { u | screen: Chart, chart: if findsLens(u.chart) || u.chart.lens == "voyage" then { u.chart | lens: "chart" } else u.chart }
 
 pure func toPanel(u: Ui, s: ScreenId) -> Outcome = stay({ u | screen: s, digits: "", message: "" })
 
--- Enter takes a card (the lens look's, a note) or opens the picked star's card on Plans; on the
+-- Enter takes a card (the lens look's, a note) or opens the picked star's card on the Chart; on the
 -- Bridge with nothing picked it only points at the bar, so a stray Enter never steps the game
 -- (playtest 1: Enter was pressed four times before any letter). The Bridge has no list of its own
 -- since 2026-12-15 (Mark: "we will always use bottom footer?"), so ↑↓ step through the stars there
 -- as on every other panel.
 pure func onEnter(u: Ui) -> Outcome =
-  if u.selected != 0 && u.screen != Plans then stay({ u | screen: Plans, message: "" })
+  if u.selected != 0 && u.screen != Chart then stay({ toDest(u) | message: "" })
   else if u.screen == Bridge || u.screen == Chronicle then say(u, "press a key from the bar below")
   else stay(u)
 
@@ -112,11 +121,10 @@ pure func indices(v: View) -> [int] = map(\c. c.index, v.candidates)
 pure func pickDigit(u: Ui, v: View, k: string) -> Outcome = {
   let longer = "${u.digits}${k}"
   let has = \n. any(\i. i == n, indices(v))
-  let toChart = if u.screen == Chart || u.screen == Plans then u.screen else Plans
   match stringToInt(longer) {
-    Some(n) => if u.digits != "" && has(n) then stay({ u | selected: n, digits: longer, screen: toChart, message: "" })
+    Some(n) => if u.digits != "" && has(n) then stay({ toDest(u) | selected: n, digits: longer, message: "" })
       else match stringToInt(k) {
-        Some(m) => if has(m) then stay({ u | selected: m, digits: k, screen: toChart, message: "" }) else say({ u | digits: "" }, "no star ${k} on the chart"),
+        Some(m) => if has(m) then stay({ toDest(u) | selected: m, digits: k, message: "" }) else say({ u | digits: "" }, "no star ${k} on the chart"),
         None => stay(u)
       },
     None => stay(u)
@@ -131,31 +139,32 @@ pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(
   None => say(u, "pick a star first: its number, or h for home"),
   Some(c) => match find(\pr. pr.kind == profileKindOf(k), c.profiles) {
     None => say(u, "${c.name} has no such burn"),
-    Some(pr) => if legalKey(v, pr.key) then act({ u | digits: "", message: "", screen: Plans }, pr.key)
+    Some(pr) => if legalKey(v, pr.key) then act({ toDest(u) | digits: "", message: "" }, pr.key)
       else if not pr.affordable then say(u, "can't afford that burn: it spends more mass than is free")
       else say(u, "that plan isn't open now")
   }
 }
 
--- g: the lens look at the picked star (loop-lab §1.6). Its card opens on the Plans screen; the
+-- g: the lens look at the picked star (loop-lab §1.6). Its card opens on the Chart; the
 -- kernel steps only when y (or Enter) takes it (Mark, 2026-12-15: g had taken the whole look, 90
 -- days and the mass, with no card, D-21).
 pure func pickLens(u: Ui, v: View) -> Outcome = match candidateBy(v, u.selected) {
   None => say(u, "pick a star first: its number, then g for a lens look"),
   Some(c) => if c.kind == "home" then say(u, "Sol is not behind a lens from here")
-    else if legalKey(v, lensKeyIn(v, c)) then stay({ u | digits: "", message: "", lens: lensKeyIn(v, c), lensWorld: c.world, screen: Plans })
+    else if legalKey(v, lensKeyIn(v, c)) then stay({ toDest(u) | digits: "", message: "", lens: lensKeyIn(v, c), lensWorld: c.world })
     else say(u, "no lens look at ${c.name} now: only at rest at a star or the hole, with the mass for the trip")
 }
 
 pure func dropLens(u: Ui) -> Ui = { u | lens: "", lensWorld: "" }
 
--- G opens the deep survey's card the same way (D-196): at a star the world-to-world tour; at the
+-- G opens the deep survey's card the same way (D-196), on Orbit (an action of the node, D-234): at a
+-- star the world-to-world tour; at the
 -- hole the blind sweep, on its default preset (screens.surveyDefault), 1 to 3 switching preset
 -- while the card is open; y (or Enter) takes it, x (or Esc) backs out.
 pure func pickSurvey(u: Ui, v: View) -> Outcome = {
   let k = surveyDefault(v)
   if k == "" then say(u, "no deep survey now: only at rest at a star with worlds on the chart, or at the hole, with the mass for it")
-  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Plans })
+  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Orbit })
 }
 
 -- R3-LOOP-SEARCH: O opens the watch card (hunt_screens.watchCard) on its default preset (a paused
@@ -163,7 +172,7 @@ pure func pickSurvey(u: Ui, v: View) -> Outcome = {
 pure func pickWatch(u: Ui, v: View) -> Outcome = {
   let k = watchDefault(v)
   if k == "" then say(u, "no watch now: only at rest, in a game with the hunt for dark lenses")
-  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Plans })
+  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Orbit })
 }
 
 -- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
@@ -203,7 +212,7 @@ pure func moveSelection(u: Ui, v: View, step: int) -> Outcome = {
     let at = foldl(\acc ix. { let (i, id) = ix; if id == u.selected then i else acc }, 0 - 1, zipIdx(ids))
     let next = if at < 0 then 0 else (at + step + n) % n
     let sel = match drop(next, ids) { x :: _ => x, [] => 0 }
-    stay({ u | selected: sel, digits: "", message: "", screen: if u.screen == Chart || u.screen == Plans then u.screen else Chart })
+    stay({ toDest(u) | selected: sel, digits: "", message: "" })
   }
 }
 
@@ -290,8 +299,8 @@ pure func moveFind(u: Ui, v: View, step: int) -> Outcome = {
 -- clock moves) and its card opens after (afterStep).
 pure func enterFind(u: Ui, v: View) -> Outcome = match pickedFind(v, u.chart) {
   None => say(u, "pick a find first: its number, or ↑↓"),
-  Some((_, f)) => if f.chart > 0 then stay({ u | selected: f.chart, screen: Plans, digits: "", message: "" })
-    else if f.via == "arrived" then say(u, "the ship was there: its report is in Hindsight (i)")
+  Some((_, f)) => if f.chart > 0 then stay({ toDest(u) | selected: f.chart, digits: "", message: "" })
+    else if f.via == "arrived" then say(u, "the ship was there: what it found is under its stop in the Log (l)")
     else if any(\a. a.kind == "chart", v.actions) then act({ u | digits: "", message: "" }, "@${f.world}")
     else say(u, "a find goes on the chart at rest: docked, or with a plan")
 }
@@ -300,7 +309,7 @@ pure func enterFind(u: Ui, v: View) -> Outcome = match pickedFind(v, u.chart) {
 -- next step closes it again.
 pure func toggleCounsel(u: Ui, v: View) -> Outcome = {
   let open = if u.lens != "" && legalKey(v, u.lens) then u.lens else ""
-  let picked = if u.screen == Chart || u.screen == Plans then u.selected else 0
+  let picked = if u.screen == Chart then u.selected else 0
   if v.crew.counsel < 1 || not v.crew.on then say(u, "no counsel in this game: it began before the crew gave counsel (D-217)")
   else if not counselHere(v, open, picked) then say(u, "no card to counsel on: open a decision, a plan, a star's card or a lens look")
   else stay({ u | counsel: not u.counsel, message: "" })
@@ -315,12 +324,13 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else if isQueryKey(k) then onQueryKey(u, v, k)
   else if k == "V" && voyageOn(v) then withQuery(u, { u.chart | lens: if u.screen == Chart && u.chart.lens == "voyage" then "chart" else "voyage" })
+  else if k == "L" then stay({ u | screen: Log, chart: { u.chart | logFilter: if u.screen == Log then nextLogFilter(u.chart.logFilter) else "chats" }, digits: "", message: "" })
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
       "q" => stay({ u | quit: true }),
       "n" => match create("", 400) { Ok(f) => stay({ u | field: Some(f), message: "" }), Err(_) => stay(u) },
-      "h" => match v.home { Some(_) => stay({ u | selected: 0 - 1, digits: "", screen: if u.screen == Chart then Chart else Plans, message: "" }), None => say(u, "the ship is at Sol: there is no way home to plan") },
+      "h" => match v.home { Some(_) => stay({ toDest(u) | selected: 0 - 1, digits: "", message: "" }), None => say(u, "the ship is at Sol: there is no way home to plan") },
       "c" => pickProfile(u, v, k),
       "s" => pickProfile(u, v, k),
       "p" => pickProfile(u, v, k),
@@ -400,21 +410,26 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 }
 
 -- After step accepted a key: the events become the ribbon. A step that moves time shows the
--- Timeline screen: with the watch tick off the shell plays it out; with a tick it stops at the
+-- Log (D-234: the Timeline folded in), the stretch playing: with the watch tick off the shell plays it out; with a tick it stops at the
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
+export pure func movesTime(kind: string) -> bool =
+  kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
+
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
-  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
+  let timeMoves = movesTime(kind)
   let base = { u | inputs: u.inputs + 1, digits: "", message: "", counsel: false }
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no
   -- c/s/p for a star the player has not looked at)
   let moved = { base | selected: if kind == "lens" then lookedAt(v, u.lensWorld) else 0, lens: "", lensWorld: "" }
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
-    then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Timeline, watching: true }
-    else { moved | ribbon: events, shown: 0, screen: Timeline, watching: false })
-  else if kind == "chart" then { base | selected: lookedAt(v, u.chart.find), screen: Plans, lens: "", lensWorld: "", message: "on the chart: c s p plan a burn, g a lens look; k goes back to the finds" }
-  else { base | screen: if kind == "ask" then Bridge else if v.phase == "planned" then Plans else u.screen, lens: "", lensWorld: "" }
+    then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Log, watching: true }
+    else { moved | ribbon: events, shown: 0, screen: Log, watching: false })
+  else if kind == "chart" then { toDest(base) | selected: lookedAt(v, u.chart.find), lens: "", lensWorld: "", message: "on the chart: c s p plan a burn, g a lens look; k goes back to the finds" }
+  else if kind == "ask" then { base | screen: Log, chart: { base.chart | logFilter: "chats" }, lens: "", lensWorld: "" }
+  else if v.phase == "planned" then { toDest(base) | lens: "", lensWorld: "" }
+  else { base | lens: "", lensWorld: "" }
 }
 
 -- After a lens look, the world it looked at stays picked (found by its id on the redrawn chart),
@@ -428,9 +443,10 @@ export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refuse
 
 -- The ribbon has finished playing (or was skipped): the player comes home to the Bridge, which
 -- shows what happened and lists what can be done now. An arrival opens on its report instead
--- (Mark, 2026-12-14: "when we fly to a world I guess it should open on the report"): the
--- Hindsight panel, what was there, with the survey's options on it and in the action bar.
-export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: if v.phase == "survey" then Hindsight else Bridge, message: lensDoneNote(u, v) }
+-- (Mark, 2026-12-14: "when we fly to a world I guess it should open on the report"): Orbit (D-234),
+-- what was there, with the survey's options on it and in the action bar. The end opens on the Log,
+-- which is the Chronicle then.
+export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: if v.phase == "survey" then Orbit else if v.phase == "ended" then Log else Bridge, message: lensDoneNote(u, v) }
 
 -- After a lens look: where its results are (Mark, 2026-12-15). The time is the Bridge's "while
 -- away" line; what the lens saw is on the world's card (still picked) and in the Log.
@@ -468,4 +484,60 @@ pure func charEvents(cs: [string]) -> [KeyEvent] = match cs {
   "v" :: rest => if length(rest) == 0 then [Input(Character("v"))] else [Input(Character("v")), Input(Character(trim(join("", rest)))), Input(Accept)],
   "/" :: rest => if length(rest) == 0 then [Input(Character("/"))] else [Input(Character("/")), Input(Character(trim(join("", rest)))), Input(Accept)],
   c :: rest => Input(Character(c)) :: charEvents(rest)
+}
+
+-- ------------------------------------------------------------------ the conversation (D-234, Talk)
+
+-- One step's conversation, from its events and the View before and after it (the View only, D-68):
+-- your question to the Archive and its answer; a crew card raised (who, their words) and your answer
+-- to it, then their reply; Earth's answer to a course. Each with where the ship was and both clocks
+-- of the event. The session appends it to the UI's talk after every step, so a replay of the same
+-- keys builds the same conversation (D-7).
+export pure func talkOf(before: View, after: View, evs: [Event]) -> [TalkRec] =
+  flatMap(\e. talkRecOf(before, after, { kind: e.kind, title: e.title, text: e.text, ship: e.shipYears, earth: e.earthYears }), evs)
+
+-- An event's words and clocks (TalkEv): what the conversation reads of it.
+type TalkEv = { kind: string, title: string, text: string, ship: float, earth: float }
+
+pure func near(a: float, b: float) -> bool = a - b < 0.000001 && b - a < 0.000001
+
+pure func boundFor(before: View, after: View) -> string = match after.cruise {
+  Some(c) => "bound for ${c.toName}",
+  None => match before.cruise {
+    Some(c) => "bound for ${c.toName}",
+    None => match reverse(after.legs) { l :: _ => "bound for ${l.toName}", [] => "in flight" }
+  }
+}
+
+pure func placeAt(before: View, after: View, t: float) -> string =
+  if before.ship.atName != "" && before.ship.atName == after.ship.atName then before.ship.atName
+  else if after.ship.atName != "" && (near(t, after.clocks.shipYears) || t > after.clocks.shipYears) then after.ship.atName
+  else if before.ship.atName != "" && (near(t, before.clocks.shipYears) || t < before.clocks.shipYears) then before.ship.atName
+  else boundFor(before, after)
+
+pure func talkRec(side: string, who: string, role: string, emotion: string, title: string, text: string, place: string, e: TalkEv) -> TalkRec =
+  { side: side, who: who, role: role, emotion: emotion, title: title, text: text, place: place, shipYears: e.ship, earthYears: e.earth }
+
+pure func talkRecOf(before: View, after: View, e: TalkEv) -> [TalkRec] = {
+  let place = placeAt(before, after, e.ship)
+  if e.kind == "ask" then [talkRec("captain", "You", "", "", "to the Archive", e.text, place, e)]
+  else if e.kind == "voice" then (match after.spoken {
+    Some(sp) => if sp.text == e.text then [talkRec(if sp.speaker == "archive" then "archive" else "crew", e.title, sp.speaker, sp.emotion, "", e.text, place, e)]
+      else [talkRec("crew", e.title, "", "", "", e.text, place, e)],
+    None => [talkRec("crew", e.title, "", "", "", e.text, place, e)]
+  })
+  else if e.kind == "decision" then (match after.decision {
+    Some(d) => if d.title != e.title then [] else match d.speaker {
+      Some(sp) => [talkRec("crew", sp.name, sp.role, sp.emotion, d.title, sp.words, place, e)],
+      None => []
+    },
+    None => []
+  })
+  else if e.kind == "answer" then (match before.decision {
+    Some(d) => match d.speaker { Some(sp) => [talkRec("captain", "You", "", "", "to ${sp.name}", e.title, place, e)], None => [] },
+    None => []
+  })
+  else if e.kind == "reply" then [talkRec("earth", "Earth", "", "", e.title, e.text, place, e)]
+  else if e.kind == "arrival" && startsWith(e.text, "Earth: ") then [talkRec("earth", "Earth", "", "", e.title, e.text, place, e)]
+  else []
 }

@@ -1,0 +1,963 @@
+module stapledons/sim/loop/chat
+
+-- Handover Roadmap W3.1 & W3.2 (D-185, D-220, D-236, D-237, D-68, D-7):
+--
+--   W3.1  Crew talk (kernel-first, pure over View):
+--         - Talk action key `talk.<crewId>` (moves NO clock, zero morale/trust side-effect —
+--           whether talking moves morale or trust is an open question for Mark!).
+--         - Per-crew thread state (`ChatState`) kept cleanly outside `GameState` (leaving
+--           `GameState` untouched).
+--         - D-7 recorded reply input validated through `voice.heard` with deterministic
+--           in-world, digit-free archived fallback chosen by mood and topic.
+--         - View-only reply prompt (`crewReplyAsk`, `formatCrewPrompt`) built from personality
+--           (OCEAN mapped onto the D-220 five-trait MindBase), mood, trust, calm, department
+--           state, recent ship events, and thread history so far. Crew know ONLY what the ship
+--           knows, so they can be wrong in character.
+--         - Pure UI-ready data structures for Crew call panel (`CallPanelView`) and Log > Chats
+--           (`ChatsLogView`) so renderers can share the exact same threads without touching UI
+--           modules yet.
+--
+--   W3.2  Earth thread (read-only, light-delayed):
+--         - Models sent transmissions (`reachesEarthYear = tEmit + distLy`,
+--           `earliestReplyYear = tEmit + 2.0 * distLy`) paired with received Earth answers on
+--           the newest-light clock (`v.clocks.newestLightYears`).
+--         - Strictly read-only: `actions.ail` has no live send-to-Earth action yet (only `commit`
+--           transmits the course via `earth_link.sendPlan`).
+--
+-- D-68 firewall: imports only ./types, ./voice, and std/*. Never imports truth.ail, state.ail,
+-- society.ail, cells.ail, landing.ail, viewbank_geo.ail, or worlds/history.
+
+import ./types (View, Action, Cost, noCost, Refusal, Event, CrewView, FaceView, CohortView, VoiceAsk, VoiceField, VoiceReply, SpokenView)
+import ./voice (hasDigit, heard, pickLine)
+import std/list (map, filter, flatMap, foldl, length, any, all, find, drop, take, reverse, nthOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, contains, toLower, trim, startsWith, substring, formatFixed, length as strLength)
+import std/math (floor, floatToInt, intToFloat)
+import std/json (Json, jo, kv, js, jb, jint, jnum, encode, decode, getString, getBool)
+
+-- ------------------------------------------------------------------ constants & policy flags
+
+export pure func talkActionPrefix() -> string = "talk."
+
+-- Open question for Mark (W3.1): do NOT silently move morale or trust on crew talk.
+export pure func talkMovesMoraleOrTrust() -> bool = false
+
+-- W3.2: Earth thread is read-only until a send-to-Earth kernel action is approved and wired.
+export pure func earthThreadReadOnly() -> bool = true
+
+export pure func maxThreadTurns() -> int = 40
+export pure func maxPromptEvents() -> int = 6
+export pure func maxPromptHistory() -> int = 6
+export pure func maxReplyChars() -> int = 240
+
+export pure func validTopics() -> [string] =
+  ["status", "course", "morale", "earth", "mystery", "personal"]
+
+export pure func normalizeTopic(topic: string) -> string = {
+  let lo = trim(toLower(topic));
+  if any(\t. t == lo, validTopics()) then lo else "status"
+}
+
+export pure func talkKeyFor(crewId: string) -> string = "${talkActionPrefix()}${crewId}"
+
+export pure func isTalkKey(key: string) -> bool =
+  startsWith(key, talkActionPrefix()) && strLength(key) > strLength(talkActionPrefix())
+
+export pure func crewIdOfTalkKey(key: string) -> Option[string] =
+  if not isTalkKey(key) then None
+  else {
+    let cid = trim(substring(key, strLength(talkActionPrefix()), strLength(key)));
+    if cid == "" then None else Some(cid)
+  }
+
+-- ------------------------------------------------------------------ personality: OCEAN -> D-220 MindBase
+
+-- Each department's OCEAN mix (openness, conscientiousness, extraversion, agreeableness,
+-- neuroticism; 0..100), mirrored from life.founders() and verified equal in chat_test.ail.
+export type OceanMix = { o: int, c: int, e: int, a: int, n: int }
+
+export pure func oceanMixOf(department: string) -> OceanMix = match department {
+  "engineering" => { o: 55, c: 80, e: 40, a: 50, n: 35 },
+  "hydroponics" => { o: 60, c: 70, e: 50, a: 70, n: 40 },
+  "infirmary"   => { o: 60, c: 75, e: 55, a: 80, n: 40 },
+  "navigation"  => { o: 70, c: 70, e: 65, a: 50, n: 35 },
+  "archive"     => { o: 85, c: 80, e: 30, a: 55, n: 40 },
+  "habitation"  => { o: 65, c: 60, e: 70, a: 80, n: 45 },
+  "maintenance" => { o: 45, c: 75, e: 45, a: 55, n: 45 },
+  _             => { o: 60, c: 60, e: 60, a: 70, n: 40 }
+}
+
+-- Shared five-trait base (D-220; exact ppm formula mirrored from mindBaseFromOcean,
+-- verified identical in chat_test.ail without importing the society module — R12).
+export type MindBase = {
+  boldness: int,
+  horizon: int,
+  curiosity: int,
+  strangerTrust: int,
+  cohesion: int
+}
+
+pure func clampBaseTrait(val: int) -> int =
+  if val < 50000 then 50000 else if val > 950000 then 950000 else val
+
+export pure func mindBaseFromOcean(m: OceanMix) -> MindBase = {
+  let do_ = m.o - 50;
+  let dc = m.c - 50;
+  let de = m.e - 50;
+  let da = m.a - 50;
+  let dn = m.n - 50;
+  {
+    boldness: clampBaseTrait(500000 + (320 * do_ - 130 * dc + 250 * de - 170 * da - 130 * dn) * 10),
+    horizon: clampBaseTrait(500000 + (100 * do_ + 100 * dc - 50 * de - 50 * dn) * 10),
+    curiosity: clampBaseTrait(500000 + (500 * do_ + 300 * de) * 10),
+    strangerTrust: clampBaseTrait(500000 + (250 * do_ + 150 * de + 250 * da - 250 * dn) * 10),
+    cohesion: clampBaseTrait(500000 + (0 - 150 * do_ + 200 * dc - 150 * de + 200 * da - 200 * dn) * 10)
+  }
+}
+
+pure func traitWord(ppm: int, lo: string, mid: string, hi: string) -> string =
+  if ppm >= 600000 then hi else if ppm <= 400000 then lo else mid
+
+export pure func mindBaseSummary(b: MindBase) -> string =
+  join(", ", [
+    "boldness=${traitWord(b.boldness, "cautious", "measured", "bold")}",
+    "horizon=${traitWord(b.horizon, "near-term", "balanced", "long-horizon")}",
+    "curiosity=${traitWord(b.curiosity, "guarded", "attentive", "curious")}",
+    "stranger_trust=${traitWord(b.strangerTrust, "wary", "even", "open")}",
+    "cohesion=${traitWord(b.cohesion, "independent", "steady", "communal")}"
+  ])
+
+-- ------------------------------------------------------------------ mood faces & trust bands
+
+export pure func trustBandOf(trust: int) -> string =
+  if trust >= 70 then "high"
+  else if trust >= 50 then "fair"
+  else if trust >= 25 then "low"
+  else "none"
+
+export pure func markerEmotionOf(emotion: string) -> string = match toLower(trim(emotion)) {
+  "happy" => "happy",
+  "pleased" => "happy",
+  "loving" => "loving",
+  "curious" => "curious",
+  "worried" => "fearful",
+  "fearful" => "fearful",
+  "sad" => "sad",
+  "grieving" => "grieving",
+  "angry" => "angry",
+  "displeased" => "angry",
+  _ => "neutral"
+}
+
+export pure func moodFaceOf(emotion: string) -> string = match toLower(trim(emotion)) {
+  "happy"    => "(^_^)",
+  "loving"   => "(^.^)",
+  "curious"  => "(o_o)",
+  "worried"  => "(o_O)",
+  "fearful"  => "(o_O)",
+  "sad"      => "(u_u)",
+  "grieving" => "(u_u)",
+  "angry"    => "(>_<)",
+  "pleased"  => "(^_^)",
+  "displeased" => "(>_<)",
+  "accepting"  => "(-_-)",
+  _          => "(-_-)"
+}
+
+-- ------------------------------------------------------------------ thread & Earth types
+
+export type ChatTurn = {
+  index: int,
+  speaker: string,
+  speakerName: string,
+  topic: string,
+  question: string,
+  reply: string,
+  emotion: string,
+  via: string,
+  damaged: bool,
+  shipYears: float,
+  earthYears: float
+}
+
+export type CrewThread = {
+  crewId: string,
+  name: string,
+  role: string,
+  department: string,
+  turns: [ChatTurn]
+}
+
+export type EarthSentTx = {
+  id: string,
+  label: string,
+  body: string,
+  tEmit: float,
+  distLy: float,
+  fromName: string
+}
+
+export type ChatState = {
+  threads: [CrewThread],
+  earthSent: [EarthSentTx],
+  turnSeq: int
+}
+
+export pure func emptyChatState() -> ChatState = {
+  threads: [],
+  earthSent: [],
+  turnSeq: 0
+}
+
+export pure func threadFor(cs: ChatState, crewId: string) -> Option[CrewThread] =
+  find(\th. th.crewId == crewId, cs.threads)
+
+pure func trimTurns(ts: [ChatTurn]) -> [ChatTurn] = {
+  let excess = length(ts) - maxThreadTurns();
+  if excess > 0 then drop(excess, ts) else ts
+}
+
+export pure func appendTurn(cs: ChatState, crewId: string, name: string, role: string, dept: string, turn: ChatTurn) -> ChatState = {
+  let hasThread = any(\th. th.crewId == crewId, cs.threads);
+  let nextThreads = if hasThread
+    then map(\th. if th.crewId == crewId then { th | name: name, role: role, department: dept, turns: trimTurns(th.turns ++ [turn]) } else th, cs.threads)
+    else cs.threads ++ [{ crewId: crewId, name: name, role: role, department: dept, turns: [turn] }];
+  { cs | threads: nextThreads, turnSeq: cs.turnSeq + 1 }
+}
+
+export pure func recordEarthSent(cs: ChatState, tx: EarthSentTx) -> ChatState =
+  if any(\x. x.id == tx.id, cs.earthSent) then cs
+  else { cs | earthSent: cs.earthSent ++ [tx] }
+
+-- ------------------------------------------------------------------ department state (View-only)
+
+export type DeptSummary = {
+  department: string,
+  headcount: int,
+  shipborn: int,
+  calmShare: float,
+  trustHighShare: float,
+  maxPressure: int,
+  moodCounts: [int],
+  trustCounts: [int]
+}
+
+pure func addBands(a: [int], b: [int]) -> [int] =
+  map(\i. nthOr(a, i, 0) + nthOr(b, i, 0), [0, 1, 2, 3])
+
+pure func sumInts(xs: [int]) -> int = foldl(\acc x. acc + x, 0, xs)
+
+export pure func departmentStateOf(v: View, dept: string) -> DeptSummary = {
+  let cs = filter(\c. c.department == dept, v.crew.cohorts);
+  let head = foldl(\acc c. acc + c.headcount, 0, cs);
+  let sb = foldl(\acc c. acc + (if c.shipborn then c.headcount else 0), 0, cs);
+  let moods = foldl(\acc c. addBands(acc, c.mood), [0, 0, 0, 0], cs);
+  let trusts = foldl(\acc c. addBands(acc, c.trust), [0, 0, 0, 0], cs);
+  let maxP = foldl(\acc c. if c.pressure > acc then c.pressure else acc, 0, cs);
+  let mTot = sumInts(moods);
+  let tTot = sumInts(trusts);
+  let calm = if mTot <= 0 then 1.0 else intToFloat(nthOr(moods, 0, 0) + nthOr(moods, 1, 0)) / intToFloat(mTot);
+  let highTrust = if tTot <= 0 then 1.0 else intToFloat(nthOr(trusts, 0, 0) + nthOr(trusts, 1, 0)) / intToFloat(tTot);
+  {
+    department: dept,
+    headcount: head,
+    shipborn: sb,
+    calmShare: calm,
+    trustHighShare: highTrust,
+    maxPressure: maxP,
+    moodCounts: moods,
+    trustCounts: trusts
+  }
+}
+
+-- ------------------------------------------------------------------ speaker lookup & talk actions
+
+pure func findFace(v: View, crewId: string) -> Option[FaceView] =
+  find(\f. f.role == crewId || toLower(f.name) == toLower(crewId), v.crew.faces)
+
+export pure func talkActionForFace(f: FaceView) -> Action = {
+  key: talkKeyFor(f.role),
+  kind: "talk",
+  label: "Talk with ${f.name}",
+  target: f.role,
+  choice: "",
+  cost: noCost(),
+  reasons: [
+    "${f.name} (${f.role}, ${f.department})",
+    "mood: ${f.emotion} ${moodFaceOf(f.emotion)}, trust: ${trustBandOf(f.trust)}",
+    "moves no clock",
+    "morale and trust unchanged (pending ruling)"
+  ]
+}
+
+export pure func talkActions(v: View) -> [Action] =
+  if not v.crew.on || v.phase == "ended" then []
+  else map(talkActionForFace, v.crew.faces)
+
+export pure func talkActionFor(v: View, crewId: string) -> Option[Action] =
+  if not v.crew.on || v.phase == "ended" then None
+  else match findFace(v, crewId) {
+    Some(f) => Some(talkActionForFace(f)),
+    None => None
+  }
+
+-- ------------------------------------------------------------------ archived lines by mood & topic (digit-free, in-world)
+
+pure func moodBucket(emotion: string) -> string = match toLower(trim(emotion)) {
+  "happy" => "happy",
+  "loving" => "happy",
+  "pleased" => "happy",
+  "worried" => "worried",
+  "curious" => "worried",
+  "sad" => "sad",
+  "angry" => "angry",
+  "displeased" => "angry",
+  _ => "neutral"
+}
+
+pure func topicLines(bucket: string, topic: string) -> [string] =
+  match (bucket, topic) {
+    ("happy", "earth") => [
+      "{happy} Old signals from home still warm the deck. I like remembering what we are carrying forward.",
+      "{happy} When the newest news arrives intact, even the quiet watches feel closer to Sol."
+    ],
+    ("happy", "course") => [
+      "{happy} The plotted line feels clean to me, Captain. My deck trusts the pace we are keeping.",
+      "{happy} Good bearing, steady hull. Ask me again after we see what the light ahead actually shows."
+    ],
+    ("happy", "morale") => [
+      "{happy} People are talking across the bays instead of keeping to themselves. That is a good sign.",
+      "{happy} Voices are lighter tonight. Whatever strain the voyage holds, we are carrying it together."
+    ],
+    ("happy", "mystery") => [
+      "{happy} Strange readings make the watch go faster. I would rather chase a real question than guess in the dark.",
+      "{happy} The sensors keep giving us puzzles worth staying awake for, even when they disagree."
+    ],
+    ("happy", "personal") => [
+      "{happy} Thank you for stopping by in person, Captain. Not every watch asks how the crew is holding up.",
+      "{happy} I feel sharp enough for another long stretch. It helps to speak without a crisis on the screen."
+    ],
+    ("happy", _) => [
+      "{happy} Everything on my board reads steady tonight. We have room to breathe and think.",
+      "{happy} Good shift so far, Captain. I am glad to keep this watch while the deck is calm."
+    ],
+    ("worried", "earth") => [
+      "{fearful} Waiting for light from home always leaves a gap between what we ask and what exists now.",
+      "{fearful} I keep checking the newest news for changes we cannot yet hear. The silence stretches easily."
+    ],
+    ("worried", "course") => [
+      "{fearful} We are reading old light and paying real years for it. I want to be sure the board shows every cost.",
+      "{fearful} The plan could hold up, or the sky could surprise us once we arrive. I cannot promise certainty."
+    ],
+    ("worried", "morale") => [
+      "{fearful} The deck is still holding together, yet the smaller complaints are getting louder on night watch.",
+      "{fearful} People sense uncertainty faster than they read charts. Clear words from the bridge would steady them."
+    ],
+    ("worried", "mystery") => [
+      "{fearful} Something in the logs does not sit cleanly, and I dislike trusting a whisper until we check it twice.",
+      "{fearful} We only see what the instruments catch. I keep wondering what sits just outside our sightline."
+    ],
+    ("worried", "personal") => [
+      "{fearful} I sleep lighter than I used to, Captain. It is hard to put down the watch when the clocks keep running.",
+      "{fearful} I am managing, though I would be lying if I said the quiet does not weigh on me."
+    ],
+    ("worried", _) => [
+      "{fearful} Nothing is broken yet, Captain, only tighter than I like. I would watch the next shift closely.",
+      "{fearful} My read leans cautious right now. Our readings are thin enough that surprises remain likely."
+    ],
+    ("sad", "earth") => [
+      "{sad} By the time our words reach Sol, the people we knew may already live in a different century.",
+      "{sad} Home is a light cone receding behind us. Still, I read every line that arrives."
+    ],
+    ("sad", "course") => [
+      "{sad} Every long burn asks more of the years we do not get back. I understand why, and it still hurts.",
+      "{sad} We will follow the heading you set. I just grieve the quiet lives we spend getting there."
+    ],
+    ("sad", "morale") => [
+      "{sad} Folks are tired down my corridor. Grief takes longer to clear than a bad sensor trace.",
+      "{sad} There are fewer laughs at the table lately. We still do our duty, just heavier than before."
+    ],
+    ("sad", "mystery") => [
+      "{sad} Searching empty sky for so long wears at the imagination. I hope the quiet is only distance.",
+      "{sad} Even the Archive sounds hesitant when the records run dry. I wish we had more to hold onto."
+    ],
+    ("sad", "personal") => [
+      "{sad} Some days the wall feels very small, Captain. Thank you for asking anyway.",
+      "{sad} I miss the open sky more than I admit on duty. I will keep the watch regardless."
+    ],
+    ("sad", _) => [
+      "{sad} We are keeping the shift running, though the mood in my section sits low tonight.",
+      "{sad} Heavy watch, Captain. Nothing urgent fails; we are simply carrying a lot of years."
+    ],
+    ("angry", "earth") => [
+      "{angry} Earth gets our words years late and we get their shadow even later. Do not expect patience from my deck.",
+      "{angry} Tell me again why we wait on light that left before half these watches were born."
+    ],
+    ("angry", "course") => [
+      "{angry} My crew pays the price for every reckless margin you accept on paper. Check the costs before you commit.",
+      "{angry} I do not trust this heading until every number sits out in plain sight on the board."
+    ],
+    ("angry", "morale") => [
+      "{angry} People in my department are angry because they feel decided for, not spoken with.",
+      "{angry} You want calm on the deck? Stop surprising us and start telling us plainly what a choice spends."
+    ],
+    ("angry", "mystery") => [
+      "{angry} I am tired of chasing hints while real margins shrink on watch. Give me evidence, not whispers.",
+      "{angry} If a reading is uncertain, label it uncertain and stop letting rumor steer the bay."
+    ],
+    ("angry", "personal") => [
+      "{angry} I am not here for polite comfort, Captain. Respect my deck and I will give you straight words.",
+      "{angry} You came to talk, so listen plainly: patience ran thin several watches ago."
+    ],
+    ("angry", _) => [
+      "{angry} My section is stretched raw and tempers are short. Keep orders honest and brief.",
+      "{angry} I will hold my post, Captain, though I am far from happy about how things stand."
+    ],
+    (_, "earth") => [
+      "{neutral} Light from Sol reaches us on its own schedule. We read what arrives and keep our logs honest.",
+      "{neutral} Any note we send travels out at lightspeed; an answer cannot beat the round trip."
+    ],
+    (_, "course") => [
+      "{neutral} The ship carries the plan we set. What lies at the far end will only be clear once we reach it.",
+      "{neutral} Each burn trades years against mass. I keep my instruments ready whichever trade you choose."
+    ],
+    (_, "morale") => [
+      "{neutral} Most of the deck is steady enough to work. Keep the choices plain and people usually hold.",
+      "{neutral} Quiet watches keep tempers even. The real tests arrive when a decision costs years."
+    ],
+    (_, "mystery") => [
+      "{neutral} I stick to what the light actually logged. Speculation can wait until we have a second pass.",
+      "{neutral} Unexplained traces belong in the log, not in our assumptions."
+    ],
+    (_, "personal") => [
+      "{neutral} Steady enough, Captain. Same shift, same instruments, same quiet hum behind the wall.",
+      "{neutral} I am holding watch as usual. Always better to trade a word directly than leave it to rumor."
+    ],
+    (_, _) => [
+      "{neutral} Systems within my watch read nominal as far as our current light shows.",
+      "{neutral} Nothing out of order on my board right now, Captain. Ready when you give the word."
+    ]
+  }
+
+pure func roleFlavorSuffix(role: string, topic: string) -> string =
+  match (role, topic) {
+    ("engineer", "course") => " Every kilogram of drive mass stays on my ledger.",
+    ("medic", "course") => " Every ship year spent takes a piece of these lives.",
+    ("pilot", "earth") => " The beam only carries what the light has time to reach.",
+    ("analyst", "mystery") => " A single observation is only a clue, never a verdict.",
+    ("counselor", "morale") => " Listening buys no years, yet it keeps the ship speaking with one voice.",
+    _ => ""
+  }
+
+export pure func archivedCrewLines(role: string, emotion: string, topic: string) -> [string] = {
+  let b = moodBucket(emotion);
+  let tp = normalizeTopic(topic);
+  let suf = roleFlavorSuffix(role, tp);
+  map(\line. "${line}${suf}", topicLines(b, tp))
+}
+
+-- ------------------------------------------------------------------ View-only prompt builder
+
+pure func recentEventsSummary(v: View) -> string = {
+  let xs = take(maxPromptEvents(), reverse(v.recent));
+  if length(xs) == 0 then "none recorded"
+  else join("; ", map(\e. "[${e.kind}] ${e.title}", xs))
+}
+
+pure func threadHistorySummary(cs: ChatState, crewId: string) -> string =
+  match threadFor(cs, crewId) {
+    None => "no prior conversation in this thread",
+    Some(th) => {
+      let recent = drop(if length(th.turns) > maxPromptHistory() then length(th.turns) - maxPromptHistory() else 0, th.turns);
+      if length(recent) == 0 then "no prior conversation in this thread"
+      else join(" | ", map(\t. "Q(${t.topic}): ${t.question} => ${t.speakerName}(${t.emotion}): ${t.reply}", recent))
+    }
+  }
+
+pure func whereText(v: View) -> string = match v.cruise {
+  Some(c) => "in flight to ${c.toName}",
+  None => "at rest at ${v.ship.atName}"
+}
+
+pure func bandCountsText(xs: [int]) -> string =
+  "${show(nthOr(xs, 0, 0))}/${show(nthOr(xs, 1, 0))}/${show(nthOr(xs, 2, 0))}/${show(nthOr(xs, 3, 0))}"
+
+export pure func defaultChatQuestion(topic: string) -> string = match normalizeTopic(topic) {
+  "course" => "What do you make of our course?",
+  "morale" => "How is your department holding up?",
+  "earth" => "What do you think when news from Earth arrives?",
+  "mystery" => "What stands out in our readings?",
+  "personal" => "How are you holding up?",
+  _ => "How does your watch look right now?"
+}
+
+pure func cleanQuestion(topic: string, q: string) -> string = {
+  let t = trim(q);
+  if t == "" then defaultChatQuestion(topic) else t
+}
+
+-- Builds the View-only reply prompt (`VoiceAsk`). Every field comes strictly from `View` and
+-- the ship's own `ChatState` thread history — NEVER hidden state (D-68).
+export pure func crewReplyAsk(v: View, cs: ChatState, crewId: string, topic: string, question: string, inputCount: int) -> Option[VoiceAsk] =
+  if not v.crew.on || v.phase == "ended" then None
+  else match findFace(v, crewId) {
+    None => None,
+    Some(f) => {
+      let tp = normalizeTopic(topic);
+      let q = cleanQuestion(tp, question);
+      let ocean = oceanMixOf(f.department);
+      let traits = mindBaseFromOcean(ocean);
+      let dept = departmentStateOf(v, f.department);
+      let offline = pickLine(archivedCrewLines(f.role, f.emotion, tp), v.seed, inputCount);
+      Some({
+        purpose: "crew_chat",
+        speaker: f.role,
+        name: f.name,
+        emotion: f.emotion,
+        question: q,
+        context: [
+          { name: "name", value: f.name },
+          { name: "role", value: f.role },
+          { name: "department", value: f.department },
+          { name: "generation", value: show(f.generation) },
+          { name: "age", value: formatFixed(f.age, 1) },
+          { name: "ocean", value: "O=${show(ocean.o)} C=${show(ocean.c)} E=${show(ocean.e)} A=${show(ocean.a)} N=${show(ocean.n)}" },
+          { name: "mind_base_d220", value: mindBaseSummary(traits) },
+          { name: "mood", value: "${f.emotion} ${moodFaceOf(f.emotion)}" },
+          { name: "trust", value: "${show(f.trust)} (${trustBandOf(f.trust)})" },
+          { name: "ship_calm", value: "${formatFixed(v.crew.calm * 100.0, 0)}%" },
+          { name: "dept_calm", value: "${formatFixed(dept.calmShare * 100.0, 0)}%" },
+          { name: "department_state", value: "headcount=${show(dept.headcount)}, shipborn=${show(dept.shipborn)}, pressure=${show(dept.maxPressure)}, mood_bands=${bandCountsText(dept.moodCounts)}, trust_bands=${bandCountsText(dept.trustCounts)}" },
+          { name: "where", value: whereText(v) },
+          { name: "ship_years", value: formatFixed(v.clocks.shipYears, 2) },
+          { name: "earth_years", value: formatFixed(v.clocks.earthYears, 1) },
+          { name: "newest_light_years", value: formatFixed(v.clocks.newestLightYears, 1) },
+          { name: "distance_from_sol_ly", value: formatFixed(v.ship.distanceFromSolLy, 2) },
+          { name: "topic", value: tp },
+          { name: "recent_events", value: recentEventsSummary(v) },
+          { name: "thread_history", value: threadHistorySummary(cs, f.role) },
+          { name: "knowledge_rule", value: "You know only what the ship knows from its own light and records; you may be wrong in character." }
+        ],
+        offline: offline,
+        maxChars: maxReplyChars()
+      })
+    }
+  }
+
+export pure func formatCrewPrompt(ask: VoiceAsk) -> string = {
+  let lines = map(\f. "${f.name}: ${f.value}", ask.context);
+  join("\n", [
+    "Speak in character as ${ask.name} (${ask.speaker}) in one short in-world reply.",
+    "Do not use digits or break the fourth wall. Start with an emotion tag such as {${markerEmotionOf(ask.emotion)}}.",
+    join("\n", lines),
+    "Captain asks: ${ask.question}"
+  ])
+}
+
+-- ------------------------------------------------------------------ pure talk step (zero clock, zero morale/trust)
+
+export type TalkOutcome = {
+  chat: ChatState,
+  events: [Event],
+  turn: ChatTurn,
+  spoken: SpokenView,
+  ask: VoiceAsk,
+  clocksMoved: bool,
+  moraleOrTrustMoved: bool
+}
+
+pure func stampEvent(v: View, kind: string, title: string, text: string) -> Event = {
+  shipYears: v.clocks.shipYears,
+  earthYears: v.clocks.earthYears,
+  captainAge: v.clocks.captainAge,
+  newestLightYears: v.clocks.newestLightYears,
+  sentYears: None,
+  kind: kind,
+  title: title,
+  text: text,
+  needsDecision: false
+}
+
+-- Executes a crew-talk action purely against `View` and `ChatState`.
+--   * Moves NO clock (`clocksMoved == false`, events stamped with exact `v.clocks`).
+--   * Does NOT move morale or trust (`moraleOrTrustMoved == false`; open question for Mark).
+--   * Uses D-7 recorded `liveReply` validated via `voice.heard` (rejects digits, out-of-world
+--     wording, and hidden-world secret phrases; falls back cleanly to deterministic archived line).
+export pure func stepTalk(
+  v: View,
+  cs: ChatState,
+  key: string,
+  topic: string,
+  question: string,
+  liveReply: Option[VoiceReply],
+  secrets: [string],
+  inputCount: int
+) -> Result[TalkOutcome, Refusal] =
+  if v.phase == "ended" then Err({ key: key, reason: "the run has ended" })
+  else if not v.crew.on then Err({ key: key, reason: "no crew aboard to talk with" })
+  else match crewIdOfTalkKey(key) {
+    None => Err({ key: key, reason: "not a crew talk key (expected talk.<crewId>)" }),
+    Some(crewId) => match findFace(v, crewId) {
+      None => Err({ key: key, reason: "no crew member matches ${crewId}" }),
+      Some(f) => {
+        let tp = normalizeTopic(topic);
+        let q = cleanQuestion(tp, question);
+        match crewReplyAsk(v, cs, f.role, tp, q, inputCount) {
+          None => Err({ key: key, reason: "unable to build talk prompt for ${f.role}" }),
+          Some(ask) => {
+            let sp = heard(ask, liveReply, secrets);
+            let turn = {
+              index: cs.turnSeq + 1,
+              speaker: f.role,
+              speakerName: f.name,
+              topic: tp,
+              question: q,
+              reply: sp.text,
+              emotion: sp.emotion,
+              via: sp.via,
+              damaged: sp.damaged,
+              shipYears: v.clocks.shipYears,
+              earthYears: v.clocks.earthYears
+            };
+            let cs2 = appendTurn(cs, f.role, f.name, f.role, f.department, turn);
+            let evTitle = if sp.damaged then "${f.name} (transmission damaged)" else f.name;
+            let evs = [
+              stampEvent(v, "talk", "You speak with ${f.name}", q),
+              stampEvent(v, "voice", evTitle, sp.text)
+            ];
+            Ok({
+              chat: cs2,
+              events: evs,
+              turn: turn,
+              spoken: sp,
+              ask: ask,
+              clocksMoved: false,
+              moraleOrTrustMoved: talkMovesMoraleOrTrust()
+            })
+          }
+        }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ D-7 JSON codec
+
+export pure func encodeTalkReply(key: string, topic: string, sp: SpokenView) -> string =
+  encode(jo([
+    kv("kind", js("talk")),
+    kv("key", js(key)),
+    kv("topic", js(normalizeTopic(topic))),
+    kv("text", js("{${sp.emotion}} ${sp.text}")),
+    kv("via", js(sp.via)),
+    kv("damaged", jb(sp.damaged))
+  ]))
+
+export pure func decodeTalkReply(line: string) -> Option[(string, string, VoiceReply)] =
+  match decode(line) {
+    Err(_) => None,
+    Ok(j) => match (getString(j, "kind"), getString(j, "key"), getString(j, "topic"), getString(j, "text"), getString(j, "via")) {
+      (Some("talk"), Some(key), Some(topic), Some(text), Some(via)) => Some((key, topic, { text: text, via: via })),
+      _ => None
+    }
+  }
+
+export pure func encodeTalkTurn(t: ChatTurn) -> string =
+  encode(jo([
+    kv("index", jint(t.index)),
+    kv("speaker", js(t.speaker)),
+    kv("speaker_name", js(t.speakerName)),
+    kv("topic", js(t.topic)),
+    kv("question", js(t.question)),
+    kv("reply", js(t.reply)),
+    kv("emotion", js(t.emotion)),
+    kv("via", js(t.via)),
+    kv("damaged", jb(t.damaged)),
+    kv("ship_years", jnum(t.shipYears)),
+    kv("earth_years", jnum(t.earthYears))
+  ]))
+
+-- ------------------------------------------------------------------ W3.2: light-delayed Earth thread (read-only)
+
+export type EarthAnswer = {
+  earthYear: float,
+  sentYears: float,
+  title: string,
+  text: string
+}
+
+export type EarthMessageView = {
+  id: string,
+  label: string,
+  body: string,
+  tEmit: float,
+  distLy: float,
+  reachesEarthYear: float,
+  earliestReplyYear: float,
+  reachedEarth: bool,
+  replyPossibleNow: bool,
+  status: string,
+  answer: Option[EarthAnswer]
+}
+
+export type EarthThreadView = {
+  readOnly: bool,
+  readOnlyReason: string,
+  distanceFromSolLy: float,
+  newestLightYears: float,
+  earthYearsNow: float,
+  messages: [EarthMessageView],
+  newsItems: [EarthAnswer],
+  orphanReplies: [EarthAnswer]
+}
+
+-- One-way and round-trip light-cone times for a message emitted at `tEmit` from `distLy` away:
+--   reachesEarthYear  = tEmit + distLy
+--   earliestReplyYear = tEmit + 2 * distLy
+export pure func earthDelayOf(tEmit: float, distLy: float) -> (float, float) = {
+  let d = if distLy < 0.0 then 0.0 else distLy;
+  (tEmit + d, tEmit + 2.0 * d)
+}
+
+pure func absf(x: float) -> float = if x < 0.0 then 0.0 - x else x
+
+-- Extract commit events as sent transmissions when not already present in explicit `cs.earthSent`.
+pure func sentFromEvents(v: View) -> [EarthSentTx] =
+  flatMap(\e.
+    if e.kind == "commit" && e.earthYears <= v.clocks.earthYears then
+      [{
+        id: "commit@${formatFixed(e.earthYears, 2)}",
+        label: e.title,
+        body: e.text,
+        tEmit: e.earthYears,
+        distLy: v.ship.distanceFromSolLy,
+        fromName: v.ship.atName
+      }]
+    else [], v.recent)
+
+pure func mergeSentTxs(explicit: [EarthSentTx], derived: [EarthSentTx]) -> [EarthSentTx] = {
+  let extra = filter(\d. not any(\x. x.id == d.id || absf(x.tEmit - d.tEmit) < 0.01, explicit), derived);
+  explicit ++ extra
+}
+
+pure func visibleReplies(v: View) -> [EarthAnswer] =
+  flatMap(\e.
+    if e.kind == "reply" && e.earthYears <= v.clocks.earthYears then {
+      let sentY = match e.sentYears { Some(sy) => sy, None => v.clocks.newestLightYears };
+      if sentY <= v.clocks.newestLightYears + 0.0001
+      then [{ earthYear: e.earthYears, sentYears: sentY, title: e.title, text: e.text }]
+      else []
+    } else [], v.recent)
+
+pure func visibleNews(v: View) -> [EarthAnswer] =
+  flatMap(\e.
+    if e.kind == "news" && e.earthYears <= v.clocks.earthYears then {
+      let sentY = match e.sentYears { Some(sy) => sy, None => v.clocks.newestLightYears };
+      if sentY <= v.clocks.newestLightYears + 0.0001
+      then [{ earthYear: e.earthYears, sentYears: sentY, title: e.title, text: e.text }]
+      else []
+    } else [], v.recent)
+
+pure func answerMatchesMsg(ans: EarthAnswer, reachesY: float, earliestReplyY: float) -> bool =
+  absf(ans.sentYears - reachesY) <= 0.1
+    || (ans.sentYears >= reachesY - 0.01 && ans.earthYear >= earliestReplyY - 0.01)
+
+-- Builds the read-only light-delayed Earth thread from `View` and any recorded `cs.earthSent`.
+export pure func buildEarthThread(v: View, cs: ChatState) -> EarthThreadView = {
+  let allSent = mergeSentTxs(cs.earthSent, sentFromEvents(v));
+  let replies = visibleReplies(v);
+  let news = visibleNews(v);
+  let nowT = v.clocks.earthYears;
+  let paired = foldl(\acc tx. {
+    let (reachesY, earliestY) = earthDelayOf(tx.tEmit, tx.distLy);
+    let reached = nowT >= reachesY;
+    let possible = nowT >= earliestY;
+    let matched = find(\r. answerMatchesMsg(r, reachesY, earliestY), acc.remReplies);
+    let rem = match matched {
+      Some(m) => filter(\r. not (r.earthYear == m.earthYear && r.sentYears == m.sentYears && r.title == m.title), acc.remReplies),
+      None => acc.remReplies
+    };
+    let st = match matched {
+      Some(_) => "answered",
+      None => if tx.distLy <= 0.0001 then "at_sol"
+        else if not reached then "in_transit_to_earth"
+        else if possible then "awaiting_reply"
+        else "reached_earth"
+    };
+    let mv = {
+      id: tx.id,
+      label: tx.label,
+      body: tx.body,
+      tEmit: tx.tEmit,
+      distLy: tx.distLy,
+      reachesEarthYear: reachesY,
+      earliestReplyYear: earliestY,
+      reachedEarth: reached,
+      replyPossibleNow: possible,
+      status: st,
+      answer: matched
+    };
+    { msgs: acc.msgs ++ [mv], remReplies: rem }
+  }, { msgs: [], remReplies: replies }, allSent);
+  {
+    readOnly: earthThreadReadOnly(),
+    readOnlyReason: "Read-only: the loop kernel has no send-to-Earth action yet (only commit transmits the course via earth_link.sendPlan).",
+    distanceFromSolLy: v.ship.distanceFromSolLy,
+    newestLightYears: v.clocks.newestLightYears,
+    earthYearsNow: nowT,
+    messages: paired.msgs,
+    newsItems: news,
+    orphanReplies: paired.remReplies
+  }
+}
+
+-- ------------------------------------------------------------------ pure UI projection structs (Crew call panel & Log > Chats)
+
+export type CallPanelView = {
+  crewId: string,
+  name: string,
+  role: string,
+  department: string,
+  generation: int,
+  age: float,
+  emotion: string,
+  face: string,
+  trust: int,
+  trustBand: string,
+  calmShare: float,
+  deptHeadcount: int,
+  deptPressure: int,
+  ocean: OceanMix,
+  traits: MindBase,
+  topics: [string],
+  turns: [ChatTurn],
+  talkKey: string,
+  available: bool,
+  movesMoraleOrTrust: bool
+}
+
+export pure func buildCallPanel(v: View, cs: ChatState, crewId: string) -> Option[CallPanelView] =
+  match findFace(v, crewId) {
+    None => None,
+    Some(f) => {
+      let ocean = oceanMixOf(f.department);
+      let dept = departmentStateOf(v, f.department);
+      let turns = match threadFor(cs, f.role) { Some(th) => th.turns, None => [] };
+      Some({
+        crewId: f.role,
+        name: f.name,
+        role: f.role,
+        department: f.department,
+        generation: f.generation,
+        age: f.age,
+        emotion: f.emotion,
+        face: moodFaceOf(f.emotion),
+        trust: f.trust,
+        trustBand: trustBandOf(f.trust),
+        calmShare: dept.calmShare,
+        deptHeadcount: dept.headcount,
+        deptPressure: dept.maxPressure,
+        ocean: ocean,
+        traits: mindBaseFromOcean(ocean),
+        topics: validTopics(),
+        turns: turns,
+        talkKey: talkKeyFor(f.role),
+        available: v.crew.on && v.phase != "ended",
+        movesMoraleOrTrust: talkMovesMoraleOrTrust()
+      })
+    }
+  }
+
+export type ThreadPreview = {
+  id: string,
+  kind: string,
+  title: string,
+  face: string,
+  emotion: string,
+  turnCount: int,
+  lastText: string,
+  lastYear: float,
+  readOnly: bool
+}
+
+export type ChatsLogView = {
+  earth: EarthThreadView,
+  crewThreads: [CallPanelView],
+  previews: [ThreadPreview],
+  totalTurns: int,
+  readOnlyEarth: bool
+}
+
+pure func lastTurnOf(ts: [ChatTurn]) -> Option[ChatTurn] =
+  foldl(\_ t. Some(t), None, ts)
+
+pure func earthPreview(et: EarthThreadView) -> ThreadPreview = {
+  let nMsg = length(et.messages);
+  let nNews = length(et.newsItems);
+  let lastTxt = match foldl(\_ m. Some(m), None, et.messages) {
+    Some(m) => match m.answer {
+      Some(a) => a.text,
+      None => m.label
+    },
+    None => match foldl(\_ n. Some(n), None, et.newsItems) {
+      Some(n) => n.title,
+      None => "No transmissions logged yet"
+    }
+  };
+  let lastY = match foldl(\_ m. Some(m), None, et.messages) {
+    Some(m) => m.tEmit,
+    None => et.newestLightYears
+  };
+  {
+    id: "earth",
+    kind: "earth",
+    title: "Earth (light-delayed, read-only)",
+    face: "(Sol)",
+    emotion: "neutral",
+    turnCount: nMsg + nNews,
+    lastText: lastTxt,
+    lastYear: lastY,
+    readOnly: et.readOnly
+  }
+}
+
+pure func crewPreview(cp: CallPanelView) -> ThreadPreview =
+  match lastTurnOf(cp.turns) {
+    None => {
+      id: cp.crewId,
+      kind: "crew",
+      title: "${cp.name} (${cp.role})",
+      face: cp.face,
+      emotion: cp.emotion,
+      turnCount: 0,
+      lastText: "No conversation yet",
+      lastYear: 0.0,
+      readOnly: false
+    },
+    Some(t) => {
+      id: cp.crewId,
+      kind: "crew",
+      title: "${cp.name} (${cp.role})",
+      face: cp.face,
+      emotion: t.emotion,
+      turnCount: length(cp.turns),
+      lastText: t.reply,
+      lastYear: t.shipYears,
+      readOnly: false
+    }
+  }
+
+-- Single unified projection for Log > Chats: shares the exact `CallPanelView` threads used by
+-- the Crew call panel alongside the read-only light-delayed Earth thread.
+export pure func buildChatsLog(v: View, cs: ChatState) -> ChatsLogView = {
+  let earth = buildEarthThread(v, cs);
+  let panels = flatMap(\f. match buildCallPanel(v, cs, f.role) { Some(p) => [p], None => [] }, v.crew.faces);
+  let crewTurns = foldl(\acc p. acc + length(p.turns), 0, panels);
+  {
+    earth: earth,
+    crewThreads: panels,
+    previews: earthPreview(earth) :: map(crewPreview, panels),
+    totalTurns: crewTurns,
+    readOnlyEarth: earth.readOnly
+  }
+}
