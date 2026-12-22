@@ -95,8 +95,8 @@ var _alert_subtitle_label: Label = null
 var _alert_open_button: Button = null
 var _alert_defer_button: Button = null
 var _ticker_panel: PanelContainer = null
-var _ticker_title_label: Label = null
-var _ticker_unread_label: Label = null
+var _ticker_title_label: ComposedBinding = null
+var _ticker_unread_label: ComposedBinding = null
 var _ticker_expand_button: Button = null
 var _ticker_library_label: Label = null
 var _ticker_rows_box: VBoxContainer = null
@@ -1381,9 +1381,9 @@ func _build_shell() -> void:
 	t_head.add_theme_constant_override("separation", 6)
 	t_box.add_child(t_head)
 
-	_ticker_title_label = Label.new()
+	_ticker_title_label = ComposedBinding.new()
 	_ticker_title_label.name = "TickerTitle"
-	_ticker_title_label.text = "◈ Dispatches (0)"
+	_bind_dispatch(_ticker_title_label, ["◈ Dispatches (", ["client.dispatch.total", "%d"], ")"])
 	_ticker_title_label.theme_type_variation = "HUDCaption"
 	_ticker_title_label.add_theme_font_size_override("font_size", 11)
 	t_head.add_child(_ticker_title_label)
@@ -1392,9 +1392,9 @@ func _build_shell() -> void:
 	t_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_head.add_child(t_spacer)
 
-	_ticker_unread_label = Label.new()
+	_ticker_unread_label = ComposedBinding.new()
 	_ticker_unread_label.name = "TickerUnreadBadge"
-	_ticker_unread_label.text = "Quiet watch"
+	_bind_dispatch(_ticker_unread_label, ["Quiet watch", ["client.dispatch.empty", "text"]])
 	_ticker_unread_label.theme_type_variation = "HUDHint"
 	_ticker_unread_label.add_theme_font_size_override("font_size", 11)
 	t_head.add_child(_ticker_unread_label)
@@ -1571,6 +1571,40 @@ func _center_card_if_unmoved() -> void:
 	_card_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), 76.0)
 
 
+## D-181: every dispatch number on screen is a client.dispatch.* field; the words around it are copy.
+func _bind_dispatch(l: ComposedBinding, parts: Array) -> void:
+	var choices: Variant = _active_event.get("choices", [])
+	l.record_context = true
+	l.compose(parts)
+	l.update_from({"client": {"dispatch": {
+		"total": _event_log.size(),
+		"pending": get_pending_decision_count(),
+		"unread": get_unread_count(),
+		"choices": (choices as Array).size() if choices is Array else 0,
+		"empty": "",
+	}}})
+
+
+## The unread badge's words and colour (its only writer; the layout decides whether it shows).
+func _refresh_unread_badge() -> void:
+	if _ticker_unread_label == null:
+		return
+	var pending := get_pending_decision_count()
+	if pending > 0:
+		var after := (" decision%s pending" % ("" if pending == 1 else "s")) if _ticker_expanded else " to decide"
+		_bind_dispatch(_ticker_unread_label, ["⚡ ", ["client.dispatch.pending", "%d"], after])
+		_ticker_unread_label.theme_type_variation = "HUDWarn"
+	elif get_unread_count() > 0:
+		_bind_dispatch(_ticker_unread_label, [["client.dispatch.unread", "%d"], " unread" if _ticker_expanded else " new"])
+		_ticker_unread_label.theme_type_variation = "HUDWarn"
+	elif _event_log.is_empty():
+		_bind_dispatch(_ticker_unread_label, ["Quiet watch", ["client.dispatch.empty", "text"]])
+		_ticker_unread_label.theme_type_variation = "HUDHint"
+	else:
+		_bind_dispatch(_ticker_unread_label, ["All reviewed", ["client.dispatch.empty", "text"]])
+		_ticker_unread_label.theme_type_variation = "HUDOk"
+
+
 func _apply_ticker_layout() -> void:
 	if _ticker_rows_box != null:
 		_ticker_rows_box.visible = _ticker_expanded
@@ -1578,24 +1612,8 @@ func _apply_ticker_layout() -> void:
 		_ticker_expand_button.text = "▾" if _ticker_expanded else "▴"
 		_ticker_expand_button.tooltip_text = "Collapse dispatches" if _ticker_expanded else "Expand dispatches"
 	if _ticker_unread_label != null:
-		var pending := get_pending_decision_count()
-		var unread := get_unread_count()
-		if pending > 0:
-			_ticker_unread_label.text = ("⚡ %d decision%s pending" % [pending, "" if pending == 1 else "s"]) if _ticker_expanded else ("⚡ %d to decide" % pending)
-			_ticker_unread_label.theme_type_variation = "HUDWarn"
-			_ticker_unread_label.visible = true
-		elif unread > 0:
-			_ticker_unread_label.text = ("%d unread" % unread) if _ticker_expanded else ("%d new" % unread)
-			_ticker_unread_label.theme_type_variation = "HUDWarn"
-			_ticker_unread_label.visible = true
-		elif _event_log.is_empty():
-			_ticker_unread_label.text = "Quiet watch"
-			_ticker_unread_label.theme_type_variation = "HUDHint"
-			_ticker_unread_label.visible = _ticker_expanded
-		else:
-			_ticker_unread_label.text = "All reviewed"
-			_ticker_unread_label.theme_type_variation = "HUDOk"
-			_ticker_unread_label.visible = _ticker_expanded
+		_refresh_unread_badge()
+		_ticker_unread_label.visible = _ticker_expanded or get_pending_decision_count() > 0 or get_unread_count() > 0
 	if _ticker_panel != null:
 		var target_w := TICKER_WIDTH if _ticker_expanded else TICKER_COLLAPSED_WIDTH
 		_ticker_panel.custom_minimum_size = Vector2(target_w, 0.0)
@@ -1616,19 +1634,9 @@ func _refresh_ticker() -> void:
 	for c in _ticker_rows_box.get_children():
 		_ticker_rows_box.remove_child(c)
 		c.queue_free()
-	var unread := get_unread_count()
 	if _ticker_title_label != null:
-		_ticker_title_label.text = "◈ Dispatches (%d)" % _event_log.size()
-	if _ticker_unread_label != null:
-		if unread > 0:
-			_ticker_unread_label.text = "%d unread" % unread
-			_ticker_unread_label.theme_type_variation = "HUDWarn"
-		elif _event_log.is_empty():
-			_ticker_unread_label.text = "Quiet watch"
-			_ticker_unread_label.theme_type_variation = "HUDHint"
-		else:
-			_ticker_unread_label.text = "All reviewed"
-			_ticker_unread_label.theme_type_variation = "HUDOk"
+		_bind_dispatch(_ticker_title_label, ["◈ Dispatches (", ["client.dispatch.total", "%d"], ")"])
+	_refresh_unread_badge()
 	if _ticker_library_label != null:
 		_ticker_library_label.text = get_library_badge_text()
 		_ticker_library_label.visible = false
@@ -1895,9 +1903,12 @@ func _rebuild_event_card() -> void:
 		footer_box.add_theme_constant_override("separation", 4)
 		footer_panel.add_child(footer_box)
 
-		var c_head := Label.new()
+		var c_head := ComposedBinding.new()
 		c_head.name = "EventChoicesHeading"
-		c_head.text = ("⚡ DECISION REQUIRED · CHOOSE 1 OF %d OPTIONS" % choices.size()) if resolved_id.is_empty() else "✓ DECISION RECORDED"
+		if resolved_id.is_empty(): # "1 OF" is fixed wording; the number of options is the field
+			_bind_dispatch(c_head, ["⚡ DECISION REQUIRED · CHOOSE 1 OF ", ["client.dispatch.choices", "%d"], " OPTIONS"])
+		else:
+			_bind_dispatch(c_head, ["✓ DECISION RECORDED", ["client.dispatch.empty", "text"]])
 		c_head.theme_type_variation = "HUDWarn" if resolved_id.is_empty() else "HUDOk"
 		c_head.add_theme_font_size_override("font_size", 11)
 		footer_box.add_child(c_head)

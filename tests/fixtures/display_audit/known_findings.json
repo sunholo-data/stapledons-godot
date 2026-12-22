@@ -2,7 +2,7 @@
   "findings": [
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "Cruise N - beta",
       "observed_samples": 54,
       "why": "D-78 A (Mark, attended 2026-10-19): constant notation digit in this pinned row caption is not a numeral.",
@@ -11,7 +11,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "N - beta",
       "observed_samples": 624,
       "why": "D-78 A (Mark, attended 2026-10-19): constant notation digit in this pinned row caption is not a numeral.",
@@ -20,7 +20,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "  its N - beta",
       "observed_samples": 54,
       "why": "D-78 A (Mark, attended 2026-10-19): constant notation digit in this pinned row caption is not a numeral.",
@@ -29,7 +29,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "Grains swept (>= N um)",
       "observed_samples": 54,
       "why": "D-78 A (Mark, attended 2026-10-19): constant notation digit in this pinned row caption is not a numeral.",

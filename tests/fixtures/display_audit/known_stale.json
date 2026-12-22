@@ -2,7 +2,7 @@
   "findings": [
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "Cruise N - beta",
       "observed_samples": 54,
       "why": "Caption notation (a constant digit in the row caption, not a value); rewording needs Mark (D-78).",
@@ -10,7 +10,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "N - beta",
       "observed_samples": 624,
       "why": "Caption notation (a constant digit in the row caption, not a value); rewording needs Mark (D-78).",
@@ -18,7 +18,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "  its N - beta",
       "observed_samples": 54,
       "why": "Caption notation (a constant digit in the row caption, not a value); rewording needs Mark (D-78).",
@@ -26,7 +26,7 @@
     },
     {
       "kind": "unbound",
-      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/@PanelContainer/@VBoxContainer/MapDetails/@VBoxContainer/@GridContainer/@Label",
+      "node": "/root/ShipGeometryDemo/@Window/GalaxyMap/@CanvasLayer/StarInspectorPanel/@VBoxContainer/EngineeringTelemetryDrawer/MapDetails/@VBoxContainer/@GridContainer/@Label",
       "text": "Grains swept (>= N um)",
       "observed_samples": 54,
       "why": "Caption notation (a constant digit in the row caption, not a value); rewording needs Mark (D-78).",

@@ -14,8 +14,14 @@
       "arg": "CNS5:3627"
     },
     {
+      "drawer": "telemetry"
+    },
+    {
       "use": "navigation",
       "action": "commit"
+    },
+    {
+      "drawer": "telemetry"
     },
     {
       "until": "arrived",
