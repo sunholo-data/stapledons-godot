@@ -1449,3 +1449,529 @@ export pure func runCapSaturatingProbe(seed: int) -> ProbeStats =
     totalMacs: st1.totalMacs + 25 * scaleMacs
   } in
   st2
+
+-- ================================================================== WM3: unrest, upheavals, schisms & escalation ladder
+--
+-- Design: design_docs/planned/r3/loop-world-minds.md (§6.1-§6.3, §14 SD-14, D-208 M8/M9).
+-- Note on sunholo/worlds 0.7.0: the local pinned cache contains only worlds 0.3.1 (0.7.0 is not
+-- cached), so upheavalRecordsIn builds directly on society.ail's keyed upheaval thinning stream
+-- (upheavalDaysIn, matching SD-14 exactly: base + 3x candidate stream thinned by unrest / S).
+-- When sunholo/worlds 0.7.0 is pinned, upheavalDaysIn can delegate straight to history.upheavalsIn.
+
+-- ------------------------------------------------------------------ WM3 constants
+
+export pure func unrestGainPpm() -> int = 300000           -- §6.1: 0.3 * |stance - policy| * (S - nu) / S
+export pure func schismDiffThresholdPpm() -> int = 600000  -- §6.2: |stance_i - stance_j| > 0.6
+export pure func schismMinPowerPpm() -> int = 200000       -- §6.2: smaller faction >= 0.2
+export pure func schismRecoverKinPpm() -> int = 700000     -- §6.2: hysteresis recover K > 0.7
+export pure func schismHitPpm() -> int = 300000            -- §6.2: schism upheaval h = 0.3
+export pure func coupPowerPpm() -> int = 500000            -- §6.3: coup sets faction power to 0.5
+export pure func coupMinPowerPpm() -> int = 350000         -- §6.3: breaking & power >= 0.35
+export pure func coupHitPpm() -> int = 500000              -- §6.3: coup upheaval h = 0.5
+export pure func defianceProbPpm() -> int = 300000         -- §6.3: tier 1 uneasy = 0.30
+export pure func broadcastProbPpm() -> int = 200000        -- §6.3: tier 2 strained = 0.20
+export pure func sabotageProbPpm() -> int = 100000         -- §6.3: tier 3 breaking = 0.10
+export pure func coupProbPpm() -> int = 50000              -- §6.3: tier 4 breaking & p >= 0.35 = 0.05
+export pure func maxFactionsPerSociety() -> int = 5        -- §4.3 / §6.2: cap of 5 factions
+
+pure func escalationDomain() -> int = 1163084611           -- "ESCL"
+pure func upheavalKindDomain() -> int = 1431324756         -- kind draw domain
+
+-- ------------------------------------------------------------------ unrest bands & updates (§6.1)
+
+-- Bands matching crew_core cohorts: content < 0.25 <= uneasy < 0.5 <= strained < 0.75 <= breaking.
+export type UnrestBand =
+    UnrestContent
+  | UnrestUneasy
+  | UnrestStrained
+  | UnrestBreaking
+  deriving (Eq)
+
+export pure func unrestBandOf(unrestPpm: int) -> UnrestBand =
+  let u = clampPpm(unrestPpm) in
+  if u < 250000 then UnrestContent
+  else if u < 500000 then UnrestUneasy
+  else if u < 750000 then UnrestStrained
+  else UnrestBreaking
+
+-- nu_i <- nu_i + 0.3 * |stance_i - policy| * (S - nu_i) / S (integer ppm).
+export pure func updateFactionUnrest(unrestPpm: int, stancePpm: int, policyPpm: int) -> int =
+  let gap = absI(clampPpm(stancePpm) - clampPpm(policyPpm)) in
+  gain(clampPpm(unrestPpm), unrestGainPpm(), gap)
+
+-- Update every faction's unrest from the gap between its stance and the world's policy stance.
+export pure func applyDecisionUnrest(fs: FactionSociety, stances: [int], policyPpm: int) -> FactionSociety =
+  let nextFs = map(\pr. match pr {
+    (f, st) => { f | unrest: updateFactionUnrest(f.unrest, st, policyPpm) }
+  }, zip(fs.factions, stances)) in
+  { fs | factions: nextFs }
+
+-- Convenience: policy is power-weighted mean of xSettledTau.
+export pure func applyDecisionUnrestFromTrust(fs: FactionSociety) -> FactionSociety =
+  let policy = weighted(map(\f. f.power, fs.factions), fs.xSettledTau) in
+  applyDecisionUnrest(fs, fs.xSettledTau, policy)
+
+-- ------------------------------------------------------------------ typed upheaval records (§6.1)
+
+export type UpheavalKind =
+    UphDisaster
+  | UphRevolution
+  | UphSchism
+  | UphCoup
+  | UphStrike
+  deriving (Eq)
+
+export pure func upheavalKindName(k: UpheavalKind) -> string = match k {
+  UphDisaster => "disaster",
+  UphRevolution => "revolution",
+  UphSchism => "schism",
+  UphCoup => "coup",
+  UphStrike => "strike"
+}
+
+export pure func upheavalKindHitPpm(k: UpheavalKind) -> int = match k {
+  UphDisaster => hitDisasterPpm(),
+  UphRevolution => hitRevolutionPpm(),
+  UphSchism => schismHitPpm(),
+  UphCoup => coupHitPpm(),
+  UphStrike => scale()
+}
+
+export type UpheavalRecord = {
+  world: string,
+  day: int,
+  kind: UpheavalKind,
+  hitPpm: int
+} deriving (Eq)
+
+pure func classifyUpheavalDay(seed: int, worldId: string, day: int) -> UpheavalKind =
+  if keyedUnitPpm(seed, upheavalKindDomain(), "uphk:${worldId}:${show(day)}", 0) < 250000 then
+    UphRevolution
+  else
+    UphDisaster
+
+-- Typed upheaval stream in [t0Years, t1Years) using upheavalDaysIn (SD-14).
+export pure func upheavalRecordsIn(seed: int, worldId: string, t0Years: float, t1Years: float, baseRatePerYear: float, unrestPpm: int) -> [UpheavalRecord] =
+  let days = upheavalDaysIn(seed, worldId, t0Years, t1Years, baseRatePerYear, unrestPpm) in
+  map(\d.
+    let k = classifyUpheavalDay(seed, worldId, d) in
+    { world: worldId, day: d, kind: k, hitPpm: upheavalKindHitPpm(k) }
+  , days)
+
+-- Strike upheaval (loop-landing-contact §4.4): 10^5..10^6 Mt scales hit from 0.5 to 1.0;
+-- >= 10^6 Mt ends the world's span (hitPpm = S).
+export pure func strikeUpheavalRecord(worldId: string, day: int, megatons: float) -> UpheavalRecord =
+  let h =
+    if megatons >= 1000000.0 then scale()
+    else if megatons <= 100000.0 then hitRevolutionPpm()
+    else
+      let frac = (megatons - 100000.0) / 900000.0 in
+      clampPpm(hitRevolutionPpm() + floatToInt(round(frac * 500000.0)))
+  in
+  { world: worldId, day: day, kind: UphStrike, hitPpm: h }
+
+-- Apply an UpheavalRecord to a FactionSociety. Returns (nextSociety, foldedByC4).
+export pure func applyUpheavalRecord(fs: FactionSociety, rec: UpheavalRecord) -> (FactionSociety, bool) =
+  match rec.kind {
+    UphDisaster => (factionScalingCommit(fs, rec.day, rec.hitPpm), false),
+    UphRevolution => applyRevolutionC4(fs, rec.day, rec.hitPpm),
+    UphSchism => (factionScalingCommit(fs, rec.day, rec.hitPpm), false),
+    UphCoup => (factionScalingCommit(fs, rec.day, rec.hitPpm), false),
+    UphStrike =>
+      if rec.hitPpm >= scale() then
+        let n = length(fs.factions) in
+        let zs = repeatInt(0, n) in
+        ({ fs |
+          anchorTau: zs, anchorPhi: zs, anchorOmega: zs,
+          xPreTau: zs, xPrePhi: zs, xPreOmega: zs,
+          xSettledTau: zs, xSettledPhi: zs, xSettledOmega: zs,
+          sourceTau: repeatInt(0, length(fs.sourceTau)),
+          sourcePhi: repeatInt(0, length(fs.sourcePhi)),
+          sourceOmega: repeatInt(0, length(fs.sourceOmega)),
+          tCommit: maxI(rec.day, fs.tCommit),
+          tSettleBase: maxI(rec.day, fs.tCommit),
+          alive: false
+        }, false)
+      else
+        (factionScalingCommit(fs, rec.day, rec.hitPpm), false)
+  }
+
+-- ------------------------------------------------------------------ schisms (§6.2)
+
+export type SchismCut = { a: int, b: int } deriving (Eq)
+
+export type SchismState = {
+  active: bool,
+  cuts: [SchismCut],
+  rulerIdx: int
+} deriving (Eq)
+
+export pure func emptySchismState() -> SchismState =
+  { active: false, cuts: [], rulerIdx: 0 }
+
+-- Index of the faction with the largest power (tie broken by smallest index).
+export pure func rulingFactionIdx(fs: FactionSociety) -> int =
+  let indexed = zip(range(0, length(fs.factions)), fs.factions) in
+  foldl(\best pr. match pr {
+    (i, f) => if f.power > best.p then { idx: i, p: f.power } else best
+  }, { idx: 0, p: 0 - 1 }, indexed).idx
+
+pure func isCut(cuts: [SchismCut], i: int, j: int) -> bool =
+  any(\c. (c.a == i && c.b == j) || (c.a == j && c.b == i), cuts)
+
+pure func buildKinshipMatrixWithCuts(fs: [Faction], cuts: [SchismCut]) -> [[int]] =
+  let n = length(fs) in
+  let idxs = range(0, n) in
+  map(\i.
+    let fi = nthFaction(fs, i) in
+    map(\j.
+      if i == j then scale()
+      else if isCut(cuts, i, j) then 0
+      else kinshipPpm(fi.traits, (nthFaction(fs, j)).traits)
+    , idxs)
+  , idxs)
+
+-- Build coupled FJ network enforcing active schism cuts (mutual weights cut to 0).
+-- Respects the 5-faction cap (never creates new factions).
+export pure func buildSchismNet(fs: [Faction], cuts: [SchismCut]) -> Net =
+  let n = length(fs) in
+  if n <= 1 then coupled([[scale()]])
+  else
+    let kin = buildKinshipMatrixWithCuts(fs, cuts) in
+    let powers = map(\f. f.power, fs) in
+    let selves = map(\f. scale() - susceptibilityOf(f.traits), fs) in
+    let w = similarityWeights(kin, powers, selves, kinCutPpm()) in
+    coupled(w)
+
+pure func findNewSchismCut(fs: [Faction], stances: [int], cuts: [SchismCut]) -> Option[SchismCut] =
+  let n = length(fs) in
+  let pairs = foldl(\acc i.
+    foldl(\a2 j. if j > i then a2 ++ [(i, j)] else a2, acc, range(0, n))
+  , [], range(0, n)) in
+  match find(\pr. match pr {
+    (i, j) =>
+      if isCut(cuts, i, j) then false
+      else
+        let fi = nthFaction(fs, i) in
+        let fj = nthFaction(fs, j) in
+        let diff = absI(nthI(stances, i) - nthI(stances, j)) in
+        let kin = kinshipPpm(fi.traits, fj.traits) in
+        let smallerPow = minI(fi.power, fj.power) in
+        diff > schismDiffThresholdPpm() && kin < kinCutPpm() && smallerPow >= schismMinPowerPpm()
+  }, pairs) {
+    Some(pr) => match pr { (i, j) => Some({ a: i, b: j }) },
+    None => None
+  }
+
+-- Check hysteresis recovery (kinship > 0.7) and new schism condition at a commit (§6.2).
+-- Never adds new factions (5-faction cap holds). Past C4 re-weight cap, no new schism is drawn.
+export pure func checkAndApplySchism(fs: FactionSociety, st: SchismState, stances: [int], day: int) -> (FactionSociety, SchismState, Option[UpheavalRecord]) =
+  let n = length(fs.factions) in
+  if not fs.alive || n < 2 || n > maxFactionsPerSociety() then (fs, st, None)
+  else
+    -- 1. Hysteresis: lift cuts whose kinship recovered strictly above 0.7.
+    let keptCuts = filter(\c.
+      let fi = nthFaction(fs.factions, c.a) in
+      let fj = nthFaction(fs.factions, c.b) in
+      kinshipPpm(fi.traits, fj.traits) <= schismRecoverKinPpm()
+    , st.cuts) in
+    let healed = length(keptCuts) < length(st.cuts) in
+    -- 2. Check for a new schism cut (respecting C4 re-weight cap).
+    let maybeNewCut =
+      if fs.reweightCount >= maxReweightCommits() then None
+      else findNewSchismCut(fs.factions, stances, keptCuts)
+    in
+    match maybeNewCut {
+      Some(nc) =>
+        let allCuts = keptCuts ++ [nc] in
+        let scaled = factionScalingCommit(fs, day, schismHitPpm()) in
+        let nextNet = buildSchismNet(scaled.factions, allCuts) in
+        let reweighted = { scaled | net: nextNet } in
+        let view = factionViewAt(reweighted, day) in
+        let settled = commitSettled(reweighted, day, view, reweighted.anchorTau, reweighted.anchorPhi, reweighted.anchorOmega, reweighted.sourceTau, reweighted.sourcePhi, reweighted.sourceOmega, reweighted.edges, reweighted.knownShip) in
+        let nextFs = { settled | reweightCount: fs.reweightCount + 1 } in
+        let nextSt = { active: true, cuts: allCuts, rulerIdx: rulingFactionIdx(nextFs) } in
+        let rec = { world: fs.worldId, day: day, kind: UphSchism, hitPpm: schismHitPpm() } in
+        (nextFs, nextSt, Some(rec)),
+      None =>
+        if healed then
+          let nextNet = buildSchismNet(fs.factions, keptCuts) in
+          let updated = { fs | net: nextNet } in
+          let nextSt = { active: length(keptCuts) > 0, cuts: keptCuts, rulerIdx: rulingFactionIdx(updated) } in
+          (updated, nextSt, None)
+        else
+          (fs, st, None)
+    }
+
+-- ------------------------------------------------------------------ faction escalation ladder (§6.3)
+
+export type BroadcastTarget =
+    BroadcastShip
+  | BroadcastRival
+  | BroadcastWarningNeighbours
+  | BroadcastLeakDesign
+  deriving (Eq)
+
+export type SabotageKind =
+    SabotageTransmitter(int)  -- outage duration in [5, 50] years
+  | SabotageKillEnvoy
+  | SabotageHostileLight
+  deriving (Eq)
+
+export type EscalationAct =
+    EscDefiance
+  | EscBroadcast(BroadcastTarget)
+  | EscSabotage(SabotageKind)
+  | EscCoup
+  deriving (Eq)
+
+export type EscalationEvent = {
+  world: string,
+  day: int,
+  factionIdx: int,
+  factionName: string,
+  band: UnrestBand,
+  act: EscalationAct
+} deriving (Eq)
+
+export pure func escalationProbPpm(act: EscalationAct) -> int = match act {
+  EscDefiance => defianceProbPpm(),
+  EscBroadcast(_) => broadcastProbPpm(),
+  EscSabotage(_) => sabotageProbPpm(),
+  EscCoup => coupProbPpm()
+}
+
+pure func pickBroadcastTarget(seed: int, keyStr: string, hasGuardedDesign: bool) -> BroadcastTarget =
+  let nChoices = if hasGuardedDesign then 4 else 3 in
+  let pick = top53(keyed(seed, escalationDomain(), idHash(keyStr), 1)) % nChoices in
+  if pick == 0 then BroadcastShip
+  else if pick == 1 then BroadcastRival
+  else if pick == 2 then BroadcastWarningNeighbours
+  else BroadcastLeakDesign
+
+pure func pickSabotageKind(seed: int, keyStr: string) -> SabotageKind =
+  let pick = top53(keyed(seed, escalationDomain(), idHash(keyStr), 2)) % 3 in
+  if pick == 0 then
+    let yrs = 5 + (top53(keyed(seed, escalationDomain(), idHash(keyStr), 3)) % 46) in
+    SabotageTransmitter(yrs)
+  else if pick == 1 then SabotageKillEnvoy
+  else SabotageHostileLight
+
+-- Deterministic keyed escalation roll for one faction at `day` (§6.3).
+-- Past C4 re-weight cap, tier 4 (coup) is not drawn (§4.3 C4).
+export pure func rollFactionEscalation(seed: int, worldId: string, day: int, fIdx: int, f: Faction, reweightCount: int, hasGuardedDesign: bool) -> Option[EscalationEvent] =
+  let band = unrestBandOf(f.unrest) in
+  let kStr = "esc:${worldId}:${show(day)}:${show(fIdx)}" in
+  let roll = keyedUnitPpm(seed, escalationDomain(), kStr, 0) in
+  let mk = \act. Some({ world: worldId, day: day, factionIdx: fIdx, factionName: f.name, band: band, act: act }) in
+  match band {
+    UnrestContent => None,
+    UnrestUneasy =>
+      if roll < defianceProbPpm() then mk(EscDefiance) else None,
+    UnrestStrained =>
+      if roll < broadcastProbPpm() then mk(EscBroadcast(pickBroadcastTarget(seed, kStr, hasGuardedDesign))) else None,
+    UnrestBreaking =>
+      let canCoup = f.power >= coupMinPowerPpm() && reweightCount < maxReweightCommits() in
+      if canCoup && roll < coupProbPpm() then mk(EscCoup)
+      else if roll < (if canCoup then coupProbPpm() else 0) + sabotageProbPpm() then mk(EscSabotage(pickSabotageKind(seed, kStr)))
+      else None
+  }
+
+-- Roll escalation across all factions in a society at `day`.
+export pure func rollSocietyEscalation(seed: int, fs: FactionSociety, day: int, hasGuardedDesign: bool) -> [EscalationEvent] =
+  if not fs.alive then []
+  else
+    foldl(\acc pr. match pr {
+      (i, f) => match rollFactionEscalation(seed, fs.worldId, day, i, f, fs.reweightCount, hasGuardedDesign) {
+        Some(ev) => acc ++ [ev],
+        None => acc
+      }
+    }, [], zip(range(0, length(fs.factions)), fs.factions))
+
+-- Redistribute faction power so `coupIdx` holds 500,000 ppm (0.5) and others scale to sum to 500,000.
+pure func shiftPowerAtCoup(fs: [Faction], coupIdx: int) -> [Faction] =
+  let n = length(fs) in
+  if n <= 1 then fs
+  else
+    let otherWeights = map(\pr. match pr {
+      (i, f) => if i == coupIdx then 0 else maxI(1, f.power)
+    }, zip(range(0, n), fs)) in
+    let otherSum = sumInt(otherWeights, 0) in
+    let remaining = scale() - coupPowerPpm() in
+    let scaledOthers = map(\w. (w * remaining) / otherSum, otherWeights) in
+    let deficit = remaining - sumInt(scaledOthers, 0) in
+    let firstOther = if coupIdx == 0 then 1 else 0 in
+    map(\pr. match pr {
+      (i, f) =>
+        if i == coupIdx then { f | power: coupPowerPpm(), unrest: f.unrest / 2 }
+        else
+          let p0 = nthI(scaledOthers, i) in
+          let bonus = if i == firstOther then deficit else 0 in
+          { f | power: p0 + bonus }
+    }, zip(range(0, n), fs))
+
+export type EscalationOutcome = {
+  society: FactionSociety,
+  upheaval: Option[UpheavalRecord],
+  hedgedMessage: bool,
+  transmitterOutageYears: int,
+  leakedDesign: bool,
+  hostileLight: bool
+} deriving (Eq)
+
+-- Apply one EscalationEvent to a FactionSociety.
+export pure func applyEscalationEvent(fs: FactionSociety, ev: EscalationEvent) -> EscalationOutcome =
+  let base = { society: fs, upheaval: None, hedgedMessage: false, transmitterOutageYears: 0, leakedDesign: false, hostileLight: false } in
+  if not fs.alive then base
+  else match ev.act {
+    EscDefiance => { base | hedgedMessage: true },
+    EscBroadcast(target) =>
+      match target {
+        BroadcastLeakDesign => { base | leakedDesign: true },
+        _ => base
+      },
+    EscSabotage(sab) =>
+      match sab {
+        SabotageTransmitter(yrs) => { base | transmitterOutageYears: yrs },
+        SabotageHostileLight => { base | hostileLight: true },
+        SabotageKillEnvoy => base
+      },
+    EscCoup =>
+      if fs.reweightCount >= maxReweightCommits() then base
+      else
+        let scaled = factionScalingCommit(fs, ev.day, coupHitPpm()) in
+        let nextFs = shiftPowerAtCoup(scaled.factions, ev.factionIdx) in
+        let nextNet = buildFactionNet(nextFs) in
+        let reweighted = { scaled | factions: nextFs, net: nextNet } in
+        let view = factionViewAt(reweighted, ev.day) in
+        let settled = commitSettled(reweighted, ev.day, view, reweighted.anchorTau, reweighted.anchorPhi, reweighted.anchorOmega, reweighted.sourceTau, reweighted.sourcePhi, reweighted.sourceOmega, reweighted.edges, reweighted.knownShip) in
+        let finalSoc = { settled | reweightCount: fs.reweightCount + 1 } in
+        let rec = { world: fs.worldId, day: ev.day, kind: UphCoup, hitPpm: coupHitPpm() } in
+        { base | society: finalSoc, upheaval: Some(rec) }
+  }
+
+-- ================================================================== WM4: Earth's society & beam reactions
+--
+-- Design: design_docs/planned/r3/loop-world-minds.md (§1.4, §3.4, §9; D-208 M11).
+-- Earth's 4 authored factions (Builders 0.35, Leavers 0.25, Doubters 0.25, Listeners 0.15)
+-- appraise ship beams with g = 0.5 (D-198 relayed finding); ruling faction picks Earth's path.
+
+export type EarthBeamKind =
+    BeamSalvationPiece
+  | BeamHabitableOrArk
+  | BeamDoomAlone
+  | BeamHoleConfirm
+  | BeamAlienPhilosophy
+  | BeamSilence
+  deriving (Eq)
+
+export type EarthSalvationPath =
+    PathStayAndEngineer
+  | PathDiasporaArks
+  | PathWaitAndVerify
+  | PathListenToWeb
+  | PathUndecided
+  deriving (Eq)
+
+export pure func earthBeamGainPpm() -> int = gainRelayPpm() -- 500,000 (0.5 per §3.4)
+
+-- Exact trust appraisals (ppm) from loop-world-minds.md §3.4 for [Builders, Leavers, Doubters, Listeners].
+export pure func earthBeamAppraisals(kind: EarthBeamKind) -> [int] = match kind {
+  BeamSalvationPiece  => [800000, 200000, 400000, 300000],
+  BeamHabitableOrArk  => [100000, 800000, 100000, 300000],
+  BeamDoomAlone       => [0 - 200000, 300000, 0 - 600000, 0 - 200000],
+  BeamHoleConfirm     => [400000, 400000, 700000, 200000],
+  BeamAlienPhilosophy => [0, 0, 0 - 200000, 700000],
+  BeamSilence         => [0, 0, 0, 0]
+}
+
+-- Apply a ship beam arriving at Earth on `arriveDay` (§3.4).
+-- Updates anchors with g = 0.5, updates unrest from the stance-policy gap, and settles.
+-- BeamSilence applies no gain (D-198 half-life decay alone).
+export pure func applyEarthBeam(earth: FactionSociety, kind: EarthBeamKind, arriveDay: int) -> FactionSociety =
+  if not earth.alive then earth
+  else match kind {
+    BeamSilence => earth,
+    _ =>
+      let view = factionViewAt(earth, arriveDay) in
+      let dtCommit = maxI(0, arriveDay - earth.tCommit) in
+      let uTauDec = decayAll(earth.anchorTau, dtCommit, earth.halfLifeDays) in
+      let uPhiDec = decayAll(earth.anchorPhi, dtCommit, earth.halfLifeDays) in
+      let uOmeDec = decayAll(earth.anchorOmega, dtCommit, earth.halfLifeDays) in
+      let sTauDec = decaySources(earth.sourceTau, dtCommit, earth.halfLifeDays) in
+      let sPhiDec = decaySources(earth.sourcePhi, dtCommit, earth.halfLifeDays) in
+      let sOmeDec = decaySources(earth.sourceOmega, dtCommit, earth.halfLifeDays) in
+      let rs = earthBeamAppraisals(kind) in
+      let g = earthBeamGainPpm() in
+      let uTauNew = applyAppraisals(uTauDec, g, rs) in
+      let policy = weighted(map(\f. f.power, earth.factions), uTauNew) in
+      let settled = commitSettled(earth, arriveDay, view, uTauNew, uPhiDec, uOmeDec, sTauDec, sPhiDec, sOmeDec, earth.edges, true) in
+      applyDecisionUnrest(settled, uTauNew, policy)
+  }
+
+-- Apply a ship beam and shift Earth faction powers in proportion to positive appraisal support
+-- (pure, deterministic; keeps power sum strictly 1,000,000 ppm via apportionPpm).
+export pure func applyEarthBeamWithPowerShift(earth: FactionSociety, kind: EarthBeamKind, arriveDay: int, shiftPpm: int) -> FactionSociety =
+  let afterBeam = applyEarthBeam(earth, kind, arriveDay) in
+  if not afterBeam.alive || shiftPpm <= 0 then afterBeam
+  else match kind {
+    BeamSilence => afterBeam,
+    _ =>
+      let rs = earthBeamAppraisals(kind) in
+      let s = clampPpm(shiftPpm) in
+      let rawWeights = map(\pr. match pr {
+        (f, r) =>
+          let delta = (f.power * ((s * r) / scale())) / scale() in
+          maxI(10000, f.power + delta)
+      }, zip(afterBeam.factions, rs)) in
+      let newPowers = apportionPpm(rawWeights, scale()) in
+      let nextFs = map(\pr. match pr { (f, p) => { f | power: p } }, zip(afterBeam.factions, newPowers)) in
+      let nextNet = buildFactionNet(nextFs) in
+      let view = factionViewAt({ afterBeam | factions: nextFs, net: nextNet }, arriveDay) in
+      commitSettled({ afterBeam | factions: nextFs, net: nextNet }, arriveDay, view, afterBeam.anchorTau, afterBeam.anchorPhi, afterBeam.anchorOmega, afterBeam.sourceTau, afterBeam.sourcePhi, afterBeam.sourceOmega, afterBeam.edges, afterBeam.knownShip)
+  }
+
+export pure func earthSalvationPathName(p: EarthSalvationPath) -> string = match p {
+  PathStayAndEngineer => "stay_and_engineer",
+  PathDiasporaArks => "diaspora_arks",
+  PathWaitAndVerify => "wait_and_verify",
+  PathListenToWeb => "listen_to_web",
+  PathUndecided => "undecided"
+}
+
+export pure func earthSalvationPathOfFaction(name: string) -> EarthSalvationPath =
+  if name == "Builders" then PathStayAndEngineer
+  else if name == "Leavers" then PathDiasporaArks
+  else if name == "Doubters" then PathWaitAndVerify
+  else if name == "Listeners" then PathListenToWeb
+  else PathUndecided
+
+export pure func earthRulingFaction(earth: FactionSociety) -> Faction =
+  nthFaction(earth.factions, rulingFactionIdx(earth))
+
+-- D-208 M11: Earth's salvation path follows its ruling faction's stance.
+export pure func earthSalvationPath(earth: FactionSociety) -> EarthSalvationPath =
+  if not earth.alive then PathUndecided
+  else earthSalvationPathOfFaction((earthRulingFaction(earth)).name)
+
+pure func sortFactionsByPowerDesc(fs: [Faction]) -> [Faction] = match fs {
+  [] => [],
+  h :: t => insertFactionByPowDesc(h, sortFactionsByPowerDesc(t))
+}
+
+pure func insertFactionByPowDesc(f: Faction, xs: [Faction]) -> [Faction] = match xs {
+  [] => [f],
+  h :: t => if f.power >= h.power then f :: xs else h :: insertFactionByPowDesc(f, t)
+}
+
+-- galactic-web §9.2 rule 1 + D-208 M11: Earth picks its ruling faction's preferred path
+-- among plans it has actually heard; falls back to highest-power faction with a heard path.
+export pure func earthPickFromHeardPaths(earth: FactionSociety, heardPaths: [EarthSalvationPath]) -> EarthSalvationPath =
+  if not earth.alive || length(heardPaths) == 0 then PathUndecided
+  else
+    let sorted = sortFactionsByPowerDesc(earth.factions) in
+    match find(\f. any(\hp. hp == earthSalvationPathOfFaction(f.name), heardPaths), sorted) {
+      Some(f) => earthSalvationPathOfFaction(f.name),
+      None => PathUndecided
+    }
+

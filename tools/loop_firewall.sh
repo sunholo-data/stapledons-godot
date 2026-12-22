@@ -48,10 +48,11 @@
 #      makeCoreSource, coreSystems, physicalSystem, historyOnlySystem, prepareHistoryDrawPlan,
 #      eligibleHistoryUniforms, HistoryDrawPlan, FixedHistories, ChanceHistory or SurveyHistory;
 #      tests are exempt.
-#   R12 (R3-LOOP-WORLD-MINDS WM1, D-68, §10.1) society is truth: no client imports society by any path
-#      or names society-truth support/sigma/faction/bloc helpers or fields, and types.ail declares no
-#      View field named sigma, support, factionPower, factionUnrest, worldUnrest, worldSigma, bloc or
-#      blocs (crew unrest in CrewView.unrest and astrometric sigmaMas stay distinct).
+#   R12 (R3-LOOP-WORLD-MINDS WM1/WM5, D-68, §10.1) society and world_web are truth: no client imports
+#      society or world_web by any path or names society-truth support/sigma/faction/bloc/web helpers
+#      or fields, and types.ail declares no View field named sigma, support, factionPower, factionUnrest,
+#      worldUnrest, worldSigma, bloc or blocs (crew unrest in CrewView.unrest and astrometric sigmaMas
+#      stay distinct).
 #   R13 (R3-LOOP-LANDING-CONTACT M4, D-68, §3.3, §6, AC12) ActEvidence, struck events and gift gates
 #      are kernel-only: no client imports landing by any path or names ActEvidence, actEvidence, reachAt,
 #      StruckEvent, struckEvents, GiftGate, giftGates, or evidence* emitters; types.ail declares no
@@ -123,8 +124,8 @@ r11() {
   hits=$(code "$1" | grep -E "$re_r11") && { echo "$1: names worlds_model/lab_source truth builders (R11): $hits"; return 1; }
   return 0
 }
-re_soc_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?society[[:space:](]'
-re_soc_name='(^|[^[:alnum:]_])(societySupportAt|scalarAt|scalarBeamingAt|scalarAnsweringAt|societyBeamingAt|societyAnsweringAt|sendingAt|ScalarSupport|SupportEvent|supportSigma|sigmaPpm|factionPower|factionUnrest|worldUnrest|worldSigma|blocMember|blocMembers|worldAccount)([^[:alnum:]_]|$)|\.(sigma|support|factionPower|factionUnrest|worldUnrest|worldSigma|bloc|blocs)[^[:alnum:]_]|σ'
+re_soc_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?(society|world_web)[[:space:](]'
+re_soc_name='(^|[^[:alnum:]_])(societySupportAt|scalarAt|scalarBeamingAt|scalarAnsweringAt|societyBeamingAt|societyAnsweringAt|sendingAt|ScalarSupport|SupportEvent|supportSigma|sigmaPpm|factionPower|factionUnrest|worldUnrest|worldSigma|blocMember|blocMembers|worldAccount|WebState|WebEdge|WebNode|WebMessage|BubbleDecision|evaluateBubblePolicy|advanceWebTo|areMutualRivals|armsMultipliers)([^[:alnum:]_]|$)|\.(sigma|support|factionPower|factionUnrest|worldUnrest|worldSigma|bloc|blocs)[^[:alnum:]_]|σ'
 re_soc_type='(^|[^[:alnum:]_])(sigma|support|factionPower|factionUnrest|worldUnrest|worldSigma|bloc|blocs|SupportEvent|ScalarSupport)[[:space:]]*:|σ'
 r12() {
   hits=$(code "$1" | grep -E "$re_soc_import") && { echo "$1: imports the society truth module (R12): $hits"; return 1; }
@@ -281,6 +282,13 @@ control "view.ail naming queryStopTargets (R11)" client "$scratch/firewall-view-
 control "absolute society import" r12 "$(c soc-abs 'import stapledons/sim/loop/society (Society)')"
 control "relative ./society import" r12 "$(c soc-rel 'import ./society (scalarAt)')"
 control "bare society import" r12 "$(c soc-bare 'import society (Society)')"
+control "absolute world_web import" r12 "$(c web-abs 'import stapledons/sim/loop/world_web (WebState)')"
+control "relative ./world_web import" r12 "$(c web-rel 'import ./world_web (advanceWebTo)')"
+control "bare world_web import" r12 "$(c web-bare 'import world_web (WebEdge)')"
+{ cat sim/loop/view.ail; printf '%s\n' '  let bd = evaluateBubblePolicy(n, 0, 0, p, false, 0)'; } > "$scratch/firewall-view-bubble.ail"
+control "view.ail calling evaluateBubblePolicy" r12 "$scratch/firewall-view-bubble.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let w = areMutualRivals(ws, "a", "b")'; } > "$scratch/firewall-view-rivals.ail"
+control "view.ail calling areMutualRivals" r12 "$scratch/firewall-view-rivals.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let x = societySupportAt(s.soc, 10)'; } > "$scratch/firewall-view-soc-fn.ail"
 control "view.ail calling societySupportAt" r12 "$scratch/firewall-view-soc-fn.ail"
 { cat sim/loop/view.ail; printf '%s\n' '  let b = sendingAt(t_e)'; } > "$scratch/firewall-view-sendingat.ail"

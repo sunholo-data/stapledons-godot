@@ -1,0 +1,763 @@
+module stapledons/sim/loop/world_web
+
+-- R3-LOOP-WORLD-MINDS WM5 (design_docs/planned/r3/loop-world-minds.md §7, §9, §14 SD-12/SD-13;
+-- D-206, D-208 M7/M10/M14/M15): the interstellar web of world-to-world edges, accounts,
+-- alliances, nested blocs, rivals, arms races, gift multipliers, and bubble guard/spread rules.
+--
+-- THE FIREWALL (D-68). This module is a kernel TRUTH module alongside sim/loop/truth.ail and
+-- sim/loop/society.ail. No client (view.ail, screens, draw, tui, session, loop_play, knowledge,
+-- catalogue, hunt, counsel, agent harness) may import it or expose web edges, bloc membership,
+-- arms levels, or bubble guard dispositions in a View. tools/loop_firewall.sh (R12) enforces this.
+--
+-- Pure, total, strict-bytecode clean: integer-ppm arithmetic on the hot path, bit-identical on
+-- the strict VM and the interpreter.
+
+import stapledons/sim/loop/society (
+  MindBase, FactionSociety, Faction, ProbeStats,
+  neutralMindBase, kinshipPpm, clampPpm, clampSignedPpm, ppmScale,
+  daysOfYears, accountCooldownDays, emptyProbeStats,
+  maxSocieties, maxWorldEdges, maxWebEdges, maxHopLimit, maxWorldDeliveries,
+  settleCap, settleMacsBound, virtualCapPpm,
+  factionSupportAt, factionViewAt, rulingFactionIdx, attachVirtualSources,
+  oneFactionWorld, halfLifeDaysOf, seedWorldBase
+)
+import pkg/sunholo/social_dynamics/influence (coupled, settle, weighted, scale)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (length, map, foldl, filter, find, any, take, range, zip)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/math (sqrt, round, floatToInt, intToFloat)
+
+-- ------------------------------------------------------------------ WM5 constants (D-208 M7/M10/M14/M15)
+
+export pure func maxSocietiesPerRun() -> int = maxSocieties()    -- 48 (D-208 M7)
+export pure func maxEdgesPerWorld() -> int = maxWorldEdges()     -- 8 (D-208 M7)
+export pure func maxTotalWebEdges() -> int = maxWebEdges()       -- 480 (§4.3, §7.1)
+
+export pure func allianceTrustJoinPpm() -> int = 600000          -- 0.6 (D-208 M10)
+export pure func allianceKinJoinPpm() -> int = 600000            -- 0.6 (D-208 M10)
+export pure func allianceTrustLeavePpm() -> int = 400000         -- 0.4 hysteresis (D-208 M10)
+export pure func rivalFearPpm() -> int = 600000                  -- 0.6 (D-208 M10)
+export pure func rivalTrustMaxPpm() -> int = 300000              -- 0.3 (D-208 M10)
+export pure func accountMoveThresholdPpm() -> int = 100000       -- 0.1 (§7.1)
+
+export pure func maxArmsLevel() -> int = 3                       -- §7.4
+export pure func armsEcocideStepPpm() -> int = 500000            -- +0.5 per level (§7.4)
+export pure func armsCollapseStepPpm() -> int = 250000           -- +0.25 per level (§7.4)
+export pure func armsProbeMultPpm() -> int = 2000000             -- 2.0x probe launch when armed (§7.4)
+
+export pure func guardFearThresholdPpm() -> int = 500000         -- 0.5 (§9)
+export pure func spreadOpennessThresholdPpm() -> int = 600000    -- 0.6 (§9)
+export pure func spreadCuriosityThresholdPpm() -> int = 600000   -- 0.6 (§9)
+
+-- ------------------------------------------------------------------ small helpers
+
+pure func absI(x: int) -> int = if x < 0 then 0 - x else x
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+
+pure func vecDist(a: Vec3, b: Vec3) -> float =
+  let dx = a.x - b.x in
+  let dy = a.y - b.y in
+  let dz = a.z - b.z in
+  sqrt(dx * dx + dy * dy + dz * dz)
+
+pure func powerWeightedBase(fs: FactionSociety) -> MindBase =
+  let ps = map(\f. f.power, fs.factions) in
+  {
+    boldness: weighted(ps, map(\f. f.traits.boldness, fs.factions)),
+    horizon: weighted(ps, map(\f. f.traits.horizon, fs.factions)),
+    curiosity: weighted(ps, map(\f. f.traits.curiosity, fs.factions)),
+    strangerTrust: weighted(ps, map(\f. f.traits.strangerTrust, fs.factions)),
+    cohesion: weighted(ps, map(\f. f.traits.cohesion, fs.factions))
+  }
+
+pure func lerpPpm(a: int, b: int, tPpm: int) -> int =
+  let t = clampPpm(tPpm) in
+  clampPpm(a + ((b - a) * t) / scale())
+
+-- Narrow revealed temperament error toward sender's true MindBase by translation confidence (§7.1).
+export pure func revealBase(prior: MindBase, actual: MindBase, translationConfPpm: int) -> MindBase = {
+  boldness: lerpPpm(prior.boldness, actual.boldness, translationConfPpm),
+  horizon: lerpPpm(prior.horizon, actual.horizon, translationConfPpm),
+  curiosity: lerpPpm(prior.curiosity, actual.curiosity, translationConfPpm),
+  strangerTrust: lerpPpm(prior.strangerTrust, actual.strangerTrust, translationConfPpm),
+  cohesion: lerpPpm(prior.cohesion, actual.cohesion, translationConfPpm)
+}
+
+-- ------------------------------------------------------------------ core web types (§7.1-§7.2)
+
+export type EdgeKind =
+    EdgeNeutral
+  | EdgeAllianceOffered
+  | EdgeAllied
+  | EdgeRival
+  deriving (Eq)
+
+export type ThirdWorldStance = {
+  worldId: string,
+  trustPpm: int,
+  fearPpm: int
+} deriving (Eq)
+
+export type AccountPayload = {
+  sender: string,
+  daySent: int,
+  shipTrustPpm: int,
+  shipFearPpm: int,
+  revealedBase: MindBase,
+  witnessedStrikeTarget: Option[string],
+  witnessedGift: bool,
+  thirdWorldStances: [ThirdWorldStance]
+} deriving (Eq)
+
+-- Directed world-to-world edge (exists ONLY after a delivery reaches fromWorld).
+export type WebEdge = {
+  fromWorld: string,
+  toWorld: string,
+  distLy: float,
+  trustPpm: int,
+  fearPpm: int,
+  kinshipPpm: int,
+  reputationPpm: int,
+  revealedBase: MindBase,
+  kind: EdgeKind,
+  lastAccountSentDay: int,
+  lastAccountRecvDay: int,
+  reportedShipTrustPpm: int,
+  reportedShipFearPpm: int
+} deriving (Eq)
+
+export type WebNode = {
+  worldId: string,
+  pos: Vec3,
+  society: FactionSociety,
+  armsLevel: int,
+  guardsBubble: bool,
+  hasBubbleDesign: bool,
+  lastReportedShipTrustPpm: int,
+  lastReportedShipFearPpm: int
+} deriving (Eq)
+
+export type Bloc = {
+  id: string,
+  members: [string],
+  diameterLy: float,
+  councilRoundDays: int,
+  stanceShipTrustPpm: int,
+  stanceShipFearPpm: int,
+  settledRounds: int
+} deriving (Eq)
+
+-- ------------------------------------------------------------------ bubble policy rows (D-208 M15, §9)
+
+export type ForgeRule =
+    ForgeNone
+  | ForgeStellarHole
+  | ForgeAnyMass
+  deriving (Eq)
+
+export type DriveSource =
+    DriveSpireOnly
+  | DriveFusionPhoton
+  deriving (Eq)
+
+export type BubblePolicyRow = {
+  forgeRule: ForgeRule,
+  driveSource: DriveSource
+} deriving (Eq)
+
+export type BubbleDisposition =
+    BubbleNoDesign
+  | BubbleCannotForge
+  | BubbleGuardInBloc
+  | BubbleSpreadToAllies
+  | BubbleLeakedByFaction
+  deriving (Eq)
+
+export type BubbleDecision = {
+  disposition: BubbleDisposition,
+  canStrike: bool,
+  sharesWithBloc: bool,
+  sharesOutsideBloc: bool,
+  driveSource: DriveSource
+} deriving (Eq)
+
+export pure func defaultBubblePolicy() -> BubblePolicyRow =
+  { forgeRule: ForgeStellarHole, driveSource: DriveFusionPhoton }
+
+-- ------------------------------------------------------------------ message queue (§7.6, C1-C3)
+
+export type WebMsgKind =
+    MsgAccount(AccountPayload)
+  | MsgAllianceOffer
+  | MsgAllianceAccept
+  | MsgBlocLeave
+  | MsgBubbleDesign(BubblePolicyRow)
+  deriving (Eq)
+
+export type WebMessage = {
+  id: string,
+  sender: string,
+  receiver: string,
+  sentDay: int,
+  arriveDay: int,
+  hop: int,
+  kind: WebMsgKind
+} deriving (Eq)
+
+export type AccountSent = {
+  fromWorld: string,
+  toWorld: string,
+  lastSentDay: int
+} deriving (Eq)
+
+export type WebState = {
+  nodes: [WebNode],
+  edges: [WebEdge],
+  blocs: [Bloc],
+  pending: [WebMessage],
+  accountSent: [AccountSent],
+  stats: ProbeStats
+} deriving (Eq)
+
+export pure func emptyWebState() -> WebState =
+  { nodes: [], edges: [], blocs: [], pending: [], accountSent: [], stats: emptyProbeStats() }
+
+-- ------------------------------------------------------------------ node lookup & 48-society cap (D-208 M7)
+
+export pure func findWebNode(ws: WebState, worldId: string) -> Option[WebNode] =
+  find(\n. n.worldId == worldId, ws.nodes)
+
+pure func replaceWebNode(ws: WebState, updated: WebNode) -> WebState =
+  let nextNodes = map(\n. if n.worldId == updated.worldId then updated else n, ws.nodes) in
+  { ws | nodes: nextNodes }
+
+-- Register a world society in the web, enforcing the 48-society cap (D-208 M7).
+-- Past 48 societies, a newly added technological world is downgraded to a 1-faction fallback.
+export pure func addWebNode(ws: WebState, seed: int, pos: Vec3, soc: FactionSociety, day: int) -> WebState =
+  match findWebNode(ws, soc.worldId) {
+    Some(_) => ws,
+    None =>
+      let curCount = length(ws.nodes) in
+      let overCap = curCount >= maxSocietiesPerRun() in
+      let finalSoc =
+        if overCap && not soc.isOneFactionFallback && not soc.isEarth then
+          let b = seedWorldBase(seed, soc.worldId) in
+          oneFactionWorld(seed, soc.worldId, factionSupportAt(soc, day), day, halfLifeDaysOf(b.horizon))
+        else
+          soc
+      in
+      let st = ws.stats in
+      let node = {
+        worldId: finalSoc.worldId,
+        pos: pos,
+        society: finalSoc,
+        armsLevel: 0,
+        guardsBubble: false,
+        hasBubbleDesign: false,
+        lastReportedShipTrustPpm: factionSupportAt(finalSoc, day),
+        lastReportedShipFearPpm: (factionViewAt(finalSoc, day)).fear
+      } in
+      { ws |
+        nodes: ws.nodes ++ [node],
+        stats: { st |
+          societies: curCount + 1,
+          fallbackCount: st.fallbackCount + (if finalSoc.isOneFactionFallback then 1 else 0)
+        }
+      }
+  }
+
+-- ------------------------------------------------------------------ edge helpers & 8-edge/world cap (D-208 M7)
+
+export pure func findWebEdge(ws: WebState, fromWorld: string, toWorld: string) -> Option[WebEdge] =
+  find(\e. e.fromWorld == fromWorld && e.toWorld == toWorld, ws.edges)
+
+export pure func edgesFrom(ws: WebState, fromWorld: string) -> [WebEdge] =
+  filter(\e. e.fromWorld == fromWorld, ws.edges)
+
+pure func edgeImportance(e: WebEdge) -> int =
+  absI(e.trustPpm) + absI(e.fearPpm)
+
+pure func edgeBefore(a: WebEdge, b: WebEdge) -> bool =
+  -- Earth ("sol") is always kept (§7.1).
+  let aPin = a.toWorld == "sol" in
+  let bPin = b.toWorld == "sol" in
+  if aPin && not bPin then true
+  else if bPin && not aPin then false
+  else
+    let ia = edgeImportance(a) in
+    let ib = edgeImportance(b) in
+    ia > ib || (ia == ib && a.toWorld < b.toWorld)
+
+pure func insertEdgeOrdered(e: WebEdge, xs: [WebEdge]) -> [WebEdge] = match xs {
+  [] => [e],
+  h :: t => if edgeBefore(e, h) then e :: xs else h :: insertEdgeOrdered(e, t)
+}
+
+pure func sortWebEdges(xs: [WebEdge]) -> [WebEdge] = match xs {
+  [] => [],
+  h :: t => insertEdgeOrdered(h, sortWebEdges(t))
+}
+
+-- Insert/update edge `e` keeping at most maxEdgesPerWorld() = 8 outgoing edges per fromWorld.
+export pure func upsertWebEdge(ws: WebState, e: WebEdge) -> WebState =
+  let otherOrigins = filter(\x. x.fromWorld != e.fromWorld, ws.edges) in
+  let sameOriginNoTarget = filter(\x. x.fromWorld == e.fromWorld && x.toWorld != e.toWorld, ws.edges) in
+  let kept = take(maxEdgesPerWorld(), sortWebEdges(e :: sameOriginNoTarget)) in
+  let nextEdges = otherOrigins ++ kept in
+  let st = ws.stats in
+  { ws | edges: nextEdges, stats: { st | webEdges: length(nextEdges) } }
+
+-- ------------------------------------------------------------------ rivalry, alliance & hysteresis predicates (§7.2, D-208 M10)
+
+export pure func isHostileEdge(e: WebEdge) -> bool =
+  e.fearPpm >= rivalFearPpm() && e.trustPpm <= rivalTrustMaxPpm()
+
+export pure func canOfferAlliance(e: WebEdge) -> bool =
+  e.trustPpm >= allianceTrustJoinPpm() && e.kinshipPpm >= allianceKinJoinPpm()
+
+export pure func canAcceptAlliance(e: WebEdge) -> bool =
+  e.trustPpm >= allianceTrustJoinPpm()
+
+-- Hysteresis: join >= 0.6, leave < 0.4.
+export pure func shouldLeaveBloc(meanMemberTrustPpm: int) -> bool =
+  meanMemberTrustPpm < allianceTrustLeavePpm()
+
+export pure func areMutualRivals(ws: WebState, a: string, b: string) -> bool =
+  match (findWebEdge(ws, a, b), findWebEdge(ws, b, a)) {
+    (Some(eab), Some(eba)) => isHostileEdge(eab) && isHostileEdge(eba),
+    _ => false
+  }
+
+export pure func areMutuallyAllied(ws: WebState, a: string, b: string) -> bool =
+  match (findWebEdge(ws, a, b), findWebEdge(ws, b, a)) {
+    (Some(eab), Some(eba)) => eab.kind == EdgeAllied && eba.kind == EdgeAllied,
+    _ => false
+  }
+
+-- Classify edge kind honoring alliance hysteresis (stay Allied while trust >= 0.4).
+pure func updateEdgeKind(prev: EdgeKind, trustPpm: int, fearPpm: int, kinshipPpm: int) -> EdgeKind =
+  if fearPpm >= rivalFearPpm() && trustPpm <= rivalTrustMaxPpm() then EdgeRival
+  else if prev == EdgeAllied then
+    if trustPpm < allianceTrustLeavePpm() then EdgeNeutral else EdgeAllied
+  else prev
+
+-- Check whether `senderId` should emit an account to `edge` at `nowDay` (§7.1, C2).
+export pure func shouldSendAccount(node: WebNode, edge: WebEdge, nowDay: int) -> bool =
+  let v = factionViewAt(node.society, nowDay) in
+  let movedTrust = absI(v.sigma - node.lastReportedShipTrustPpm) >= accountMoveThresholdPpm() in
+  let movedFear = absI(v.fear - node.lastReportedShipFearPpm) >= accountMoveThresholdPpm() in
+  let cooldownOk = edge.lastAccountSentDay < 0 || (nowDay - edge.lastAccountSentDay) >= accountCooldownDays(edge.distLy) in
+  (movedTrust || movedFear) && cooldownOk
+
+-- ------------------------------------------------------------------ blocs & council delay (SD-12, SD-13, D-208 M10)
+
+export pure func councilRoundYears(diameterLy: float) -> float = 2.0 * diameterLy
+
+export pure func councilRoundDaysOf(diameterLy: float) -> int =
+  daysOfYears(councilRoundYears(diameterLy))
+
+-- SD-13: rho = 0.5, 0.5^7 = 0.0078 <= 1% -> 7 council rounds (14 * diameter).
+export pure func councilSettledRounds() -> int = 7
+
+export pure func councilSettledYears(diameterLy: float) -> float =
+  intToFloat(councilSettledRounds()) * councilRoundYears(diameterLy)
+
+-- A bloc acts as one only after one full council round of 2 * diameter has elapsed.
+export pure func blocCanActAsOne(b: Bloc, requestSentDay: int, nowDay: int) -> bool =
+  (nowDay - requestSentDay) >= b.councilRoundDays
+
+-- Nested world-level FJ settle for a bloc (SD-12).
+export pure func settleBlocStance(worldWeights: [[int]], worldAnchors: [int]) -> [int] =
+  let net = coupled(worldWeights) in
+  (settle(net, worldAnchors, worldAnchors, settleCap())).x
+
+pure func pairwiseDiameter(ws: WebState, members: [string]) -> float =
+  foldl(\best a.
+    foldl(\b2 b.
+      if a == b then b2
+      else match (findWebNode(ws, a), findWebNode(ws, b)) {
+        (Some(na), Some(nb)) =>
+          let d = vecDist(na.pos, nb.pos) in
+          if d > b2 then d else b2,
+        _ => b2
+      }
+    , best, members)
+  , 0.0, members)
+
+pure func alliedNeighbors(ws: WebState, id: string) -> [string] =
+  foldl(\acc e.
+    if e.fromWorld == id && e.kind == EdgeAllied && areMutuallyAllied(ws, id, e.toWorld) then
+      acc ++ [e.toWorld]
+    else acc
+  , [], ws.edges)
+
+pure func bfsComponent(ws: WebState, queue: [string], visited: [string]) -> [string] = match queue {
+  [] => visited,
+  cur :: rest =>
+    if any(\v. v == cur, visited) then bfsComponent(ws, rest, visited)
+    else
+      let nextVisited = visited ++ [cur] in
+      let nbrs = filter(\nb. not any(\v. v == nb, nextVisited), alliedNeighbors(ws, cur)) in
+      bfsComponent(ws, rest ++ nbrs, nextVisited)
+}
+
+pure func insertStringSorted(s: string, xs: [string]) -> [string] = match xs {
+  [] => [s],
+  h :: t => if s < h then s :: xs else if s == h then xs else h :: insertStringSorted(s, t)
+}
+
+pure func sortStrings(xs: [string]) -> [string] = match xs {
+  [] => [],
+  h :: t => insertStringSorted(h, sortStrings(t))
+}
+
+pure func computeBlocsAcc(ws: WebState, remaining: [string], acc: [Bloc], day: int) -> [Bloc] = match remaining {
+  [] => acc,
+  id :: rest =>
+    let comp = sortStrings(bfsComponent(ws, [id], [])) in
+    let nextRem = filter(\r. not any(\c. c == r, comp), rest) in
+    if length(comp) < 2 then computeBlocsAcc(ws, nextRem, acc, day)
+    else
+      let diam = pairwiseDiameter(ws, comp) in
+      let roundDays = councilRoundDaysOf(diam) in
+      let trustVals = foldl(\xs m. match findWebNode(ws, m) {
+        Some(n) => xs ++ [factionSupportAt(n.society, day)],
+        None => xs
+      }, [], comp) in
+      let fearVals = foldl(\xs m. match findWebNode(ws, m) {
+        Some(n) => xs ++ [(factionViewAt(n.society, day)).fear],
+        None => xs
+      }, [], comp) in
+      let n = length(trustVals) in
+      let meanTrust = if n == 0 then 0 else foldl(\a x. a + x, 0, trustVals) / n in
+      let meanFear = if n == 0 then 0 else foldl(\a x. a + x, 0, fearVals) / n in
+      let blocId = match comp { h :: _ => "bloc:${h}", [] => "bloc:empty" } in
+      let b = {
+        id: blocId,
+        members: comp,
+        diameterLy: diam,
+        councilRoundDays: roundDays,
+        stanceShipTrustPpm: meanTrust,
+        stanceShipFearPpm: meanFear,
+        settledRounds: councilSettledRounds()
+      } in
+      computeBlocsAcc(ws, nextRem, acc ++ [b], day)
+}
+
+export pure func computeBlocs(ws: WebState, day: int) -> [Bloc] =
+  let ids = map(\n. n.worldId, ws.nodes) in
+  computeBlocsAcc(ws, ids, [], day)
+
+export pure func refreshBlocs(ws: WebState, day: int) -> WebState =
+  { ws | blocs: computeBlocs(ws, day) }
+
+-- Mean trust of `worldId` toward all other members of its bloc (used for leave hysteresis < 0.4).
+export pure func blocMemberMeanTrust(ws: WebState, worldId: string, b: Bloc) -> int =
+  let others = filter(\m. m != worldId, b.members) in
+  let trusts = foldl(\xs m. match findWebEdge(ws, worldId, m) {
+    Some(e) => xs ++ [e.trustPpm],
+    None => xs
+  }, [], others) in
+  let n = length(trusts) in
+  if n == 0 then 0 else foldl(\a x. a + x, 0, trusts) / n
+
+-- ------------------------------------------------------------------ arms races & gift multipliers (D-208 M14, §7.3-§7.4)
+
+export type ArmsRateMultipliers = {
+  ecocideMultPpm: int,
+  collapseMultPpm: int,
+  probeLaunchMultPpm: int
+} deriving (Eq)
+
+-- Arms-race ending-rate multipliers (pureOption = true returns 1.0x plain baseline per D-208 M14).
+export pure func armsMultipliers(armsLevel: int, pureOption: bool) -> ArmsRateMultipliers =
+  if pureOption then
+    { ecocideMultPpm: scale(), collapseMultPpm: scale(), probeLaunchMultPpm: scale() }
+  else
+    let lvl = maxI(0, minI(maxArmsLevel(), armsLevel)) in
+    {
+      ecocideMultPpm: scale() + lvl * armsEcocideStepPpm(),
+      collapseMultPpm: scale() + lvl * armsCollapseStepPpm(),
+      probeLaunchMultPpm: if lvl > 0 then armsProbeMultPpm() else scale()
+    }
+
+export type GiftKind =
+    GiftDrive
+  | GiftMap
+  | GiftEnergy
+  | GiftMedicine
+  | GiftPhilosophy
+  deriving (Eq)
+
+export type GiftRateMultipliers = {
+  ecocideMultPpm: int,
+  collapseMultPpm: int,
+  techBoostMultPpm: int
+} deriving (Eq)
+
+-- Plain galactic-web gift multipliers (pureOption = true per D-208 M14).
+pure func plainGiftMultipliers(gift: GiftKind) -> GiftRateMultipliers = match gift {
+  GiftDrive      => { ecocideMultPpm: 1500000, collapseMultPpm: 1200000, techBoostMultPpm: 1500000 },
+  GiftMap        => { ecocideMultPpm: 1250000, collapseMultPpm: 1100000, techBoostMultPpm: 1250000 },
+  GiftEnergy     => { ecocideMultPpm: 1300000, collapseMultPpm: 1150000, techBoostMultPpm: 1400000 },
+  GiftMedicine   => { ecocideMultPpm: 900000,  collapseMultPpm: 800000,  techBoostMultPpm: 1100000 },
+  GiftPhilosophy => { ecocideMultPpm: 1000000, collapseMultPpm: 950000,  techBoostMultPpm: 1200000 }
+}
+
+-- Gift multipliers routed through the ruling faction's temperament (D-208 M14, §7.3).
+-- With pureOption = false, an expansionist (high curiosity) ruling faction pushes ecocide harder
+-- on drives/maps/energy than a reticent one. With pureOption = true, returns plain multipliers.
+export pure func giftMultipliers(gift: GiftKind, rulingTraits: MindBase, pureOption: bool) -> GiftRateMultipliers =
+  let plain = plainGiftMultipliers(gift) in
+  if pureOption then plain
+  else
+    let curMul = 500000 + rulingTraits.curiosity in           -- 0.5x..1.5x
+    let boldMul = 750000 + rulingTraits.boldness / 2 in       -- 0.75x..1.25x
+    match gift {
+      GiftDrive => {
+        ecocideMultPpm: scale() + ((plain.ecocideMultPpm - scale()) * curMul) / scale(),
+        collapseMultPpm: scale() + ((plain.collapseMultPpm - scale()) * boldMul) / scale(),
+        techBoostMultPpm: scale() + ((plain.techBoostMultPpm - scale()) * curMul) / scale()
+      },
+      GiftMap => {
+        ecocideMultPpm: scale() + ((plain.ecocideMultPpm - scale()) * curMul) / scale(),
+        collapseMultPpm: plain.collapseMultPpm,
+        techBoostMultPpm: scale() + ((plain.techBoostMultPpm - scale()) * curMul) / scale()
+      },
+      GiftEnergy => {
+        ecocideMultPpm: scale() + ((plain.ecocideMultPpm - scale()) * curMul) / scale(),
+        collapseMultPpm: plain.collapseMultPpm,
+        techBoostMultPpm: plain.techBoostMultPpm
+      },
+      GiftMedicine => plain,
+      GiftPhilosophy => {
+        ecocideMultPpm: plain.ecocideMultPpm,
+        collapseMultPpm: plain.collapseMultPpm,
+        techBoostMultPpm: scale() + ((plain.techBoostMultPpm - scale()) * (500000 + rulingTraits.strangerTrust)) / scale()
+      }
+    }
+
+export pure func hasAnyMutualRival(ws: WebState, worldId: string) -> bool =
+  any(\n. n.worldId != worldId && areMutualRivals(ws, worldId, n.worldId), ws.nodes)
+
+-- Step arms level for `worldId` if it has a mutual rival (§7.4): +1 up to cap 3, forces guard.
+export pure func stepArmsRace(ws: WebState, worldId: string) -> WebState =
+  match findWebNode(ws, worldId) {
+    None => ws,
+    Some(node) =>
+      if not hasAnyMutualRival(ws, worldId) then ws
+      else
+        let nextLvl = minI(maxArmsLevel(), node.armsLevel + 1) in
+        replaceWebNode(ws, { node | armsLevel: nextLvl, guardsBubble: true })
+  }
+
+-- ------------------------------------------------------------------ bubble guard / spread data rows (§9, D-208 M15)
+
+export pure func evaluateBubblePolicy(node: WebNode, shipFearPpm: int, maxOtherFearPpm: int, policy: BubblePolicyRow, leakedByFaction: bool, day: int) -> BubbleDecision =
+  if not node.hasBubbleDesign then
+    { disposition: BubbleNoDesign, canStrike: false, sharesWithBloc: false, sharesOutsideBloc: false, driveSource: policy.driveSource }
+  else if policy.forgeRule == ForgeNone then
+    { disposition: BubbleCannotForge, canStrike: false, sharesWithBloc: false, sharesOutsideBloc: false, driveSource: policy.driveSource }
+  else if leakedByFaction then
+    { disposition: BubbleLeakedByFaction, canStrike: true, sharesWithBloc: true, sharesOutsideBloc: true, driveSource: policy.driveSource }
+  else
+    let fearGuard = shipFearPpm >= guardFearThresholdPpm() || maxOtherFearPpm >= guardFearThresholdPpm() in
+    if fearGuard || node.armsLevel > 0 || node.guardsBubble then
+      { disposition: BubbleGuardInBloc, canStrike: true, sharesWithBloc: true, sharesOutsideBloc: false, driveSource: policy.driveSource }
+    else
+      let v = factionViewAt(node.society, day) in
+      let b = powerWeightedBase(node.society) in
+      if b.curiosity >= spreadCuriosityThresholdPpm() && v.openness >= spreadOpennessThresholdPpm() then
+        { disposition: BubbleSpreadToAllies, canStrike: true, sharesWithBloc: true, sharesOutsideBloc: true, driveSource: policy.driveSource }
+      else
+        { disposition: BubbleGuardInBloc, canStrike: true, sharesWithBloc: true, sharesOutsideBloc: false, driveSource: policy.driveSource }
+
+-- ------------------------------------------------------------------ message queue & delivery execution (§7.6, C1-C3)
+
+pure func msgBefore(a: WebMessage, b: WebMessage) -> bool =
+  a.arriveDay < b.arriveDay || (a.arriveDay == b.arriveDay && a.id < b.id)
+
+pure func insertMsgSorted(m: WebMessage, xs: [WebMessage]) -> [WebMessage] = match xs {
+  [] => [m],
+  h :: t => if msgBefore(m, h) then m :: xs else h :: insertMsgSorted(m, t)
+}
+
+pure func lastAccountSentFor(ws: WebState, senderId: string, receiverId: string) -> int =
+  let fromLog = match find(\s. s.fromWorld == senderId && s.toWorld == receiverId, ws.accountSent) {
+    Some(s) => s.lastSentDay,
+    None => 0 - 1
+  } in
+  let fromEdge = match findWebEdge(ws, senderId, receiverId) {
+    Some(e) => e.lastAccountSentDay,
+    None => 0 - 1
+  } in
+  maxI(fromLog, fromEdge)
+
+pure func recordAccountSent(ws: WebState, senderId: string, receiverId: string, sentDay: int) -> WebState =
+  let others = filter(\s. not (s.fromWorld == senderId && s.toWorld == receiverId), ws.accountSent) in
+  let entry = { fromWorld: senderId, toWorld: receiverId, lastSentDay: sentDay } in
+  let wsLog = { ws | accountSent: entry :: others } in
+  match findWebEdge(wsLog, senderId, receiverId) {
+    Some(e) => upsertWebEdge(wsLog, { e | lastAccountSentDay: sentDay }),
+    None => wsLog
+  }
+
+-- Enqueue a world-originated message honoring C1 (hop <= 3), C2 (cooldown), C3 (512 deliveries).
+export pure func enqueueWebMessage(ws: WebState, msg: WebMessage) -> (WebState, bool) =
+  let st = ws.stats in
+  if msg.hop > maxHopLimit() then
+    ({ ws | stats: { st | droppedByHop: st.droppedByHop + 1 } }, false)
+  else if st.worldDeliveries >= maxWorldDeliveries() then
+    ({ ws | stats: { st | droppedByDeliveryCap: st.droppedByDeliveryCap + 1 } }, false)
+  else
+    let distLy = match (findWebNode(ws, msg.sender), findWebNode(ws, msg.receiver)) {
+      (Some(ns), Some(nr)) => vecDist(ns.pos, nr.pos),
+      _ => 0.0
+    } in
+    let cooldownBlocked = match msg.kind {
+      MsgAccount(_) =>
+        let lastSent = lastAccountSentFor(ws, msg.sender, msg.receiver) in
+        lastSent >= 0 && (msg.sentDay - lastSent) < accountCooldownDays(distLy),
+      _ => false
+    } in
+    if cooldownBlocked then
+      ({ ws | stats: { st | droppedByCooldown: st.droppedByCooldown + 1 } }, false)
+    else
+      let wsEdge = match msg.kind {
+        MsgAccount(_) => recordAccountSent(ws, msg.sender, msg.receiver, msg.sentDay),
+        _ => ws
+      } in
+      let macs = settleMacsBound(5, 10, 19) in
+      let st2 = wsEdge.stats in
+      ({ wsEdge |
+        pending: insertMsgSorted(msg, wsEdge.pending),
+        stats: { st2 |
+          worldDeliveries: st2.worldDeliveries + 1,
+          maxHopSeen: maxI(st2.maxHopSeen, msg.hop),
+          settlingCommits: st2.settlingCommits + 1,
+          maxSettleMacsSeen: maxI(st2.maxSettleMacsSeen, macs),
+          totalMacs: st2.totalMacs + macs
+        }
+      }, true)
+
+-- Apply an account delivery to receiver, creating the directed edge if absent (§7.1).
+export pure func deliverAccount(ws: WebState, receiverId: string, acct: AccountPayload, arriveDay: int, translationConfPpm: int) -> WebState =
+  match (findWebNode(ws, receiverId), findWebNode(ws, acct.sender)) {
+    (Some(recNode), Some(sender)) =>
+      let distLy = vecDist(recNode.pos, sender.pos) in
+      let prior = findWebEdge(ws, receiverId, acct.sender) in
+      let priorBase = match prior { Some(e) => e.revealedBase, None => neutralMindBase() } in
+      let revealed = revealBase(priorBase, acct.revealedBase, translationConfPpm) in
+      let recvBase = powerWeightedBase(recNode.society) in
+      let kin = kinshipPpm(recvBase, revealed) in
+      let prevTrust = match prior { Some(e) => e.trustPpm, None => 500000 } in
+      let prevFear = match prior { Some(e) => e.fearPpm, None => 0 } in
+      let prevKind = match prior { Some(e) => e.kind, None => EdgeNeutral } in
+      let prevSent = match prior { Some(e) => e.lastAccountSentDay, None => 0 - 1 } in
+      -- Mutual kinship nudges trust gently; witnessed strike raises fear of striker.
+      let trustDelta = (kin - 500000) / 5 in
+      let nextTrust = clampPpm(prevTrust + trustDelta) in
+      let strikeFear = match acct.witnessedStrikeTarget { Some(_) => 200000, None => 0 } in
+      let nextFear = clampPpm(prevFear + strikeFear) in
+      let nextKind = updateEdgeKind(prevKind, nextTrust, nextFear, kin) in
+      let nextEdge = {
+        fromWorld: receiverId,
+        toWorld: acct.sender,
+        distLy: distLy,
+        trustPpm: nextTrust,
+        fearPpm: nextFear,
+        kinshipPpm: kin,
+        reputationPpm: clampSignedPpm(nextTrust - nextFear),
+        revealedBase: revealed,
+        kind: nextKind,
+        lastAccountSentDay: prevSent,
+        lastAccountRecvDay: arriveDay,
+        reportedShipTrustPpm: acct.shipTrustPpm,
+        reportedShipFearPpm: acct.shipFearPpm
+      } in
+      let ws1 = upsertWebEdge(ws, nextEdge) in
+      -- Attach sender's account as a stubborn virtual agent on receiver (within 30% cap!).
+      let nFac = length(recNode.society.factions) in
+      let selfWs = recNode.society.net.w in
+      let weights = map(\pr. match pr {
+        (row, f) =>
+          let rowAt = nthRowDiag(row, 0, f) in
+          let budget = maxI(0, scale() - rowAt) in
+          let capW = (virtualCapPpm() * budget) / scale() in
+          let share = (capW * nextTrust) / scale() in
+          [share]
+      }, zip(selfWs, range(0, nFac))) in
+      let nextSoc = match attachVirtualSources(recNode.society, [acct.shipTrustPpm], [acct.shipFearPpm], [500000], weights) {
+        Ok(s) => s,
+        Err(_) => recNode.society
+      } in
+      let ws2 = replaceWebNode(ws1, { recNode | society: nextSoc }) in
+      let ws3 = if isHostileEdge(nextEdge) then stepArmsRace(ws2, receiverId) else ws2 in
+      refreshBlocs(ws3, arriveDay),
+    _ => ws
+  }
+
+pure func nthRowDiag(row: [int], cur: int, target: int) -> int = match row {
+  [] => scale(),
+  h :: t => if cur == target then h else nthRowDiag(t, cur + 1, target)
+}
+
+pure func processOneMessage(ws: WebState, msg: WebMessage) -> WebState =
+  match msg.kind {
+    MsgAccount(acct) => deliverAccount(ws, msg.receiver, acct, msg.arriveDay, 750000),
+    MsgAllianceOffer =>
+      match findWebEdge(ws, msg.receiver, msg.sender) {
+        Some(e) =>
+          if canAcceptAlliance(e) then
+            let ws1 = upsertWebEdge(ws, { e | kind: EdgeAllied }) in
+            let distLy = e.distLy in
+            let acceptMsg = {
+              id: "${msg.id}:accept",
+              sender: msg.receiver,
+              receiver: msg.sender,
+              sentDay: msg.arriveDay,
+              arriveDay: msg.arriveDay + daysOfYears(distLy),
+              hop: msg.hop + 1,
+              kind: MsgAllianceAccept
+            } in
+            let (ws2, _) = enqueueWebMessage(ws1, acceptMsg) in
+            refreshBlocs(ws2, msg.arriveDay)
+          else ws,
+        None => ws
+      },
+    MsgAllianceAccept =>
+      match findWebEdge(ws, msg.receiver, msg.sender) {
+        Some(e) =>
+          let ws1 = upsertWebEdge(ws, { e | kind: EdgeAllied }) in
+          refreshBlocs(ws1, msg.arriveDay),
+        None => ws
+      },
+    MsgBlocLeave =>
+      match findWebEdge(ws, msg.receiver, msg.sender) {
+        Some(e) =>
+          let ws1 = upsertWebEdge(ws, { e | kind: EdgeNeutral }) in
+          refreshBlocs(ws1, msg.arriveDay),
+        None => ws
+      },
+    MsgBubbleDesign(_) =>
+      match findWebNode(ws, msg.receiver) {
+        Some(n) => replaceWebNode(ws, { n | hasBubbleDesign: true }),
+        None => ws
+      }
+  }
+
+pure func advanceLoop(ws: WebState, toDay: int) -> WebState = match ws.pending {
+  [] => ws,
+  msg :: rest =>
+    if msg.arriveDay > toDay then ws
+    else
+      let wsPopped = { ws | pending: rest } in
+      let wsNext = processOneMessage(wsPopped, msg) in
+      advanceLoop(wsNext, toDay)
+}
+
+-- Advance the web event queue deterministically up to `toDay`.
+export pure func advanceWebTo(ws: WebState, toDay: int) -> WebState =
+  refreshBlocs(advanceLoop(ws, toDay), toDay)
