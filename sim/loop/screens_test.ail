@@ -7,10 +7,10 @@ module stapledons/sim/loop/screens_test
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (kernelVersion, shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView)
-import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
+import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
   chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor, chartLensesIn)
-import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
+import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
@@ -244,7 +244,7 @@ export pure func holeSweepView() -> View = {
       surveyAct("G3", "Deep survey through the hole: 1,000 ly at 0.010 c", 41.01, 41.01, 26796.0, presetReasons())] }
 }
 
--- deepSurveyCard (D-196): G opens the survey's card on the Plans panel and steps nothing (at the
+-- deepSurveyCard (D-196): G opens the survey's card on Orbit (D-234; it was the Plans panel) and steps nothing (at the
 -- hole on G2, the default); 1 to 3 switch preset there; y or Enter takes it, x or Esc backs out.
 -- The bar shows one [G]; the card shows every reason and, at the hole, the preset keys; nothing
 -- clipped from 48 to 160 columns. A world the sweep found is tagged on the Chart.
@@ -252,7 +252,7 @@ pure func checkDeepSurveyCard() -> bool = allOf(flatMap(\vk. {
   let (v, k) = vk
   let o1 = keys(ui(Bridge), v, ["G"])
   let a = match find(\x. x.key == k, v.actions) { Some(x) => x, None => surveyAct("", "", 0.0, 0.0, 0.0, []) }
-  [a.key == k, o1.act == None, o1.ui.lens == k, o1.ui.screen == Plans,
+  [a.key == k, o1.act == None, o1.ui.lens == k, o1.ui.screen == Orbit,
    (keys(ui(Bridge), v, ["G", "y"])).act == Some(k), (onKey(o1.ui, v, Input(Accept))).act == Some(k),
    (keys(ui(Bridge), v, ["G", "x"])).act == None, (keys(ui(Bridge), v, ["G", "x"])).ui.lens == "",
    length(filter(\it. it.key == "G", nowItems(v, 0))) == 1, not any(\it. startsWith(it.key, "G") && it.key != "G", nowItems(v, 0))] ++
@@ -327,7 +327,7 @@ pure func frameOf(p: Profile, s: ScreenId, v: View, sel: int, w: int, h: int) ->
 
 -- oneKeyEach: from every screen, each screen's key reaches it in one key (gate 7, AC6).
 pure func checkOneKeyEach() -> bool = {
-  let targets = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help]
+  let targets = [Bridge, Orbit, Chart, Crew, Log, Help]
   allOf(flatMap(\from. map(\to. (onKey(ui(from), baseView(), Input(Character(screenKey(to))))).ui.screen == to, targets), allScreens()))
     && allOf(map(\to. (onKey(ui(to), baseView(), Input(Character(screenKey(to))))).act == None, targets))
 }
@@ -390,7 +390,7 @@ pure func checkNotes() -> bool = {
     -- while writing, game keys are text: y does not commit
     (onKey(o1.ui, plannedView(), Input(Character("y")))).act == None,
     dropped.note == None, length(dropped.ui.notes) == 0, dropped.ui.field == None,
-    contains(frame(defaultProfile(), { o3.ui | screen: Notes }, v, 100, 0), "pushing feels wrong"),
+    contains(frame(defaultProfile(), { o3.ui | screen: Log }, v, 100, 0), "pushing feels wrong"),
     lineEvents("npushing on", false) == [Input(Character("n")), Input(Character("pushing on")), Input(Accept)],
     lineEvents("2s", false) == [Input(Character("2")), Input(Character("s"))],
     lineEvents("", false) == [Input(Accept)],
@@ -404,12 +404,12 @@ pure func checkRibbon() -> bool = {
   let u = afterStep(initialUi(), plannedView(), "commit", crossing())
   allOf([
     length(rows) == 7,
-    u.screen == Timeline, u.shown == 0, u.inputs == 1,
-    (ribbonDone(u, surveyView())).screen == Hindsight,
+    u.screen == Log, u.shown == 0, u.inputs == 1,
+    (ribbonDone(u, surveyView())).screen == Orbit,
     (ribbonDone(u, baseView())).screen == Bridge,
-    (afterStep(initialUi(), plannedView(), "plan", [])).screen == Plans,
-    contains(frameOf(defaultProfile(), Timeline, baseView(), 0, 100, 0), "quiet"),
-    contains(frameOf(defaultProfile(), Timeline, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
+    (afterStep(initialUi(), plannedView(), "plan", [])).screen == Chart,
+    contains(frameOf(defaultProfile(), Log, baseView(), 0, 100, 0), "quiet"),
+    contains(frameOf(defaultProfile(), Log, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
   ])
 }
 test "ribbon: one row per ship moment, marks alone are quiet, news carries its sent date; then the Bridge, or the arrival's report" { checkRibbon() }
@@ -427,11 +427,11 @@ pure func checkWatch() -> bool = {
   let skipped = (onKey(watched, surveyView(), Input(Cancel))).ui
   allOf([
     t1.act == None, t1.ui.watch == 1, t2.ui.watch == 2, t3.ui.watch == 0,
-    watched.watching, watched.screen == Timeline, watched.shown == 1,
+    watched.watching, watched.screen == Log, watched.shown == 1,
     (onKey(watched, surveyView(), Input(Character("2")))).act == None,
     (onKey(watched, surveyView(), Input(Character("2")))).ui.shown == nextStop(crossing(), "month", 1),
-    not walk.watching, walk.screen == Hindsight,
-    not skipped.watching, skipped.screen == Hindsight,
+    not walk.watching, walk.screen == Orbit,
+    not skipped.watching, skipped.screen == Orbit,
     not (afterStep(initialUi(), plannedView(), "commit", crossing())).watching,
     contains(frame(defaultProfile(), watched, baseView(), 100, 0), "⏸ watching by month")
   ])
@@ -517,7 +517,7 @@ pure func reachable(v: View, k: string) -> bool = {
   }, allCands(v))
 }
 
-pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
+pure func screensOf() -> [ScreenId] = [Bridge, Orbit, Chart, Crew, Log, Help]
 
 pure func checkActionBar() -> bool = {
   let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView(), solSurveyView(), holeSweepView(), hopView()]
@@ -584,7 +584,7 @@ pure func checkLensBar() -> bool = allOf(flatMap(\vr. {
 test "lensBar: with a lens look open the bar hints at it (the numbers, then g) from 48 to 160 columns; after a pick g is that world's look; every lens key is reachable" { checkLensBar() }
 
 -- lensCard (Mark, 2026-12-15: g went straight back to the Bridge, the whole look already taken):
--- g opens the look's card on the Plans screen and steps nothing; the card shows the lens, the costs
+-- g opens the look's card on the Chart (D-234; it was the Plans screen) and steps nothing; the card shows the lens, the costs
 -- and every reason, the bar offers only y and x; y (or Enter) steps exactly "<n>g", x (or Esc)
 -- backs out with nothing stepped, any other key closes the card and does what it does. In the
 -- planned phase g then y is the lens look, not the plan's commit. At the hole too.
@@ -592,7 +592,7 @@ pure func checkLensCard() -> bool = allOf(flatMap(\v. {
   let u0 = { ui(Chart) | selected: 2 }
   let o1 = keys(u0, v, ["g"])
   let a = match find(\x. x.key == "2g", v.actions) { Some(x) => x, None => { key: "", kind: "", label: "", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] } }
-  [a.key == "2g", o1.act == None, o1.ui.lens == "2g", o1.ui.screen == Plans,
+  [a.key == "2g", o1.act == None, o1.ui.lens == "2g", o1.ui.screen == Chart,
    (keys(u0, v, ["g", "y"])).act == Some("2g"), (keys(u0, v, ["g", "y"])).ui.lens == "",
    (keys(u0, v, ["g", "x"])).act == None, (keys(u0, v, ["g", "x"])).ui.lens == "", contains((keys(u0, v, ["g", "x"])).ui.message, "nothing moved"),
    (onKey(o1.ui, v, Input(Cancel))).act == None, (onKey(o1.ui, v, Input(Cancel))).ui.lens == "",
@@ -610,7 +610,7 @@ pure func checkLensCard() -> bool = allOf(flatMap(\v. {
 test "lensCard: g opens the lens look's card and steps nothing; y or Enter takes it, x or Esc backs out, another key closes it; at a star, at the hole and with a plan open" { checkLensCard() }
 
 -- lensed (Mark, 2026-12-15: three looks at one star before he knew what g did): a world looked at
--- through a lens is marked on the Chart and the Plans lists ("◉ lensed", the lens, the Earth year),
+-- through a lens is marked on the Chart ("◉ lensed", the lens, the Earth year; D-234 folded the Plans list in),
 -- on its card with what the look read, and on the bar's g; a repeat look's card says so first.
 -- After a look the world stays picked and the screen says where the results are.
 pure func checkLensed() -> bool = {
@@ -622,19 +622,18 @@ pure func checkLensed() -> bool = {
   let done = ribbonDone(after, v)
   allOf(map(\w. {
     let chart = frameOf(defaultProfile(), Chart, v, 0, w, 0)
-    let plans = frameOf(defaultProfile(), Plans, v, 0, w, 0)
     let picked = frameOf(defaultProfile(), Chart, v, 2, w, 0)
     let opened = frame(defaultProfile(), (keys({ ui(Chart) | selected: 2 }, v, ["g"])).ui, v, w, 0)
-    allOf([widthsOk(chart, w), widthsOk(plans, w), widthsOk(picked, w), widthsOk(opened, w), not any(\t. contains(t, "…"), [chart, plans, picked, opened]),
-      contains(flatAll(chart), tag), contains(flatAll(plans), tag), contains(flatAll(picked), card),
+    allOf([widthsOk(chart, w), widthsOk(picked, w), widthsOk(opened, w), not any(\t. contains(t, "…"), [chart, picked, opened]),
+      contains(flatAll(chart), tag), contains(flatAll(picked), card),
       contains(squash(flatBar(picked)), "[g] lens 2 again"),
       contains(flatAll(opened), "already lensed: through the Sun's lens in Earth year 4,210, S/N 3.2e9 · the same lens reads it again")])
   }, barWidths()))
     && not contains(frameOf(defaultProfile(), Chart, lensView(), 0, 100, 0), "◉ lensed")
-    && after.selected == 2 && after.screen == Timeline && after.lens == "" && done.screen == Bridge
+    && after.selected == 2 && after.screen == Log && after.lens == "" && done.screen == Bridge
     && contains(done.message, "Tau Ceti e's card (m)") && contains(done.message, "while away")
 }
-test "lensed: a world looked at through a lens is marked on the Chart, the Plans and its card and on g; a repeat look's card says so first; after a look the world stays picked" { checkLensed() }
+test "lensed: a world looked at through a lens is marked on the Chart and its card and on g; a repeat look's card says so first; after a look the world stays picked" { checkLensed() }
 
 -- The arrival report's kinds table (Mark, seed 126): each column is one belief, the chances
 -- shown whole (a 9-cell column cut "1 in 1.3k" to "1 in 1.3" and "1 in 120k" to "1 in 120"),
@@ -649,7 +648,7 @@ pure func checkHindsightWhole() -> bool = {
   let h = { hs() | beliefAtCommit: belief(tinyKinds()), predictedAtArrival: Some(belief(tinyKinds())), actualState: "complex", actualLabel: "Complex life" }
   let v = { surveyView() | hindsight: Some(h) }
   allOf(map(\w. {
-    let f = frameOf(defaultProfile(), Hindsight, v, 0, w, 0)
+    let f = frameOf(defaultProfile(), Orbit, v, 0, w, 0)
     let ls = split(f, "\n")
     let rowOf = \name. filter(\l. startsWith(l, "${name} "), ls)
     allOf([widthsOk(f, w), not contains(f, "…"),
@@ -662,17 +661,56 @@ pure func checkHindsightWhole() -> bool = {
 }
 test "hindsightWhole: the arrival report leads with what was there; every chance in its kinds table shows whole from 48 to 160 columns" { checkHindsightWhole() }
 
+-- sixScreens -> D-237 fiveScreens: Talk and Log merged into one Log with filters All, Chats, Events,
+-- Stops, Notes; capital T is freed; t stays the watch tick; an arrival opens on Orbit; end opens on
+-- Log/Chronicle; boxed commit card fits 60 columns.
+pure func checkSixScreens() -> bool = {
+  let v = baseView()
+  let ask = { ev(1.5, 12.0, "ask", "You ask the Archive", None) | text: "What did the light say?" }
+  let rep = { ev(1.5, 12.0, "reply", "Earth answers", None) | text: "Earth heard the course." }
+  let earthInit = { ev(0.0, 3.6, "arrival", "Arrival at Sol", None) | text: "Earth: \"Welcome back.\"" }
+  let talk = talkOf(v, v, [earthInit, ask, rep, ev(1.5, 12.0, "wait", "Waited", None)])
+  let u = { ui(Log) | talk: talk, chart: { defaultQuery() | logFilter: "chats" } }
+  let f = frame(defaultProfile(), u, v, 100, 0)
+  let at60 = frame(defaultProfile(), u, v, 60, 0)
+  let commit60 = frame(defaultProfile(), ui(Chart), plannedView(), 60, 0)
+  let noted = (keys(initialUi(), v, ["n"])).ui
+  let wrote = (onKey((onKey(noted, v, Input(Character("the light is fresh")))).ui, v, Input(Accept))).ui
+  let tFreed = keys(ui(Bridge), v, ["T"])
+  allOf([
+    tabScreens() == [Bridge, Orbit, Chart, Crew, Log, Help],
+    screenKey(Orbit) == "o", screenKey(Log) == "l",
+    tFreed.ui.screen == Bridge, tFreed.act == None, contains(tFreed.ui.message, "does nothing"),
+    (keys(ui(Bridge), v, ["t"])).ui.screen == Bridge, (keys(ui(Bridge), v, ["t"])).ui.watch == 1,
+    (keys(ui(Log), v, ["L"])).ui.chart.logFilter == "chats",
+    (keys(ui(Bridge), v, ["L"])).ui.screen == Log, (keys(ui(Bridge), v, ["L"])).ui.chart.logFilter == "chats",
+    length(talk) == 3,
+    (match talk { e0 :: a :: b :: _ => e0.side == "earth" && a.side == "captain" && a.text == "What did the light say?" && b.side == "earth" && b.who == "Earth", _ => false }),
+    contains(f, "What did the light say?"), contains(f, "Earth heard the course."), contains(f, "Earth answers"),
+    contains(f, "Welcome back."),
+    widthsOk(f, 100), widthsOk(at60, 60), widthsOk(commit60, 60), contains(commit60, "COMMIT?"),
+    contains(frame(defaultProfile(), { ui(Log) | chart: { defaultQuery() | logFilter: "chats" } }, v, 100, 0), "nobody has spoken"),
+    (afterStep(initialUi(), plannedView(), "commit", crossing())).screen == Log,
+    (ribbonDone(afterStep(initialUi(), plannedView(), "commit", crossing()), surveyView())).screen == Orbit,
+    (ribbonDone(afterStep(initialUi(), plannedView(), "commit", crossing()), endedView())).screen == Log,
+    contains(frameOf(defaultProfile(), Orbit, surveyView(), 0, 100, 0), "[1]"),
+    contains(frameOf(defaultProfile(), Orbit, baseView(), 0, 100, 0), "[w]"),
+    contains(frame(defaultProfile(), { wrote | screen: Log }, v, 100, 0), "the light is fresh")
+  ])
+}
+test "fiveScreens (D-237): Talk and Log merged into Log with filters; T freed; t is watch tick; Earth initial answer seeded; commit box fits 60 cols" { checkSixScreens() }
+
 -- ------------------------------------------------------------------ the golden
 
 export pure func screensDemo(n: int) -> string = {
   let p = defaultProfile()
   let blocks = map(\sv. { let (title, s, v, sel) = sv; "=== ${title}\n${frameOf(p, s, v, sel, 100, 0)}" },
-    [("bridge docked", Bridge, baseView(), 0), ("chart, star 2 picked", Chart, baseView(), 2), ("plans, star 12 picked", Plans, baseView(), 12),
-     ("bridge planned", Bridge, plannedView(), 0), ("ribbon", Timeline, baseView(), 0), ("hindsight + survey", Hindsight, surveyView(), 0),
-     ("plans + survey", Plans, surveyView(), 0), ("log", Log, surveyView(), 0), ("notes", Notes, baseView(), 0), ("help", Help, baseView(), 0),
-     ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0),
-     ("chronicle", Bridge, endedView(), 0)])
-  let card = "=== plans, a lens look's card with its speeds (D-201)\n${frame(p, (keys({ ui(Chart) | selected: 2 }, hopView(), ["g"])).ui, hopView(), 100, 0)}"
+    [("bridge docked", Bridge, baseView(), 0), ("orbit docked", Orbit, baseView(), 0), ("chart, star 2 picked", Chart, baseView(), 2), ("chart, star 12 picked", Chart, baseView(), 12),
+     ("bridge planned", Bridge, plannedView(), 0), ("chart planned", Chart, plannedView(), 0), ("log, the last stretch", Log, baseView(), 0), ("orbit, the arrival + survey", Orbit, surveyView(), 0),
+     ("chart + survey", Chart, surveyView(), 0), ("log", Log, surveyView(), 0), ("talk", Talk, baseView(), 0), ("help", Help, baseView(), 0),
+     ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0), ("crew, a crew card", Crew, cardView(), 0),
+     ("chronicle", Bridge, endedView(), 0), ("log when the voyage is over", Log, endedView(), 0)])
+  let card = "=== chart, a lens look's card with its speeds (D-201)\n${frame(p, (keys({ ui(Chart) | selected: 2 }, hopView(), ["g"])).ui, hopView(), 100, 0)}"
   join("\n", blocks ++ [card] ++ findsDemo(p) ++ voyageDemo(p))
 }
 
@@ -924,7 +962,7 @@ pure func checkFindsQuery() -> bool = {
 test "findsQuery: k opens every find and cycles the lenses; K orders, F H D filter, / searches; none steps the game" { checkFindsQuery() }
 
 -- A find's number picks it (digits typed together, as for stars), ↑↓ move, and Enter opens its card:
--- on the chart, the Plans card at its key; off it, the kernel's `@<world>` (no clock moves).
+-- on the chart, its card on the Chart at its key; off it, the kernel's `@<world>` (no clock moves).
 pure func checkFindsPick() -> bool = {
   let v = findsView()
   let u = findsUi()
@@ -937,7 +975,7 @@ pure func checkFindsPick() -> bool = {
   allOf([
     p12.chart.find == worldAt(u, 12), down.chart.find == worldAt(u, 13),
     (onKey(u, v, Input(Next))).ui.chart.find == worldAt(u, 1),
-    opened.act == None && opened.ui.screen == Plans && opened.ui.selected == 3,
+    opened.act == None && opened.ui.screen == Chart && opened.ui.selected == 3,
     charted.act == Some("@w100"),
     (onKey({ u | chart: { u.chart | find: "w5" } }, v, Input(Accept))).act == None
   ])
@@ -978,25 +1016,8 @@ pure func checkFindsBar() -> bool = {
 test "findsBar: every key of the finds view is in the tap bar" { checkFindsBar() }
 
 
--- The interest order (Mark, 2026-12-17) is read off the rows: the Plans list shows each destination's
--- chance of minds (a column at 100, beside the name or under its costs below 80, never cut), only in a
--- game that ranks by interest; a run recorded before shows its Plans as played.
-pure func checkPlansMinds() -> bool = {
-  let v = baseView()
-  let old = { v | destRank: "kind" }
-  let n = length(filter(\c. c.kind != "home" && c.kind != "hole", v.candidates))
-  let at = \w. frameOf(defaultProfile(), Plans, v, 0, w, 0)
-  allOf([
-    contains(at(100), "light age      minds"), not contains(frameOf(defaultProfile(), Plans, old, 0, 100, 0), "light age"),
-    widthsOk(at(100), 100), widthsOk(at(60), 60), widthsOk(at(48), 48),
-    length(filter(\l. contains(l, "  minds "), split(at(60), "\n"))) >= n, length(filter(\l. contains(l, "  minds "), split(at(48), "\n"))) >= n,
-    not contains(frameOf(defaultProfile(), Plans, old, 0, 60, 0), "  minds ")
-  ])
-}
-test "plansMinds: the Plans rows show each destination's chance of minds in a game ranked by interest, at 100, 60 and 48 columns, never cut" { checkPlansMinds() }
-
 -- LL-16 (a): a world whose displayed chance of life is 0% never shows the biosignature glyph ● on
--- the destinations chart, its reason card, Plans rows, or the finds lens.
+-- the destinations chart, its reason card, or the finds lens (D-234 folded the Plans rows into the Chart).
 pure func checkZeroLifeGlyph() -> bool = {
   let zeroCand = { cand(4, "Dry World", "bio", "hint", 9.0, 9.0) | livingNow: 0.0, techNow: 0.0 }
   let liveCand = { cand(5, "Wet World", "bio", "hint", 10.0, 10.0) | livingNow: 0.42, techNow: 0.0 }
@@ -1004,8 +1025,6 @@ pure func checkZeroLifeGlyph() -> bool = {
   let chartText = frame(defaultProfile(), ui(Chart), v0, 100, 0)
   let zeroLines = filter(\l. contains(l, "Dry World"), split(chartText, "\n"))
   let liveLines = filter(\l. contains(l, "Wet World"), split(chartText, "\n"))
-  let plansText = frameOf(defaultProfile(), Plans, v0, 0, 100, 0)
-  let zeroPlanLines = filter(\l. contains(l, "Dry World"), split(plansText, "\n"))
   let zeroFind: FindView = {
     world: "w0", host: "h0", name: "Dry Find", kind: "bio", sure: "hint", hostClass: "M",
     via: "imaged", signals: ["planet", "o2"], distanceLy: 9.0, fromSolLy: 9.0, lightAgeYears: 9.0,
@@ -1015,12 +1034,11 @@ pure func checkZeroLifeGlyph() -> bool = {
   allOf([
     length(zeroLines) == 1 && all(\l. not contains(l, "●") && contains(l, "○"), zeroLines),
     length(liveLines) == 1 && all(\l. contains(l, "●"), liveLines),
-    length(zeroPlanLines) == 1 && all(\l. not contains(l, "●") && contains(l, "○"), zeroPlanLines),
     findClass(zeroFind) == "hz",
     findClass(liveFind) == "life"
   ])
 }
-test "zeroLifeGlyph: a world with 0% displayed life chance never shows ● on chart, plans, or finds" { checkZeroLifeGlyph() }
+test "zeroLifeGlyph: a world with 0% displayed life chance never shows ● on the chart or finds" { checkZeroLifeGlyph() }
 
 -- LL-16 (b): on the finds lens, when the picked row sits on the last row(s) of a page so its
 -- detail lines would fall off the bottom, renderScrolled adjusts the visible window so both the
@@ -1043,5 +1061,5 @@ pure func checkFindsLastRowDetail() -> bool = {
 test "findsLastRowDetail: a picked row near the bottom of a finds page keeps its detail lines visible" { checkFindsLastRowDetail() }
 
 export pure func screensVm(n: int) -> string =
-  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds() && checkZeroLifeGlyph() && checkFindsLastRowDetail()
+  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkZeroLifeGlyph() && checkSixScreens() && checkFindsLastRowDetail()
   then "screens-ok" else "screens-BAD"

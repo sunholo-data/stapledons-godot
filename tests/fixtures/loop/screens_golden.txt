@@ -1,7 +1,7 @@
 === bridge docked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -28,10 +28,26 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
  ■ END   [e] end the voyage              ←→ panels  k finds  n note  q quit                         
+=== orbit docked
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+orbiting Sol · 0.0 ly from Sol                                                                      
+                                                                                                    
+here  what the ship can do at Sol                                                                   
+   [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
+   [e] end the voyage                                                                               
+                                                                                                    
+leave  m Chart: pick a star (its number), then a burn: c conserve · s cruise · p push               
+▣ picture: Sol below                                                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === chart, star 2 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
@@ -65,11 +81,30 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
  ■ END   [e] end the voyage                      ↑↓ ←→ k C Esc n q                                  
-=== plans, star 12 picked
+=== chart, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                              [2]  ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11       [3]  ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                              [10] ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3         [11] ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                             ▶[12] ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                                                                                             
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
    the light says now: life 34%  minds 0%                                                           
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -78,28 +113,21 @@ reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 1
    [12p] push     ▰▰▰▱▱   2.10  ▰▰▱▱▱   14.3  ×6.8       ▰▰▰▰▰    21.6 t    28.3 y  can't afford    
    at arrival (cruise): alive 55%  minds 10%                                                        
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y        0% 
- [2]  ● Tau Ceti e                  ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y        0% 
- [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y       40% 
- [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y        0% 
- [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y        0% 
-                                                                                                    
-   [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
-   [e] end the voyage                                                                               
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
  ■ END   [e] end the voyage                      ↑↓ ←→ k C Esc n q                                  
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
-plan Tau Ceti e by cruise: 5.95 ship y  14.3 Earth y  7,770 kg                                      
+┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
+│ crew ages 5.95 y  Earth 14.3 y  7,770 kg                             │                            
+│ light 26.2 y old on arrival  life there 55%                          │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
                                                                                                     
  ◎ minds  ~470 worlds within 3,000 ly · 71% none  ▄▄▄ · life ~10.4 M · 0 seen                       
                                                                                                     
@@ -123,17 +151,52 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  k finds  C counsel  n note  q quit              
-=== ribbon
+=== chart planned
+ ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+┌─ COMMIT? Tau Ceti e by cruise ───────────────────────────────────────┐                            
+│ crew ages 5.95 y  Earth 14.3 y  7,770 kg                             │                            
+│ light 26.2 y old on arrival  life there 55%                          │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+                                                                                                    
+ [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                              [2]  ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11       [3]  ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                              [10] ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3         [11] ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                              [12] ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                                                                                             
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO  [y] commit (final)  [x] cancel    ↑↓ ←→ k C Esc n q                                          
+=== log, the last stretch
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  ship 0.00 → 5.95 y · Earth 0.00 → 14.3 y · age 30.0 → 36.0                
-7 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
                                                                                                     
-SHIP   ██████████▊░░░░░░░░░░░░░░░░░░░ captain 36.0 of 100                                           
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 14.3 · newest news from home sent 10.3             
+legs flown                                                                                          
+   none yet                                                                                         
                                                                                                     
+the last stretch  7 rows                                                                            
+ ship 0.00 → 5.95 y  Earth 0.00 → 14.3 y  age 30.0 → 36.0                                           
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.00 │     0.00 │ 30.0 │  0.00 │ ▶ committed to Tau Ceti by cruise                               
    0.50 │     1.20 │ 30.5 │  0.00 │ · · · quiet                                                     
@@ -142,16 +205,28 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    2.00 │     4.80 │ 32.0 │  0.80 │ · · · quiet                                                     
    2.50 │     6.00 │ 32.5 │  2.00 │ · · · quiet                                                     
    5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
+                                                                                                    
+the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
+   0.00 │    0.00 │ ▶ committed to Tau Ceti by cruise                                               
+   0.50 │    1.20 │ year 1                                                                          
+   1.00 │    2.40 │ year 2                                                                          
+   1.50 │    3.60 │ year 3                                                                          
+   1.50 │    3.60 │ ✉ sent 1.10: Earth: the first Mars city votes                                   
+   2.00 │    4.80 │ year 4                                                                          
+   2.50 │    6.00 │ year 5                                                                          
+   5.95 │    14.3 │ ◎ arrived at Tau Ceti                                                           
+   5.95 │    14.3 │ ◐ the light was right                                                           
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
  ■ END   [e] end the voyage              ←→ k Esc n q                                               
-=== hindsight + survey
+=== orbit, the arrival + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-arrived Tau Ceti e                                                                                  
+arrived at Tau Ceti e · 11.9 ly from Sol                                                            
+                                                                                                    
 ◉ microbial mats · the light was right                                                              
 What the light showed was still there.                                                              
                                                                                                     
@@ -182,36 +257,62 @@ decision Tau Ceti e: how long to stay
        a month aboard; the picture firms up                                                         
    [3] 90-day harvest [water] [garden]                                                              
        a season; water and garden                                                                   
+                                                                                                    
+leave  the burns open after the survey, their costs recalculated                                    
 ▣ picture: Tau Ceti e at arrival                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
-=== plans + survey
+=== chart + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-decision Tau Ceti e: how long to stay                                                               
-   A longer survey learns more and costs ship time.                                                 
+ [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
                                                                                                     
-   [1] flyby                                                                                        
-       keep going; learn little                                                                     
-   [2] 30-day survey [evidence]                                                                     
-       a month aboard; the picture firms up                                                         
-   [3] 90-day harvest [water] [garden]                                                              
-       a season; water and garden                                                                   
+chance of life now                  where next, after the survey       ly  light      life     minds
+  100%┤                               1   ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                               2   ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11        3   ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                               10  ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3          11  ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                               12  ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                                                                                             
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-▣ portrait: the navigator, waiting                                                                  
+↑↓ look at a star: costs as of now, recalculated after the survey · choose the survey first (the    
+  action bar)                                                                                       
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [L] ▸All  Chats  Events  Stops  Notes                                                              
+                                                                                                    
 legs flown                                                                                          
   1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
                                                                                                     
-recent   ship y │ Earth y │ what                                                                    
+the last stretch  7 rows                                                                            
+ ship 0.00 → 5.95 y  Earth 0.00 → 14.3 y  age 30.0 → 36.0                                           
+ ship y │  Earth y │  age │ light │ what happened                                                   
+   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ committed to Tau Ceti by cruise                               
+   0.50 │     1.20 │ 30.5 │  0.00 │ · · · quiet                                                     
+   1.00 │     2.40 │ 31.0 │  0.00 │ · · · quiet                                                     
+   1.50 │     3.60 │ 31.5 │  0.00 │ ✉ sent 1.10: Earth: the first Mars city votes                   
+   2.00 │     4.80 │ 32.0 │  0.80 │ · · · quiet                                                     
+   2.50 │     6.00 │ 32.5 │  2.00 │ · · · quiet                                                     
+   5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
+                                                                                                    
+the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
    0.00 │    0.00 │ ▶ committed to Tau Ceti by cruise                                               
    0.50 │    1.20 │ year 1                                                                          
    1.00 │    2.40 │ year 2                                                                          
@@ -221,24 +322,28 @@ recent   ship y │ Earth y │ what
    2.50 │    6.00 │ year 5                                                                          
    5.95 │    14.3 │ ◎ arrived at Tau Ceti                                                           
    5.95 │    14.3 │ ◐ the light was right                                                           
-▣ picture: the logbook                                                                              
+▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k C Esc n q                       
-=== notes
+=== talk
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-your notes  (n writes one; they go into the run file beside your next move, never into the game)    
-   none yet                                                                                         
-▣ portrait: the captain writing                                                                     
+ [L]  All ▸Chats  Events  Stops  Notes                                                              
+                                                                                                    
+the conversation                                                                                    
+                                                                                                    
+   nobody has spoken yet: v asks the Archive; the crew speak when they raise a card; Earth answers  
+     each course it hears                                                                           
+▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
  ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === help
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 open now   the action bar's keys, in full                                                           
    [1-12] pick a star  GO                                                                           
@@ -252,8 +357,9 @@ open now   the action bar's keys, in full
                                                                                                     
 keys   the action bar at the bottom always lists what you can do now, and every key in it works from
   any panel                                                                                         
-   [b] bridge  [m] star chart  [o] plans  [f] crew  [r] timeline (the time that passed, row by row) 
-     [i] hindsight  [l] log  [j] notes                                                              
+   [b] bridge: the ship  [o] orbit: where the ship is, its report and what it can do there  [m]     
+     chart: where to go, the burns and the plan                                                     
+   [f] crew  [l] log: all, chats, events, stops and notes ([L] filters)                             
    the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
      card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   
@@ -295,7 +401,7 @@ colours
 === crew
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
    births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
@@ -323,7 +429,7 @@ departments
 === bridge, a crew card
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
 decision Commons Exchange & Water-Shift Dispute                                                     
@@ -359,10 +465,53 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops            
            [3] Publish Open Condenser Schedule    ←→ panels  k finds  C counsel  n note  q quit     
+=== crew, a crew card
+ ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+decision Commons Exchange & Water-Shift Dispute                                                     
+   (°_°) Niamh Muller, the engineer                                                                 
+     “Both sides have a case. The water only runs one way at a time.”                               
+   Gardeners and workshop crews both claim the evening condenser shift.                             
+                                                                                                    
+   [1] Guarantee Evening Mist for Terraces                                                          
+       [hydroponics +31 calm +30 trust] [engineering -42 calm -40 trust] [Niamh Muller -8 trust]    
+       [water -4%] [garden +4%]                                                                     
+       Protects the terrace yield                                                                   
+   [2] Grant Quench Window to Workshops                                                             
+       [engineering +40 trust] [hydroponics -30 calm -31 trust] [Niamh Muller +5 trust] [water -4%] 
+       Keeps the bays at full output                                                                
+   [3] Publish Open Condenser Schedule [engineering +8 trust] [hydroponics +9 trust] [water -6%]    
+       Everyone sees the schedule                                                                   
+                                                                                                    
+the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
+   births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
+     above the most aboard)                                                                         
+   mood lowering them: 29 of 48 a year per 1,000 adults 20-44                                       
+   unrest 22% of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50%   
+     two years after it                                                                             
+                                                                                                    
+the faces of the crew                                                                               
+   (°_°) Niamh Muller  the engineer, engineering  age 45  trust 64  worried                         
+   (^_^) Lakshmi Nair  the medic, infirmary  age 39  trust 72  happy                                
+   (>_<) Isha Patel  the analyst, archive  age 37  trust 31  angry                                  
+   (-_-) Yusuf Mansour  the pilot, navigation  age 33  trust 58  neutral                            
+   (;_;) Selam Mwangi  the counselor, habitation  age 30  trust 47  sad  (successor 2)              
+                                                                                                    
+departments                                                                                         
+   mood █ content █ uneasy █ strained █ breaking   trust █ high █ fair █ low █ none                 
+   engineering             140 mood ████████████████████ trust ████████████████████                 
+   hydroponics             120 mood ████████████████████ trust ████████████████████                 
+   hydroponics ship-born    40 mood ████████████████████ trust ████████████████████                 
+▣ portrait: the five faces of the crew, as they feel now                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ◆ DECIDE  [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops            
+           [3] Publish Open Condenser Schedule    ←→ k C Esc n q                                    
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
+ b Bridge  o Orbit  m Chart  f Crew  l Chronicle  ? Help                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The ship came home to Sol.                                                                          
@@ -387,11 +536,41 @@ which universe this was
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
  ←→ panels  k finds  n note  q quit                                                                 
-=== plans, a lens look's card with its speeds (D-201)
+=== log when the voyage is over
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
+ b Bridge  o Orbit  m Chart  f Crew  l Chronicle  ? Help                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chronicle  the voyage ended at Sol                                                                  
+The ship came home to Sol.                                                                          
+                                                                                                    
+SHIP   ████████████████████▊░░░░░░░░░░░░░░░░░░░ captain 52.0 · 22.0 y aboard                        
+EARTH  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,240 Earth y passed                                
+MASS   ██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3,000 kg left                                       
+                                                                                                    
+legs                                                                                                
+  1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
+                                                                                                    
+stars visited Tau Ceti e                                                                            
+                                                                                                    
+what the light said, and what was there                                                             
+   Tau Ceti e                  light 26.2 y stale    the light was right                            
+                                                                                                    
+which universe this was                                                                             
+   This universe was draw 4. Universes were drawn from the literature's                             
+   priors until one held 3 to 800 living civilisations a ship could                                 
+   detect within 3000 ly: on average one draw in 27 does.                                           
+▣ picture: Earth, as the last light showed it                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ the voyage is over: look back through the panels                                                   
+ ←→ panels  k finds  n note  q quit                                                                 
+=== chart, a lens look's card with its speeds (D-201)
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
+                                                                                                    
 ◉ Lens look at Tau Ceti e (Design)  nothing moves until you take it                                 
    +60 days ship  +60 days Earth  0.47 kg free mass                                                 
    speed      ship        Earth       free mass                                                     
@@ -405,6 +584,32 @@ which universe this was
    · radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly            
    [y] take it: final, the clocks move  [x] back out                                                
                                                                                                     
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
+      ┤                             ▶[2]  ● Tau Ceti e               11.9   11.9       82%        0%
+      ┤                   2 11       [3]  ◆ Gliese 1061              12.0   12.0       60%       40%
+      ┤                              [10] ○ Ross 128 b               11.0   11.0       31%        0%
+      ┤                    3         [11] ● Teegarden b              12.5   12.5       82%        0%
+   50%┤                              [12] ○ Wolf 1061 c              14.0   14.0       34%        0%
+      ┤                                                                                             
+      ┤                   10 12                                                                     
+      ┤            1                                                                                
+      ┤                                                                                             
+    0%┤                                                                                             
+      └──────────────────────────                                                                   
+       0            5          20                                                                   
+           distance (ly, √ scale)                                                                   
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
+   the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
+   star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ×1.5       ▰▰▰▰▰  2,990 kg    30.9 y                  
+   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ×2.4       ▰▰▰▰▰  7,770 kg    26.2 y                  
+   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ×6.8       ▰▰▰▰▰    19.7 t    24.0 y  can't afford    
+   at arrival (cruise): alive 55%  minds 10%                                                        
+   offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 COUNSEL · who backs what                                                                            
  (-_-) Pilot       → [2gf]  ⌖ short legs      crew years Earth years                                
@@ -421,28 +626,7 @@ COUNSEL · who backs what
  (;_;) Counselor   → [2g]   ☁ calm            ~crew years~ ~Earth years~                            
        “Nobody aboard minds much which. Something alive there: I can feel it, Captain. It costs us  
          no goodwill.”                                                                              
-reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
-   the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
-   star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
-                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ×1.5       ▰▰▰▰▰  2,990 kg    30.9 y                  
-   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ×2.4       ▰▰▰▰▰  7,770 kg    26.2 y                  
-   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ×6.8       ▰▰▰▰▰    19.7 t    24.0 y  can't afford    
-   at arrival (cruise): alive 55%  minds 10%                                                        
-   offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y        0% 
- [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y       40% 
- [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y        0% 
- [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y        0% 
- [12] ○ Wolf 1061 c                 ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y        0% 
-                                                                                                    
-   [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
-   [e] end the voyage                                                                               
-   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ k C Esc n q                 
 === finds 48×30, find 3 picked
@@ -450,10 +634,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ship 4.20 y · captain 34.2 of 100              
  Earth 4,210 of 100,000 y │ 20.0 t free         
  0.0 ly from Sol                                
- b Bridge  m Chart  o Plans  f Crew  r Timeline 
- i Hindsight  l Log  j Notes  ? Help            
+ b Bridge o Orbit m Chart f Crew l Log ? Help   
 ────────────────────────────────────────────────
   ↑ more above: PgUp                            
+                                                
  ◆ minds  ··1·11131122234543334334635864        
  ● life   ·12255565666789+++9+++++++++++        
  ○ HZ     ·3++++++++++++++++++++++++++++        
@@ -480,10 +664,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ■ DOCKED at Sol: choose where next                  seed 7 
  ship 4.20 y · captain 34.2 of 100                          
  Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol   
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
- l Log  j Notes  ? Help                                     
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help          
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
+ [K] by most interesting  [F] all kinds  [H] all stars  [D] 
    all  [/] search   2,000 of 2,000                         
                                                             
  ◆ minds  ····1·1·1211112111233432222332232352336642        
@@ -510,7 +694,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 === finds 100×36, nearest first
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                       
  [K] by kind  [F] all kinds  [H] all stars  [D] all  [/] search   2,000 of 2,000                    
@@ -547,7 +731,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 === finds 160, M stars matching “h3”, a find on the chart picked (its card beside)
  ■ DOCKED at Sol: choose where next                                                                                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol                                                                   
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                                                                            
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                                                                                   
  [K] by most interesting  [F] all kinds  [H] M stars  [D] all  [/] “h3”   39 of 2,000                                                                           
@@ -612,7 +796,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ■ DOCKED at Sol: choose where next                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free     
  0.0 ly from Sol                                                                
- b Bridge m Chart o Plans f Crew r Timeline i Hindsight l Log j Notes ? Help    
+ b Bridge  o Orbit  m Chart  f Crew  l Log  ? Help                              
 ────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                            
  1494 ○ Gliese 425 b                   139.2    164.2       12%  1 in 40k  ·    
@@ -637,8 +821,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
- i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens &    
    sweep 321  arrived 3 ▸voyage 4                           
@@ -694,7 +877,7 @@ top-down; the route at true scale, the reach with Sol at the
 === voyage lens 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k]  destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3 ▸voyage 4             
                                                                                                     
@@ -736,10 +919,10 @@ route · 20 ly across           reach · √ ly from Sol
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
- i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
+ ● life   1·121243444444355565786788798+9++9++++9+++        
  ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
  ◎ visit  1········1························1·······        
           0         21         82        186     330 ly (√) 
@@ -754,8 +937,8 @@ route · 20 ly across           reach · √ ly from Sol
           y old; the ship's estimate, not what it found)    
         FGK star · 19.0 ly from Sol                         
         seen: leakage  ◆ makers? candidate                  
-        the ship was there: its report is in Hindsight (i)  
-          and the Chronicle                                 
+        the ship was there: what it found is under its stop 
+          in the Log (l)                                    
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                                     
@@ -766,7 +949,7 @@ route · 20 ly across           reach · √ ly from Sol
 === destinations with visited worlds on the plot (◎), 100×0
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [k] ▸destinations 6  every find 2,000  heard 86  lens & sweep 321  arrived 3  voyage 4             
                                                                                                     
@@ -793,12 +976,11 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
  ■ END   [e] end the voyage              ↑↓ ←→ k V Esc n q                                          
-=== finds with visited worlds 60×30, on the page of the docked world (page 125)
+=== finds with visited worlds 60×30, on the page of the docked world (page 118)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world        
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y
  20.0 t free │ 0.0 ly from Sol │ seed 7                     
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline   
- i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge o Orbit m Chart V Voyage f Crew l Log ? Help      
 ────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                        
  1996 ○ Gaia DR3 509251264 · HZ worl   78.5        0%  ·    
@@ -815,8 +997,9 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
           found)                                            
         FGK star · 99.6 ly from Sol                         
         seen: the world itself                              
-        the ship was there: its report is in Hindsight (i)  
-          and the Chronicle                                 
+        the ship was there: what it found is under its stop 
+          in the Log (l)                                    
+                                                            
   ↓ more below: PgDn (A− on the page fits more)             
 ────────────────────────────────────────────────────────────
  ▶ GO     [1-2000] find                                     
@@ -827,7 +1010,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 === finds with visited worlds 100×40, on the page of the docked world (page 69)
  ■ DOCKED at Gaia DR3 3741297293732404352 · HZ world: choose where next                      seed 7 
  ship 4.74 y · captain 34.2 of 100 │ Earth 30.0 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  l Log  ? Help                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   ↑ more above: PgUp                                                                                
  1993 ○ Gaia DR3 59752741 · HZ world              204.6    245.6       11%        0%  ◉             
@@ -844,7 +1027,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
           what it found)                                                                            
         FGK star · 99.6 ly from Sol                                                                 
         seen: the world itself                                                                      
-        the ship was there: its report is in Hindsight (i) and the Chronicle                        
+        the ship was there: what it found is under its stop in the Log (l)                          
                                                                                                     
    a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list                 
    ◎ visited: the ship arrived there; its life and minds show what arriving found (✓ found · none   

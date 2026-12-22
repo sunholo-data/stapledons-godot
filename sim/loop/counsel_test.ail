@@ -15,7 +15,7 @@ import stapledons/sim/loop/voice (hasDigit, leakOf, accept)
 import stapledons/sim/loop/counsel (CounselCard, Counsel, Advice, Merit, counselOn, cardFor, searchCardFor, shownCard, destinationCard, meritOf, undominated, isDominated, parochialPitch, parochialDepartments,
   mixOf, trustBand, offlineCorpus, counselAsk, agendaIds, backers, claimOf, claimWords, claimSubjects, captainMilestoneAges, isWatchKey)
 import stapledons/sim/loop/heed (counselBefore, heedLife)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Plans, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Orbit, Chart, UiView, defaultProfile, defaultQuery, render, frameText)
 import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
 import stapledons/sim/loop/draw (cells)
 import pkg/sunholo/terminal_ui/events (Input, Character)
@@ -283,8 +283,8 @@ pure func checkCounselWatch(seed: int) -> bool = {
       let c = counselOn(v, card)
       let eng = find(\a. a.role == "engineer", c.advice)
       let medic = find(\a. a.role == "medic", c.advice)
-      let f80 = frameAt(uiAt(Plans, "H5", 0, false), v, 80)
-      let f60 = frameAt(uiAt(Plans, "H5", 0, false), v, 60)
+      let f80 = frameAt(uiAt(Orbit, "H5", 0, false), v, 80)
+      let f60 = frameAt(uiAt(Orbit, "H5", 0, false), v, 60)
       card.kind == "watch" && card.search && all(isWatchKey, card.keys) && length(card.keys) == 3
         && (match searchCardFor(v, "H10") { Some(x) => x.id == "watch", None => false })
         && length(c.advice) >= 5 && all(\a. any(\k. k == a.key, card.keys), c.advice)
@@ -379,7 +379,7 @@ export pure func counselDemo(seed: int) -> string = {
 -- ------------------------------------------------------------------ H14: the strip on real cards
 
 pure func uiAt(s: ScreenId, lens: string, sel: int, asked: bool) -> UiView =
-  { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: lens, chart: defaultQuery(), counsel: asked }
+  { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: lens, chart: defaultQuery(), counsel: asked, talk: [] }
 
 pure func frameAt(u: UiView, v: View, w: int) -> string = frameText(render(defaultProfile(), u, v, w, 0))
 
@@ -393,9 +393,9 @@ export pure func counselScreens(w: int) -> string = {
   let vh = observe(h)
   let paused = observe(press(h, "G2"))
   let sol = observe(newGame(7, defaultSetup()))
-  let shots = [("the hole's sweep card (G, search: by itself)", uiAt(Plans, "G1", 0, false), vh),
+  let shots = [("the hole's sweep card (G, search: by itself)", uiAt(Orbit, "G1", 0, false), vh),
     ("a crew card that paused the sweep (search: by itself)", uiAt(Bridge, "", 0, false), paused),
-    ("a destination's burns from Sol (C pressed)", uiAt(Plans, "", 1, true), sol)]
+    ("a destination's burns from Sol (C pressed)", uiAt(Chart, "", 1, true), sol)]
   join("\n", flatMap(\x. match x { (title, u, v) => [
     "=== ${title} · ${show(w)} columns · trust high", frameAt(u, allTrust(v, 85), w),
     "=== ${title} · ${show(w)} columns · trust low", frameAt(u, allTrust(v, 30), w)] }, shots))
@@ -418,12 +418,12 @@ pure func checkCounselStrip(seed: int) -> bool = {
     (Some(sweep), Some(dest)) => {
       let cs = counselOn(h, sweep)
       let cd = counselOn(sol, dest)
-      all(\w. stripRowsOk(frameAt(uiAt(Plans, "G1", 0, false), h, w), cs, w, w >= 72), [60, 80, 160])
-        && stripRowsOk(frameAt(uiAt(Plans, "G1", 0, true), h, 60), cs, 60, true)
-        && not contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "COUNSEL")
-        && all(\w. stripRowsOk(frameAt(uiAt(Plans, "", 1, true), sol, w), cd, w, true), [60, 80, 160])
-        && (match onKey(initialUiOn(Plans, 1), sol, Input(Character("C"))) { o => o.act == None && o.ui.counsel && contains(frameAt(uiView(o.ui), sol, 80), "COUNSEL") })
-        && contains(frameAt(uiAt(Plans, "", 1, false), sol, 80), "C counsel")
+      all(\w. stripRowsOk(frameAt(uiAt(Orbit, "G1", 0, false), h, w), cs, w, w >= 72), [60, 80, 160])
+        && stripRowsOk(frameAt(uiAt(Orbit, "G1", 0, true), h, 60), cs, 60, true)
+        && not contains(frameAt(uiAt(Chart, "", 1, false), sol, 80), "COUNSEL")
+        && all(\w. stripRowsOk(frameAt(uiAt(Chart, "", 1, true), sol, w), cd, w, true), [60, 80, 160])
+        && (match onKey(initialUiOn(Chart, 1), sol, Input(Character("C"))) { o => o.act == None && o.ui.counsel && contains(frameAt(uiView(o.ui), sol, 80), "COUNSEL") })
+        && contains(frameAt(uiAt(Chart, "", 1, false), sol, 80), "C counsel")
         && not (afterStep({ initialUi() | counsel: true }, sol, "wait", [])).counsel
     },
     _ => false

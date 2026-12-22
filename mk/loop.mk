@@ -85,7 +85,7 @@ loop-rules-refusal: ## R3-LOOP-ONE-RULE-SET OR-8: old games are refused before s
 	  diff -r "$$d/trio-before" "$$d/trio"; diff -r "$$d/lone-before" "$$d/lone"; \
 	  echo "loop-rules-refusal: step and adopt refused (child rc 1); old run files unchanged"; \
 	  head -4 $$fix/tui_golden.ndjson > "$$d/current.ndjson"; \
-	  head -565 $$fix/tui_golden.md > "$$d/current-original.md"; \
+	  n=$$(grep -n '^## [0-9]* · note' $$fix/tui_golden.md | head -1 | cut -d: -f1); head -$$((n - 2)) $$fix/tui_golden.md > "$$d/current-original.md"; \
 	  cp $$fix/old_kernel.keys "$$d/current.keys"; cp "$$d/current-original.md" "$$d/current.md"; \
 	  echo 'planted transcript mismatch' >> "$$d/current.md"; \
 	  run replay "{\"run\":\"$$d/current.ndjson\",\"profile\":\"default\",\"setup\":\"sol\"}" current; \

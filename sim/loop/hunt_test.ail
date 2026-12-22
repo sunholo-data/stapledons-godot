@@ -19,7 +19,7 @@ import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, Industrial
 import stapledons/sim/universe (hzWorldsPerStar)
 import stapledons/sim/loop/record (input, replay)
 import stapledons/sim/loop/hunt_screens (watchCard, coverageLines)
-import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Plans, Chart)
+import stapledons/sim/loop/screens (defaultProfile, faceGlyph, ScreenId, Chart)
 import stapledons/sim/loop/tui (Ui, Outcome, initialUi, onKey, frame)
 import stapledons/sim/loop/draw (Span, lineText, lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Input as KeyInput, Character)
@@ -278,7 +278,7 @@ export pure func checkFoundHoleRange(seed: int) -> bool = match nearestLone(seed
     match find(\o. o.world == "dl1", s0.options) {
       None => false,
       Some(o) => {
-        let card = frame(defaultProfile(), { initialUi() | screen: Plans, selected: o.index }, v0, 80, 0);
+        let card = frame(defaultProfile(), { initialUi() | screen: Chart, selected: o.index }, v0, 80, 0);
         let chart = frame(defaultProfile(), { initialUi() | screen: Chart, selected: o.index }, v0, 80, 0);
         let s1 = flyTo(s0, "dl1");
         let closed = match (observe(s1)).hunt { Some(hv) => all(\f. f.nearLy == f.farLy, hv.found), None => false };
@@ -541,10 +541,10 @@ export pure func huntCaptures(seed: int) -> string = {
     "=== voyage lens with coverage, 80 columns", frame(defaultProfile(), keysUi(v1, ["V"]), v1, 80, 80)])
 }
 
--- The Bridge and Plans of a new game at 80x24 and 60x30 (the watch's [O] in the LOOK group).
+-- The Bridge and Orbit of a new game at 80x24 and 60x30 (the watch's [O] in the LOOK group).
 export pure func barCaptures(seed: int) -> string = {
   let v0 = observe(newGame(seed, { defaultSetup() | destRank: "kind" }));
-  join("\n", ["=== Bridge 80x24", frame(defaultProfile(), initialUi(), v0, 80, 24), "=== Plans 80x24", frame(defaultProfile(), keysUi(v0, ["o"]), v0, 80, 24),
+  join("\n", ["=== Bridge 80x24", frame(defaultProfile(), initialUi(), v0, 80, 24), "=== Orbit 80x24", frame(defaultProfile(), keysUi(v0, ["o"]), v0, 80, 24),
     "=== Bridge 60x30", frame(defaultProfile(), initialUi(), v0, 60, 30)])
 }
 
@@ -570,10 +570,10 @@ export pure func searchCaptures(seed: int) -> string = {
   let realIdx = match find(\o. o.kind == "darklens", watched.options) { Some(o) => o.index, None => 0 };
   join("\n", ["=== watch card with counsel, 80 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 80, 0),
     "=== watch card with counsel, 60 columns", frame(defaultProfile(), keysUi(v0, ["O"]), v0, 60, 0),
-    "=== found hole's card (one sighting), 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 80, 0),
-    "=== found hole's card (one sighting), 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: idx }, v1, 60, 0),
+    "=== found hole's card (one sighting), 80 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 80, 0),
+    "=== found hole's card (one sighting), 60 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 60, 0),
     "=== found hole on the chart, 80 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 80, 0),
     "=== found hole on the chart, 60 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: idx }, v1, 60, 0),
-    "=== after a real ten-year watch at Sol: the nearest found hole's card, 80 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 80, 0),
-    "=== after a real ten-year watch at Sol: the nearest found hole's card, 60 columns", frame(defaultProfile(), { initialUi() | screen: Plans, selected: realIdx }, v2, 60, 0)])
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 80 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: realIdx }, v2, 80, 0),
+    "=== after a real ten-year watch at Sol: the nearest found hole's card, 60 columns", frame(defaultProfile(), { initialUi() | screen: Chart, selected: realIdx }, v2, 60, 0)])
 }

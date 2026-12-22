@@ -23,5 +23,6 @@ fi
 # D-195: MEDIA=osc sends pictures and sound cues to the companion page (stapledon-web) as private
 # OSC 7690 messages; any other terminal ignores them, and `stapledon MEDIA=off` stops them. tmux
 # passes them through only with allow-passthrough on, set on this game's window below.
-game="make play AILANG=runtime/bin/ailang VOICES=live MEDIA=osc $*; echo; echo 'Game over. Press Enter to close.'; read"
+# One line while it starts (Mark, 2026-12-20: a loading screen), in place of make's own output.
+game="clear; printf '\\n  Stapledon'\\''s Voyage: loading…\\n'; make -s play AILANG=runtime/bin/ailang VOICES=live MEDIA=osc $*; echo; echo 'Game over. Press Enter to close.'; read"
 exec /opt/homebrew/bin/tmux new-session -A -s stapledon "$game" \; set-option status off \; set-option -w allow-passthrough on

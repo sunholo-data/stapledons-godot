@@ -11,8 +11,8 @@ module stapledons/sim/loop/scope
 -- nothing here reaches the run, the key log, the transcript or the kernel.
 --
 -- In focus (scopeTarget): the world whose lens card is open (g); on the Chart's finds, the find
--- picked; on the Chart or Plans, the star picked by its number (the candidate's card). Anywhere else
--- (the Bridge, Esc, the timeline, Hindsight, in flight) nothing is, and the page shows where the ship
+-- picked; on the Chart, the star picked by its number (the candidate's card). Anywhere else
+-- (the Bridge, Esc, Orbit, the Log, in flight) nothing is, and the page shows where the ship
 -- is docked. The world the ship is at (closer than 0.05 ly) is never "looked at through the telescope".
 --
 -- Every number is the packages' or the records':
@@ -40,7 +40,7 @@ module stapledons/sim/loop/scope
 --   * One certainty and one S/N per world, not per feature.
 import ./types (View, CandidateView, FindView, LensedView)
 import ./tui (Ui)
-import ./screens (Chart, Plans, pickedFind, candidateBy, findsLens)
+import ./screens (Chart, pickedFind, candidateBy, findsLens)
 import ./catalogue (Catalogue, luminosityIn, teffIn, hostNameIn)
 import pkg/sunholo/observe/photon (diffractionRad, innerWorkingAngleRad, separationRad, planetContrast, referenceInstrument)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, masRad)
@@ -109,7 +109,7 @@ pure func picked(v: View, sel: int) -> Option[Target] = match candidateBy(v, sel
 export pure func scopeTarget(u: Ui, v: View) -> Option[Target] = {
   let t = if u.lens != "" && u.lensWorld != "" then candidateWorld(v, u.lensWorld)
     else if u.screen == Chart && findsLens(u.chart) then (match pickedFind(v, u.chart) { Some((_, f)) => Some(ofFind(v, f)), None => picked(v, u.selected) })
-    else if u.screen == Chart || u.screen == Plans || u.lens != "" then picked(v, u.selected)
+    else if u.screen == Chart || u.lens != "" then picked(v, u.selected)
     else None;
   match t { Some(x) => if x.distanceLy < 0.05 then None else Some(x), None => None }
 }

@@ -7,7 +7,7 @@ loop-kernel-0.2.0 · setup canon-standard · screen profile default · 100 colum
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 0 legs flown                                                                                        
                                                                                                     
@@ -43,8 +43,27 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
+                                                                                                    
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
    closing on the Sun at 45 km/s: it passes in 23,996 Earth y                                       
@@ -54,40 +73,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [e] End the voyage at Sol     final                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-13] star  [c] conserve  [s] cruise    ◉ LOOK    [2-13 g] lens  [G] survey             
            [p] push                                                                                 
@@ -101,9 +87,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Rogue black hole by conserve: y commits (final), x cancels   STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Rogue black hole by conserve  1.73 ship y  3.99 Earth y  3 kg                                
+┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
+│ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
                                                                                                     
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
@@ -114,41 +121,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [y] Commit: Conserve Mass to 1.73 ship y  3.99 Earth y  3 kg  final: nothing undoes a commit     
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [2-13 g] lens  [G] survey             
            [1-13] another  [c] conserve                                                             
@@ -162,9 +135,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Rogue black hole by conserve: y commits (final), x cancels   STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Rogue black hole by conserve  1.73 ship y  3.99 Earth y  3 kg                                
+┌─ COMMIT? Rogue black hole by conserve ───────────────────────────────┐                            
+│ crew ages 1.73 y  Earth 3.99 y  3 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
                                                                                                     
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
@@ -175,41 +169,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [y] Commit: Conserve Mass to 1.73 ship y  3.99 Earth y  3 kg  final: nothing undoes a commit     
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [2-13 g] lens  [G] survey             
            [1-13] another  [c] conserve                                                             
@@ -223,9 +183,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Rogue black hole by push: y commits (final), x cancels       STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Rogue black hole by push  0.02 ship y  3.60 Earth y  38 kg                                   
+┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
+│ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
                                                                                                     
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
@@ -236,41 +217,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [y] Commit: Relativistic Pus 0.02 ship y  3.60 Earth y  38 kg  final: nothing undoes a commit    
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [2-13 g] lens  [G] survey             
            [1-13] another  [c] conserve                                                             
@@ -284,9 +231,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Rogue black hole by push: y commits (final), x cancels       STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Rogue black hole by push  0.02 ship y  3.60 Earth y  38 kg                                   
+┌─ COMMIT? Rogue black hole by push ───────────────────────────────────┐                            
+│ crew ages 0.02 y  Earth 3.60 y  38 kg                                │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
                                                                                                     
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
@@ -297,41 +265,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [y] Commit: Relativistic Pus 0.02 ship y  3.60 Earth y  38 kg  final: nothing undoes a commit    
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [2-13 g] lens  [G] survey             
            [1-13] another  [c] conserve                                                             
@@ -345,9 +279,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Rogue black hole by cruise: y commits (final), x cancels     STAPLEDON'S VOYAGE · seed 7 
  ship 0.00 y · captain 30.0 of 100 │ Earth 3.60 of 24,000 y │ 50.0 t free │ 0.0 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Rogue black hole by cruise  0.51 ship y  3.64 Earth y  7 kg                                  
+┌─ COMMIT? Rogue black hole by cruise ─────────────────────────────────┐                            
+│ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 2                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤       213 3 7  4  6         ▶[1]  ◉ Rogue black hole          3.6   0.00         —         —
+      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
+      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9      100%  1 in 17k
+      ┤                              [4]  ● 55 Cancri · HZ world     40.9   40.9      100%  1 in 12k
+      ┤                              [5]  ● 61 Cygni A · HZ world    11.4   11.4      100%  1 in 20k
+   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       98%  1 in 20k
+      ┤                              [7]  ○ Zeta Tucanae · HZ world  28.0   28.0       99%  <1 in 1M
+      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.25        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32        0%        0%
+    0%┤  10 812 11                   [11] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
+       0           25         100    [13] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
+           distance (ly, √ scale)     13 of 34 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only  ◉ h…                                                                  
                                                                                                     
 reason card [1] ◉ Rogue black hole · 3.6 ly                                                         
    dark, 10 suns, spinning, no corona: the strongest lens in reach                                  
@@ -358,41 +313,7 @@ reason card [1] ◉ Rogue black hole · 3.6 ly
    [1s]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [1p]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    priced to where it will be: it closes on the Sun as you fly                                      
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y  1 in 17k 
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y  1 in 17k 
- [4]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y  1 in 12k 
- [5]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y  1 in 20k 
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y  1 in 20k 
- [7]  ○ Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y  <1 in 1M 
- [8]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y        0% 
- [9]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [10] ○ Alpha Centauri A · world 2  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y        0% 
- [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y        0% 
- [13] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y        0% 
-                                                                                                    
-   [y] Commit: Standard Cruise  0.51 ship y  3.64 Earth y  7 kg  final: nothing undoes a commit     
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
-     457 ly if one crosses, 1 in 12k                                                                
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
-     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
-     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
-     457 ly if one crosses, 1 in 1,209                                                              
-   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
-     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
-     the Sun (1.00 suns), as close as 300 K radiators allow                                         
-   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
-     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
-     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.85 ship y  0.86 Earth y  2 kg                                     
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  -0.10 kg                                 
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [2-13 g] lens  [G] survey             
            [1-13] another  [c] conserve                                                             
@@ -406,14 +327,15 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  ship 0.00 → 0.51 y · Earth 3.60 → 7.24 y · age 30.0 → 30.5                
-8 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+the voyage  1 leg · every stop, what arriving found under it                                        
+ ○ emerged at the rogue black hole · ship 0.00 · Earth 0                                            
+ ○ thrown to Sol · ship 0.00 · Earth 4                                                              
+ ◉ Rogue black hole · ship 0.51 · Earth 7                                                           
                                                                                                     
-SHIP   █████████▏░░░░░░░░░░░░░░░░░░░░ captain 30.5 of 100                                           
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 7.24 · newest news from home sent 3.64             
-                                                                                                    
+the last stretch  8 rows                                                                            
+ ship 0.00 → 0.51 y  Earth 3.60 → 7.24 y  age 30.0 → 30.5                                           
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.00 │     3.60 │ 30.0 │  3.60 │ ▶ Committed: Standard Cruise to Rogue black hole  ·  ✉ Earth    
                                               answers (sent 3.60)                                   
@@ -425,6 +347,27 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    0.50 │     7.15 │ 30.5 │  3.64 │ · · · quiet                                                     
    0.51 │     7.24 │ 30.5 │  3.64 │ ◎ Arrival at the rogue black hole  ·  ◌ The instruments finish  
                                               their look                                            
+                                                                                                    
+the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
+   0.00 │    3.60 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+   0.00 │    3.60 │ Plan: Conserve Mass to Rogue black hole  Not yet committed.                     
+   0.00 │    3.60 │ Plan: Relativistic Push to Rogue black hole  Not yet committed.                 
+   0.00 │    3.60 │ Plan: Standard Cruise to Rogue black hole  Not yet committed.                   
+   0.00 │    3.60 │ ▶ Committed: Standard Cruise to Rogue black hole  The course is sent home.      
+     Nothing undoes it.                                                                             
+   0.00 │    3.60 │ ✉ Earth answers (sent 3.60)  Earth heard the course; its answer reaches the     
+     ship.                                                                                          
+   0.08 │    4.19 │ Under way  The ship keeps its course.                                           
+   0.08 │    4.19 │ ✉ sent 3.61: spring blossom (years)                                             
+   0.17 │    4.78 │ Under way  The ship keeps its course.                                           
+   0.25 │    5.37 │ Under way  The ship keeps its course.                                           
+   0.33 │    5.97 │ Under way  The ship keeps its course.                                           
+   0.33 │    5.97 │ ✉ sent 3.63: first snow on the roofs (years)                                    
+   0.42 │    6.56 │ Under way  The ship keeps its course.                                           
+   0.50 │    7.15 │ Under way  The ship keeps its course.                                           
+   0.51 │    7.24 │ ◎ Arrival at the rogue black hole  The drive cools beside nothing at all: no    
+     light, no glare. Behind the hole the stars are bent into a ring.                               
+   0.51 │    7.24 │ ◌ The instruments finish their look  What the light shows is on the chart.      
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home            ◉ LOOK    [1-12 g] hole lens  [G] survey                
@@ -437,7 +380,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 1 legs flown                                                                                        
 while away  Earth +3.64 y  ship +0.51 y  ✉ 2 news + Earth's answer, newest sent 3.63                
@@ -473,8 +416,27 @@ radiator 300 K
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤    10 1 4  2  3 6 5          [1]  ● Lalande 21185 · HZ world  7.1   7.08      100%  1 in 17k
+      ┤                             ▶[2]  ● Delta Pavonis · HZ world 22.5   22.5      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     38.0   38.0      100%  1 in 12k
+      ┤                              [4]  ● 61 Cygni A · HZ world    13.1   13.1      100%  1 in 20k
+      ┤                              [5]  ● Gl581 Outer · HZ world   58.8   58.8       97%  1 in 22k
+   50%┤                              [6]  ○ Zeta Tucanae · HZ world  29.6   29.6       99%  <1 in 1M
+      ┤                              [7]  ○ Proxima Centauri · world  6.9   6.88        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [10] ○ Epsilon Eridani · HZ wor  9.0   9.00       99%        0%
+    0%┤    9 712 11                  [11] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+       0           25         100    [h]  ⌂ Sol                       3.6   3.60         —         —
+           distance (ly, √ scale)     13 of 36 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
 reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 22.5 ly · light 22.5 y old     
    the light says now: life 100%  minds 1 in 17,000  · seen: planet, o2_ch4                         
    star's age unknown: 0 to 10 Gyr                                                                  
@@ -491,33 +453,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 22.5 
      for an Earth twin 23 ly away; an Earth twin's air and CF4 in under a second; night lights in 1 
      h; no corona: radio is focused too, 5.5e6 times at the hydrogen line; hovering against the     
      hole's pull: 709 m/s a day, 0.0000 kg                                                          
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.01  ▰▰▱▱▱   7.15  ▰▰▱▱▱      8 kg    14.2 y  1 in 17k 
- [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.42  ▰▰▰▱▱   38.4  ▰▰▱▱▱     19 kg    76.4 y  1 in 12k 
- [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.86  ▰▰▱▱▱   13.2  ▰▰▱▱▱     10 kg    26.3 y  1 in 20k 
- [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   8.38  ▰▰▰▱▱   59.4  ▰▰▰▱▱     26 kg   118.2 y  1 in 22k 
- [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▰▱   4.22  ▰▰▰▱▱   29.9  ▰▰▱▱▱     16 kg    59.5 y  <1 in 1M 
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.98  ▰▰▱▱▱   6.95  ▰▰▱▱▱      8 kg    13.8 y        0% 
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [9]  ○ Alpha Centauri A · world 2  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [10] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [11] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [12] ○ Epsilon Eridani · world 2   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [h]  ⌂ Sol                         ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ▰▰▱▱▱      7 kg                   — 
-                                                                                                    
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                             
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                           
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
-   [G] Deep survey through the  56.6 ship y  56.6 Earth y  13.4 t                                   
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  0 kg                                     
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [g] hole lens 2  [G] survey           
            [s] cruise  [p] push                                                                     
@@ -530,41 +466,34 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ■ DOCKED at the rogue black hole: choose where next                    STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤    10 1 4  2  3 6 5          [1]  ● Lalande 21185 · HZ world  7.1   7.08      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 22.5   22.5      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     38.0   38.0      100%  1 in 12k
+      ┤                              [4]  ● 61 Cygni A · HZ world    13.1   13.1      100%  1 in 20k
+      ┤                              [5]  ● Gl581 Outer · HZ world   58.8   58.8       97%  1 in 22k
+   50%┤                              [6]  ○ Zeta Tucanae · HZ world  29.6   29.6       99%  <1 in 1M
+      ┤                              [7]  ○ Proxima Centauri · world  6.9   6.88        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [10] ○ Epsilon Eridani · HZ wor  9.0   9.00       99%        0%
+    0%┤    9 712 11                  [11] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+       0           25         100   ▶[h]  ⌂ Sol                       3.6   3.60         —         —
+           distance (ly, √ scale)     13 of 36 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
 reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old                                   
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [hc]  conserve ▰▰▰▱▱   1.73  ▰▱▱▱▱   3.99  ×2.3       ▰▱▱▱▱      3 kg       —                    
    [hs]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [hp]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    offer at arrival: no prediction (home)                                                           
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.01  ▰▰▱▱▱   7.15  ▰▰▱▱▱      8 kg    14.2 y  1 in 17k 
- [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   3.21  ▰▰▰▱▱   22.8  ▰▰▱▱▱     13 kg    45.3 y  1 in 17k 
- [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.42  ▰▰▰▱▱   38.4  ▰▰▱▱▱     19 kg    76.4 y  1 in 12k 
- [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.86  ▰▰▱▱▱   13.2  ▰▰▱▱▱     10 kg    26.3 y  1 in 20k 
- [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   8.38  ▰▰▰▱▱   59.4  ▰▰▰▱▱     26 kg   118.2 y  1 in 22k 
- [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▰▱   4.22  ▰▰▰▱▱   29.9  ▰▰▱▱▱     16 kg    59.5 y  <1 in 1M 
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.98  ▰▰▱▱▱   6.95  ▰▰▱▱▱      8 kg    13.8 y        0% 
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [9]  ○ Alpha Centauri A · world 2  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [10] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [11] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [12] ○ Epsilon Eridani · world 2   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
-                                                                                                    
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                             
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                           
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
-   [G] Deep survey through the  56.6 ship y  56.6 Earth y  13.4 t                                   
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  0 kg                                     
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] hole lens  [G] survey        
            [s] cruise  [p] push                                                                     
@@ -577,9 +506,30 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
  ship 0.51 y · captain 30.5 of 100 │ Earth 7.24 of 24,000 y │ 50.0 t free │ 3.6 ly from Sol         
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen Sol by cruise  0.51 ship y  3.64 Earth y  7 kg                                               
+┌─ COMMIT? Sol by cruise ──────────────────────────────────────────────┐                            
+│ crew ages 0.51 y  Earth 3.64 y  7 kg                                 │                            
+│ final: no going back, Earth moves on  [y] commit  [x] back           │                            
+└──────────────────────────────────────────────────────────────────────┘                            
+ [k] ▸destinations 13  every find 36  heard 0  lens & sweep 0  arrived 0  voyage 3                  
+                                                                                                    
+chance of life now                  destinations                       ly  light      life     minds
+  100%┤    10 1 4  2  3 6 5          [1]  ● Lalande 21185 · HZ world  7.1   7.08      100%  1 in 17k
+      ┤                              [2]  ● Delta Pavonis · HZ world 22.5   22.5      100%  1 in 17k
+      ┤                              [3]  ● 55 Cancri · HZ world     38.0   38.0      100%  1 in 12k
+      ┤                              [4]  ● 61 Cygni A · HZ world    13.1   13.1      100%  1 in 20k
+      ┤                              [5]  ● Gl581 Outer · HZ world   58.8   58.8       97%  1 in 22k
+   50%┤                              [6]  ○ Zeta Tucanae · HZ world  29.6   29.6       99%  <1 in 1M
+      ┤                              [7]  ○ Proxima Centauri · world  6.9   6.88        0%        0%
+      ┤                              [8]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [9]  ○ Alpha Centauri A · world  7.0   7.00        0%        0%
+      ┤                              [10] ○ Epsilon Eridani · HZ wor  9.0   9.00       99%        0%
+    0%┤    9 712 11                  [11] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+      └──────────────────────────    [12] ○ Epsilon Eridani · world   9.0   9.00        0%        0%
+       0           25         100   ▶[h]  ⌂ Sol                       3.6   3.60         —         —
+           distance (ly, √ scale)     13 of 36 shown · [k] all finds                                
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old                                   
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -587,35 +537,7 @@ reason card [h] ⌂ Sol · home · strong · 3.6 ly · light 3.60 y old
    [hs]  cruise   ▰▰▱▱▱   0.51  ▰▱▱▱▱   3.64  ×7.1       ▰▰▱▱▱      7 kg       —                    
    [hp]  push     ▰▱▱▱▱   0.02  ▰▱▱▱▱   3.60  ×148       ▰▰▰▱▱     38 kg       —                    
    offer at arrival: no prediction (home)                                                           
-                                                                                                    
-destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                        ship years    Earth years   mass spent     light age      minds 
- [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.01  ▰▰▱▱▱   7.15  ▰▰▱▱▱      8 kg    14.2 y  1 in 17k 
- [2]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   3.21  ▰▰▰▱▱   22.8  ▰▰▱▱▱     13 kg    45.3 y  1 in 17k 
- [3]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.42  ▰▰▰▱▱   38.4  ▰▰▱▱▱     19 kg    76.4 y  1 in 12k 
- [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.86  ▰▰▱▱▱   13.2  ▰▰▱▱▱     10 kg    26.3 y  1 in 20k 
- [5]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   8.38  ▰▰▰▱▱   59.4  ▰▰▰▱▱     26 kg   118.2 y  1 in 22k 
- [6]  ○ Zeta Tucanae · HZ world     ▰▰▰▰▱   4.22  ▰▰▰▱▱   29.9  ▰▰▱▱▱     16 kg    59.5 y  <1 in 1M 
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.98  ▰▰▱▱▱   6.95  ▰▰▱▱▱      8 kg    13.8 y        0% 
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [9]  ○ Alpha Centauri A · world 2  ▰▰▱▱▱   1.00  ▰▰▱▱▱   7.07  ▰▰▱▱▱      8 kg    14.1 y        0% 
- [10] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [11] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
- [12] ○ Epsilon Eridani · world 2   ▰▰▰▱▱   1.28  ▰▰▱▱▱   9.09  ▰▰▱▱▱      8 kg    18.1 y        0% 
-                                                                                                    
-   [y] Commit: Standard Cruise  0.51 ship y  3.64 Earth y  7 kg  final: nothing undoes a commit     
-   [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                             
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  news from home keeps arriving; the chart 
-     is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                           
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
-   [G] Deep survey through the  56.6 ship y  56.6 Earth y  13.4 t                                   
-   [O] Watch the sky for dark l 5.00 ship y  5.00 Earth y  0 kg                                     
-▣ portrait: the navigator, waiting                                                                  
+▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] hole lens  [G] survey        
            [1-12] another  [h] home  [c] conserve                                                   
@@ -629,14 +551,16 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-crossing to Sol · cruise · ███████████████▏ 0.49 of 0.51 ship y                                     
-7 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+the voyage  2 legs · every stop, what arriving found under it                                       
+ ○ emerged at the rogue black hole · ship 0.00 · Earth 0                                            
+ ○ thrown to Sol · ship 0.00 · Earth 4                                                              
+ ◉ Rogue black hole · ship 0.51 · Earth 7                                                           
+ ▶ bound for Sol · ship 1.03 · Earth 11                                                             
                                                                                                     
-SHIP   █████████▎░░░░░░░░░░░░░░░░░░░░ captain 31.0 of 100                                           
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 10.7 · newest news from home sent 10.5             
-                                                                                                    
+the last stretch  7 rows                                                                            
+ ship 0.51 → 1.00 y  Earth 7.24 → 10.7 y  age 30.5 → 31.0                                           
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.51 │     7.24 │ 30.5 │  3.64 │ ▶ Committed: Standard Cruise to Sol                             
    0.60 │     7.83 │ 30.6 │  4.81 │ ✉ sent 4.81: a march in the capital (years)                     
@@ -645,6 +569,27 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    0.85 │     9.60 │ 30.8 │  8.34 │ ✉ sent 8.34: a telescope's first light (years)                  
    0.93 │     10.2 │ 30.9 │  9.52 │ ✉ sent 9.52: a total eclipse (years)                            
    1.00 │     10.7 │ 31.0 │  10.5 │ ! Drive Watch High-Gamma Fatigue  ·  ★ the captain turns 31     
+                                                                                                    
+the log   ship y │ Earth y │ what (✎ your notes: n writes one)                                      
+   0.50 │    7.15 │ Under way  The ship keeps its course.                                           
+   0.51 │    7.24 │ ◎ Arrival at the rogue black hole  The drive cools beside nothing at all: no    
+     light, no glare. Behind the hole the stars are bent into a ring.                               
+   0.51 │    7.24 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+   0.51 │    7.24 │ Plan: Standard Cruise to Sol  Not yet committed.                                
+   0.51 │    7.24 │ ▶ Committed: Standard Cruise to Sol  The course is sent home. Nothing undoes it.
+   0.60 │    7.83 │ Under way  The ship keeps its course.                                           
+   0.60 │    7.83 │ ✉ sent 4.81: a march in the capital (years)                                     
+   0.68 │    8.42 │ Under way  The ship keeps its course.                                           
+   0.68 │    8.42 │ ✉ sent 5.99: a city rebuilt after the quake (years)                             
+   0.76 │    9.01 │ Under way  The ship keeps its course.                                           
+   0.76 │    9.01 │ ✉ sent 7.17: Earth from the Moon (years)                                        
+   0.85 │    9.60 │ Under way  The ship keeps its course.                                           
+   0.85 │    9.60 │ ✉ sent 8.34: a telescope's first light (years)                                  
+   0.93 │    10.2 │ Under way  The ship keeps its course.                                           
+   0.93 │    10.2 │ ✉ sent 9.52: a total eclipse (years)                                            
+   1.00 │    10.7 │ ! Drive Watch High-Gamma Fatigue  Extended relativistic transit under heavy     
+     interstellar dust flux is wearing down the drive-watch technicians. Reaction times on          
+     dust-deflector balancing are drifting unless watch rotations ease.                             
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
@@ -657,7 +602,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · ███████████▍ 0.49 of 0.51 ship y                                        
 decision Drive Watch High-Gamma Fatigue                                                             
@@ -702,7 +647,7 @@ radiator 300 K
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
  ship 1.00 y · captain 31.0 of 100 │ Earth 10.7 of 24,000 y │ 48.0 t free │ in flight               
- b Bridge  m Chart  V Voyage  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help      
+ b Bridge  o Orbit  m Chart  V Voyage  f Crew  T Talk  l Log  ? Help                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · ███████████▍ 0.49 of 0.51 ship y                                        
 decision Drive Watch High-Gamma Fatigue                                                             
