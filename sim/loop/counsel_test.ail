@@ -9,6 +9,9 @@ import stapledons/sim/loop/types (View, Action, Event, Setup, CrewView, FaceView
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, legal, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/actions (sweepPlanOf, sweepPresets, sweepReasons)
+import stapledons/sim/evidence (QCf4, QOxygen, DirectImaging, Strong)
+import pkg/sunholo/observe/belief (HostFGK)
 import stapledons/sim/loop/life (founders, captainMilestones, applyBind)
 import stapledons/sim/loop/truth (secretPhrases)
 import stapledons/sim/loop/voice (hasDigit, leakOf, accept, heard, validateCounselReply, validateCounselReplyWithForbidden, counselPrompt, counselBatchPrompt, counselBatchAsk, parseCounselBatch, applyCounselBatch, applyCounselBatchWithForbidden)
@@ -22,6 +25,7 @@ import stapledons/sim/loop/tui (Ui, initialUi, onKey, afterStep, uiView)
 import stapledons/sim/loop/draw (cells)
 import pkg/sunholo/terminal_ui/events (Input, Character)
 import std/list (map, filter, flatMap, foldl, find, any, all, length, range, take, drop)
+import std/math (floatToInt, intToFloat)
 import std/string (join, startsWith, contains, lines, substring, split, toLower, replaceMany, words)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -475,6 +479,74 @@ pure func checkCounselValidator(seed: int) -> bool = {
 -- The medic's milestones are the captain's portrait ages (life.captainMilestones).
 pure func checkCounselMilestones() -> bool = captainMilestoneAges() == captainMilestones()
 
+-- W3.4 D-21: sweepReasons shows captain age X -> Y (plus founders past 80 on long sweeps like G2).
+pure func checkSweepEndAge(seed: int) -> bool = {
+  let s = atHole(seed)
+  let age0 = s.params.startAge + s.tau
+  let g1Ok = match find(\p. p.key == "G1", sweepPresets()) {
+    None => false,
+    Some(pr) => {
+      let plan = sweepPlanOf(s, pr)
+      let age1 = age0 + plan.cost.shipYears
+      let want = "captain age ${show(age0Int(age0))} -> ${show(age0Int(age1))}"
+      any(\l. contains(l, want), sweepReasons(s, plan))
+    }
+  }
+  let g2Ok = match find(\p. p.key == "G2", sweepPresets()) {
+    None => false,
+    Some(pr) => {
+      let plan = sweepPlanOf(s, pr)
+      let age1 = age0 + plan.cost.shipYears
+      let rs = sweepReasons(s, plan)
+      let want = "captain age ${show(age0Int(age0))} -> ${show(age0Int(age1))}"
+      any(\l. contains(l, want) && contains(l, "founders past 80"), rs)
+    }
+  }
+  g1Ok && g2Ok
+}
+
+pure func age0Int(x: float) -> int = {
+  let n = floatToInt(x)
+  if x - intToFloat(n) >= 0.5 then n + 1 else n
+}
+
+-- Regression test for View techNow == 0 bug: an ended-world QCf4 find (technological == 0,
+-- remnant > 0) must classify honestly as "remnant" with techNow == 0.0 (never kind == "techno"
+-- with techNow <= 0.0). Also verifies no find or candidate in standard games violates the invariant.
+pure func checkViewNoZeroTech(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup())
+  let h0 = atHole(seed)
+  let obsCf4 = { world: "test:remnant:hz", host: "test:remnant", instrument: "lens", method: DirectImaging,
+    quantity: QCf4, detected: true, value: 1.0, snr: 20.0, level: Strong, lastLightYear: 0.0, falsePositiveNotes: [] }
+  let obsO2 = { world: "test:biozero:hz", host: "test:biozero", instrument: "lens", method: DirectImaging,
+    quantity: QOxygen, detected: true, value: 1.0, snr: 12.0, level: Strong, lastLightYear: 0.0, falsePositiveNotes: [] }
+  let remWb = { world: "test:remnant:hz", host: "test:remnant", hostClass: HostFGK, lastLightYear: 0.0,
+    snr: 20.0, sure: "strong", kind: "techno", p: [0.0, 0.0, 0.0, 0.0, 0.0, 0.85, 0.0, 0.15], movedMost: Some(obsCf4), records: [obsCf4] }
+  let bioZeroWb = { world: "test:biozero:hz", host: "test:biozero", hostClass: HostFGK, lastLightYear: 0.0,
+    snr: 12.0, sure: "strong", kind: "techno", p: [0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0], movedMost: Some(obsO2), records: [obsO2] }
+  let activeWb = { world: "test:active:hz", host: "test:active", hostClass: HostFGK, lastLightYear: 0.0,
+    snr: 25.0, sure: "strong", kind: "techno", p: [0.0, 0.0, 0.0, 0.0, 0.9, 0.1, 0.0, 0.0], movedMost: Some(obsCf4), records: [obsCf4] }
+  let pos1 = { world: "test:remnant:hz", host: "test:remnant", pos: { x: 10.0, y: 0.0, z: 0.0 } }
+  let pos2 = { world: "test:biozero:hz", host: "test:biozero", pos: { x: 12.0, y: 0.0, z: 0.0 } }
+  let pos3 = { world: "test:active:hz", host: "test:active", pos: { x: 14.0, y: 0.0, z: 0.0 } }
+  let sSyn = { s0 | beliefs: [remWb, bioZeroWb, activeWb] ++ s0.beliefs, positions: [pos1, pos2, pos3] ++ s0.positions }
+  let vSyn = observe(sSyn)
+  let remOk = match find(\f. f.world == "test:remnant:hz", vSyn.finds) {
+    Some(f) => f.kind == "remnant" && f.techNow == 0.0 && any(\g. g == "cf4", f.signals),
+    None => false
+  }
+  let bioZeroOk = match find(\f. f.world == "test:biozero:hz", vSyn.finds) {
+    Some(f) => f.kind == "bio" && f.techNow == 0.0 && f.livingNow == 1.0,
+    None => false
+  }
+  let activeOk = match find(\f. f.world == "test:active:hz", vSyn.finds) {
+    Some(f) => f.kind == "techno" && f.techNow == 0.9,
+    None => false
+  }
+  let inv = \v. all(\f. f.kind != "techno" || f.techNow > 0.0, v.finds) && all(\c. c.kind != "techno" || c.techNow > 0.0, v.candidates)
+  remOk && bioZeroOk && activeOk && inv(vSyn) && inv(observe(s0)) && inv(observe(h0))
+}
+
 -- ------------------------------------------------------------------ entries
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -498,7 +570,9 @@ export pure func counselVm(_u: int) -> string = verdict([
   ("counselVoicesDiffer", checkCounselVoicesDiffer(7)),
   ("counselCalibration", checkCounselCalibration(7)),
   ("counselValidator", checkCounselValidator(7)),
-  ("counselMilestones", checkCounselMilestones())
+  ("counselMilestones", checkCounselMilestones()),
+  ("sweepEndAge", checkSweepEndAge(7)),
+  ("viewNoZeroTech", checkViewNoZeroTech(7))
 ], "counsel-ok", "counsel-BAD")
 
 test "counselLegal (AC-H10): every advisor backs a legal key of the card; counsel is a function of the View" { checkCounselLegal(7) }
@@ -516,6 +590,8 @@ test "counselVoicesDiffer: no two advisors on one card share a sentence or 5-wor
 test "counselCalibration (W3.4): monotonic severity tone rise, G2 56.6y never mild, Analyst admits human cost, extreme refusal" { checkCounselCalibration(7) }
 test "counselValidator (W3.5): strict validator rejects every violation, batches 5 voices, deterministic fallback/swap" { checkCounselValidator(7) }
 test "counselMilestones: the medic's milestones are the captain's portrait ages" { checkCounselMilestones() }
+test "sweepEndAge (D-21): sweepReasons reports captain age X -> Y and founders past 80 on G2" { checkSweepEndAge(7) }
+test "viewNoZeroTech: no FindView or CandidateView has kind techno with techNow <= 0; QCf4 remnant classifies as remnant" { checkViewNoZeroTech(7) }
 test "counselWords (AC-H15): every offline counsel line is in-world, digit-free and names no secret" { checkCounselWords(7) }
 
 pure func showAdvice(a: Advice) -> string = "${a.name} (${a.role}) ${a.trust} -> ${a.key} sev=${a.severity.overall}(${show(a.toneLevel)}) ref=${show(a.refuses)} face=${moodEmotion(a)} guard=${show(a.guarded)} ${a.candour}/${a.confidence} named=${join(",", a.named)} omitted=${join(",", a.omitted)} | ${a.words}"

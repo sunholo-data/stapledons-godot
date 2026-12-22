@@ -1,0 +1,611 @@
+module stapledons/sim/loop/chat_screens
+
+-- Handover Roadmap W3.1, W3.2, W3.6 (D-236, D-237, D-238, D-68, D-7):
+-- Pure Tern TSP and text renderers + UI-only state transitions for:
+--   1. Crew call panel (click a crew member on Crew -> portrait with mood face + thread + composer
+--      sending `talk.<crewId>`, sharing the exact thread with Log > Chats, moving NO clock and zero
+--      silent morale/trust changes).
+--   2. Log > Chats feed (correspondent tabs/threads for each crew member + read-only light-delayed
+--      Earth thread showing arrival year tEmit + distLy and earliest reply year tEmit + 2*distLy).
+--   3. Unasked advisor face card (D-238: non-blocking, dismissible face card on the current screen
+--      + Log feed entry; never chooses for the captain, zero fourth-wall wording).
+--
+-- D-68 firewall: strictly View-only. Imports only ./types, ./voice, ./chat, ./interject, ./draw,
+-- and std/*. Never touches GameState or any hidden-world module.
+
+import ./types (View, Action, Event, VoiceAsk, VoiceReply, FaceView, Refusal)
+import ./chat (
+  ChatState, ChatTurn, CrewThread, CallPanelView, ChatsLogView,
+  EarthThreadView, EarthMessageView, EarthAnswer, ThreadPreview, TalkOutcome,
+  emptyChatState, talkKeyFor, normalizeTopic, validTopics, defaultChatQuestion,
+  moodFaceOf, trustBandOf, crewReplyAsk, stepTalk, buildCallPanel, buildChatsLog, buildEarthThread
+)
+import ./interject (
+  InterjectState, InterjectFaceCard, InterjectResult, TriggerCtx,
+  emptyInterjectState, defaultTriggerCtx, evaluateInterject
+)
+import ./draw (
+  Tone, Span, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire,
+  sp, tx, keycap, box, years, thousands, fixed, roundInt, cells, clip
+)
+import std/json (Json, jo, ja, kv, js, jint, jb)
+import std/list (map, filter, flatMap, foldl, length, any, find, enumerate, drop, take, reverse)
+import std/math (maxInt, minInt)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, split, startsWith, substring, trim, formatFixed, length as strLength)
+
+-- ------------------------------------------------------------------ UI-only chat & interject state
+
+-- Held strictly in the shell / UI layer (ZERO new fields on GameState, ZERO changes to UiView).
+export type ChatUiState = {
+  chat: ChatState,
+  callCrew: string,
+  topic: string,
+  composing: bool,
+  draft: string,
+  logThread: string,
+  interject: InterjectState,
+  activeCard: Option[InterjectFaceCard],
+  dismissedKey: string,
+  interjectLog: [Event],
+  lastEvalTau: float
+}
+
+export pure func maxDraftChars() -> int = 180
+
+export pure func initialChatUi() -> ChatUiState = {
+  chat: emptyChatState(),
+  callCrew: "",
+  topic: "status",
+  composing: false,
+  draft: "",
+  logThread: "",
+  interject: emptyInterjectState(),
+  activeCard: None,
+  dismissedKey: "",
+  interjectLog: [],
+  lastEvalTau: 0.0 - 1.0
+}
+
+export pure func hasCallOpen(cui: ChatUiState) -> bool = cui.callCrew != ""
+
+export pure func interjectCardKey(c: InterjectFaceCard) -> string =
+  "${c.id}@${formatFixed(c.shipYears, 2)}"
+
+-- ------------------------------------------------------------------ pure UI state transitions
+
+pure func matchFaceRole(v: View, crewId: string) -> Option[FaceView] =
+  find(\f. f.role == crewId || f.name == crewId, v.crew.faces)
+
+export pure func openCall(cui: ChatUiState, v: View, crewId: string) -> ChatUiState =
+  if not v.crew.on then cui
+  else match matchFaceRole(v, crewId) {
+    Some(f) => { cui | callCrew: f.role, composing: false, draft: "" },
+    None => cui
+  }
+
+export pure func cycleCall(cui: ChatUiState, v: View) -> ChatUiState =
+  if not v.crew.on || length(v.crew.faces) == 0 then cui
+  else {
+    let roles = map(\f. f.role, v.crew.faces)
+    let nextRole = match cui.callCrew {
+      "" => match roles { r :: _ => r, [] => "" },
+      cur => {
+        let idx = foldl(\acc ir. match ir { (i, r) => if r == cur then i else acc }, 0 - 1, enumerate(roles))
+        let target = if idx < 0 then 0 else (idx + 1) % length(roles)
+        match drop(target, roles) { r :: _ => r, [] => "" }
+      }
+    }
+    if nextRole == "" then cui else { cui | callCrew: nextRole, composing: false, draft: "" }
+  }
+
+export pure func closeCall(cui: ChatUiState) -> ChatUiState =
+  { cui | callCrew: "", composing: false, draft: "" }
+
+export pure func setCallTopic(cui: ChatUiState, topic: string) -> ChatUiState =
+  { cui | topic: normalizeTopic(topic) }
+
+export pure func nextCallTopic(cui: ChatUiState) -> ChatUiState = {
+  let ts = validTopics()
+  let cur = normalizeTopic(cui.topic)
+  let idx = foldl(\acc it. match it { (i, t) => if t == cur then i else acc }, 0, enumerate(ts))
+  let next = match drop((idx + 1) % length(ts), ts) { t :: _ => t, [] => "status" }
+  { cui | topic: next }
+}
+
+export pure func selectLogThread(cui: ChatUiState, threadId: string) -> ChatUiState = {
+  let id = if threadId == "all" then "" else trim(threadId)
+  { cui | logThread: id }
+}
+
+export pure func startCompose(cui: ChatUiState) -> ChatUiState =
+  if cui.callCrew == "" then cui else { cui | composing: true }
+
+export pure func appendDraft(cui: ChatUiState, ch: string) -> ChatUiState =
+  if not cui.composing then cui
+  else {
+    let next = "${cui.draft}${ch}"
+    if strLength(next) > maxDraftChars() then cui else { cui | draft: next }
+  }
+
+export pure func backspaceDraft(cui: ChatUiState) -> ChatUiState =
+  if not cui.composing || strLength(cui.draft) == 0 then cui
+  else { cui | draft: substring(cui.draft, 0, strLength(cui.draft) - 1) }
+
+export pure func cancelCompose(cui: ChatUiState) -> ChatUiState =
+  { cui | composing: false, draft: "" }
+
+-- Execute `talk.<crewId>` strictly against View and ChatState:
+-- moves NO clock and does NOT change morale or trust.
+export pure func submitTalk(
+  cui: ChatUiState,
+  v: View,
+  crewId: string,
+  topic: string,
+  question: string,
+  liveReply: Option[VoiceReply],
+  secrets: [string],
+  inputCount: int
+) -> Result[(ChatUiState, TalkOutcome), Refusal] = {
+  let tp = normalizeTopic(topic)
+  let q = trim(question)
+  match stepTalk(v, cui.chat, talkKeyFor(crewId), tp, q, liveReply, secrets, inputCount) {
+    Err(ref) => Err(ref),
+    Ok(out) => Ok((
+      { cui |
+        chat: out.chat,
+        callCrew: out.turn.speaker,
+        topic: tp,
+        composing: false,
+        draft: ""
+      },
+      out
+    ))
+  }
+}
+
+-- Swap in a D-7 validated live voice reply onto an existing archived turn without moving any clock
+-- or morale/trust. Routes validation through `chat.stepTalk`; rejected replies leave the archived
+-- fallback untouched.
+export pure func applyLiveTalkReply(
+  cui: ChatUiState,
+  v: View,
+  crewId: string,
+  turnIndex: int,
+  reply: Option[VoiceReply],
+  secrets: [string],
+  inputCount: int
+) -> ChatUiState = {
+  let nextThreads = map(\th.
+    if th.crewId != crewId then th
+    else { th | turns: map(\t.
+      if t.index != turnIndex then t
+      else match stepTalk(v, emptyChatState(), talkKeyFor(crewId), t.topic, t.question, reply, secrets, inputCount) {
+        Ok(out) => if out.spoken.via == "offline" || out.spoken.damaged then t
+          else { t | reply: out.spoken.text, emotion: out.spoken.emotion, via: out.spoken.via, damaged: false },
+        Err(_) => t
+      }, th.turns) },
+    cui.chat.threads)
+  { cui | chat: { cui.chat | threads: nextThreads } }
+}
+
+-- Dismiss the active unasked advisor face card (non-blocking, zero kernel effect).
+export pure func dismissInterject(cui: ChatUiState) -> ChatUiState = match cui.activeCard {
+  None => cui,
+  Some(c) => { cui | activeCard: None, dismissedKey: interjectCardKey(c) }
+}
+
+-- Evaluate W3.6 unasked advisor interjection triggers purely from View (D-68, D-238).
+-- Never blocks skips, never chooses for the captain, and never changes GameState.
+export pure func maybeEvaluateInterject(
+  cui: ChatUiState,
+  v: View,
+  ctx: TriggerCtx,
+  seed: int,
+  inputCount: int,
+  secrets: [string]
+) -> ChatUiState = {
+  let res = evaluateInterject(v, cui.interject, ctx, seed, inputCount, None, secrets)
+  let nextLog = match res.logEvent {
+    Some(ev) => cui.interjectLog ++ [ev],
+    None => cui.interjectLog
+  }
+  let nextCard = match res.card {
+    Some(c) => if interjectCardKey(c) == cui.dismissedKey then cui.activeCard else Some(c),
+    None => cui.activeCard
+  }
+  { cui |
+    interject: res.state,
+    activeCard: nextCard,
+    interjectLog: nextLog,
+    lastEvalTau: v.clocks.shipYears
+  }
+}
+
+-- ------------------------------------------------------------------ shared display helpers
+
+pure func triggerLabel(trigger: string) -> string = match trigger {
+  "crew_unrest" => "crew strain",
+  "low_mass" => "lean drive mass",
+  "minds_halved" => "revised estimate",
+  "dry_spell" => "quiet stretch",
+  "sweep_empty" => "empty sector",
+  "dark_lens" => "dark-lens reading",
+  "unswept_quarter" => "coverage milestone",
+  "unswept_half" => "coverage milestone",
+  "unswept_three_quarters" => "coverage milestone",
+  "milestone" => "voyage milestone",
+  _ => "ship observation"
+}
+
+pure func viaLabel(via: string, damaged: bool) -> string =
+  if damaged then "transmission damaged"
+  else if via == "offline" then "archived line"
+  else "live"
+
+pure func earthStatusLabel(status: string) -> string = match status {
+  "answered" => "answered",
+  "in_transit_to_earth" => "in transit to Earth",
+  "reached_earth" => "reached Earth (reply not yet due)",
+  "awaiting_reply" => "reply window open",
+  "at_sol" => "at Sol",
+  _ => status
+}
+
+pure func earthStatusTone(status: string) -> string = match status {
+  "answered" => "success",
+  "awaiting_reply" => "warning",
+  "reached_earth" => "info",
+  "in_transit_to_earth" => "accent",
+  _ => "neutral"
+}
+
+pure func emotionEmoji(e: string) -> string = match e {
+  "happy" => "🙂", "worried" => "😟", "sad" => "😢", "angry" => "😠",
+  "loving" => "🥰", "fearful" => "😨", "grieving" => "😔", "curious" => "🤔", _ => "😐"
+}
+
+pure func emotionToneName(e: string) -> string = match e {
+  "happy" => "success", "loving" => "success", "curious" => "info",
+  "worried" => "warning", "fearful" => "warning", "sad" => "muted",
+  "grieving" => "muted", "angry" => "error", _ => "neutral"
+}
+
+-- Portrait paths needed by an open call panel or active unasked advisor face card.
+export pure func chatPortraitPaths(v: View, cui: ChatUiState) -> [string] = {
+  let forRole = \r emo. if r == "" || r == "archive" then [] else ["data/crew/portraits/${r}_${emo}.png", "data/crew/portraits/${r}_neutral.png"]
+  let callPs = if cui.callCrew == "" then [] else match find(\f. f.role == cui.callCrew, v.crew.faces) {
+    Some(f) => forRole(f.role, f.emotion),
+    None => []
+  }
+  let ijPs = match cui.activeCard {
+    Some(c) => forRole(c.role, c.emotion),
+    None => []
+  }
+  callPs ++ ijPs
+}
+
+export pure func isChatAction(act: string) -> bool =
+  act == "call" || act == "topic" || act == "compose" || act == "talk" || act == "thread" || act == "ij"
+
+export pure func isChatPick(id: string) -> bool =
+  id == "chattabs"
+
+-- ------------------------------------------------------------------ Tern TSP node builders
+
+pure func jnode(id: string, k: string, props: [{key: string, value: Json}], kids: [Json]) -> Json =
+  jo([kv("id", js(id)), kv("k", js(k)), kv("p", jo(props))] ++ (if kids == [] then [] else [kv("c", ja(kids))]))
+
+pure func jspan(t: string, s: string) -> Json = if s == "" then js(t) else jo([kv("t", js(t)), kv("s", js(s))])
+pure func jtext(id: string, xs: [Json]) -> Json = jnode(id, "text", [kv("spans", ja(xs))], [])
+pure func jbadge(id: string, text: string, tone: string) -> Json = jnode(id, "badge", [kv("text", js(text)), kv("tone", js(tone))], [])
+pure func jcard(id: string, head: [Json], meta: string, tone: string, kids: [Json]) -> Json =
+  jnode(id, "card", [kv("head", ja(head))] ++ (if meta == "" then [] else [kv("meta", js(meta))]) ++ (if tone == "" then [] else [kv("tone", js(tone))]), kids)
+pure func jbtn(id: string, text: string, clickVal: string, variant: string, disabled: string) -> Json =
+  jnode(id, "button", [kv("text", js(text)), kv("variant", js(variant))] ++
+    (if disabled != "" then [kv("disabled", js(disabled))] else [kv("actions", jo([kv("click", js(clickVal))]))]), [])
+
+pure func blobForRole(ps: [(string, string)], role: string, emotion: string) -> string = {
+  let p1 = "data/crew/portraits/${role}_${emotion}.png"
+  let p2 = "data/crew/portraits/${role}_neutral.png"
+  match find(\e. match e { (q, _) => q == p1 }, ps) {
+    Some((_, b)) => b,
+    None => match find(\e. match e { (q, _) => q == p2 }, ps) {
+      Some((_, b)) => b,
+      None => ""
+    }
+  }
+}
+
+pure func avatarNode(id: string, ps: [(string, string)], role: string, name: string, emotion: string, face: string, size: string) -> Json = {
+  let b = if role == "archive" || role == "" then "" else blobForRole(ps, role, emotion)
+  let base = [kv("text", js(if role == "archive" then "◈" else name)), kv("seed", js(if role == "" then "earth" else role)),
+    kv("size", js(size)), kv("status", js(if role == "archive" then "info" else emotionToneName(emotion))),
+    kv("title", js("${name} ${face}: ${emotion}"))]
+  if b != "" then jnode(id, "avatar", base ++ [kv("blob", js(b))], [])
+  else jnode(id, "avatar", base, [])
+}
+
+pure func portraitBox(id: string, ps: [(string, string)], role: string, name: string, emotion: string, face: string) -> Json = {
+  let b = if role == "archive" || role == "" then "" else blobForRole(ps, role, emotion)
+  if b == "" then avatarNode(id, ps, role, name, emotion, face, "lg")
+  else jnode(id, "image", [kv("blob", js(b)), kv("alt", js("${name} ${face}, ${emotion}")), kv("max", jo([kv("h", js("7lines"))])), kv("basis", js("content"))], [])
+}
+
+pure func turnMessages(prefix: string, cp: CallPanelView, ps: [(string, string)]) -> [Json] =
+  if length(cp.turns) == 0
+  then [jtext("${prefix}.empty", [jspan("No conversation with ${cp.name} yet. Pick a topic and send ${cp.talkKey}.", "muted")])]
+  else flatMap(\it. {
+    let (i, t) = it
+    let tid = "${prefix}.t${show(i)}"
+    let when = "ship ${years(t.shipYears)} y · Earth ${thousands(roundInt(t.earthYears))}"
+    [
+      jnode("${tid}q", "message", [kv("variant", js("bubble")), kv("side", js("end")), kv("author", js("You · ${t.topic}")), kv("time", js(when))],
+        [jnode("${tid}q.md", "md", [kv("text", js(t.question))], [])]),
+      jnode("${tid}a", "message", [kv("variant", js("bubble")), kv("side", js("start")), kv("author", js("${t.speakerName}  ${moodFaceOf(t.emotion)} ${emotionEmoji(t.emotion)}")),
+        kv("avatar", js("${tid}a.av")), kv("time", js("${when} · ${viaLabel(t.via, t.damaged)}"))],
+        [avatarNode("${tid}a.av", ps, t.speaker, t.speakerName, t.emotion, moodFaceOf(t.emotion), "md"),
+         jnode("${tid}a.md", "md", [kv("text", js(t.reply))], [])])
+    ]
+  }, enumerate(cp.turns))
+
+-- W3.1: Crew call panel TSP node (portrait with mood face + thread + composer sending talk.<crewId>).
+export pure func crewCallPanelNodes(v: View, cui: ChatUiState, ps: [(string, string)]) -> [Json] =
+  if cui.callCrew == "" then []
+  else match buildCallPanel(v, cui.chat, cui.callCrew) {
+    None => [],
+    Some(cp) => {
+      let curTopic = normalizeTopic(cui.topic)
+      let disabledWhy = if cp.available then "" else "not available now"
+      let composerKids = if cui.composing then [
+          jtext("call.draft", [jspan("Message (${curTopic}) ▸ ", "accent"), jspan("${cui.draft}▏", "strong")]),
+          jnode("call.send", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))], [
+            jbtn("call.go", "Send · ${cp.talkKey}", "talk=${cp.crewId}", "primary", disabledWhy),
+            jbtn("call.can", "Cancel", "compose=cancel", "quiet", "")
+          ])
+        ] else [
+          jnode("call.acts", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))], [
+            jbtn("call.ask", "Ask (${curTopic}) · ${cp.talkKey}", "talk=${cp.crewId}", "primary", disabledWhy),
+            jbtn("call.write", "Write message", "compose=${cp.crewId}", "default", disabledWhy),
+            jbtn("call.close", "Close", "call=close", "quiet", "")
+          ])
+        ]
+      [jcard("call", [jspan("☎ ", "info"), jspan(cp.name, "title"), jspan("  ${cp.face}", "strong")],
+        "the ${cp.role}, ${cp.department} · trust ${show(cp.trust)} (${cp.trustBand}) · ${cp.talkKey}", emotionToneName(cp.emotion), [
+          jnode("call.hd", "row", [kv("gap", js("md")), kv("align", js("center")), kv("wrap", jb(true))], [
+            portraitBox("call.pic", ps, cp.role, cp.name, cp.emotion, cp.face),
+            jnode("call.meta", "col", [kv("gap", js("xs")), kv("grow", jint(1))], [
+              jnode("call.badges", "row", [kv("gap", js("sm")), kv("wrap", jb(true))], [
+                jbadge("call.mood", "${cp.face} ${cp.emotion}", emotionToneName(cp.emotion)),
+                jbadge("call.trust", "trust ${show(cp.trust)} / 100", if cp.trust >= 60 then "success" else if cp.trust >= 30 then "warning" else "error"),
+                jbadge("call.dept", "${cp.department} calm ${show(roundInt(cp.calmShare * 100.0))}%", "neutral")
+              ]),
+              jtext("call.rule", [jspan("Moves no clock · morale and trust unchanged · same thread as Log › Chats", "muted")])
+            ])
+          ]),
+          jnode("call.topics", "row", [kv("gap", js("xs")), kv("wrap", jb(true)), kv("align", js("center"))],
+            [jtext("call.tl", [jspan("Topic: ", "muted")])] ++
+            map(\tp. jbtn("call.tp.${tp}", tp, "topic=${tp}", if tp == curTopic then "primary" else "quiet", ""), cp.topics)),
+          jnode("call.msgs", "col", [kv("gap", js("xs"))], turnMessages("call", cp, ps))
+        ] ++ composerKids)]
+    }
+  }
+
+-- W3.2: Read-only light-delayed Earth thread TSP node.
+export pure func earthThreadNodes(v: View, cs: ChatState) -> [Json] = {
+  let et = buildEarthThread(v, cs)
+  let msgKids = if length(et.messages) == 0
+    then [jtext("earth.none", [jspan("No outbound transmissions logged yet. Committing a course sends it at lightspeed; arrival is tEmit + distLy and earliest reply is tEmit + 2×distLy.", "muted")])]
+    else map(\im. {
+      let (i, m) = im
+      let mid = "earth.m${show(i)}"
+      let ansKids = match m.answer {
+        None => [],
+        Some(a) => [jnode("${mid}.ans", "message", [kv("variant", js("bubble")), kv("side", js("start")), kv("author", js("Earth · ${a.title}")),
+          kv("time", js("received Earth year ${years(a.earthYear)} · sent ${years(a.sentYears)}"))],
+          [jnode("${mid}.ans.md", "md", [kv("text", js(a.text))], [])])]
+      }
+      jnode(mid, "card", [kv("head", ja([jspan("⌂ ", "warning"), jspan(m.label, "strong")])), kv("meta", js(earthStatusLabel(m.status))), kv("tone", js(earthStatusTone(m.status))), kv("inset", jb(true))], [
+        jtext("${mid}.body", [jspan(m.body, "")]),
+        jnode("${mid}.meta", "row", [kv("wrap", jb(true)), kv("gap", js("sm"))], [
+          jbadge("${mid}.emit", "sent ${years(m.tEmit)}", "neutral"),
+          jbadge("${mid}.arr", "arrives Earth ${years(m.reachesEarthYear)}", "info"),
+          jbadge("${mid}.rep", "earliest reply ${years(m.earliestReplyYear)}", "warning"),
+          jbadge("${mid}.dist", "${fixed(m.distLy, 1)} ly", "neutral")
+        ])
+      ] ++ ansKids)
+    }, enumerate(et.messages))
+  let newsKids = if length(et.newsItems) == 0 then []
+    else [jtext("earth.nh", [jspan("Incoming light-cone news", "strong")])] ++
+      map(\inx. match inx { (i, n) => jtext("earth.n${show(i)}", [jspan("✉ sent ${years(n.sentYears)}: ", "warning"), jspan("${n.title}  ", "strong"), jspan(n.text, "muted")]) }, enumerate(drop(maxInt(0, length(et.newsItems) - 6), et.newsItems)))
+  let orphanKids = if length(et.orphanReplies) == 0 then []
+    else [jtext("earth.oh", [jspan("Earth answers", "strong")])] ++
+      map(\irx. match irx { (i, r) => jtext("earth.o${show(i)}", [jspan("⌂ year ${years(r.earthYear)} (sent ${years(r.sentYears)}): ", "warning"), jspan("${r.title}  ", "strong"), jspan(r.text, "muted")]) }, enumerate(et.orphanReplies))
+  [jcard("earth", [jspan("⌂ ", "warning"), jspan("Earth (light-delayed, read-only)", "strong")],
+    "${fixed(et.distanceFromSolLy, 1)} ly from Sol · newest light year ${years(et.newestLightYears)}", "warning", [
+      jtext("earth.ro", [jspan(et.readOnlyReason, "muted")])
+    ] ++ msgKids ++ orphanKids ++ newsKids)]
+}
+
+-- W3.1 + W3.2: Unified Log > Chats TSP nodes (correspondent tabs + Earth thread + shared crew threads).
+export pure func chatsLogNodes(v: View, cui: ChatUiState, ps: [(string, string)], fallbackTalk: [Json]) -> [Json] = {
+  let cl = buildChatsLog(v, cui.chat)
+  let activeTab = if cui.logThread == "" then "all" else cui.logThread
+  let tabs = jnode("chattabs", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js(activeTab)),
+    kv("items", ja(
+      [jo([kv("id", js("all")), kv("label", js("All threads"))])] ++
+      map(\p. jo([kv("id", js(p.id)), kv("label", js("${if p.id == "earth" then "Earth" else firstWordStr(p.title)}${if p.turnCount > 0 then " (${show(p.turnCount)})" else ""}"))]), cl.previews)
+    ))], [])
+  if cui.logThread == "earth" then [tabs] ++ earthThreadNodes(v, cui.chat)
+  else if cui.logThread != "" then match find(\p. p.crewId == cui.logThread, cl.crewThreads) {
+    Some(cp) => [tabs, jcard("chat.thread", [jspan("${cp.face} ", "info"), jspan(cp.name, "title")],
+      "the ${cp.role}, ${cp.department} · shared with Crew call panel · moves no clock", emotionToneName(cp.emotion),
+      [jnode("chat.thread.msgs", "col", [kv("gap", js("xs"))], turnMessages("cth", cp, ps)),
+       jnode("chat.thread.acts", "row", [kv("gap", js("sm"))], [
+         jbtn("chat.thread.open", "Open call panel", "call=${cp.crewId}", "primary", if cp.available then "" else "not available now")
+       ])])],
+    None => [tabs] ++ earthThreadNodes(v, cui.chat)
+  } else {
+    let previewBtns = jnode("chat.previews", "row", [kv("gap", js("sm")), kv("wrap", jb(true))],
+      map(\p. jbtn("chat.pv.${p.id}", "${p.face} ${if p.id == "earth" then "Earth (read-only)" else firstWordStr(p.title)}${if p.turnCount > 0 then " · ${show(p.turnCount)}" else ""}", "thread=${p.id}", "default", ""), cl.previews))
+    let activeCrewCards = flatMap(\cp.
+      if length(cp.turns) == 0 then []
+      else [jcard("chat.c.${cp.crewId}", [jspan("${cp.face} ", "info"), jspan("${cp.name} (${cp.role})", "strong")],
+        "${show(length(cp.turns))} ${if length(cp.turns) == 1 then "exchange" else "exchanges"} · same thread as Crew call panel", emotionToneName(cp.emotion),
+        turnMessages("cc.${cp.crewId}", cp, ps) ++ [jbtn("chat.c.${cp.crewId}.open", "Reply in call panel", "call=${cp.crewId}", "default", if cp.available then "" else "not available now")])],
+      cl.crewThreads)
+    [tabs, previewBtns] ++ earthThreadNodes(v, cui.chat) ++ activeCrewCards ++ fallbackTalk
+  }
+}
+
+pure func firstWordStr(s: string) -> string = match split(s, " ") { w :: _ => w, [] => s }
+
+-- W3.6 (D-238): Non-blocking, dismissible unasked advisor face card TSP node.
+-- Never offers options that choose for the captain; zero fourth-wall wording.
+export pure func interjectCardNodes(cui: ChatUiState, ps: [(string, string)]) -> [Json] = match cui.activeCard {
+  None => [],
+  Some(c) => [jcard("interject", [jspan("◈ ", "info"), jspan("${c.name}  ${c.face}", "strong")],
+    "${c.role} · ${triggerLabel(c.trigger)} · ${viaLabel(c.via, c.damaged)}", emotionToneName(c.emotion), [
+      jnode("interject.r", "row", [kv("gap", js("md")), kv("align", js("center")), kv("wrap", jb(true))], [
+        portraitBox("interject.pic", ps, c.role, c.name, c.emotion, c.face),
+        jnode("interject.body", "col", [kv("gap", js("xs")), kv("grow", jint(1))], [
+          jnode("interject.md", "md", [kv("text", js(c.line))], [])
+        ] ++ (if c.smudged then [jtext("interject.sm", [jspan("Note: an earlier archive index entry may be misfiled.", "warning")])] else []))
+      ]),
+      jnode("interject.acts", "row", [kv("gap", js("sm")), kv("wrap", jb(true)), kv("align", js("center"))], [
+        jbtn("interject.dismiss", "Dismiss · X", "ij=dismiss", "quiet", ""),
+        jbtn("interject.log", "View in Log", "ij=log", "quiet", "")
+      ])
+    ])]
+}
+
+-- W3.6: Log feed card for fired unasked advisor observations.
+export pure func interjectLogNodes(cui: ChatUiState) -> [Json] =
+  if length(cui.interjectLog) == 0 then []
+  else [jcard("ijlog", [jspan("◈ ", "info"), jspan("Advisor observations", "strong")],
+    "${show(length(cui.interjectLog))} logged", "info",
+    map(\ie. match ie { (i, ev) => jtext("ijlog.e${show(i)}", [
+      jspan("ship ${years(ev.shipYears)} · Earth ${thousands(roundInt(ev.earthYears))}  ", "muted"),
+      jspan("${ev.title}: ", "strong"),
+      jspan(ev.text, "")
+    ]) }, enumerate(cui.interjectLog)))]
+
+-- ------------------------------------------------------------------ text renderers (48 to 160 cols)
+
+pure func wrapCellsAt(text: string, width: int) -> [string] = {
+  let w = maxInt(10, width)
+  let (done, cur) = foldl(\acc wd. {
+    let (ls, line) = acc
+    let piece = clip(wd, w)
+    if line == "" then (ls, piece)
+    else if cells(line) + 1 + cells(piece) <= w then (ls, "${line} ${piece}")
+    else (line :: ls, piece)
+  }, ([], ""), split(text, " "))
+  reverse(if cur == "" then done else cur :: done)
+}
+
+export pure func wrapTextCells(text: string, width: int) -> [string] =
+  flatMap(\ln. wrapCellsAt(ln, width), split(text, "\n"))
+
+-- W3.2: Text-mode read-only light-delayed Earth thread (fits 48 to 160 columns cleanly).
+export pure func earthThreadTextLines(v: View, cs: ChatState, w: int) -> [[Span]] = {
+  let et = buildEarthThread(v, cs)
+  let inner = maxInt(20, w - 4)
+  let head =
+    map(\l. [sp(Earth, l)], wrapTextCells("⌂ Earth thread (light-delayed, read-only)", maxInt(20, w - 2)))
+    ++ map(\l. [sp(Dim, "   ${l}")], wrapTextCells("${fixed(et.distanceFromSolLy, 1)} ly from Sol · light yr ${years(et.newestLightYears)}", inner - 1))
+    ++ map(\l. [sp(Dim, "   ${l}")], wrapTextCells(et.readOnlyReason, inner - 1))
+  let msgLines = if length(et.messages) == 0
+    then map(\l. [sp(Dim, "   ${l}")], wrapTextCells("no outbound transmissions yet (tEmit+distLy arrival, tEmit+2*distLy earliest reply)", inner - 1))
+    else flatMap(\m. {
+      let times = "sent ${years(m.tEmit)} · arrives Earth ${years(m.reachesEarthYear)} · earliest reply ${years(m.earliestReplyYear)}"
+      let base =
+        map(\l. [sp(Strong, "   ${l}")], wrapTextCells("▸ ${m.label} [${earthStatusLabel(m.status)}]", inner - 1))
+        ++ map(\l. [sp(Ship, "     ${l}")], wrapTextCells(times, inner - 2))
+        ++ (if m.body == "" then [] else map(\l. [sp(Dim, "     ${l}")], wrapTextCells(m.body, inner - 2)))
+      let ans = match m.answer {
+        None => [],
+        Some(a) =>
+          map(\l. [sp(Earth, "     ${l}")], wrapTextCells("⌂ Earth (year ${years(a.earthYear)}, sent ${years(a.sentYears)}): ${a.title}", inner - 2))
+          ++ map(\l. [sp(Note, "       ${l}")], wrapTextCells(a.text, inner - 4))
+      }
+      base ++ ans
+    }, et.messages)
+  let orphanLines = flatMap(\r.
+    map(\l. [sp(Earth, "   ${l}")], wrapTextCells("⌂ Earth (year ${years(r.earthYear)}, sent ${years(r.sentYears)}): ${r.title}", inner - 1))
+      ++ map(\l. [sp(Note, "     ${l}")], wrapTextCells(r.text, inner - 2)),
+    et.orphanReplies)
+  let newsLines = if length(et.newsItems) == 0 then []
+    else [[sp(Light, "   incoming light-cone news:")]] ++ flatMap(\n.
+      map(\l. [sp(Dim, "     ${l}")], wrapTextCells("sent ${years(n.sentYears)}: ${n.title}", inner - 2)),
+      drop(maxInt(0, length(et.newsItems) - 4), et.newsItems))
+  head ++ msgLines ++ orphanLines ++ newsLines ++ [[]]
+}
+
+-- W3.1: Text-mode Crew call panel (boxed, fits 48 to 160 columns cleanly).
+export pure func crewCallTextLines(v: View, cui: ChatUiState, w: int) -> [[Span]] =
+  if cui.callCrew == "" then []
+  else match buildCallPanel(v, cui.chat, cui.callCrew) {
+    None => [],
+    Some(cp) => {
+      let inner = maxInt(20, w - 4)
+      let curTopic = normalizeTopic(cui.topic)
+      let head =
+        map(\l. [sp(Strong, l)], wrapTextCells("${cp.face} ${cp.name} · ${cp.role}, ${cp.department} · ${cp.emotion}", inner)) ++
+        map(\l. [sp(Dim, l)], wrapTextCells("trust ${show(cp.trust)} (${cp.trustBand}) · ${cp.talkKey} · no clock, morale/trust unchanged", inner)) ++
+        map(\l. [sp(Dim, l)], wrapTextCells("topic: ${join(" ", map(\tp. if tp == curTopic then "[${tp}]" else tp, cp.topics))}", inner))
+      let threadLines = if length(cp.turns) == 0
+        then [[sp(Dim, "no messages yet · Enter sends ${cp.talkKey}")]]
+        else flatMap(\t.
+          map(\l. [sp(Ship, l)], wrapTextCells("You (${t.topic}): ${t.question}", inner)) ++
+          map(\l. [sp(Note, l)], wrapTextCells("${moodFaceOf(t.emotion)} ${t.speakerName} [${viaLabel(t.via, t.damaged)}]: ${t.reply}", inner)),
+          drop(maxInt(0, length(cp.turns) - 6), cp.turns))
+      let footer = if cui.composing
+        then map(\l. [sp(Key, l)], wrapTextCells("> ${cui.draft}▏ (Enter send, Esc cancel)", inner))
+        else map(\l. [sp(Dim, l)], wrapTextCells("Enter ask · T next crew · Esc close", inner))
+      box("CALL: ${cp.name}", Spire, head ++ [[]] ++ threadLines ++ [[]] ++ footer, w) ++ [[]]
+    }
+  }
+
+-- W3.1 + W3.2: Text-mode Log > Chats feed (Earth read-only thread + shared crew threads).
+export pure func chatsLogTextLines(v: View, cui: ChatUiState, w: int) -> [[Span]] = {
+  let cl = buildChatsLog(v, cui.chat)
+  let inner = maxInt(20, w - 4)
+  let crewLines = flatMap(\cp.
+    if length(cp.turns) == 0 then []
+    else map(\l. [sp(Strong, "   ${l}")], wrapTextCells("${cp.face} ${cp.name} (${cp.role}) · ${show(length(cp.turns))} ${if length(cp.turns) == 1 then "turn" else "turns"} · ${cp.talkKey}", inner - 1)) ++
+      flatMap(\t.
+        map(\l. [sp(Ship, "     ${l}")], wrapTextCells("You (${t.topic}): ${t.question}", inner - 2)) ++
+        map(\l. [sp(Note, "     ${l}")], wrapTextCells("${moodFaceOf(t.emotion)} ${t.speakerName} [${viaLabel(t.via, t.damaged)}]: ${t.reply}", inner - 2)),
+        cp.turns),
+    cl.crewThreads)
+  let head = map(\l. [sp(Title, l)], wrapTextCells("correspondents · Earth (read-only) · ${show(cl.totalTurns)} crew ${if cl.totalTurns == 1 then "turn" else "turns"}", maxInt(20, w - 2)))
+  head ++ earthThreadTextLines(v, cui.chat, w) ++ crewLines
+}
+
+-- W3.6 (D-238): Text-mode unasked advisor face card (boxed, non-blocking, dismissible, zero fourth-wall).
+export pure func interjectCardTextLines(cui: ChatUiState, w: int) -> [[Span]] = match cui.activeCard {
+  None => [],
+  Some(c) => {
+    let inner = maxInt(20, w - 4)
+      let body =
+        map(\l. [sp(Strong, l)], wrapTextCells("${c.face} ${c.name} · ${c.role} · ${triggerLabel(c.trigger)}", inner))
+        ++ map(\l. [sp(Note, l)], wrapTextCells(c.line, inner))
+        ++ (if c.smudged then map(\l. [sp(Warn, l)], wrapTextCells("Earlier archive index entry may be misfiled.", inner)) else [])
+        ++ [[sp(Dim, "${viaLabel(c.via, c.damaged)} · "), keycap("X"), sp(Dim, " dismiss")]]
+    box("ADVISOR SPEAKS UP", Spire, body, w) ++ [[]]
+  }
+}
+
+-- W3.6: Text-mode Log feed entries for fired unasked advisor observations.
+export pure func interjectLogTextLines(cui: ChatUiState, w: int) -> [[Span]] =
+  if length(cui.interjectLog) == 0 then []
+  else {
+    let inner = maxInt(20, w - 4)
+    [[sp(Title, "advisor observations"), sp(Dim, "  ${show(length(cui.interjectLog))} logged")]] ++
+      flatMap(\ev.
+        map(\l. [sp(Spire, "   ${l}")], wrapTextCells("◈ ${ev.title} · ship ${years(ev.shipYears)} · Earth ${thousands(roundInt(ev.earthYears))}", inner - 1)) ++
+        map(\l. [sp(Dim, "     ${l}")], wrapTextCells(ev.text, inner - 2)),
+        cui.interjectLog) ++ [[]]
+  }

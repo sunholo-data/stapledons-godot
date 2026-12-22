@@ -19,6 +19,8 @@ import ./types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, Foun
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./hunt_screens (isWatchCardKey, watchKeyOfDigit, watchDefault, watchCard, coverageLines)
+import ./chat (emptyChatState)
+import ./chat_screens (ChatUiState, initialChatUi, crewCallTextLines, chatsLogTextLines, earthThreadTextLines, interjectCardTextLines, interjectLogTextLines)
 import ./advice (stripFor, counselHere)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
@@ -143,11 +145,11 @@ pure func profileShort(kind: string) -> string = match kind {
 }
 
 pure func kindGlyph(kind: string) -> Span = match kind {
-  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), "darklens" => sp(Warn, "◉"), _ => sp(Dim, "·")
+  "techno" => sp(Warn, "◆"), "remnant" => sp(Warn, "◇"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), "darklens" => sp(Warn, "◉"), _ => sp(Dim, "·")
 }
 
 pure func kindWord(kind: string) -> string = match kind {
-  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", "darklens" => "lone black hole", _ => kind
+  "techno" => "technosignature", "remnant" => "remnant", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", "darklens" => "lone black hole", _ => kind
 }
 
 pure func sureTone(sure: string) -> Tone = match sure { "strong" => Good, "hint" => Warn, _ => Dim }
@@ -557,15 +559,22 @@ pure func wrapAll(lines: [[Span]], w: int) -> [[Span]] = flatMap(\l. wrapLine(l,
 -- mode). Widths below 48 columns are drawn at 48.
 export pure func render(p: Profile, u: UiView, v: View, width: int, height: int) -> [[Span]] = renderScrolled(p, u, v, width, height, 0)
 
+export pure func renderWithChat(p: Profile, u: UiView, v: View, cui: ChatUiState, width: int, height: int) -> [[Span]] =
+  (renderPagedWithChat(p, u, v, cui, width, height, 0)).lines
+
 -- A frame's parts before the body is cut to the room: the rows above it, the body (compact when it
 -- does not fit), the rows below it, and the room the body has.
 type Laid = { top: [[Span]], body: [[Span]], bottom: [[Span]], room: int, w: int }
 
-pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> Laid = {
+pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> Laid =
+  laidOutWithChat(p, u, v, initialChatUi(), false, width, height)
+
+pure func laidOutWithChat(p: Profile, u: UiView, v: View, cui: ChatUiState, hasChat: bool, width: int, height: int) -> Laid = {
   let w = maxInt(48, minInt(160, width))
   let ended = v.phase == "ended"
   let screen = shownScreen(u, v)
-  let body = wrapAll(bodyOf(p, u, v, screen, w, height) ++ [slotLine(enhancementFor(screen, v))], w)
+  let ij = if hasChat then interjectCardTextLines(cui, w) else []
+  let body = wrapAll(ij ++ bodyOfWithChat(p, u, v, cui, hasChat, screen, w, height) ++ [slotLine(enhancementFor(screen, v))], w)
   let msg = match u.writing {
     Some(t) => [[sp(Note, if u.chart.typing then " search ▸ ${t}▏" else " note ▸ ${t}▏")]],
     None => if u.message == "" then [] else [[sp(Warn, " ${u.message}")]]
@@ -573,7 +582,7 @@ pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> La
   let top = titleRows(u, v, w) ++ stripRows(u, v, w) ++ tabRows(screen, ended, if not voyageOn(v) then 0 else if screen == Chart && u.chart.lens == "voyage" then 2 else 1, w) ++ [rule(w)]
   let bottom = [rule(w)] ++ wrapAll(msg, w) ++ wrapAll(barRows(u, v, screen, w), w)
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
-  let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => wrapAll(cb, w), None => body }
+  let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => wrapAll(ij ++ cb, w), None => body }
   { top: top, body: fitted, bottom: bottom, room: room, w: w }
 }
 
@@ -652,8 +661,13 @@ pure func findsPageOf(body: [[Span]], room: int, page: int) -> [[Span]] = {
 export pure func renderScrolled(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> [[Span]] = (renderPaged(p, u, v, width, height, page)).lines
 
 -- The same, with the frame's last page (lastPage), from one layout.
-export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> { lines: [[Span]], last: int } = {
-  let l = laidOut(p, u, v, width, height)
+export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> { lines: [[Span]], last: int } =
+  renderPagedCore(laidOut(p, u, v, width, height), u, height, page)
+
+export pure func renderPagedWithChat(p: Profile, u: UiView, v: View, cui: ChatUiState, width: int, height: int, page: int) -> { lines: [[Span]], last: int } =
+  renderPagedCore(laidOutWithChat(p, u, v, cui, true, width, height), u, height, page)
+
+pure func renderPagedCore(l: Laid, u: UiView, height: int, page: int) -> { lines: [[Span]], last: int } = {
   let shown = if onFinds(u) && u.chart.find != "" then findsPageOf(l.body, l.room, page) else pageOf(l.body, l.room, page)
   { lines: map(\r. fit(r, l.w), l.top ++ shown ++ l.bottom), last: if height <= 0 then 0 else pageCount(length(l.body), l.room) }
 }
@@ -706,13 +720,16 @@ pure func cardRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = 
 pure func asOfNow(v: View) -> [[Span]] = if starKeysLive(v) then [] else [[sp(Warn, "   costs as of now, recalculated after the survey: "), tx("choose the survey first (the action bar)")]]
 
 -- The chosen plan with its costs (the costs move to the next line when the name is long).
-pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
+pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] =
+  bodyOfWithChat(p, u, v, initialChatUi(), false, s, w, h)
+
+pure func bodyOfWithChat(p: Profile, u: UiView, v: View, cui: ChatUiState, hasChat: bool, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
   Bridge => bridge(p, u, v, w),
   Orbit => orbitScreen(p, u, v, w),
   Chart => chartScreen(p, u, v, w, h),
-  Crew => crewScreen(u, v, w),
-  Talk => logScreen({ u | chart: { u.chart | logFilter: "chats" } }, v, w),
-  Log => logScreen(u, v, w),
+  Crew => (if hasChat then crewCallTextLines(v, cui, w) else []) ++ crewScreen(u, v, w),
+  Talk => logScreenWithChat({ u | chart: { u.chart | logFilter: "chats" } }, v, cui, hasChat, w),
+  Log => logScreenWithChat(u, v, cui, hasChat, w),
   Help => helpScreen(u, v, w),
   Chronicle => chronicleScreen(u, v, w)
 }
@@ -2377,15 +2394,19 @@ pure func logFilterBar(active: string) -> [Span] =
   }, logFilters())
 
 pure func logScreen(u: UiView, v: View, w: int) -> [[Span]] =
+  logScreenWithChat(u, v, initialChatUi(), false, w)
+
+pure func logScreenWithChat(u: UiView, v: View, cui: ChatUiState, hasChat: bool, w: int) -> [[Span]] =
   if playing(u) then ribbonScreen(u, v, w)
   else {
     let f = if u.screen == Talk && u.chart.logFilter == "all" then "chats" else u.chart.logFilter
     let head = [logFilterBar(f), []]
-    if f == "chats" then head ++ talkScreen(u, v, w)
-    else if f == "events" then head ++ stretchRows(u, v, w) ++ eventsOnlyRows(v, w)
+    let ijLog = if hasChat then interjectLogTextLines(cui, w) else []
+    if f == "chats" then head ++ (if hasChat then chatsLogTextLines(v, cui, w) else earthThreadTextLines(v, emptyChatState(), w)) ++ talkScreen(u, v, w)
+    else if f == "events" then head ++ ijLog ++ stretchRows(u, v, w) ++ eventsOnlyRows(v, w)
     else if f == "stops" then head ++ voyageRows(v, w)
     else if f == "notes" then head ++ notesOnlyRows(u)
-    else head ++ voyageRows(v, w) ++ talkSectionIfAny(u, v, w) ++ stretchRows(u, v, w) ++ logRows(u, v, w)
+    else head ++ ijLog ++ voyageRows(v, w) ++ talkSectionIfAny(u, v, w) ++ stretchRows(u, v, w) ++ logRows(u, v, w)
   }
 
 pure func talkSectionIfAny(u: UiView, v: View, w: int) -> [[Span]] =

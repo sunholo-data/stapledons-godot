@@ -38,6 +38,7 @@ import ./screens (UiView, ScreenId, TalkRec, Bridge, Orbit, Chart, Crew, Talk, L
   hereReport, hereActions, actionKeyShown, restGain, gainWords, daysWords, textSection, chartLensesIn, lensTitle, lensKeyIn, candidateBy, chartRows, pickedFind, ribbonRows, sortWord, kindWord2, bandWord,
   logFilters, logFilterWord, chartOpen)
 import ./world_card (worldCardAt, worldCardNodes, voyageScreenNodes)
+import ./chat_screens (ChatUiState, initialChatUi, chatPortraitPaths, crewCallPanelNodes, chatsLogNodes, interjectCardNodes, interjectLogNodes)
 import std/json (Json, JObject, JArray, JBool, JString, encode, decode, jo, ja, kv, js, jint, jnum, jb, jn, getString, getNumber)
 import std/list (map, filter, flatMap, foldl, length, take, drop, any, enumerate, reverse, find, sortBy)
 import std/string (join, split, startsWith, substring, chars, stringToInt, trim, length as strLength)
@@ -283,6 +284,9 @@ export pure func portraitsWanted(u: UiView, v: View) -> [string] =
   (match v.decision { Some(d) => (match d.speaker { Some(sp) => portraitPaths(sp.role, sp.emotion), None => [] }), None => [] }) ++
   (if shownScreen(u, v) == Crew then flatMap(\f. portraitPaths(f.role, f.emotion), v.crew.faces) else [])
 
+export pure func portraitsWantedWithChat(u: UiView, v: View, cui: ChatUiState) -> [string] =
+  portraitsWanted(u, v) ++ chatPortraitPaths(v, cui)
+
 pure func blobFor(ps: [(string, string)], paths: [string]) -> string = match paths {
   [] => "",
   p :: rest => match filter(\e. match e { (q, _) => q == p }, ps) { (_, b) :: _ => b, [] => blobFor(ps, rest) }
@@ -318,18 +322,21 @@ export type Extras = { build: string, picture: Option[PicNode], wait: string, co
 -- lens and watch cards, the voyage map, a find's detail, Help), in a plain block, never a second copy.
 -- The page is a list of top-level blocks with stable ids; the shell sends only the blocks that
 -- changed (diffOps), so moving between screens costs a few small ops, not the whole document.
-export pure func pageKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+export pure func pageKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] =
+  pageKidsWithChat(p, u, v, x, initialChatUi())
+
+export pure func pageKidsWithChat(p: Profile, u: UiView, v: View, x: Extras, cui: ChatUiState) -> [Json] = {
   let screen = shownScreen(u, v)
-  [headRow(v, x), tabsNode(v, screen)] ++ screenKids(p, u, v, x, screen)
+  [headRow(v, x), tabsNode(v, screen)] ++ interjectCardNodes(cui, x.portraits) ++ screenKidsWithChat(p, u, v, x, screen, cui)
 }
 
-pure func screenKids(p: Profile, u: UiView, v: View, x: Extras, screen: ScreenId) -> [Json] = match screen {
+pure func screenKidsWithChat(p: Profile, u: UiView, v: View, x: Extras, screen: ScreenId, cui: ChatUiState) -> [Json] = match screen {
   Bridge => bridgeKids(u, v, x),
   Orbit => orbitKids(p, u, v, x),
   Chart => chartKids(p, u, v, x),
-  Crew => crewKids(u, v, x),
-  Talk => logKids(p, { u | chart: { u.chart | logFilter: "chats" } }, v, x),
-  Log => logKids(p, u, v, x),
+  Crew => crewCallPanelNodes(v, cui, x.portraits) ++ crewKids(u, v, x),
+  Talk => logKidsWithChat(p, { u | chart: { u.chart | logFilter: "chats" } }, v, x, cui),
+  Log => logKidsWithChat(p, u, v, x, cui),
   Help => [textBlock("help", "", textSection("help", p, u, v, textW(x)))],
   Chronicle => chronicleKids(v, x)
 }
@@ -807,11 +814,11 @@ pure func logShare(f: float) -> float = if f <= 0.000001 then 0.0 else if f >= 1
   let digits = foldl(\acc t. if f < t then acc + 1.0 else acc, 0.0, [0.1, 0.01, 0.001, 0.0001, 0.00001])
   1.0 - digits / 6.0
 }
-pure func kindShort(k: string) -> string = match k { "techno" => "signal heard", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
+pure func kindShort(k: string) -> string = match k { "techno" => "signal heard", "remnant" => "remnant", "bio" => "life?", "hz" => "habitable", "home" => "home", "hole" => "black hole", "darklens" => "lone hole", _ => k }
 pure func findKindLabel(f: FindView) -> string =
   if f.kind == "techno" then (if any(\g. g == "leakage" || g == "beacon", f.signals) then "signal heard" else "makers' gas")
   else kindShort(f.kind)
-pure func kindTone(k: string) -> string = match k { "techno" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
+pure func kindTone(k: string) -> string = match k { "techno" => "warning", "remnant" => "warning", "bio" => "success", "hz" => "info", "home" => "accent", "hole" => "error", "darklens" => "warning", _ => "muted" }
 
 -- The star picked: what its light says, then its burns side by side, each with what it costs in
 -- ship years, Earth years and mass and the light on arrival; a button each chooses it; the lens look.
@@ -966,12 +973,15 @@ pure func deptRow(i: int, k: CohortView) -> Json =
     kv("trust", jo([kv("meter", jo([kv("parts", bandParts(k.trust)), kv("value", jnum(1.0))]))]))]))])
 pure func faceCard(i: int, f: FaceView, x: Extras) -> Json = {
   let id = "face${show(i)}"
-  node(id, "card", [kv("head", ja([span(f.name, "strong")])), kv("meta", js("the ${f.role}, ${f.department}")), kv("tone", js(emotionTone(f.emotion))), kv("grow", jint(1))], [
+  node(id, "card", [kv("head", ja([span(f.name, "strong")])), kv("meta", js("the ${f.role}, ${f.department}")), kv("tone", js(emotionTone(f.emotion))), kv("grow", jint(1)),
+    kv("actions", jo([kv("click", js("call=${f.role}"))]))], [
     node("${id}.r", "row", [kv("gap", js("md")), kv("align", js("center"))], [
       portraitNode("${id}.a", x, f.role, f.name, f.emotion),
       node("${id}.kv", "kv", [kv("items", ja([pair("mood", "${faceEmoji(f.emotion)} ${f.emotion}"), pair("age", "${fixed(f.age, 0)} y"), pair("trust", "${show(f.trust)} / 100")] ++
         (if f.generation > 1 then [pair("successor", show(f.generation))] else [])))], [])]),
-    node("${id}.t", "progress", [kv("value", jnum(intToF(f.trust) / 100.0)), kv("tone", js(if f.trust >= 60 then "success" else if f.trust >= 30 then "warning" else "error"))], [])])
+    node("${id}.t", "progress", [kv("value", jnum(intToF(f.trust) / 100.0)), kv("tone", js(if f.trust >= 60 then "success" else if f.trust >= 30 then "warning" else "error"))], []),
+    node("${id}.call", "button", [kv("text", js("Call ${firstWord(f.name)}")), kv("variant", js("quiet")), kv("size", js("sm")),
+      kv("actions", jo([kv("click", js("call=${f.role}"))]))], [])])
 }
 
 -- ------------------------------------------------------------------ Talk
@@ -1006,23 +1016,21 @@ pure func logFilterTabs(active: string) -> Json =
   node("logf", "tabs", [kv("variant", js("segmented")), kv("size", js("sm")), kv("active", js(active)),
     kv("items", ja(map(\f. jo([kv("id", js(f)), kv("label", js(logFilterWord(f)))]), logFilters())))], [])
 
-pure func logKids(p: Profile, u: UiView, v: View, x: Extras) -> [Json] = {
+pure func logKidsWithChat(p: Profile, u: UiView, v: View, x: Extras, cui: ChatUiState) -> [Json] = {
   let f = if u.screen == Talk && u.chart.logFilter == "all" then "chats" else u.chart.logFilter
   let head = [logFilterTabs(f)]
-  if f == "chats" then head ++ chatsKids(u, v, x)
-  else if f == "events" then head ++ stretchNode(u) ++ [eventsTable(v)]
+  if f == "chats" then head ++ chatsKidsWithChat(u, v, x, cui)
+  else if f == "events" then head ++ interjectLogNodes(cui) ++ stretchNode(u) ++ [eventsTable(v)]
   else if f == "stops" then head ++ { let sn = stopsNode(v); if sn == [] then [node("stops.none", "empty", [kv("icon", js("compass")), kv("title", js("No stops yet")), kv("text", js("Stops appear here as the voyage unfolds."))], [])] else sn }
   else if f == "notes" then head ++ [notesTable(u)]
-  else head ++ stopsNode(v) ++ (if length(u.talk) == 0 then [] else talkKids(u, v, x)) ++ stretchNode(u) ++ [logTable(u, v)]
+  else head ++ interjectLogNodes(cui) ++ stopsNode(v) ++ (if length(u.talk) == 0 then [] else talkKids(u, v, x)) ++ stretchNode(u) ++ [logTable(u, v)]
 }
 
-pure func chatsKids(u: UiView, v: View, x: Extras) -> [Json] = {
+pure func chatsKidsWithChat(u: UiView, v: View, x: Extras, cui: ChatUiState) -> [Json] = {
   let askActs = filter(\a. a.kind == "ask", v.actions)
   let askBtn = map(\ia. match ia { (i, a) => keyButton("chat.ask${show(i)}", "Ask the Archive", actionKeyShown(a), "primary") }, enumerate(askActs))
-  if length(u.talk) == 0 then [node("talk.none", "empty", [kv("icon", js("message")), kv("title", js("No messages yet")),
-    kv("text", js("Ask the Archive; the crew speak when they raise a card, and Earth answers across the light-cone."))], askBtn)]
-  else [card("chats", [span("Chats", "strong")], "${show(length(u.talk))} ${if length(u.talk) == 1 then "message" else "messages"} · threads per correspondent", "",
-    talkKids(u, v, x) ++ (if askBtn == [] then [] else [node("chat.acts", "row", [kv("gap", js("md"))], askBtn)]))]
+  let priorTalk = if length(u.talk) == 0 then [] else talkKids(u, v, x)
+  chatsLogNodes(v, cui, x.portraits, priorTalk) ++ (if askBtn == [] then [] else [node("chat.acts", "row", [kv("gap", js("md"))], askBtn)])
 }
 
 pure func eventsTable(v: View) -> Json =

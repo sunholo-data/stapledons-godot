@@ -248,8 +248,9 @@ export pure func worldCardForCandidate(
   let mSvg = modelDiscSvg(c.name, c.signals, c.kind, starHex, sel.label, sel.ref.key, 360, 240)
   let modelSlide = makeSlide("model", "model", "model", "Model view", sel.label, mSvg, sel.ref.caption, cKey)
   let layers = visitedLayersOf(v, c.world, corpus)
-  let ang = airyAngularMetrics(c.distanceLy, hc, c.kind == "hz" || c.kind == "bio" || c.kind == "techno")
-  let tSlides = trueSlidesForWorld(v, c.world, c.name, c.distanceLy, hc, c.signals, c.kind == "hz" || c.kind == "bio" || c.kind == "techno", c.lensed, layers, ang, starHex)
+  let hasPlanet = c.kind == "hz" || c.kind == "bio" || c.kind == "techno" || c.kind == "remnant"
+  let ang = airyAngularMetrics(c.distanceLy, hc, hasPlanet)
+  let tSlides = trueSlidesForWorld(v, c.world, c.name, c.distanceLy, hc, c.signals, hasPlanet, c.lensed, layers, ang, starHex)
   let colourMeasured = hc != "" || length(c.signals) > 0
   let ev = buildEvidence(c.world, c.signals, starHex, colourMeasured, lcForWorld(lightCurves, c.world))
   {

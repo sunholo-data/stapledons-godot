@@ -7,12 +7,17 @@ module stapledons/sim/loop/screens_test
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (kernelVersion, shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView, FoundView, VoyageView)
-import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
+import ./screens (ScreenId, TalkRec, tabScreens, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render, renderWithChat,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
   chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor, chartLensesIn)
-import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf)
+import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits, talkOf, onChatUiKey)
+import ./chat (recordEarthSent, emptyChatState)
+import ./chat_screens (ChatUiState, initialChatUi, openCall, startCompose, submitTalk, dismissInterject, maybeEvaluateInterject, selectLogThread, interjectLogTextLines)
+import ./interject (defaultTriggerCtx, drySpellYears)
+import ./tern (pageKidsWithChat, portraitsWantedWithChat)
+import std/json (encode, ja)
 import ./draw (lineCells, cells)
-import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext, Finished, Cancelled)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
 import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars, toLower)
 import std/option (Option, Some, None)
@@ -1060,6 +1065,83 @@ pure func checkFindsLastRowDetail() -> bool = {
 }
 test "findsLastRowDetail: a picked row near the bottom of a finds page keeps its detail lines visible" { checkFindsLastRowDetail() }
 
+-- W3.1/W3.2/W3.6 (D-236, D-237, D-238): Crew click -> call panel -> talk.<crewId> syncs with
+-- Log > Chats (zero clock/morale/trust move), light-delayed Earth thread, unasked advisor face
+-- card (non-blocking, dismissible, zero fourth-wall), text widths 48-160 cols, and Tern TSP output.
+pure func checkChatUiIntegration() -> bool = {
+  let v0 = baseView()
+  let tx = { id: "tx1", label: "Course note", body: "Leaving Sol", tEmit: 10.0, distLy: 4.3, fromName: "Sol" }
+  let cs0 = recordEarthSent(emptyChatState(), tx)
+  let v = { v0 | clocks: { v0.clocks | earthYears: 12.0, newestLightYears: 7.7 }, ship: { v0.ship | distanceFromSolLy: 4.3 } }
+  let baseCui = { initialChatUi() | chat: cs0 }
+  -- Keyboard flow on Crew screen: T opens call panel, } cycles topic, Enter sends talk.<crewId>.
+  let crewUi = ui(Crew)
+  let openedOpt = onChatUiKey(crewUi, v, baseCui, Input(Character("T")), 1)
+  let topicOpt = match openedOpt { Some(c) => onChatUiKey(crewUi, v, c, Input(Character("}")), 1), None => None }
+  let sentOpt = match topicOpt { Some(c) => onChatUiKey(crewUi, v, c, Input(Accept), 1), None => None }
+  let closedOpt = match sentOpt { Some(c) => onChatUiKey(crewUi, v, c, Input(Cancel), 1), None => None }
+  let keyFlowOk = match (openedOpt, topicOpt, sentOpt, closedOpt) {
+    (Some(c1), Some(c2), Some(c3), Some(c4)) =>
+      c1.callCrew != "" && c2.topic != c1.topic && c3.chat.turnSeq == 1 && c4.callCrew == "",
+    _ => false
+  }
+  -- Trigger an unasked advisor face card via dry spell.
+  let cuiTalk = match sentOpt { Some(c) => c, None => baseCui }
+  let cuiIj = maybeEvaluateInterject(cuiTalk, { v | clocks: { v.clocks | shipYears: drySpellYears() } }, defaultTriggerCtx(), 7, 2, [])
+  let disOk = match onChatUiKey(ui(Bridge), v, cuiIj, Input(Character("X")), 2) {
+    Some(after) => (match after.activeCard { None => true, Some(_) => false }) && length(after.interjectLog) == 1,
+    None => false
+  }
+  -- While composing, Finished/Cancelled MUST fall through (None) so Ctrl-C/EOF always quit;
+  -- while a text field (note/search) is open, "X" MUST NOT steal the key to dismiss an advisor card.
+  let compCui = match openedOpt { Some(c) => startCompose(c), None => baseCui }
+  let quitFallthroughOk = (match onChatUiKey(crewUi, v, compCui, Finished, 1) { None => true, Some(_) => false })
+    && (match onChatUiKey(crewUi, v, compCui, Cancelled, 1) { None => true, Some(_) => false })
+  let noteUi = (onKey(ui(Bridge), v, Input(Character("n")))).ui
+  let fieldGuardOk = match onChatUiKey(noteUi, v, cuiIj, Input(Character("X")), 2) { None => true, Some(_) => false }
+  let ijLogLong = { cuiIj | interjectLog: [{ shipYears: 12.0, earthYears: 4210.0, captainAge: 42.0, newestLightYears: 4198.0, sentYears: None, kind: "interject", title: "Selam Mwangi speaks up (transmission damaged)", text: "Long observation line for narrow wrapping checks.", needsDecision: false }] }
+  let ijLogWidthsOk = allOf(map(\w. all(\ln. lineCells(ln) <= w, interjectLogTextLines(ijLogLong, w)), [48, 56, 60, 80, 100, 160]))
+  -- Text renderers fit exact widths 48-160 cols.
+  let textOk = allOf(flatMap(\w. {
+    let crewTxt = frameText(renderWithChat(defaultProfile(), uiView(crewUi), v, cuiTalk, w, 0))
+    let chatsTxt = frameText(renderWithChat(defaultProfile(), { uiView(ui(Log)) | chart: { defaultQuery() | logFilter: "chats" } }, v, cuiTalk, w, 0))
+    let bridgeIj = frameText(renderWithChat(defaultProfile(), uiView(ui(Bridge)), v, cuiIj, w, 0))
+    let eventsIj = frameText(renderWithChat(defaultProfile(), { uiView(ui(Log)) | chart: { defaultQuery() | logFilter: "events" } }, v, cuiIj, w, 0))
+    let lowerIj = toLower(bridgeIj)
+    [
+      widthsOk(crewTxt, w), widthsOk(chatsTxt, w), widthsOk(bridgeIj, w), widthsOk(eventsIj, w),
+      contains(crewTxt, "CALL:"), contains(crewTxt, "no clock"),
+      contains(chatsTxt, "Earth thread"), contains(chatsTxt, "14.3"), contains(chatsTxt, "18.6"),
+      contains(chatsTxt, "read-only"), contains(chatsTxt, "talk.${cuiTalk.callCrew}"),
+      contains(bridgeIj, "ADVISOR SPEAKS UP"), contains(bridgeIj, "dismiss"),
+      not contains(lowerIj, "director"), not contains(lowerIj, "orchestrator"),
+      contains(eventsIj, "advisor observations")
+    ]
+  }, [48, 56, 60, 80, 100, 160]))
+  -- Tern TSP output assertions.
+  let x = { build: "test", picture: None, wait: "", cols: 120, portraits: [], slide: 0 }
+  let crewTsp = encode(ja(pageKidsWithChat(defaultProfile(), uiView(crewUi), v, x, cuiTalk)))
+  let chatsTsp = encode(ja(pageKidsWithChat(defaultProfile(), { uiView(ui(Log)) | chart: { defaultQuery() | logFilter: "chats" } }, v, x, cuiTalk)))
+  let bridgeTsp = encode(ja(pageKidsWithChat(defaultProfile(), uiView(ui(Bridge)), v, x, cuiIj)))
+  let eventsTsp = encode(ja(pageKidsWithChat(defaultProfile(), { uiView(ui(Log)) | chart: { defaultQuery() | logFilter: "events" } }, v, x, cuiIj)))
+  let portsOk = length(portraitsWantedWithChat(uiView(crewUi), v, cuiIj)) > 0
+  let tspOk = contains(crewTsp, "call=${cuiTalk.callCrew}")
+    && contains(crewTsp, "\"id\":\"call\"")
+    && contains(crewTsp, "talk=${cuiTalk.callCrew}")
+    && contains(chatsTsp, "\"id\":\"chattabs\"")
+    && contains(chatsTsp, "\"id\":\"earth\"")
+    && contains(chatsTsp, "14.3")
+    && contains(chatsTsp, "18.6")
+    && contains(bridgeTsp, "\"id\":\"interject\"")
+    && contains(bridgeTsp, "ij=dismiss")
+    && not contains(toLower(bridgeTsp), "director")
+    && not contains(toLower(bridgeTsp), "orchestrator")
+    && contains(eventsTsp, "\"id\":\"ijlog\"")
+    && portsOk
+  keyFlowOk && disOk && quitFallthroughOk && fieldGuardOk && ijLogWidthsOk && textOk && tspOk
+}
+test "chatUiIntegration (W3.1/W3.2/W3.6): Crew call panel, Log > Chats Earth thread, advisor face card, 48-160 cols & Tern TSP" { checkChatUiIntegration() }
+
 export pure func screensVm(n: int) -> string =
-  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkZeroLifeGlyph() && checkSixScreens() && checkFindsLastRowDetail()
+  if checkVoyageLens() && checkVisitedFinds() && checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkZeroLifeGlyph() && checkSixScreens() && checkFindsLastRowDetail() && checkChatUiIntegration()
   then "screens-ok" else "screens-BAD"

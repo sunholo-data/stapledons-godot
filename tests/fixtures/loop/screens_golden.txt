@@ -332,6 +332,15 @@ the log   ship y │ Earth y │ what (✎ your notes: n writes one)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [L]  All ▸Chats  Events  Stops  Notes                                                              
                                                                                                     
+⌂ Earth thread (light-delayed, read-only)                                                           
+   0.0 ly from Sol · light yr 4,198                                                                 
+   Read-only: the loop kernel has no send-to-Earth action yet (only commit transmits the course     
+   via earth_link.sendPlan).                                                                        
+   ▸ committed to Tau Ceti by cruise [at Sol]                                                       
+     sent 0.00 · arrives Earth 0.00 · earliest reply 0.00                                           
+   incoming light-cone news:                                                                        
+     sent 1.10: Earth: the first Mars city votes                                                    
+                                                                                                    
 the conversation                                                                                    
                                                                                                     
    nobody has spoken yet: v asks the Archive; the crew speak when they raise a card; Earth answers  

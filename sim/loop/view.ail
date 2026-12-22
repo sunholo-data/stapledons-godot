@@ -28,6 +28,7 @@ import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predic
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
+import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (map, enumerate, filter, flatMap, length, foldl, range)
@@ -110,12 +111,22 @@ pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
 
 pure func lensedOf(l: LensLook) -> LensedView = { earthYears: l.earthYears, lens: l.lens, at: l.lensAt, snr: l.snr, radio: l.radio }
 
+-- Prevents a detected long-lived technosignature (e.g. QCf4 on an ended world) from emitting
+-- kind == "techno" alongside techNow == 0.0 when the posterior assigns zero probability to living
+-- technological minds. techNow stays honest (techProbOf(b)); ended-world gas classifies as "remnant".
+pure func viewKind(kind: string, b: Belief, signals: [string]) -> string =
+  if kind == "techno" && techProbOf(b) <= 0.0 then
+    (if b.remnant + b.ecocide + b.transcended > 0.0 then "remnant"
+     else if livingProbOf(b) > 0.0 && any(\g. g == "o2" || g == "o2_ch4" || g == "red_edge", signals) then "bio"
+     else "hz")
+  else kind
+
 pure func candidateOf(looks: [LensLook], o: DestOption) -> CandidateView = {
   index: o.index,
   world: o.world,
   host: o.host,
   name: o.name,
-  kind: o.kind,
+  kind: match o.belief { Some(wb) => viewKind(o.kind, toWorldsBelief(wb.p), o.signals), None => o.kind },
   sure: o.sure,
   snr: o.snr,
   distanceLy: o.distanceLy,
@@ -264,7 +275,7 @@ pure func observeWith(s: GameState, fs: [FindView]) -> View = {
 -- D-68), with how it came to know it and its key on the chart if it is there. In the chart's own order
 -- (Setup.destRank): the most interesting first (types.interestBefore); in a run recorded before it,
 -- minds, then life, then the habitable zone, each nearest first, then by id.
-pure func kindRankOf(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
+pure func kindRankOf(k: string) -> int = if k == "techno" then 0 else if k == "remnant" then 1 else if k == "bio" then 2 else 3
 
 pure func findBefore(a: FindView, b: FindView) -> int =
   if kindRankOf(a.kind) != kindRankOf(b.kind) then kindRankOf(a.kind) - kindRankOf(b.kind)
@@ -288,7 +299,7 @@ pure func findOf(s: GameState, pos: M.Map[string, Vec3], swept: M.Map[string, bo
     Some(wpos) => {
       let sig = signalsOf(wb);
       let b = toWorldsBelief(wb.p);
-      [{ world: wb.world, host: wb.host, name: worldNameIn(s.stars, wb.world), kind: wb.kind, sure: wb.sure,
+      [{ world: wb.world, host: wb.host, name: worldNameIn(s.stars, wb.world), kind: viewKind(wb.kind, b, sig), sure: wb.sure,
          hostClass: if wb.hostClass == HostFGK then "FGK" else "M",
          via: viaOf(M.member(visited, wb.world), M.member(swept, wb.world), M.member(lensed, wb.world), sig), signals: sig,
          distanceLy: norm(sub(wpos, s.pos)), fromSolLy: norm(wpos), lightAgeYears: if s.t > wb.lastLightYear then s.t - wb.lastLightYear else 0.0,

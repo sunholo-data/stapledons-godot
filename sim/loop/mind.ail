@@ -1,0 +1,287 @@
+module stapledons/sim/loop/mind
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM1 (design_docs/planned/r3/loop-alien-temperament.md §0-§3, §7-§8;
+-- D-220, D-221): the unified five-trait MindBase, declared human OCEAN -> MindBase mapping,
+-- 21-knot milli-year LUTs, engine parameter readers, contact appetite, and signalling/hush/leak
+-- rules.
+--
+-- PUBLIC, PURE, NON-TRUTH. This module imports NO std/io, NO rng, NO truth, NO society, and NO
+-- mind_truth: clients and counsel.ail may safely import it. Hidden alien draws and the galaxy
+-- darkness parameter live strictly in sim/loop/mind_truth.ail (enforced by tools/loop_firewall.sh).
+--
+-- BIT-FOR-BIT PARITY WITH sim/loop/society.ail: MindBase, neutralMindBase, mindBaseFromOcean,
+-- susceptibilityOf, quorumOf, fearMultiplierOf, halfLifeYearsMilli, halfLifeDaysOf, kinshipPpm,
+-- and Earth's 4 factions match society.ail exactly. (Standalone copy so clients may import
+-- mind.ail without crossing R12 into society.ail.)
+--
+-- Strict-bytecode clean: integer-ppm arithmetic only, overflow-safe int64 intermediates.
+
+-- ------------------------------------------------------------------ constants (ppm, S = 1,000,000)
+
+export pure func ppmScale() -> int = 1000000
+export pure func baseMinPpm() -> int = 50000
+export pure func baseMaxPpm() -> int = 950000
+export pure func neutralTraitPpm() -> int = 500000
+
+-- Contact appetite constants (§3.1, §8.3): beta = 11/14, R* = 500 ly, v_w = 0.1 c.
+export pure func betaNum() -> int = 11
+export pure func betaDen() -> int = 14
+export pure func refRadiusLy() -> int = 500
+export pure func probeSpeedNum() -> int = 1
+export pure func probeSpeedDen() -> int = 10
+
+-- Pinned signalling thresholds (AT-10, §8.3):
+-- Exact continuous 18^4 lattice 90th percentile is 0.039957 (39,957 ppm).
+-- The integer 21-knot LUT pipeline's exact 90th percentile over the same 18^4 midpoint lattice
+-- is 40,129 ppm (gives beacon share 0.10000 exactly; verified by tools/alien_temperament_oracle.py).
+export pure func exactContinuousThresholdPpm() -> int = 39957
+export pure func beaconThresholdPpm() -> int = 40129
+export pure func hushThresholdPpm() -> int = 40129
+
+-- Age & timing constants (milli-years, §3.2-§3.3).
+export pure func beaconBuildBaseMilli() -> int = 50000
+export pure func hushAwarenessYears() -> int = 50
+export pure func quietAgeThresholdMilli() -> int = 25000
+
+-- Galaxy darkness prior bounds & dark-forest scenario constant (D-221 A1, §3.5).
+export pure func darknessMaxOffsetPpm() -> int = 350000
+export pure func strikeTrustMaxPpm() -> int = 150000
+export pure func strikeBoldMinPpm() -> int = 750000
+export pure func lureBoldMinPpm() -> int = 600000
+
+-- ------------------------------------------------------------------ integer helpers
+
+pure func absI(a: int) -> int = if a < 0 then 0 - a else a
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+
+pure func clampRange(lo: int, hi: int, v: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+export pure func clampPpm(v: int) -> int = clampRange(0, 1000000, v)
+export pure func clampBaseTrait(v: int) -> int = clampRange(50000, 950000, v)
+
+pure func nthI(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nthI(t, idx - 1)
+}
+
+pure func evalLut21(knots: [int], ppm: int) -> int =
+  let p = clampPpm(ppm) in
+  let scaled = p * 20 in
+  let idx = scaled / 1000000 in
+  let frac = scaled - idx * 1000000 in
+  if idx >= 20 then nthI(knots, 20)
+  else
+    let lo = nthI(knots, idx) in
+    let hi = nthI(knots, idx + 1) in
+    lo + ((hi - lo) * frac) / 1000000
+
+-- ------------------------------------------------------------------ 5-trait MindBase (§1.1, §8.4)
+
+export type MindBase = {
+  boldness: int,       -- b: risk tolerance / loss weighting
+  horizon: int,        -- h: time preference / discounting half-life
+  curiosity: int,      -- x: exploration vs exploitation
+  strangerTrust: int,  -- t: prior that a stranger is benign
+  cohesion: int        -- k: collective consensus & bindingness
+} deriving (Eq)
+
+export type SignalPolicy = PBeacon | PLeak | PHush deriving (Eq)
+export type SignalOutcome = OBeacon | OLeak | OHush | OQuiet deriving (Eq)
+export type ResponseKind = RReachOut | RHide | RHideAndWarn | RStrike | RLure | RWatch deriving (Eq)
+
+export type EarthFactionBase = {
+  name: string,
+  o: int,
+  c: int,
+  e: int,
+  a: int,
+  n: int,
+  power: int,
+  base: MindBase
+} deriving (Eq)
+
+export pure func neutralMindBase() -> MindBase =
+  { boldness: 500000, horizon: 500000, curiosity: 500000, strangerTrust: 500000, cohesion: 500000 }
+
+-- Declared human OCEAN (0..100) -> MindBase map (§2.2, milli-weights; exact match to society.ail).
+export pure func mindBaseFromOcean(o: int, c: int, e: int, a: int, n: int) -> MindBase =
+  let do_ = o - 50 in
+  let dc = c - 50 in
+  let de = e - 50 in
+  let da = a - 50 in
+  let dn = n - 50 in
+  {
+    boldness: clampBaseTrait(500000 + (320 * do_ - 130 * dc + 250 * de - 170 * da - 130 * dn) * 10),
+    horizon: clampBaseTrait(500000 + (100 * do_ + 100 * dc - 50 * de - 50 * dn) * 10),
+    curiosity: clampBaseTrait(500000 + (500 * do_ + 300 * de) * 10),
+    strangerTrust: clampBaseTrait(500000 + (250 * do_ + 150 * de + 250 * da - 250 * dn) * 10),
+    cohesion: clampBaseTrait(500000 + (0 - 150 * do_ + 200 * dc - 150 * de + 200 * da - 200 * dn) * 10)
+  }
+
+-- Earth's four authored factions (§2.3; exact match to society.ail earthFactions()).
+export pure func earthFactionBases() -> [EarthFactionBase] = [
+  { name: "Builders",  o: 60, c: 80, e: 50, a: 60, n: 45, power: 350000, base: mindBaseFromOcean(60, 80, 50, 60, 45) },
+  { name: "Leavers",   o: 75, c: 50, e: 70, a: 45, n: 50, power: 250000, base: mindBaseFromOcean(75, 50, 70, 45, 50) },
+  { name: "Doubters",  o: 35, c: 65, e: 45, a: 40, n: 35, power: 250000, base: mindBaseFromOcean(35, 65, 45, 40, 35) },
+  { name: "Listeners", o: 80, c: 55, e: 55, a: 75, n: 40, power: 150000, base: mindBaseFromOcean(80, 55, 55, 75, 40) }
+]
+
+-- ------------------------------------------------------------------ 21-knot LUTs (§8.3)
+
+-- 21-knot LUT for H(h) = 10^(1 + 2*h) in milli-years (exact match to society.ail; err < 0.67%).
+pure func halfLifeMilliKnots() -> [int] = [
+  10000, 12589, 15849, 19953, 25119, 31623, 39811, 50119, 63096, 79433, 100000,
+  125893, 158489, 199526, 251189, 316228, 398107, 501187, 630957, 794328, 1000000
+]
+
+-- 21-knot LUT for consensus lag 10^(0.7 + 1.6*k) in milli-years (err < 0.43%).
+pure func consensusLagMilliKnots() -> [int] = [
+  5012, 6026, 7244, 8710, 10471, 12589, 15136, 18197, 21878, 26303, 31623,
+  38019, 45709, 54954, 66069, 79433, 95499, 114815, 138038, 165959, 199526
+]
+
+-- 21-knot LUT for residual leak 10^(-1 - 2*k) in ppm (err < 0.67%).
+pure func residualLeakPpmKnots() -> [int] = [
+  100000, 79433, 63096, 50119, 39811, 31623, 25119, 19953, 15849, 12589, 10000,
+  7943, 6310, 5012, 3981, 3162, 2512, 1995, 1585, 1259, 1000
+]
+
+export pure func halfLifeYearsMilli(horizonPpm: int) -> int =
+  evalLut21(halfLifeMilliKnots(), horizonPpm)
+
+export pure func halfLifeDaysOf(horizonPpm: int) -> int =
+  maxI(1, (halfLifeYearsMilli(horizonPpm) * 36525) / 100000)
+
+export pure func consensusLagMilli(cohesionPpm: int) -> int =
+  evalLut21(consensusLagMilliKnots(), cohesionPpm)
+
+export pure func residualLeakPpm(cohesionPpm: int) -> int =
+  evalLut21(residualLeakPpmKnots(), cohesionPpm)
+
+-- ------------------------------------------------------------------ engine parameter readers (§1.2)
+
+-- FJ susceptibility lambda = 0.2 + 0.6 * k (range [200,000, 800,000]).
+export pure func susceptibilityOf(b: MindBase) -> int =
+  clampRange(200000, 800000, 200000 + (600000 * b.cohesion) / 1000000)
+
+-- Quorum for joint acts = 0.5 + 0.25 * k (range [500,000, 750,000]).
+export pure func quorumOf(b: MindBase) -> int =
+  clampRange(500000, 750000, 500000 + (250000 * b.cohesion) / 1000000)
+
+-- Fear gain multiplier = 1.5 - b (range [500,000, 1,500,000]).
+export pure func fearMultiplierOf(b: MindBase) -> int =
+  clampRange(500000, 1500000, 1500000 - b.boldness)
+
+-- Openness anchor omega_0 = strangerTrust (§1.2).
+export pure func contactOpennessPpm(b: MindBase) -> int =
+  clampPpm(b.strangerTrust)
+
+-- Kinship K_ij = S - mean(|v_i - v_j|) over the five traits (ppm; exact match to society.ail).
+export pure func kinshipPpm(a: MindBase, b: MindBase) -> int =
+  let d = absI(a.boldness - b.boldness)
+    + absI(a.horizon - b.horizon)
+    + absI(a.curiosity - b.curiosity)
+    + absI(a.strangerTrust - b.strangerTrust)
+    + absI(a.cohesion - b.cohesion) in
+  clampPpm(1000000 - d / 5)
+
+-- Apply a supplied darkness offset (ppm) to strangerTrust, clamped to [50,000, 950,000].
+export pure func withDarknessOffset(b: MindBase, deltaPpm: int) -> MindBase =
+  { b | strangerTrust: clampBaseTrait(b.strangerTrust + deltaPpm) }
+
+-- ------------------------------------------------------------------ signalling, hush & leakage (§3.1-§3.4)
+
+-- Hyperbolic discount d(h, T) = H_milli * 10^6 / (H_milli + 1000 * T) in ppm.
+export pure func discountPpm(horizonPpm: int, horizonYears: int) -> int =
+  let hm = halfLifeYearsMilli(horizonPpm) in
+  let tYears = maxI(0, horizonYears) in
+  (hm * 1000000) / (hm + 1000 * tYears)
+
+-- Contact appetite S at an arbitrary distance R (ly), overflow-safe in signed 64-bit ints:
+--   S = t * (11/14) * x * d(h, 2*R) - (1 - t) * (1 + 2*(1 - b)) * d(h, 11*R)
+export pure func contactAppetiteAtPpm(b: MindBase, distLy: int) -> int =
+  let r = maxI(0, distLy) in
+  let db = discountPpm(b.horizon, 2 * r) in
+  let dh = discountPpm(b.horizon, 11 * r) in
+  let txK = (b.strangerTrust * b.curiosity) / 1000 in
+  let ben = (11 * txK * db + 7000000000) / 14000000000 in
+  let lam = 1000000 + 2 * (1000000 - b.boldness) in
+  let lossK = ((1000000 - b.strangerTrust) * lam) / 1000 in
+  let loss = (lossK * dh + 500000000) / 1000000000 in
+  ben - loss
+
+-- Contact appetite S at the fixed reference distance R* = 500 ly (§3.1).
+export pure func contactAppetitePpm(b: MindBase) -> int =
+  contactAppetiteAtPpm(b, refRadiusLy())
+
+export pure func policyOfAppetite(sPpm: int) -> SignalPolicy =
+  if sPpm > beaconThresholdPpm() then PBeacon
+  else if sPpm < 0 - hushThresholdPpm() then PHush
+  else PLeak
+
+export pure func policyOf(b: MindBase) -> SignalPolicy =
+  policyOfAppetite(contactAppetitePpm(b))
+
+-- Beacon build age after radio onset in milli-years: 50 + 10^(0.7 + 1.6*k).
+export pure func beaconBuildAgeMilli(b: MindBase) -> int =
+  beaconBuildBaseMilli() + consensusLagMilli(b.cohesion)
+
+-- Hush age after radio onset in milli-years: 50*(1 - h) + 10^(0.7 + 1.6*k).
+export pure func hushAgeMilli(b: MindBase) -> int =
+  (hushAwarenessYears() * (1000000 - b.horizon)) / 1000 + consensusLagMilli(b.cohesion)
+
+export pure func isQuietHush(b: MindBase) -> bool =
+  hushAgeMilli(b) < quietAgeThresholdMilli()
+
+export pure func signalOutcomeOf(b: MindBase) -> SignalOutcome =
+  match policyOf(b) {
+    PBeacon => OBeacon,
+    PLeak => OLeak,
+    PHush => if isQuietHush(b) then OQuiet else OHush
+  }
+
+export pure func policyName(p: SignalPolicy) -> string = match p {
+  PBeacon => "beacon",
+  PLeak => "leak",
+  PHush => "hush"
+}
+
+export pure func outcomeName(o: SignalOutcome) -> string = match o {
+  OBeacon => "beacon",
+  OLeak => "leak",
+  OHush => "hush",
+  OQuiet => "quiet"
+}
+
+-- Leakage multiplier (ppm) at technological age `ageMilli` (milli-years after radio onset).
+export pure func leakFactorAtAgeMilli(b: MindBase, ageMilli: int) -> int =
+  match policyOf(b) {
+    PHush => if ageMilli >= hushAgeMilli(b) then residualLeakPpm(b.cohesion) else 1000000,
+    _ => 1000000
+  }
+
+-- Whether a beacon builder's beacon is online at technological age `ageMilli`.
+export pure func beaconActiveAtAgeMilli(b: MindBase, ageMilli: int) -> bool =
+  policyOf(b) == PBeacon && ageMilli >= beaconBuildAgeMilli(b)
+
+-- Response classification at real distance `distLy` (§4.3; takes effective base).
+export pure func responseAt(b: MindBase, distLy: int, hasWebEdges: bool, hasLauncher: bool) -> ResponseKind =
+  let s = contactAppetiteAtPpm(b, distLy) in
+  if s > beaconThresholdPpm() then RReachOut
+  else if s < 0 - hushThresholdPpm() then
+    if b.strangerTrust <= strikeTrustMaxPpm() && b.boldness >= strikeBoldMinPpm() && hasLauncher then RStrike
+    else if b.boldness >= lureBoldMinPpm() then RLure
+    else if hasWebEdges then RHideAndWarn
+    else RHide
+  else RWatch
+
+-- Advisor stance S on transmitting (§5.3), blending own distrust with Archive hide-share estimate.
+export pure func advisorStancePpm(b: MindBase, nWorldsRead: int, meanHideSharePpm: int) -> int =
+  let n = maxI(0, nWorldsRead) in
+  let wPpm = (n * 1000000) / (n + 4) in
+  let ownDistrust = 1000000 - b.strangerTrust in
+  let estHide = clampPpm(meanHideSharePpm) in
+  let q = ((1000000 - wPpm) * ownDistrust + wPpm * estHide) / 1000000 in
+  let effTrust = clampPpm(1000000 - q) in
+  contactAppetitePpm({ b | strangerTrust: effTrust })
