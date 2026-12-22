@@ -1,0 +1,1 @@
+{"view":{"crew":{"turn":0,"members":[{"id":"engineer","done":{}}]}},"bindings":[{"node":"/root/ShipGeometryDemo/@CanvasLayer/ConsolePanel/CrewConsole/WorkEffects/Drive","field":"client.crew.work_effects.drive","fmt":"%s","text":"Drive: sealed","context":{"client":{"crew":{"work_effects":{"drive":"Drive: sealed"}}}}}],"labels":[]}

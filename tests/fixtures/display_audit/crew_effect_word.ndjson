@@ -1,0 +1,1 @@
+{"view":{"crew":{"turn":0,"members":[{"id":"pilot","done":{}}]}},"bindings":[{"node":"/root/ShipGeometryDemo/@CanvasLayer/ConsolePanel/CrewConsole/WorkEffects/Course","field":"client.crew.work_effects.course","fmt":"%s","text":"Course: plotted","context":{"client":{"crew":{"work_effects":{"course":"Course: plotted"}}}}}],"labels":[]}

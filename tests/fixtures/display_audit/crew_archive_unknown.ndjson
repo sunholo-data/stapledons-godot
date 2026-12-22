@@ -1,0 +1,1 @@
+{"view":{"crew":{"turn":0,"members":[]}},"bindings":[{"node":"/root/ShipGeometryDemo/@CanvasLayer/ConsolePanel/CrewConsole/ArchiveCrewCard/ArchiveOutcome","field":"client.crew.archive.last_outcome","fmt":"%s","text":"The Archive's reading stands.","context":{"client":{"crew":{"archive":{"last_outcome":"The Archive's reading stands."}}}}}],"labels":[]}

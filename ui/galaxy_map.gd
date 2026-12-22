@@ -296,10 +296,10 @@ var zoom_gaia_326_button := Button.new()
 var zoom_disc_1500_button := Button.new()
 var scale_indicator_label := Label.new()
 var hero_stats_row := GridContainer.new()
-var hero_distance := DisplayBinding.new().bind("journey.plan.distance", "%.2f ly")
-var hero_ship_time := DisplayBinding.new().bind("journey.plan.ship_years", "%.2f yr")
-var hero_earth_time := DisplayBinding.new().bind("journey.plan.earth_years", "%.1f yr")
-var hero_mass := DisplayBinding.new().bind("journey.plan.energy.total_kg", "%.1f kg")
+var hero_distance := ComposedBinding.new()
+var hero_ship_time := ComposedBinding.new()
+var hero_earth_time := ComposedBinding.new()
+var hero_mass := ComposedBinding.new()
 var map_toolbar := HFlowContainer.new()
 var medium_info_button := Button.new()
 var controls_help_button := Button.new()
@@ -2624,7 +2624,19 @@ func refresh() -> void:
 	_status.text = status_text()
 	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
 	commit_button.theme_type_variation = "HUDButton" if commit_button.disabled else "HUDSelected"
-	for hb: DisplayBinding in [hero_distance, hero_ship_time, hero_earth_time, hero_mass]:
+	var has_plan: bool = field_value(_last_view, "journey.plan") is Dictionary
+	for hero_spec: Array in [
+		[hero_distance, "journey.plan.distance", "%.2f ly"],
+		[hero_ship_time, "journey.plan.ship_years", "%.2f yr"],
+		[hero_earth_time, "journey.plan.earth_years", "%.1f yr"],
+		[hero_mass, "journey.plan.energy.total_kg", "%.1f kg"],
+	]:
+		var hb: ComposedBinding = hero_spec[0]
+		hb.record_context = true
+		if has_plan:
+			hb.compose([[hero_spec[1], hero_spec[2]]])
+		else:
+			hb.compose(["-", ["client.map.empty", "text"]])
 		hb.update_from(_last_view)
 	var plan_tip_v: Variant = field_value(sim.world, "journey.plan")
 	if plan_tip_v is Dictionary:

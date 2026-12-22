@@ -117,7 +117,7 @@ func sample() -> void:
 		cards.append({"node": str(card.panel.get_path()), "visible": card.panel.is_visible_in_tree(),
 			"expanded": card.body.is_visible_in_tree(), "leaving": card.leaving})
 	samples.store_line(SimBridge.encode({"frame": frame, "view": view, "bindings": bindings,
-		"labels": labels, "cards": cards, "lore": lore, "news": news, "ai_mode": ai_mode, "review": review_row(), "crew": crew_row(), "comms": comms_row()}))
+		"labels": labels, "cards": cards, "lore": lore, "news": news, "ai_mode": ai_mode, "review": review_row(), "crew": crew_row(), "comms": comms_row(), "prologue": prologue_row()}))
 	if dropped != null: dropped.visible = true
 	# D-68 applies to every action list and all currently visible text, including windows.
 	for actions: Array in ShipConsoles.ACTIONS.values():
@@ -310,6 +310,20 @@ func comms_row() -> Dictionary:
 		"in_beam": e.get("in_beam") if e is Dictionary else null, "reason": str(o.get("reason", "")) if o is Dictionary else "",
 		"feed": st.feed.is_visible_in_tree() and st.feed.picture.texture != null, "source": st.feed.shown_key,
 		"faces": st.crew.get_child_count() if st.crew.is_visible_in_tree() else 0}
+
+
+func prologue_row() -> Dictionary:
+	var ov: SpirePrologueOverlay = demo.consoles.spire_prologue if demo.consoles != null else null
+	if ov == null or not ov.is_visible_in_tree(): return {}
+	var ec: ErgosphereEscapeController = demo.escape_controller
+	var active := ec != null and ec.is_active()
+	return {
+		"stage": ov.current_stage_id(),
+		"phase": str(ec.escape_phase) if active else "",
+		"holding": bool(ec.hold_orbit) if active else false,
+		"orbit": ec.current_orbit_number() if active else 0,
+		"orbits": ec.total_orbits() if active else 0,
+	}
 
 
 ## {"crew": [actions], "tick": bool}: press each action on the open Crew console (as the captain's
