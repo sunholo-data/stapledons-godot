@@ -1,0 +1,307 @@
+{
+  "id": "R1-7AV-O3-LATE-REPLY",
+  "iteration": 144,
+  "revision": 2,
+  "status": "built-parked",
+  "design_doc": "design_docs/planned/r1/m4-7av-o3-late-reply.md",
+  "sprint_plan": "design_docs/planned/r1/m4-7av-o3-late-reply-sprint.md",
+  "velocity": {
+    "estimated_in_slot_loc": 407,
+    "estimated_minutes": 75,
+    "slot_minutes": 150,
+    "controller_and_evaluation_minutes": 75,
+    "estimated_total_loc": 412
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "action": "none",
+      "reason": "Native Godot pipe and framing."
+    },
+    {
+      "milestone": "M2",
+      "action": "none",
+      "reason": "Existing Godot map and tour boundary drivers."
+    },
+    {
+      "milestone": "M3a",
+      "action": "none",
+      "reason": "Existing local protocol harness."
+    },
+    {
+      "milestone": "M3b",
+      "action": "none",
+      "reason": "Local test watchdog and counted Make gate."
+    },
+    {
+      "milestone": "M4",
+      "action": "none",
+      "reason": "Existing bench and review build workflow."
+    }
+  ],
+  "baseline": {
+    "commit": "74eb98cf128bb37aed24af10e5cd8d0644a981c4",
+    "environment": "mission/stapledon-iter144, unchanged HEAD, sandboxed Darwin/Godot 4.7.2, AILANG v0.56.1, 590 s command cap plus at most 2 s termination grace.",
+    "gates": [
+      {
+        "label": "SETUP",
+        "command": "make import AILANG=runtime/bin/ailang",
+        "duration_seconds": 2.88,
+        "rc": 0,
+        "output": "Import completed, rc 0. Godot logged base editor settings and catalogue CSV import noise."
+      },
+      {
+        "label": "PASS",
+        "command": "make sim-bridge AILANG=runtime/bin/ailang",
+        "duration_seconds": 91.9,
+        "rc": 0,
+        "output": "sim bridge: 110 passed, 0 failures"
+      },
+      {
+        "label": "PASS",
+        "command": "make sim-pipeline-test AILANG=runtime/bin/ailang",
+        "duration_seconds": 56.14,
+        "rc": 0,
+        "output": "sim-pipeline: 8 passed, 0 failures. Guided voyage 510 steps in each run, both arrived."
+      },
+      {
+        "label": "UNINFORMATIVE UNDER SANDBOX",
+        "command": "make ui AILANG=runtime/bin/ailang",
+        "duration_seconds": 10.92,
+        "rc": 2,
+        "output": "Comms station 42/0. Earth Feed printed 70/0 and then the recipe failed on SCRIPT ERROR from a denied user://earth_feed_test_cache directory and null store_buffer at tests/test_earth_feed.gd:319. Galaxy-map script did not run."
+      },
+      {
+        "label": "UNINFORMATIVE UNDER SANDBOX",
+        "command": "make ui AILANG=runtime/bin/ailang (temp user-directory env retry)",
+        "duration_seconds": 10.49,
+        "rc": 2,
+        "output": "Retry with XDG_DATA_HOME, XDG_CONFIG_HOME, XDG_CACHE_HOME and CFFIXED_USER_HOME pointing to writable temp storage produced the same Earth Feed failure."
+      },
+      {
+        "label": "UNINFORMATIVE UNDER SANDBOX",
+        "command": "make -o earth-feed-test ui AILANG=runtime/bin/ailang",
+        "duration_seconds": 52.13,
+        "rc": 2,
+        "output": "Diagnostic with only Earth Feed skipped. Comms station 42/0, beams 29/0, comms history 37/0, reason card 107/0. Map 197/6 and SCRIPT ERROR at tests/test_galaxy_map.gd:322 because user://names_mismatch.json could not be written. Its other failed assertions depend on the denied user://test_galaxy_map_input.ndjson."
+      },
+      {
+        "label": "CAPPED",
+        "command": "make solar-departure-test AILANG=runtime/bin/ailang",
+        "duration_seconds": 592.28,
+        "rc": 124,
+        "output": "All seven stops reached, no failure or SCRIPT ERROR in test output through the cutoff. The outer bound stopped the follow-on skip-stage fixture before a counted summary. Controller runs the full gate on the native host."
+      },
+      {
+        "label": "PASS",
+        "command": "make ship-demo-consolidation-test AILANG=runtime/bin/ailang",
+        "duration_seconds": 11.87,
+        "rc": 0,
+        "output": "ship-demo-consolidation: 18 passed, 0 failures"
+      },
+      {
+        "label": "PASS",
+        "command": "make script-gate-lint AILANG=runtime/bin/ailang",
+        "duration_seconds": 1.3,
+        "rc": 0,
+        "output": "297 scripts, 179 gated, 118 on baseline, 40 includes, 41 makefiles and 9 prerequisite pairs"
+      },
+      {
+        "label": "PASS",
+        "command": "make python-guard AILANG=runtime/bin/ailang",
+        "duration_seconds": 0.79,
+        "rc": 0,
+        "output": "python-guard: ok (25 allowlisted, 0 awaiting AILANG port)"
+      },
+      {
+        "label": "PASS",
+        "command": "make uid-guard AILANG=runtime/bin/ailang",
+        "duration_seconds": 0.15,
+        "rc": 0,
+        "output": "uid-guard: ok (495 .uid files)"
+      },
+      {
+        "label": "ABSENT",
+        "command": "make late-reply-test AILANG=runtime/bin/ailang",
+        "duration_seconds": 0.13,
+        "rc": 2,
+        "output": "No rule to make target late-reply-test. The sprint adds the recipe."
+      },
+      {
+        "label": "PASS",
+        "command": "test -z \"$(git diff --name-only 74eb98cf...HEAD -- sim/)\" and git diff --name-only 74eb98cf...HEAD",
+        "duration_seconds": 0.05,
+        "rc": 0,
+        "output": "Empty base diff."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "description": "Bound reply framing, preserve one send deadline and count late slots. Add the silent, fast-skip and direct-send witnesses first.",
+      "estimate": {
+        "minutes": 26
+      },
+      "passes": true,
+      "acceptance_criteria": [
+        "AC1",
+        "AC2 (silent and direct callers)",
+        "AC5 (bridge)"
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang",
+        "make sim-bridge AILANG=runtime/bin/ailang",
+        "make script-gate-lint AILANG=runtime/bin/ailang"
+      ],
+      "estimated_loc": 215,
+      "dependencies": [],
+      "owner": "executor",
+      "notes": [
+        "Red 9.875 s, 0 passed / 3 failures without SCRIPT ERROR: late_bound and late_timeout: drain_tick missing; late_send_during_inflight: entry_us=1904934 age_us=3914903 inputs=1 error=step_timeout.",
+        "Green 10.684 s: sim-late-reply: 3 passed, 0 failures. sim bridge: 110 passed, 0 failures (94.082 s).",
+        "Snapshot .snap/M1. The lint closure includes untracked Makefiles, so the snapshot directory was held in ignored scratch during the lint rerun. Lint passed in 1.364 s with 118 baseline rows and nine prerequisite pairs.",
+        "A later split-reply red exposed ordinary scan overhead. The M1 snapshot now uses the native forward search when the unscanned buffer fits the allowance, with the bounded loop for a shorter scan. Rechecked M1: 3 passed / 0 failures (10.750 s), bridge 110 / 0 (89.218 s), lint green (1.313 s)."
+      ],
+      "controller_note": "Controller, outside sandbox at 05ab94b4: late-reply-test 9/0, sim-bridge 110, sim-pipeline-test 8, ui 205, solar-departure 134, ship-demo-consolidation, ci-fast rc 0 (strict, parity, replay 12/12, crew-parity), playthrough 143081; DR1-DR4, DR7 red by name. Judge Sonnet 86 PASS."
+    },
+    {
+      "id": "M2",
+      "description": "Switch GalaxyMap.tick and SolarDeparture.step to the bounded poll after adding the two driver witnesses. The controller runs the sandbox-affected UI and the long solar tour.",
+      "estimate": {
+        "minutes": 19
+      },
+      "passes": true,
+      "acceptance_criteria": [
+        "AC3 (drivers)",
+        "AC4",
+        "AC5 (UI, solar and consolidation)"
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang",
+        "make sim-pipeline-test AILANG=runtime/bin/ailang",
+        "make ui AILANG=runtime/bin/ailang",
+        "make solar-departure-test AILANG=runtime/bin/ailang",
+        "make ship-demo-consolidation-test AILANG=runtime/bin/ailang"
+      ],
+      "estimated_loc": 47,
+      "dependencies": [
+        "M1"
+      ],
+      "owner": "executor",
+      "notes": [
+        "Red 12.355 s: late_map_boundary tick=true elapsed_us=534767 world.tick=2 inputs=2 queue=[]; late_tour_boundary step=true elapsed_us=548521 tick=2 inputs=2 dwell=12.0 pending=1; 3 passed / 2 failures without SCRIPT ERROR.",
+        "Green 12.401 s: sim-late-reply: 5 passed, 0 failures. Recovery checks use 50 ms boundaries with a 1 s cutoff because the first 200 ms follow-up could still see a pending fixture.",
+        "Unpaced pipeline 37.755 s, 5 passed / 3 failures: guided loop reached 20000 attempts while still committed. The unchanged heartbeat median control also missed on that run (19.83 ms synchronous, 5.77 ms pipelined).",
+        "Paced sim-pipeline: 8 passed, 0 failures (190.149 s). Guided voyage 510 synchronous / 1330 pipelined attempts, both arrived with identical journals and worlds; heartbeat medians 34.67 ms synchronous / 6.00 ms pipelined.",
+        "ship-demo-consolidation: 18 passed, 0 failures (11.771 s). Snapshot .snap/M2.",
+        "Rechecked the M2 stop after the M1 scan fix: 5 passed / 0 failures (12.265 s)."
+      ],
+      "controller_note": "Controller, outside sandbox at 05ab94b4: late-reply-test 9/0, sim-bridge 110, sim-pipeline-test 8, ui 205, solar-departure 134, ship-demo-consolidation, ci-fast rc 0 (strict, parity, replay 12/12, crew-parity), playthrough 143081; DR1-DR4, DR7 red by name. Judge Sonnet 86 PASS."
+    },
+    {
+      "id": "M3a",
+      "description": "Prove byte identity with a witnessed skipped slot, final reply before EOF and healthy two-flush reply including after the host stall. Reach eight counted arms.",
+      "estimate": {
+        "minutes": 13
+      },
+      "passes": false,
+      "acceptance_criteria": [
+        "AC2 (partial reply and EOF)",
+        "AC3 (identity)",
+        "DR1–DR8 (controller)"
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang",
+        "make python-guard AILANG=runtime/bin/ailang"
+      ],
+      "estimated_loc": 55,
+      "dependencies": [
+        "M2"
+      ],
+      "owner": "executor",
+      "notes": [
+        "Red 15.048 s: late_order_identity: no exercised queued refusal in either run; late_child_exit: reply_then_exit child stayed live; late_partial_reply: split payload readiness missing; 5 passed / 3 failures without SCRIPT ERROR.",
+        "First fixture run 16.367 s: the stalled case delegated one completion but hit step_timeout. The host's Python 10 ms sleep took 18–90 ms in a bounded probe. The fixture's 10 ms poll timer measured about 11–12 ms and preserved the two flushes, with no change to the bridge limit.",
+        "Green 15.684 s: sim-late-reply: 8 passed, 0 failures. Python guard passed. Snapshot .snap/M3a.",
+        "The first M3b red also showed an intermittent partial-reply miss at the first boundary after final flush. After updating and rechecking the M1 scan, the M3a snapshot reached 8 passed / 0 failures again (15.585 s)."
+      ],
+      "controller_note": "Green at normal load (controller 20 of 20 runs at load <= 7.5; judge 5 of 6), but RED under sustained load: 3 of 4 runs with 16 busy CPU workers (load 11.7-25.6): late_stream_no_newline pre-expiry poll 16-29 ms vs the 10 ms bound; one late_partial_reply step_timeout in the stall case. The nightly reaches load 10-13. Row 7bk: derive the bounds from the measured stimulus before O3 merges."
+    },
+    {
+      "id": "M3b",
+      "description": "Prove the newline-free stream yields and terminates under an independent watchdog. Reach nine counted arms and preserve the generated test UID. This is the safe follow-up slice at the 75-minute cap.",
+      "estimate": {
+        "minutes": 17
+      },
+      "passes": false,
+      "acceptance_criteria": [
+        "AC2 (continuous stream)",
+        "AC4",
+        "AC9 (in-slot files)",
+        "DR9 (controller)"
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang",
+        "make sim-pipeline-test AILANG=runtime/bin/ailang",
+        "make script-gate-lint AILANG=runtime/bin/ailang",
+        "make python-guard AILANG=runtime/bin/ailang",
+        "make uid-guard AILANG=runtime/bin/ailang"
+      ],
+      "estimated_loc": 90,
+      "dependencies": [
+        "M3a"
+      ],
+      "owner": "executor",
+      "notes": [
+        "Red 16.639 s: FAIL late_stream_no_newline: stream readiness missing; 8 passed / 1 failure without SCRIPT ERROR.",
+        "Green 18.782 s: sim-late-reply: 9 passed, 0 failures. Maximum measured pre-expiry stream poll 1766 us, first expired at age 2000044 us returned DRAIN_FAIL in 34300 us.",
+        "Checked that the supervised Godot and stream fixture exited on the green run. A standalone watchdog timeout control killed the parent at the 300 ms limit and its detached stream fixture exited on pipe closure. A standalone measured-duration control reported its violation while forwarding later output.",
+        "sim-pipeline: 8 passed, 0 failures (133.790 s). Guided voyage 510 synchronous / 1019 pipelined attempts, both arrived with identical journals and worlds. Consolidation 18 / 0 (8.610 s). Lint 118 baseline rows and nine pairs (1.329 s). Python guard green (0.695 s).",
+        "UID guard green on the existing index (495 UIDs, 0.175 s). New Godot-generated UID present in .snap/M1; controller verifies 496 after staging. Snapshot .snap/M3b. No executor gate was classified uninformative under sandbox."
+      ],
+      "controller_note": "Green at normal load (controller 20 of 20 runs at load <= 7.5; judge 5 of 6), but RED under sustained load: 3 of 4 runs with 16 busy CPU workers (load 11.7-25.6): late_stream_no_newline pre-expiry poll 16-29 ms vs the 10 ms bound; one late_partial_reply step_timeout in the stall case. The nightly reaches load 10-13. Row 7bk: derive the bounds from the measured stimulus before O3 merges."
+    },
+    {
+      "id": "M4",
+      "description": "Park for Mark. Defer the bench counters and counted GPU report, and require Mark's dated dev-build OK before any merge.",
+      "estimate": {
+        "minutes": 0
+      },
+      "passes": false,
+      "acceptance_criteria": [
+        "AC9 (M4 file set)",
+        "AC11",
+        "AC12"
+      ],
+      "commands": [
+        "sh .godot/tmp/7av/bin/quiet2.sh",
+        "make bench SCENE=bridge AILANG=runtime/bin/ailang",
+        "sleep 3",
+        "sh .godot/tmp/7av/bin/quiet2.sh",
+        "make publish-dev",
+        "tools/install_review_build.sh --dev"
+      ],
+      "estimated_loc": 5,
+      "dependencies": [
+        "M3b"
+      ],
+      "owner": "controller",
+      "notes": [
+        "Deferred to the controller, including bench counters, the counted GPU report, the changelog fragment and Mark's dated dev-build approval."
+      ],
+      "controller_note": "Parked for Mark: GPU AC12 re-measure and dev-build OK (D-172 C, D-180)."
+    }
+  ],
+  "controller_commands": [
+    "make ci-fast AILANG=runtime/bin/ailang",
+    "make playthrough-time AILANG=runtime/bin/ailang",
+    "make playthrough SCRIPT=tests/playthrough_min.json AILANG=runtime/bin/ailang",
+    "make strict AILANG=runtime/bin/ailang",
+    "make parity AILANG=runtime/bin/ailang",
+    "make replay AILANG=runtime/bin/ailang",
+    "make solar-departure-test AILANG=runtime/bin/ailang",
+    "make ui AILANG=runtime/bin/ailang",
+    "Run the native targeted controls and DR1–DR9 from the plan, then confirm the cross-family independent evaluation."
+  ]
+}

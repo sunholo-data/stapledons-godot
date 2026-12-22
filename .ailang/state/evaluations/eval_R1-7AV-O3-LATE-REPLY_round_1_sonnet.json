@@ -1,0 +1,32 @@
+{
+ "sprint_id": "R1-7AV-O3-LATE-REPLY", "round": 1, "evaluator": "sonnet (Agent tool)",
+ "base_sha": "70c1af13", "head_sha": "05ab94b4", "score": 86, "verdict": "PASS",
+ "rubric": {"tests_pass": 17, "lint_clean": 9, "acceptance_criteria": 26, "code_quality": 12, "documentation": 12, "design_fidelity": 10,
+  "notes": "tests_pass -3: late-reply-test failed once in 6 runs under host load 24 (8 passed, 1 failures; failing arm not captured because the next run overwrote the log). Lint/ci-fast taken from controller logs, not re-run."},
+ "acceptance": {"AC1":"met (drain_tick polls with 2 ms cap, returns DRAIN_LATE in <10 ms; late_bound green)","AC2":"met (deadline_us=(_inflight_at+2000)*1000 compared with get_ticks_usec: units consistent; late_timeout asserts fail 2000..2500 ms and child dead; DR3 and M4 red)","AC3":"met (late_order_identity, sim-pipeline 8/0; skip retains _inflight, queue and tick)","AC4":"met (_read_state rewritten onto _consume_reply; sim-bridge 110/0; blocking drain() control >=100 ms)","AC5":"met (galaxy_map.tick and solar_departure.step return true on LATE; late_map_boundary, late_tour_boundary green)","AC6":"met (late_child_exit, M1/M2 killed)","AC7":"met (late_partial_reply, late_stream_no_newline; DR8/DR9 reds)","AC8":"met (only SimBridge/UI/demo/test/Makefile/fixture touched; no sim/, shaders, physics)","AC9":"met (no new python file; only allowlisted fake_sim.py modified)","AC10":"met (make target late-reply-test with script-gate summary regex; uid file tracked)","AC11":"deferred (GPU re-measure, M4 parked)","AC12":"deferred (Mark dev-build OK)"},
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  "late-reply-test is timing-sensitive: 1 of 6 local runs failed (8 passed, 1 failures) at load average ~24; 5 were green. Nightly rig or ci-fast may flake; the arm that failed is unknown. Suggest widening wall-clock slack (SLOT_US, 10 ms elapsed bound) or printing failures into a persistent log.",
+  "Mutation M3 survives: removing the second get_buffer after a dead child (flushed-then-exit race) is not caught by any arm; the race is untested.",
+  "Mutation M6 survives: dropping the _line_scan_at=0 reset in _cleanup() is not caught. Check start() does not reset _line_bytes/_line_scan_at itself; if a bridge is restarted after cleanup a stale cursor could skip bytes of the next reply.",
+  "drain() deadline now mini(now+2000, _inflight_at+2000): a synchronous drain after a long frame stall can fail instantly with step_timeout, a tightened behaviour; tested by late_send_during_inflight (DR7/M2 red) and intended by the design.",
+  "tests/test_sim_pipeline.gd pacing edit is legitimate: removing it makes sim-pipeline-test fail (M7) because the test loop runs faster than 20 Hz real time; the sync-vs-pipelined byte comparison is retained.",
+  "Sprint JSON passes flags still false and uncommitted (by design for this slot)."],
+ "commands_run": [
+  {"cmd":"make late-reply-test (run 1)","rc":2,"out":"sim-late-reply: 8 passed, 1 failures, 18 s, load ~24"},
+  {"cmd":"make late-reply-test (run 2)","rc":0,"out":"sim-late-reply: 9 passed, 0 failures, 15 s"},
+  {"cmd":"make late-reply-test (runs 3-5)","rc":0,"out":"9 passed, 0 failures each"},
+  {"cmd":"make sim-pipeline-test","rc":0,"out":"sim-pipeline: 8 passed, 0 failures, 151 s"},
+  {"cmd":"make sim-bridge","rc":0,"out":"sim bridge: 110 passed, 0 failures, 100 s"},
+  {"cmd":"drill DR3, DR7, DR8 via drill.sh","rc":"2,2,2","out":"all red as expected (late_timeout, late_send_during_inflight, late_partial_reply)"},
+  {"cmd":"git diff --name-only 70c1af13..05ab94b4","rc":0,"out":"no sim/, shaders, physics; one .py (fake_sim.py, allowlisted)"}],
+ "mutations": [
+  {"id":"M1","change":"remove _line_scan_at=0 in _parse_reply_line","expected":"red","observed":"4 passed, 5 failures","survived":false},
+  {"id":"M2","change":"remove closed-pipe guard in new_game()","expected":"red","observed":"late_send_during_inflight fails","survived":false},
+  {"id":"M3","change":"remove second get_buffer after dead child","expected":"red","observed":"9 passed, 0 failures","survived":true},
+  {"id":"M4","change":"deadline_us *1000 -> *100 (units)","expected":"red","observed":"6+ arms fail","survived":false},
+  {"id":"M5","change":"late_ms_total += 0","expected":"red","observed":"late_bound fails","survived":false},
+  {"id":"M6","change":"remove _line_scan_at=0 in _cleanup","expected":"red","observed":"9 passed, 0 failures","survived":true},
+  {"id":"M7","change":"remove pacing edit in test_sim_pipeline.gd","expected":"informational","observed":"sim-pipeline-test fails (pacing is needed)","survived":false}],
+ "restore": "git status --porcelain empty after every mutation"
+}

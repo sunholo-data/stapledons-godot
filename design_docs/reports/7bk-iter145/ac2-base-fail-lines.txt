@@ -1,0 +1,17 @@
+== run-1.log
+FAIL late_stream_no_newline: drain_tick watchdog call 18 age_us=923717 result=0 elapsed_us=20226
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=20226 bytes=1441792 cursor=1441792 progress_us=3592980
+sim-late-reply: 8 passed, 1 failures
+== run-2.log
+FAIL late_stream_no_newline: drain_tick watchdog call 7 age_us=373004 result=0 elapsed_us=21339
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=21339 bytes=565248 cursor=565248 progress_us=2186498
+sim-late-reply: 8 passed, 1 failures
+== run-3.log
+FAIL late_stream_no_newline: drain_tick watchdog call 26 age_us=1327167 result=0 elapsed_us=27499
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=27499 bytes=2109440 cursor=2109440 progress_us=3050398
+FAIL late_partial_reply: partial-stall result=-1 bytes=262 completions=1 partial=false error=step_timeout
+sim-late-reply: 7 passed, 2 failures
+== run-4.log
+FAIL late_stream_no_newline: drain_tick watchdog call 25 age_us=1251332 result=0 elapsed_us=15206
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=15206 bytes=2117632 cursor=2117632 progress_us=3138777
+sim-late-reply: 8 passed, 1 failures

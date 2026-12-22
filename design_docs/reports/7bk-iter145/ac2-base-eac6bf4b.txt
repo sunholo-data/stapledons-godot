@@ -1,0 +1,16 @@
+evidence_dir=.godot/tmp/7bk-load/run.e2l4mH
+run 1 load { 20.23 18.55 15.65 }
+run 1 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk-load/run.e2l4mH/run-1.log)
+run 2 load { 22.36 19.27 16.02 }
+run 2 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk-load/run.e2l4mH/run-2.log)
+run 3 load { 26.94 20.61 16.62 }
+run 3 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk-load/run.e2l4mH/run-3.log)
+run 4 load { 26.15 21.03 16.91 }
+run 4 rc=2
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk-load/run.e2l4mH/run-4.log)
+counted=0/4
+workers_left=0
+rc=1

@@ -168,7 +168,12 @@ func commit_prepared() -> bool:
 ## second, so the moving planet does not sweep away at the ordinary day/s rate.
 func step() -> bool:
 	if sim==null or not failed.is_empty():return false
-	if not sim.drain():failed=sim.last_error;return false # a pipelined heartbeat lands before any decision
+	var d := sim.drain_tick()
+	if d == SimBridge.DRAIN_LATE:
+		return true
+	if d != SimBridge.DRAIN_OK:
+		failed = sim.last_error
+		return false
 	if _arrival_pending:
 		_arrival_pending=false
 		if not sim.caller_refused().is_empty():failed=str(sim.caller_refused());return false
