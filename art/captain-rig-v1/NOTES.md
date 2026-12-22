@@ -32,6 +32,6 @@ Known limits: sitting and turning need their own art; the game walks at 2.2 m/s 
 ## Installed in the game (2026-12-22)
 
 - **Speed:** Mark chose 1.6 m/s for the test build ("Brisk, 1.6 m/s (Recommended)"), down from 2.2 (D-138): 167 steps a minute with this 1.149 m cycle.
-- **Render for the game:** `rig -- walk <dir>/walk_<facing> all 50 [view]` and `rig -- idle <dir>/idle_<facing> <every second frame> 50 [view]` (`profile` is the side view), then `tools/captain_rig_import.gd -- --src <dir>`, then `make import`. Idles play at 6 frames a second.
+- **Render for the game:** `rig -- walk <dir>/walk_<facing> all 50 [view]` and `rig -- idle <dir>/idle_<facing> <every second frame> 50 [view]` (`profile` is the side view), then `tools/captain_rig_import.gd -- --src <dir>`, then `make import`. The importer keeps every second idle frame of those, played at 3 a second: she moves so little between them that it does not show, and her pictures stay inside the 3 MiB disk and 32 MiB decoded limits.
 - **Toe fixed:** the trailing boot used to roll over the ball of the foot, so its stiff toe swung about 5 cm through the deck. It now rolls over the toe tip, in every view.
 - **Feet in depth:** a foot in front is drawn below the walk point. `interior/captain_fx.gdshader` gives those pixels the deck's depth so the floor does not hide them.

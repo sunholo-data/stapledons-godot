@@ -185,7 +185,7 @@ const EFFECT_MS := 60.0 ## or one frame's time when that is shorter (the 24-fram
 var effect := "none" ## the demo sets "echo" (D-118 recommendation; shows only on painted walk frames)
 var _fx: ShaderMaterial
 var _canvas := {} # "file|flip" -> the frame on the full cell canvas, least recently used first
-const CANVAS_MAX := 64 ## the most frames kept on the GPU (about 19 MB): the longest loop is 48
+const CANVAS_MAX := 64 ## the most frames kept on the GPU (about 19 MB): the longest loops are 24
 
 
 ## D-132: use the original low desk from its real working point; no sprite-origin offset.

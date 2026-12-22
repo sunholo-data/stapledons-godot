@@ -352,7 +352,7 @@ func _walk_in_game() -> void:
 		var idle: Dictionary = av.anim.clips.idle
 		var seconds := {}
 		for f: String in ["back", "back_34", "profile", "front_34", "front"]:
-			check("%s: 24 walk frames and a moving idle" % f, walk.stages["0"].get(f, []).size() == 24 and idle.stages["0"].get(f, []).size() >= 24)
+			check("%s: 24 walk frames and a moving idle" % f, walk.stages["0"].get(f, []).size() == 24 and idle.stages["0"].get(f, []).size() >= 12)
 			seconds[f] = idle.stages["0"].get(f, []).size() / float(idle.fps)
 		check("the idle loops in 8 s (4 s in profile, which only breathes)", seconds.back == 8.0 and seconds.front == 8.0 and seconds.profile == 4.0, str(seconds))
 		_canvas_budget(av)

@@ -1,19 +1,19 @@
 {
   "bundles": [
     {
-      "budget_basis": "Independent Godot 4.7.2 baseline at ec415f33/candidate19e4a763; no growth allowance; decoded RGBA8 full-chain estimates, not VRAM.",
+      "budget_basis": "Re-measured 2026-12-22 on Godot with the rigged walk and idle (D-242), inside the 3 MiB / 32 MiB stage caps; no growth allowance; decoded RGBA8 full-chain estimates, not VRAM (interior/captain_avatar.gd keeps at most 64 frames on the GPU).",
       "budgets": {
-        "disk_bytes": 13697815.0,
-        "files": 67.0,
+        "disk_bytes": 14942774.0,
+        "files": 269.0,
         "materials": 0.0,
         "max_dimension": 1536.0,
         "meshes": 0.0,
         "surfaces": 0.0,
-        "texture_bytes": 141951200.0,
+        "texture_bytes": 165204248.0,
         "triangles": 0.0,
         "vertices": 0.0
       },
-      "closure_sha256": "f9c626759c3c6d508bf9b5f328d8c23a0f8d62b4fac08bf87cc2a5ae2fb3f369",
+      "closure_sha256": "826b41d10079ec5b15ac29cedd42f3583469bc4e33079f56aa51e5417e0f5028",
       "id": "captain",
       "inputs": [
         {
@@ -347,31 +347,66 @@
           "sha256": "ff76cf11e706be1887440476507b9535f23fc11bfaf46f5fb4e30fbb18ae265e"
         },
         {
+          "bytes": 6466.0,
+          "path": "res://art/captain-rig-v1/NOTES.md",
+          "sha256": "dc972bb7b0926e130930f93da852a6414851f68ec25d3752d5ed385cae091cc9"
+        },
+        {
+          "bytes": 9166.0,
+          "path": "res://art/captain-rig-v1/stapledon_captain_cutout_layers_v3.py.txt",
+          "sha256": "d7f6df8b284bc2733287f168ba699d9a9e83f4fbfa7ec8ec161f48059a9181d4"
+        },
+        {
+          "bytes": 14479.0,
+          "path": "res://art/captain-rig-v1/stapledon_captain_cutout_rig_v3.py.txt",
+          "sha256": "eecc5620e980d154cc56b8ceb16902779572c72bbb5c8cb4f0ed4e3bc2b0524a"
+        },
+        {
+          "bytes": 10847.0,
+          "path": "res://art/captain-rig-v1/stapledon_captain_view_layers_v1.py.txt",
+          "sha256": "d1365bef8220dd2896e66c81cfae89e6d3365a19b27870ae9b455cf1c1ae686b"
+        },
+        {
+          "bytes": 18823.0,
+          "path": "res://art/captain-rig-v1/stapledon_captain_view_rig_v1.py.txt",
+          "sha256": "57b2f4c69041ae87118d8d6563c0a6201217e1cf57dff275e694efea0039ecfe"
+        },
+        {
+          "bytes": 5883.0,
+          "path": "res://art/captain-rig-v1/stapledon_captain_views_v1.py.txt",
+          "sha256": "b9274c91b1e921b4aab4ddf151b5ecf37dd41afcac7398bd69bfb0c0b59def73"
+        },
+        {
           "bytes": 103337.0,
           "path": "res://assets/characters/captain/generation_notes.md",
           "sha256": "86f4d7b7cfe04afd21b7b0a9882253a100183367854885f7bd72873565ac7ea7"
         },
         {
-          "bytes": 35691.0,
+          "bytes": 39170.0,
           "path": "res://tools/captain_frames.gd",
-          "sha256": "c58796e7d726212496075a74c5cc03f5fcbf60cf87afefa0ad1e8b9641d20bef"
+          "sha256": "42a1cfb62fd4120694dcce3aaa6bc34b0a38cf4f9cf56e0cff855e4db267b5dd"
+        },
+        {
+          "bytes": 4371.0,
+          "path": "res://tools/captain_rig_import.gd",
+          "sha256": "42babdab6a4c2a3f2c51ca10127d287b51463e18b5dce4196395a403531d8367"
         }
       ],
       "kind": "captain",
       "provenance": {
         "limitations": "Not a claim of prompt-to-image determinism. Historical external generation outputs not retained locally are not reconstructible from model/seed.",
         "model": "not_exposed",
-        "processing": "existing tools/captain_frames.gd --ingest",
+        "processing": "existing tools/captain_frames.gd --ingest; walk and idle: the accepted paintings cut out and rigged in Blender (art/captain-rig-v1), then tools/captain_rig_import.gd",
         "seed": "not_exposed",
         "source_revision": "painted candidate 19e4a763; captain tracked ancestry retained in generation notes",
-        "tool": "OpenAI built-in image_gen.imagegen; mechanical Godot processing"
+        "tool": "OpenAI built-in image_gen.imagegen; mechanical Godot processing; Blender Cycles (CPU) cut-out rig"
       },
       "review": {
-        "appearance": "D-102; D-118",
+        "appearance": "D-102; D-118; D-242 (rigged walk and idle accepted by Mark, 2026-12-22)",
         "production": "pending combined native acceptance"
       },
       "runtime_manifest": "res://assets/characters/captain/manifest.json",
-      "runtime_manifest_sha256": "241321ad3837cd690bfa145384438dd429fbd08d0cc94cf54087438ebe088fce",
+      "runtime_manifest_sha256": "8a50edce52d0e53c6b3e6780965739c3b1ed870aa915947a2e9cc345493847ec",
       "stage_budgets": {
         "stills": {
           "disk_bytes": 12217078.0,
@@ -385,13 +420,13 @@
           "vertices": 0.0
         },
         "y0": {
-          "disk_bytes": 1441648.0,
-          "files": 50.0,
+          "disk_bytes": 2627546.0,
+          "files": 252.0,
           "materials": 0.0,
           "max_dimension": 266.0,
           "meshes": 0.0,
           "surfaces": 0.0,
-          "texture_bytes": 7733536.0,
+          "texture_bytes": 30986584.0,
           "triangles": 0.0,
           "vertices": 0.0
         }
