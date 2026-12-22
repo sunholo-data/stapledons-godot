@@ -1,0 +1,108 @@
+"""Cut one view's painting into rig layers. blender.sh --background --python <this> -- back|front|back_34|front_34"""
+import sys, os
+sys.path.insert(0, os.path.expanduser('~/dev/blender/scripts')); from stapledon_captain_views_v1 import V as VIEWS, P
+src = open(os.path.expanduser('~/dev/blender/scripts/stapledon_captain_cutout_layers_v3.py')).read(); exec(src[:src.index("I, S = load")])
+VN = sys.argv[-1]; Q = VIEWS[VN]; T = 'v_' + VN + '_'
+def tones(c): mx, mn = c.max(-1), c.min(-1); return mx, (mx - mn) / np.maximum(mx, 1e-3)
+I = load(f'src_{VN}.png'); rgb, a = I[..., :3], I[..., 3]; v, s = tones(rgb); fig = a > .5; r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+purp = (b_ > g_ + .015) & (v < .62) & (v > .16) & fig; cream = (v > .60) & (s < .34); yellow = (s > .5) & (v > .5)
+arms = {k: poly(Q['arm_' + k]) & fig & ~(yellow & (yy < 440)) & ~grow(purp & (yy > 760), 1) & ~grow(grow(cream & (yy > Q['cuff']), -2), 2) for k in 'ab'}
+boot_y = 1236 if VN in ('front',) else 1250
+def largest(m):  # keep the pieces that matter: drop specks by opening
+    return grow(grow(m, -2), 2) & m
+low = yy > 640
+bootish = fig & (yy > boot_y - 6) & ~(cream & (yy < boot_y + 70)) & (g_ > b_ + .02)
+legpaint = {}
+for k in 'ab':
+    p = grow(poly(Q['leg_' + k]), 2); m = p & low & (purp | bootish)
+    legpaint[k] = grow(grow(m, 4), -4) & p & fig & ~(cream & (yy < boot_y))
+legs = legpaint['a'] | legpaint['b']
+linp = poly(Q['lin']); lin = linp & fig & ~grow(poly(Q['arm_a']) | poly(Q['arm_b']), 7) & ~grow(legs, 1) & (v < .89) & ~purp & (yy > 800)
+lin = grow(grow(lin, 3), -3) & fig & ~legs
+def connected(m, seed):  # the part of m joined to seed
+    while True:
+        n = seed
+        for _ in range(12): n = grow(n, 1) & m
+        if (n == seed).all(): return n
+        seed = n
+bod = fig & ~legs & ~lin & ~arms['a'] & ~arms['b']; core = connected(bod, grow(bod, -14)); left = bod & ~core
+for k in 'ab':  # outline slivers go to the limb they edge
+    s0, e0 = np.array(Q['s' + k][0]), np.array(Q['s' + k][1]); mid_ = s0[0] + (e0[0] - s0[0]) * (yy - s0[1]) / (e0[1] - s0[1])
+    core &= ~(grow(poly(Q['arm_' + k]), 7) & ((xx - mid_) * (1 if k == 'a' else -1) < 0) & (yy > 404) & (yy < 780) & ~yellow); arms[k] |= bod & ~core & grow(poly(Q['arm_' + k]), 7) & (yy < 780) & ((xx - mid_) * (1 if k == 'a' else -1) < 0)
+    legpaint[k] |= left & grow(poly(Q['leg_' + k]), 7) & (yy >= 910) & ~cream
+legs = legpaint['a'] | legpaint['b']
+under = bod | legs | lin
+for k in Q['front']:
+    e_ = np.interp(yy[:, 0], [p[1] for p in Q['e' + k]], [p[0] for p in Q['e' + k]])[:, None]; under |= grow(poly(Q['arm_' + k]), 5) & fig & ((xx - e_) * (1 if k == 'a' else -1) >= 0)
+inside = grow(under, -7)
+# legs, whole: hidden parts filled from the same leg's own cloth
+gp = grain(rgb, (*Q['gp'], 40))
+for k in 'ab':
+    full = poly(Q['leg_' + k]); core = grow(legpaint[k], -3)
+    full &= (yy > 900) | inside | legpaint[k]
+    if k != Q['near']: core &= ~grow(legpaint[Q['near']], 2)
+    cloth = core & purp & (yy < boot_y); boot = core & (yy >= boot_y)
+    f = np.where((yy < boot_y)[..., None], fill(rgb, cloth) + gp * .8, fill(rgb, boot))
+    seen = legpaint[k] & ~(grow(cream, 1) & (yy < boot_y)) if k == Q['near'] else legpaint[k] & ~legpaint[Q['near']]
+    LEG = globals().setdefault('LEG', {}); LEG[k] = np.where(seen[..., None], rgb, f), full | seen, np.maximum(a, full.astype(np.float32))
+if 'copy' in Q:  # the mostly hidden leg borrows the visible one's cloth, row by row
+    dst, sr, mir = Q['copy']; ys = [p[1] for p in Q['j' + sr]][:3]; js = np.interp(yy[:, 0], ys, [p[0] for p in Q['j' + sr]][:3]); jd = np.interp(yy[:, 0], ys, [p[0] for p in Q['j' + dst]][:3])
+    ix = np.clip(np.round(js[:, None] + (xx - jd[:, None]) * (-1 if mir else 1)), 0, W - 1).astype(int); tk = lambda q: np.take_along_axis(q, ix if q.ndim == 2 else ix[..., None], 1)
+    c_, m_, a_ = LEG[sr]; m2 = tk(m_) & ((yy > 900) | inside | (yy > 1100)); LEG[dst] = tk(c_), m2, tk(a_)
+for k in 'ab': layer(T + f'leg_{k}.png', *LEG[k])
+# lining behind the legs
+tan = grow(lin, -2) & (v > .45); fl = fill(rgb, tan) if tan.sum() > 200 else np.ones_like(rgb) * (.74, .64, .55)
+hem = [q for q in Q['lin'] if q[1] > 1130]
+lay = ink(fl + gp * .4, [q for q in Q['lin'] if q[1] > 1128], 2.0); hips = grow(legs, -2) & (yy < 870) if 'copy' not in Q else np.zeros_like(linp)
+lay = np.where(hips[..., None], fill(rgb, legs & purp & (yy < 900)) + gp * .8, lay); layer(T + 'lining.png', lay, linp | hips, np.maximum(a, linp.astype(np.float32)))
+# arms: in front (body gets cloth behind them) or behind (arm gets cloth under the body's edge)
+gc = grain(rgb, (int(Q['ja'][1][0]) - 60 if VN == 'back' else int(Q['jb'][1][0]) + (70 if VN != 'back_34' else 30), 960, 44)) * .8
+body = fig & ~legs & ~lin & ~arms['a'] & ~arms['b']; out = rgb.copy()
+for k in 'ab':
+    A = arms[k]
+    if k in Q['front']:
+        layer(T + f'arm_{k}.png', rgb, A, a)
+        # the coat's own edge behind the arm: bridge the body across the arm, row by row
+        behind = np.zeros_like(A); other = fig & ~grow(A, 3) & ~legs & ~lin
+        c0 = np.array(Q['s' + k]); inner = 1 if k == 'a' else -1
+        edge = np.interp(yy[:, 0], [p[1] for p in Q['e' + k]], [p[0] for p in Q['e' + k]])
+        behind = A & ((xx - edge[:, None]) * inner > 0) & (yy > 402)
+        body &= ~(grow(poly(Q['arm_' + k]), 5) & ((xx - edge[:, None]) * inner < -1) & (yy > 402) & ~yellow)
+        ok = fig & cream & ~grow(A | poly(Q['arm_' + k]), 10) & ~legs & ~lin & (v > .84); ff = fill(rgb, ok) + gc
+        rep = (grow(A | (poly(Q['arm_' + k]) & (yy > 640)), 7) & ~(yellow & (yy < 640)) & ~grow(legs, 1) & (body | behind)); w = np.clip(soft(rep, 3), 0, 1)[..., None]; out = out * (1 - w) + ff * w
+        body |= behind; a = np.maximum(a, behind.astype(np.float32))
+        out = ink(out, [(edge[y], float(y)) for y in range(430, 900, 12) if A[y, int(edge[y])]], 1.6)
+    else:
+        inner = 1 if k == 'a' else -1
+        if 'e' + k in Q:  # the coat's edge runs on behind the hand
+            edge = np.interp(yy[:, 0], [p[1] for p in Q['e' + k]], [p[0] for p in Q['e' + k]])[:, None]; low_ = (yy > 660) & (yy < 910)
+            body &= ~(grow(poly(Q['arm_' + k]), 5) & ((xx - edge) * inner < -1) & low_); add = grow(poly(Q['arm_' + k]), 5) & ((xx - edge) * inner >= 0) & low_ & ~legs & ~lin
+            okc = body & cream & (v > .84) & ~grow(A, 6); out = np.where((add & ~(body & cream))[..., None], fill(rgb, okc) + gc, out); body |= add; a = np.maximum(a, add.astype(np.float32))
+            out = ink(out, [(edge[y, 0], float(y)) for y in range(662, 900, 10) if add[y, int(edge[y, 0]) + inner * 2]], 1.6)
+        ext = poly(Q['full_' + k]) & ~A; ok = grow(A, -3) & cream & (v > .8)
+        col = np.where(A[..., None], rgb, fill(rgb, ok))
+        if Q.get('redo') == k:  # mostly hidden sleeve: plain cloth with its own outline
+            up = yy < 715; f_ = fill(rgb, ok) + gc; col = np.where(up[..., None], f_ * (1 - .10 * np.clip((560 - xx) / 40, 0, 1))[..., None], np.where(A[..., None], rgb, f_)); A = np.where(up, poly(Q['full_' + k]), A)
+            col = ink(col, [(p[0], p[1]) for p in P(-400, 140, '955,300 968,420 990,520 1012,577')], 2.0); col = ink(col, [(p[0], p[1]) for p in P(-400, 140, '915,290 925,420 945,520 972,590')], 2.0)
+        layer(T + f'arm_{k}.png', col, A | ext, np.maximum(a, ext.astype(np.float32)))
+if Q['head']:
+    skin = (yy < Q['neck']) & ~yellow & ((r_ > b_ + .12) & (v < .97) & (s > .22) | (v < .55)); neckbox = (yy < Q['neck']) & (xx > (380 if VN == 'front' else 300)) & (xx < 640)
+    collar = grow(grow(yellow & (yy < 420), 4), -2) & (yy > 262)
+    body &= ~poly(Q['face'])
+    hs, sc, ax = Q['head']; H_ = load(hs)
+    if VN == 'front':
+        hp = poly([(400,150),(590,150),(585,300),(560,322),(538,322),(536,352),(520,400),(484,400),(478,342),(440,318),(415,280)]); neck = poly([(480,330),(540,325),(536,400),(484,400)])
+    else:
+        hp = poly([(340,150),(530,150),(530,310),(482,326),(476,352),(474,400),(436,400),(428,352),(412,344),(385,312),(350,280)]); neck = poly([(430,340),(476,340),(474,400),(436,400)])
+    hr, ha = H_[..., :3], H_[..., 3]; hv, hs_ = tones(hr); yel = (hs_ > .55) & (hv > .5) & (hr[..., 0] < hr[..., 1] * 1.62)
+    m = hp & (ha > .5) & ~(grow(yel, 3) & (yy > (316 if VN == 'front' else 350))); sk = m & (hv > .45) & (yy > 335) & (hr[..., 0] > hr[..., 2] + .12)
+    hl = np.where(m[..., None], hr, fill(hr, grow(sk, -1)))
+    hl = np.where((neck & ~m)[..., None], hl * (.80, .76, .74), hl)  # the neck lies in the head's shade
+    if VN == 'front':
+        hl = np.clip(hl * (1.10, 1.08, 1.06), 0, 1); k_ = 1.038; cx_, cy_, dx_, dy_ = 500, 336, 28, -61  # onto this painting's collar
+        iy = np.clip(np.round((yy - cy_ - dy_) / k_ + cy_), 0, H - 1).astype(int); ix = np.clip(np.round((xx - cx_ - dx_) / k_ + cx_), 0, W - 1).astype(int)
+        hl, m, neck, ha = [q[iy, ix] for q in (hl, m, neck, ha)]
+    if ax: hl, m, neck, ha = [np.roll(q[:, ::-1], int(round(2 * ax)) - (W - 1), 1) for q in (hl, m, neck, ha)]
+    layer(T + 'head.png', hl, m | neck, np.maximum(ha, neck.astype(np.float32)))
+body &= ~((yy > 1180) & ~grow(cream, 3)); body = connected(body, grow(body, -14)); layer(T + 'body.png', out, body, a)
+print('layers ok', VN, 'legs', legs.sum(), 'lin', lin.sum())

@@ -16,3 +16,10 @@ The accepted paintings are cut into layers and moved on a Blender skeleton, inst
 
 Known limits: sitting and turning need their own art; the game walks at 2.2 m/s (`WALK_SPEED_MPS`), which would play this cycle at about 216 steps a minute; the review plays it at 1.2 m/s, about 118, and the elder walk at 0.9 m/s, about 101, so installing it goes with a slower click-to-walk pace.
 Not run yet: `make captain-frames-check` (it checks installed frames only).
+
+## Back, front and diagonal views (2026-12-22, awaiting Mark's look)
+
+- **Scripts:** `stapledon_captain_views_v1` (cut lines and joints per view), `view_layers_v1 -- <view>`, then `view_rig_v1 -- walk|idle <out dir> <frames|all> <percent> <view>`; views are `back`, `front`, `back_34`, `front_34`. They reuse the side view's layer helpers and gait (v3 scripts above).
+- **Method:** the accepted side walk is solved as before, then each joint is projected to the view (camera 29 degrees above level) and the painted limb between two joints is turned and shortened to fit. 24 walk frames and 48 idle frames a view. Ankle slide while planted: 0.0 px along the walking direction in all four views.
+- **Sources:** `idle_back_00` (v1), `look_up_front_00` (v4) with the head of `avatar_captain_y0_front`, `avatar_captain_y0_ne`, and `avatar_captain_y0_se` with its own head mirrored to face the walk. The front view is scaled by 0.963 to match the others' height.
+- **Filled in, not painted:** the coat behind the hands, the far sleeve in `front_34`, and the hidden leg in `back` and `back_34` (a copy of the visible one).

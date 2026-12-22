@@ -1,0 +1,218 @@
+"""Skeleton, weights, walk and idle for the painted captain cut-out (CPU Cycles, no GPU).
+blender.sh --background --python scripts/stapledon_captain_cutout_view_rig_v1.py -- walk|elder|idle <out dir> frames|all percent back|front|back_34|front_34"""
+import bpy, numpy as np, os, sys, math, json
+from mathutils import Matrix
+A = sys.argv[sys.argv.index('--') + 1:]; MODE, OUT, VN = A[0], A[1], A[4]
+sys.path.insert(0, os.path.expanduser('~/dev/blender/scripts')); from stapledon_captain_views_v1 import V; Q = V[VN]
+ROOT = os.path.expanduser('~/dev/blender/'); R = ROOT + 'assets/stapledon/captain_rig_v1/'
+W, H, S = 1024, 1536, 1 / 720
+WALK = MODE in ('walk', 'elder'); N = 24 if WALK else 48
+# gait per age: cycle px, feet x, toe-off and heel-strike pitch, lean, head, arm swing, elbow, shoulder travel, coat hang and sway
+G = {'walk': dict(cyc=880., fx=-38., off=70, hit=19, lean=1.6, head=-.4, arm=19, el=15, sho=11, coat=-5.0, sway=4.2),
+     'elder': dict(cyc=770., fx=-24., off=54, hit=14, lean=5.2, head=-3.6, arm=12, el=6, sho=0, coat=-7.5, sway=2.2)}.get(MODE, {})
+CYCLE = G.get('cyc', 1.)  # ground px per cycle, 720 px/m
+GROUND, FAR_UP = 1452.0, -46.0
+HIP, KNEE, ANK, HEEL, BALL = map(np.array, ((614., 790.), (730., 1052.), (809., 1345.), (789., 1428.), (900., 1398.)))
+SHO, ELB = np.array((502., 450.)), np.array((516., 640.)); LEGDX = 14.0
+REST_PITCH = math.atan2(BALL[1] - HEEL[1], BALL[0] - HEEL[0])  # sole angle in the painting
+ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+def M(deg, piv, to=None, sc=(1, 1)):
+    """image-space (y down) rotation about piv, positive = clockwise on screen, then piv -> to"""
+    a = math.radians(deg); c, s = math.cos(a), math.sin(a); L = np.array([[c, -s], [s, c]]) @ np.diag(sc)
+    to = piv if to is None else to; m = np.eye(3); m[:2, :2] = L; m[:2, 2] = np.array(to) - L @ np.array(piv); return m
+ang = lambda v: math.degrees(math.atan2(v[1], v[0]))
+rot = lambda d, v: M(d, (0, 0))[:2, :2] @ v
+
+FOOTX = G.get('fx', 0.)  # feet under the body's weight, as painted
+def foot(ph, stride):
+    """ankle (relative to the hip's ground point) and sole pitch (deg, + = toes down) at phase ph"""
+    st = .59
+    def stance(p):
+        x0 = stride * (.5 * st) - 14 + FOOTX                      # heel at strike, relative to the hip line
+        pitch = -G['hit'] * (1 - ss(0, .10, p)) + G['off'] * ss(.36, st, p) ** 1.3
+        hw = np.array((x0 - 62 - stride * p, GROUND)); L = np.linalg.norm(BALL - HEEL)
+        if pitch <= 0: piv, off = hw, HEEL
+        else: piv, off = hw + (L, 0), BALL
+        flat = rot(pitch - math.degrees(REST_PITCH), ANK - off)
+        return piv + flat, pitch
+    if ph <= st: return stance(ph)
+    t = (ph - st) / (1 - st); (a, pa), (b, pb) = stance(st), stance(0.); d = .004
+    va = (stance(st)[0] - stance(st - d)[0]) / d * (1 - st); va[1] *= .15; vb = (stance(d)[0] - stance(0.)[0]) / d * (1 - st)
+    h = (2*t**3 - 3*t*t + 1, t**3 - 2*t*t + t, -2*t**3 + 3*t*t, t**3 - t*t)
+    p = h[0] * a + h[1] * va * .6 + h[2] * b + h[3] * vb * .6; p[1] -= 7 * math.sin(math.pi * t) ** 2
+    return p, pa + (pb - pa) * float(ss(0, .8, t))
+def leg(hip, ankle, pitch):
+    l1, l2 = np.linalg.norm(KNEE - HIP), np.linalg.norm(ANK - KNEE); d = ankle - hip; r = np.linalg.norm(d)
+    over = r / (l1 + l2); assert over < 1.0135, over; r = min(r, .9985 * (l1 + l2)); base = ang(d)
+    k = math.degrees(math.acos((l1*l1 + r*r - l2*l2) / (2*l1*r))); th = base - k      # knee forward (screen right)
+    kn = hip + rot(th, np.array((l1, 0))); sh = ang(ankle - kn)
+    return (M(th - ang(KNEE - HIP), HIP, hip), M(sh - ang(ANK - KNEE), KNEE, kn),
+            M(pitch - math.degrees(REST_PITCH), ANK, ankle)), over, (kn, th)
+
+def hip_heights():
+    """hip y per frame: as high as straight stance legs allow, smoothed to the walk's two-beat rise and fall"""
+    L = (np.linalg.norm(KNEE - HIP) + np.linalg.norm(ANK - KNEE)) * 1.012; need = []
+    for i in range(N):
+        n = []
+        for ph, up in ((i / N, 0), ((i / N + .5) % 1, FAR_UP * .45)):
+            a, _ = foot(ph, CYCLE); n.append(a[1] + up - math.sqrt(max(L * L - a[0] ** 2, 0)))
+        need.append(max(n))
+    need = np.array(need); f = np.arange(N) / N * 4 * math.pi; c, s = 2 * (need * np.cos(f)).mean(), 2 * (need * np.sin(f)).mean()
+    y = (c * np.cos(f) + s * np.sin(f)); y += (need - y).max(); print('hip y', y.min().round(1), y.max().round(1)); return y
+HY = hip_heights() if WALK else None
+TILT = math.sin(math.radians(29))  # a forward step also moves up or down the screen (camera 29 deg above level)
+SX, CZ = Q['sx'], Q['cz']; proj = lambda f, u: np.array((SX * f, u + CZ * TILT * f))
+J = {k: [np.array(p) for p in Q['j' + k]] for k in 'ab'}; SH = {k: [np.array(p) for p in Q['s' + k]] for k in 'ab'}
+MID = (J['a'][0][0] + J['b'][0][0]) / 2; RIGHT = Q['right']  # which screen side is the captain's right limb (the side painting's near one)
+def seg(p0, p1, q0, q1, lo=.55, hi=1.3):
+    """map the painted segment p0-p1 onto q0-q1: turn, and shorten along its length only"""
+    a, b = p1 - p0, q1 - q0; la, lb = np.linalg.norm(a), np.linalg.norm(b); k = min(max(lb / la, lo), hi)
+    u = a / la; L = M(ang(b) - ang(a), (0, 0))[:2, :2] @ (np.eye(2) + (k - 1) * np.outer(u, u))
+    m = np.eye(3); m[:2, :2] = L; m[:2, 2] = q0 - L @ p0; return m
+def pose(i):
+    f = i / N; w = 2 * math.pi; P = {}; over = []; dep = {}; br = 0.; side = {RIGHT: 1, ('b' if RIGHT == 'a' else 'a'): -1}
+    if WALK:
+        hy = HY[i]; fr = {RIGHT: f, ('b' if RIGHT == 'a' else 'a'): (f + .5) % 1}; c = math.cos(w * (f - .03)); lag = math.cos(w * (f - .13)); le = math.cos(w * (f - .10))
+        # weight over the standing leg; hips and shoulders turn against each other
+        stand = math.sin(w * f + .25); sway = 7 * stand * (-1 if RIGHT == 'a' else 1) * max(abs(CZ), .3)
+        lean = (G['lean'] * SX * .8) + .7 * stand * (1 if RIGHT == 'a' else -1) * abs(CZ); nod = G['lean'] * CZ * .8
+    else:
+        b_ = float(ss(0, .40, f) * (1 - ss(.46, 1., f))); br = b_; sw = math.sin(w * f); hy = 792.; sway = 0; lean = 0; nod = 0
+    hd = np.array((sway, hy - 792.)); pel = np.array((MID, 790.)); P['pelvis'] = M(0, pel, pel + hd); wst = np.array((MID, 640.))
+    P['torso'] = P['pelvis'] @ M(lean, wst); at = lambda b, p: (P[b] @ np.array((*p, 1)))[:2]
+    sc_ = 1 + .012 * br; P['chest'] = P['torso'] @ M(-.5 * br * SX, (MID, 600), (MID + 8 * br * SX, 600 - 11 * br), (1 + .022 * br * (1 - .5 * abs(SX)), 1))
+    nk = np.array((Q['hx'], 330.)); hdeg = (G['head'] - lean * .6 if WALK else -.5 * br * SX); P['head'] = M(hdeg, nk, at('torso', nk) + (0, nod))
+    for k in 'ab':
+        h, kn, an, ba = J[k]
+        if WALK:
+            an2, pi = foot(fr[k], CYCLE); hip = np.array((614., hy)); drop = 0.
+            (Tt, Ts, Tf), o, _ = leg(hip, an2 + (614., drop), pi); over.append(o)
+            kp = (Ts @ np.array((*KNEE, 1)))[:2]; ap = (Tf @ np.array((*ANK, 1)))[:2]
+            tuck = np.array(((MID - an[0]) * .34 * (abs(CZ) if abs(CZ) > .9 else .5), 0.))  # feet land closer to the middle than in the standing pose
+            fwd0 = -26.
+            qh = h + hd; qk = kn + tuck * .45 + (sway * .5, 0) + proj(kp[0] - 614. - 0, kp[1] - 1056.); qa = an + tuck + proj(ap[0] - 614. - fwd0, ap[1] - 1345.)
+            FP, name = (HEEL, 'h') if CZ < -.9 else (BALL, 'b')
+            v0 = FP - ANK; pit = pi; v1 = rot(pit - math.degrees(REST_PITCH), v0); r0 = rot(-math.degrees(REST_PITCH), v0)
+            e0, e1 = proj(*r0), proj(*v1); fk = np.linalg.norm(e1) / np.linalg.norm(e0)
+            P['thigh_' + k] = seg(h, kn, qh, qk); P['shin_' + k] = seg(kn, an, qk, qa)
+            u = e0 / np.linalg.norm(e0); turn = (ang(e1) - ang(e0) + 180) % 360 - 180; fk = min(max(fk, .6), 1.18)
+            L = M(turn, (0, 0))[:2, :2] @ (np.eye(2) + (fk - 1) * np.outer(u, u)); m = np.eye(3); m[:2, :2] = L; m[:2, 2] = qa - L @ an; P['foot_' + k] = m
+            dep[k] = (ap[0] - 614.) * CZ; fwd = kp[0] - 614.
+        else:
+            for n in ('thigh_', 'shin_', 'foot_'): P[n + k] = np.eye(3)
+            fwd = 0.
+        s_, e_, w_ = SH[k]; sg = side[k]
+        if WALK:
+            aa = G['arm'] * c * sg - 1; ee = -6 - G['el'] * (1 - sg * le) / 2 * 1.5      # the side walk's arm: + swings back
+            sf = -sg * G['sho'] * c; U, F_ = np.linalg.norm(e_ - s_), np.linalg.norm(w_ - e_)
+            r = lambda a: np.array((-math.sin(math.radians(a)), math.cos(math.radians(a))))
+            dU, dF = proj(*(U * (r(aa) - (0, 1)))), proj(*(F_ * (r(aa + ee) - (0, 1))))
+            dU, dF = dU * (1 - .3 * abs(SX)), dF * (1 - .3 * abs(SX))
+            s1 = at('chest', s_) + proj(sf, 0); e1 = s1 + (e_ - s_) + dU; w1 = e1 + (w_ - e_) + dF
+            P['uarm_' + k] = seg(s_, e_, s1, e1); P['farm_' + k] = seg(e_, w_, e1, w1)
+        else:
+            out_ = (1 if k == 'a' else -1); P['uarm_' + k] = M(.8 * br * out_, s_, at('chest', s_)); P['farm_' + k] = P['uarm_' + k] @ M(-.5 * br * out_, e_)
+        # each coat panel hangs from the waist, trails a little and is nudged by the knee behind it
+        out = 1 if k == 'a' else -1; top = np.array((h[0], 660.)); mid = np.array((h[0], 940.))
+        if WALK:
+            push = max(fwd * CZ, 0) / 100.; swing = -1.6 * SX * 2 + G['sway'] * .55 * lag * (abs(SX) + .35); c1 = swing + out * 1.5 * push; c2 = .8 * G['sway'] * math.cos(w * (f - .24)) * .6 + out * 1.1 * push; ln = 1 + .028 * push
+        else: c1 = .55 * math.sin(w * (f - .1)); c2 = 1.1 * math.sin(w * (f - .2)); ln = 1
+        P['coat1_' + k] = P['pelvis'] @ M(c1, top, None, (1, ln)); P['coat2_' + k] = P['coat1_' + k] @ M(c2, mid)
+    P['lin1'] = P['pelvis'] @ M((P_ := .5 * (G['sway'] * lag * .5 if WALK else .55 * math.sin(w * (f - .1)))), (MID, 660)); P['lin2'] = P['lin1'] @ M(P_, (MID, 940))
+    return P, over, dep
+
+# --- scene
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
+BONES = {'pelvis': (None, (MID, 790), (MID, 650)), 'torso': ('pelvis', (MID, 640), (MID, 420)), 'chest': ('torso', (MID, 600), (MID, 400)), 'head': ('torso', (Q['hx'], 330), (Q['hx'], 170)),
+ 'lin1': ('pelvis', (MID, 660), (MID, 940)), 'lin2': ('lin1', (MID, 940), (MID, 1200))}
+for n in 'ab':
+    h, k_, an, ba = J[n]; s_, e_, w_ = SH[n]
+    BONES |= {'thigh_' + n: ('pelvis', h, k_), 'shin_' + n: ('thigh_' + n, k_, an), 'foot_' + n: ('shin_' + n, an, ba), 'uarm_' + n: ('chest', s_, e_), 'farm_' + n: ('uarm_' + n, e_, w_),
+              'coat1_' + n: ('pelvis', (h[0], 660), (h[0], 940)), 'coat2_' + n: ('coat1_' + n, (h[0], 940), (h[0], 1200))}
+v3 = lambda p: ((p[0] - 512) * S, 0, (1440 - p[1]) * S)
+arm = bpy.data.objects.new('captain_rig', bpy.data.armatures.new('captain_rig')); sc.collection.objects.link(arm)
+bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
+for n, (pa, h, t) in BONES.items():
+    b = arm.data.edit_bones.new(n); b.head, b.tail = v3(h), v3(t)
+    if pa: b.parent = arm.data.edit_bones[pa]
+bpy.ops.object.mode_set(mode='OBJECT')
+
+def chain(x, y, a, k, z):
+    p = np.stack([x, y], -1); d = (z - a) / np.linalg.norm(z - a); return (p - k) @ d
+CXA, CXB = [np.array(p) for p in Q['cx']]
+def weights(kind, x, y, sfx=''):
+    wa = ss(540, 690, y); c1 = ss(650, 830, y); c2 = ss(860, 1080, y)
+    if kind == 'body':
+        hd = (1 - ss(300, 345, y)) if not Q['head'] else 0 * y; ch = ss(330, 425, y) * (1 - ss(520, 640, y)); tw = (1 - hd) * (1 - wa)
+        cx = CXA[0] + (CXB[0] - CXA[0]) * (y - CXA[1]) / (CXB[1] - CXA[1]); half = np.interp(y, [650, 720, 800, 900], [70, 50, 14, 2]); r = ss(-1, 1, (x - cx) / half)
+        return {'head': hd, 'torso': tw * (1 - ch), 'chest': tw * ch, 'pelvis': wa * (1 - c1), 'coat1_a': c1 * (1 - c2) * (1 - r), 'coat2_a': c1 * c2 * (1 - r), 'coat1_b': c1 * (1 - c2) * r, 'coat2_b': c1 * c2 * r}
+    if kind == 'head': n_ = ss(345, 385, y); return {'head': 1 - n_, 'torso': n_}
+    if kind == 'lin': return {'pelvis': 1 - c1, 'lin1': c1 * (1 - c2), 'lin2': c1 * c2}
+    n = sfx[-1]
+    if kind == 'arm':
+        s_, e_, w_ = SH[n]; e = ss(-55, 55, chain(x, y, s_, e_, w_)); return {'uarm' + sfx: 1 - e, 'farm' + sfx: e}
+    h, k_, an, _ = J[n]; p = 1 - ss(690, 800, y); k = ss(-70, 70, chain(x, y, h, k_, an)); a = ss(-38, 22, y - an[1])
+    return {'pelvis': p, 'thigh' + sfx: (1 - p) * (1 - k), 'shin' + sfx: (1 - p) * k * (1 - a), 'foot' + sfx: (1 - p) * k * a}
+def plane(name, tex, kind, depth, sfx='', tint=1.0, dx=0.):
+    im = bpy.data.images.load(R + tex); a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); al = a.reshape(H, W, 4)[::-1, :, 3]
+    st = 12; nx, ny = W // st + 1, H // st; idx = -np.ones((ny + 1, nx + 1), int); vs, fs, uv = [], [], []
+    for j in range(ny):
+        for i in range(nx):
+            if al[j*st:(j+1)*st+1, i*st:(i+1)*st+1].max(initial=0) <= 0: continue
+            q = []
+            for jj, ii in ((j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)):
+                if idx[jj, ii] < 0: idx[jj, ii] = len(vs); vs.append((ii * st, jj * st))
+                q.append(idx[jj, ii])
+            fs.append(q)
+    p = np.array(vs, float); me = bpy.data.meshes.new(name)
+    me.from_pydata([(((x - 512) * S), depth * .01, (1440 - y) * S) for x, y in p], [], fs)
+    u = me.uv_layers.new()
+    for l in me.loops: x, y = p[l.vertex_index]; u.data[l.index].uv = (x / W, 1 - y / H)
+    o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); o.parent = arm
+    for b, w in weights(kind, p[:, 0], p[:, 1], sfx).items():
+        g = o.vertex_groups.new(name=b)
+        for i in np.nonzero(w > 1e-4)[0]: g.add([int(i)], float(w[i]), 'REPLACE')
+    o.modifiers.new('rig', 'ARMATURE').object = arm
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); N_ = t.nodes.new
+    ti = N_('ShaderNodeTexImage'); ti.image = im; ti.extension = 'CLIP'; e = N_('ShaderNodeEmission'); tr = N_('ShaderNodeBsdfTransparent'); mx = N_('ShaderNodeMixShader'); ou = N_('ShaderNodeOutputMaterial')
+    ml = N_('ShaderNodeMix'); ml.data_type = 'RGBA'; ml.blend_type = 'MULTIPLY'; ml.inputs[0].default_value = 1
+    ml.inputs[7].default_value = (tint, tint * .97, tint * 1.02, 1) if tint < 1 else (1, 1, 1, 1)
+    L = t.links.new; L(ti.outputs[0], ml.inputs[6]); L(ml.outputs[2], e.inputs[0]); L(ti.outputs[1], mx.inputs[0]); L(tr.outputs[0], mx.inputs[1]); L(e.outputs[0], mx.inputs[2]); L(mx.outputs[0], ou.inputs[0])
+    me.materials.append(m); return o
+OBJ = {}; pre = f'v_{VN}_'
+if Q['head']: plane('head', pre + 'head.png', 'head', 2.2)
+for k in 'ab': OBJ['arm_' + k] = plane('arm_' + k, pre + f'arm_{k}.png', 'arm', 0 if k in Q['front'] else 7, '_' + k)
+plane('body', pre + 'body.png', 'body', 2)
+for k in 'ab': OBJ['leg_' + k] = plane('leg_' + k, pre + f'leg_{k}.png', 'leg', 4 if k == Q['near'] else 4.4, '_' + k)
+plane('lining', pre + 'lining.png', 'lin', 6)
+
+C = np.array([[S, 0, -512 * S], [0, -S, 1440 * S], [0, 0, 1]]); Ci = np.linalg.inv(C)
+def to4(m):
+    d = C @ m @ Ci; r = Matrix.Identity(4); r[0][0], r[0][2], r[0][3], r[2][0], r[2][2], r[2][3] = d[0,0], d[0,1], d[0,2], d[1,0], d[1,1], d[1,2]; return r
+worst, contact = 0, []
+for i in range(N + 1):
+    P, over, ft = pose(i % N if i < N else 0); worst = max([worst, *over])
+    for n, (pa, *_) in BONES.items():
+        b = arm.pose.bones[n]; r = b.bone.matrix_local; pd = to4(P[pa]) if pa else Matrix.Identity(4)
+        b.matrix_basis = r.inverted() @ pd.inverted() @ to4(P[n]) @ r
+        b.rotation_mode = 'QUATERNION'
+        for c in ('location', 'rotation_quaternion', 'scale'): b.keyframe_insert(c, frame=i)
+    if WALK:  # whichever leg is nearer the camera is drawn in front
+        near = ft['a'] - ft['b'] + (12 if Q['near'] == 'a' else -12)
+        for k in 'ab': OBJ['leg_' + k].location.y = (-.006 if (near > 0) == (k == 'a') else .006); OBJ['leg_' + k].keyframe_insert('location', frame=i)
+        for fr_, k in ((i / N, RIGHT), ((i / N + .5) % 1, 'b' if RIGHT == 'a' else 'a')):
+            if .12 < fr_ < .34: q = (P['shin_' + k] @ np.array((*J[k][2], 1)))[:2]; contact.append(np.array((*(q - np.array((SX, CZ * TILT)) * -CYCLE * fr_), k == 'a')))
+if contact:
+    for s in (0, 1): z = np.array([c_[:2] for c_ in contact if c_[2] == s]); print(VN, 'planted foot slide px', np.ptp(z, axis=0).round(2))
+print(VN, 'leg reach max %.4f' % (worst or 0))
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+cam.data.type = 'ORTHO'; cam.data.ortho_scale = H * S / Q['scale']; cam.location = (0, -5, (1440 - 768) * S / Q['scale']); cam.rotation_euler = (math.pi / 2, 0, 0)
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 16
+sc.cycles.max_bounces = 0; sc.render.threads_mode = 'FIXED'; sc.render.threads = 8
+sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.render.resolution_x, sc.render.resolution_y = W, H
+sc.render.resolution_percentage = int(A[3]) if len(A) > 3 else 100; sc.render.image_settings.color_mode = 'RGBA'
+sc.frame_start, sc.frame_end, sc.render.fps = 0, N - 1, 24 if WALK else 12; sc.render.use_persistent_data = True
+bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=ROOT + f'scenes/stapledon_captain_{VN}_{MODE}_v1.blend')
+os.makedirs(OUT, exist_ok=True)
+for i in (map(int, A[2].split(',')) if len(A) > 2 and A[2] != 'all' else range(N)):
+    sc.frame_set(i); sc.render.filepath = f'{OUT}/{i:03d}.png'; bpy.ops.render.render(write_still=True)
