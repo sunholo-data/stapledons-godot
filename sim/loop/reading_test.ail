@@ -1,0 +1,372 @@
+module stapledons/sim/loop/reading_test
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM6 + AM7 + AM8 + AM9 tests:
+-- Covers AT-17, AT-18, AT-19, AT-20, monotonicity of darkness estimates, Memory Health blurring,
+-- lure suspicion, listener dish scaling, advisor stance determinism & reading tilt, and §7.3
+-- pathology guardrail checks.
+--
+-- Usage:
+--   ailang test --strict-bytecode sim/loop/reading_test.ail
+--   ailang test sim/loop/reading_test.ail
+--   ailang run --quiet --package-dir sim --bytecode --strict-bytecode --entry readingVm --args-json 0 sim/loop/reading_test.ail
+
+import std/list (length, all, any, map)
+import std/option (Option, Some, None)
+import std/string (join, contains)
+import pkg/sunholo/celestial/kepler (Vec3)
+import stapledons/sim/exposure (Heard, Never, HeardAt, solOrigin, tvLeakageEmission)
+import stapledons/sim/loop/mind (
+  MindBase, SignalPolicy, PBeacon, PLeak, PHush,
+  SignalOutcome, OBeacon, OLeak, OHush, OQuiet,
+  ResponseKind, RReachOut, RHide, RHideAndWarn, RStrike, RLure, RWatch,
+  neutralMindBase, mindBaseFromOcean, contactAppetitePpm, advisorStancePpm
+)
+import stapledons/sim/loop/mind_truth (WorldMindTruth, worldMindTruthOf, darkForestDarknessPpm)
+import stapledons/sim/loop/reading (
+  MindEvidenceKind, EvBeaconConfirmed, EvBeaconVanished, EvLeakageHeard, EvLeakageVanished,
+  EvTechnoNoRadio, EvPostEmissionChange, EvLaunchFlash, EvBeaconWithoutLeak,
+  allEvidenceKinds, evidenceKindName,
+  WorldEvidence, isDeepEnoughForLeak, isPostEmissionTiming, isLureSuspected,
+  MindHypothesis, HBeaconBuilder, HLeaker, HHushed, HQuiet, HEnded, HTranscended, HFibre, HNeverRadio,
+  allHypotheses, hypothesisName, archivePriorPpm,
+  WorldHypothesisPosterior, worldPosterior, blurWithMemoryHealth,
+  DarknessEstimate, estimateDarkness, estimateDarknessFromPosteriors,
+  TransmitConeTarget, UnknownListenerEstimate, estimateUnknownListeners,
+  AdvisorProfile, StanceBand, StanceSend, StanceSilence, StanceHold,
+  namedAdvisors, advisorOceanMix, advisorBaseOf, hideLogOddsTiltMilli, applyHideOddsTiltPpm,
+  tiltWorldPosteriorForAdvisor, advisorReadingOf, allAdvisorReadings, earthFactionReadings,
+  expMilliFactorPpm,
+  ReadingSummary, buildReadingSummary, defaultReadingSummary
+)
+import stapledons/sim/loop/temper_exposure (
+  ExposureKind, ExpEarthLeakage, ExpEarthBeam, ExpShipPlan, ExpShipBroadcast,
+  TemperEmission, WorldListener, ExposureRecord, ExposureSummary,
+  listenerAreaScaleMilli, listenerDishAreaM2, listenerReceiverFor, listenerLookSeconds,
+  earthLeakageTemperEmissions, beamTemperEmission,
+  geometricExposure, linkBudgetExposure, evaluateGeometricExposures, summarizeExposuresByYear,
+  FirstTouchEvent, respondToExposure, evaluateResponses,
+  eventIsWorldMindFirstTouch, hasWebWarningFrom, applyHushAtAgeMilli, countResponses,
+  OutcomeCoverage, checkOutcomeCoverage,
+  ResponseCoverage, checkResponseCoverage,
+  GambleCheck, checkBroadcastGamble,
+  CausalityCheck, checkExposureCausality,
+  DominanceCheck, checkPolicyDominance
+)
+
+pure func v3(x: float, y: float, z: float) -> Vec3 = { x: x, y: y, z: z }
+pure func absF(x: float) -> float = if x < 0.0 then 0.0 - x else x
+pure func nearF(a: float, b: float, tol: float) -> bool = absF(a - b) <= tol
+pure func absI(x: int) -> int = if x < 0 then 0 - x else x
+
+pure func mkWorldMind(id: string, b: MindBase, pol: SignalPolicy, out: SignalOutcome) -> WorldMindTruth = {
+  worldId: id,
+  rawBase: b,
+  effectiveBase: b,
+  appetitePpm: contactAppetitePpm(b),
+  policy: pol,
+  outcome: out,
+  beaconBuildAgeMilli: 80000,
+  hushAgeMilli: 50000,
+  residualLeakPpm: 10000
+}
+
+pure func mkListener(id: string, pos: Vec3, spans: [(float, float)], b: MindBase, pol: SignalPolicy, out: SignalOutcome, hasWeb: bool, hasLauncher: bool) -> WorldListener = {
+  listener: { id: id, pos: pos, spans: spans },
+  mind: mkWorldMind(id, b, pol, out),
+  hasWebEdges: hasWeb,
+  hasLauncher: hasLauncher
+}
+
+pure func mkEv(id: string, dist: int, reach: int, year: int, arr: Option[int], kinds: [MindEvidenceKind]) -> WorldEvidence = {
+  worldId: id,
+  distLy: dist,
+  lookLeakReachLy: reach,
+  lightAgeYear: year,
+  shipLightArrivedYear: arr,
+  events: kinds
+}
+
+pure func hasDigit(s: string) -> bool =
+  contains(s, "0") || contains(s, "1") || contains(s, "2") || contains(s, "3") || contains(s, "4")
+    || contains(s, "5") || contains(s, "6") || contains(s, "7") || contains(s, "8") || contains(s, "9")
+
+pure func sumInts(xs: [int]) -> int = match xs {
+  [] => 0,
+  h :: t => h + sumInts(t)
+}
+
+-- ------------------------------------------------------------------ AT-17 & AT-18 exposure geometry
+
+-- AT-17: listener 100 ly from Sol on the ray through a port, Earth beam sent at t = 10 -> exposed at t = 110 (exact).
+pure func checkAt17() -> bool =
+  let em = beamTemperEmission("beam-p1", ExpEarthBeam, solOrigin(), v3(1.0, 0.0, 0.0), 0.01, 10.0, 500.0, 1.0e9, "P1") in
+  let wl = mkListener("star-100", v3(100.0, 0.0, 0.0), [(0.0, 5000.0)], neutralMindBase(), PLeak, OLeak, false, false) in
+  let rec = geometricExposure(em, wl) in
+  rec.inBeam
+    && nearF(rec.distLy, 100.0, 0.000001)
+    && nearF(rec.lightArrivedAt, 110.0, 0.000001)
+    && match rec.exposedAt {
+      HeardAt(t) => nearF(t, 110.0, 0.000001),
+      Never => false
+    }
+
+-- AT-18: listener 100 ly from Sol, 5 degrees off that ray, same beam -> never exposed.
+pure func checkAt18() -> bool =
+  -- cos(5 deg) = 0.9961946981, sin(5 deg) = 0.0871557427
+  let offPos = v3(99.61946981, 8.71557427, 0.0) in
+  let em = beamTemperEmission("beam-p1", ExpEarthBeam, solOrigin(), v3(1.0, 0.0, 0.0), 0.01, 10.0, 500.0, 1.0e9, "P1") in
+  let wl = mkListener("star-off", offPos, [(0.0, 5000.0)], neutralMindBase(), PLeak, OLeak, false, false) in
+  let rec = geometricExposure(em, wl) in
+  (not rec.inBeam) && rec.exposedAt == Never
+
+-- Exposure listener dish scaling (§4.1): 1x at x=0, ~31.6x at x=0.5, 1000x at x=1.0; summary counts by year.
+pure func checkListenerDishAndSummary() -> bool =
+  let s0 = listenerAreaScaleMilli(0) in
+  let s50 = listenerAreaScaleMilli(500000) in
+  let s100 = listenerAreaScaleMilli(1000000) in
+  let rxLow = listenerReceiverFor(0) in
+  let rxHigh = listenerReceiverFor(1000000) in
+  let emBeam = beamTemperEmission("b1", ExpEarthBeam, solOrigin(), v3(1.0, 0.0, 0.0), 0.02, 10.0, 500.0, 1.0e9, "P1") in
+  let emPlan = beamTemperEmission("p1", ExpShipPlan, v3(50.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0), 0.02, 20.0, 21.0, 1.0e6, "Sol") in
+  let emTx = beamTemperEmission("tx1", ExpShipBroadcast, solOrigin(), v3(0.0, 1.0, 0.0), 0.05, 5.0, 10.0, 1.0e12, "North") in
+  let wl1 = mkListener("e1", v3(100.0, 0.0, 0.0), [(0.0, 5000.0)], neutralMindBase(), PLeak, OLeak, false, false) in
+  let wl2 = mkListener("e2", v3(0.0, 40.0, 0.0), [(0.0, 5000.0)], neutralMindBase(), PLeak, OLeak, false, false) in
+  let exps = evaluateGeometricExposures([emBeam, emPlan, emTx], [wl1, wl2]) in
+  let sum50 = summarizeExposuresByYear(exps, 50.0) in
+  let sum200 = summarizeExposuresByYear(exps, 200.0) in
+  let caus = checkExposureCausality(exps, [emBeam, emPlan, emTx]) in
+  s0 == 1000
+    && s50 == 31623
+    && s100 == 1000000
+    && rxHigh.areaM2 > rxLow.areaM2 * 999.0
+    && listenerLookSeconds() == 2592000.0
+    && sum50.shipBroadcastCount == 1
+    && sum50.earthBeamCount == 0
+    && sum200.earthBeamCount == 1
+    && sum200.shipBroadcastCount == 1
+    && caus.allCausal
+    && caus.violations == 0
+
+-- ------------------------------------------------------------------ AT-19 responses & first-touch events
+
+-- AT-19: the AT-6 wary mind (b 0.2, h 0.9, x 0.5, t 0.1) exposed at d = 50 ly -> hide.
+pure func checkAt19AndResponses() -> bool =
+  let wary = { boldness: 200000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let open = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  let striker = { boldness: 800000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let lurer = { boldness: 650000, horizon: 900000, curiosity: 500000, strangerTrust: 200000, cohesion: 500000 } in
+  let mid = neutralMindBase() in
+  let em = beamTemperEmission("tx", ExpShipBroadcast, solOrigin(), v3(1.0, 0.0, 0.0), 0.1, 0.0, 10.0, 1.0e12, "cone") in
+  let wlWary = mkListener("wary", v3(50.0, 0.0, 0.0), [(0.0, 5000.0)], wary, PLeak, OLeak, false, false) in
+  let wlWaryWarn = mkListener("wary-warn", v3(50.0, 0.0, 0.0), [(0.0, 5000.0)], wary, PBeacon, OBeacon, true, false) in
+  let wlOpen = mkListener("open", v3(50.0, 0.0, 0.0), [(0.0, 5000.0)], open, PBeacon, OBeacon, false, false) in
+  let wlStrike = mkListener("strike", v3(50.0, 0.0, 0.0), [(0.0, 5000.0)], striker, PHush, OHush, true, true) in
+  let wlLure = mkListener("lure", v3(50.0, 0.0, 0.0), [(0.0, 5000.0)], lurer, PHush, OHush, true, false) in
+  let wlWatch = mkListener("watch", v3(500.0, 0.0, 0.0), [(0.0, 5000.0)], mid, PLeak, OLeak, false, false) in
+  let wls = [wlWary, wlWaryWarn, wlOpen, wlStrike, wlLure, wlWatch] in
+  let exps = evaluateGeometricExposures([em], wls) in
+  let evs = evaluateResponses(exps, wls) in
+  let cnts = countResponses(evs) in
+  let cov = checkResponseCoverage(evs) in
+  let gamble = checkBroadcastGamble(evs) in
+  let at19Ok = match respondToExposure(geometricExposure(em, wlWary), wlWary) {
+    Some(ev) => ev.response == RHide && ev.hushTriggered && not ev.beaconStopped && ev.distLy == 50 && ev.appetiteAtDistPpm < 0,
+    None => false
+  } in
+  let hushedMind = applyHushAtAgeMilli(wlWary.mind, 30000) in
+  at19Ok
+    && cnts.hide == 1
+    && cnts.hideAndWarn == 1
+    && cnts.reachOut == 1
+    && cnts.strike == 1
+    && cnts.lure == 1
+    && cnts.watch == 1
+    && cnts.total == 6
+    && cov.allResponsesLive
+    && gamble.isRealGamble
+    && hasWebWarningFrom(evs, "wary-warn")
+    && not hasWebWarningFrom(evs, "wary")
+    && hushedMind.policy == PHush
+    && hushedMind.hushAgeMilli == 30000
+
+-- ------------------------------------------------------------------ AT-20 twin-truth determinism & darkness estimate
+
+pure func checkAt20AndDarkness() -> bool =
+  let recsA = [
+    mkEv("a", 20, 50, 100, None, [EvBeaconConfirmed, EvLeakageHeard]),
+    mkEv("b", 30, 50, 120, Some(90), [EvTechnoNoRadio, EvPostEmissionChange]),
+    mkEv("c", 40, 60, 140, None, [EvLeakageHeard])
+  ] in
+  -- Identical View records represent two twin universes with completely different hidden states.
+  let sum1 = defaultReadingSummary(recsA, 1000000) in
+  let sum2 = defaultReadingSummary(recsA, 1000000) in
+  let emptyDark = estimateDarkness([], 1000000) in
+  let priorSum = sumInts(archivePriorPpm()) in
+  -- Monotonicity: adding silent/vanished worlds increases meanHidePpm; adding loud worlds decreases it.
+  let baseDark = estimateDarkness([mkEv("base", 20, 50, 100, None, [EvLeakageHeard])], 1000000) in
+  let darker = estimateDarkness([
+    mkEv("base", 20, 50, 100, None, [EvLeakageHeard]),
+    mkEv("s1", 20, 50, 100, Some(80), [EvTechnoNoRadio, EvPostEmissionChange]),
+    mkEv("s2", 20, 50, 100, None, [EvLeakageVanished])
+  ], 1000000) in
+  let brighter = estimateDarkness([
+    mkEv("base", 20, 50, 100, None, [EvLeakageHeard]),
+    mkEv("l1", 20, 50, 100, None, [EvBeaconConfirmed]),
+    mkEv("l2", 20, 50, 100, None, [EvLeakageHeard])
+  ], 1000000) in
+  -- Uncertainty interval narrows as more balanced worlds are read.
+  let balanced2 = [
+    mkEv("w1", 20, 50, 100, None, [EvLeakageHeard]),
+    mkEv("w2", 20, 50, 100, None, [EvTechnoNoRadio])
+  ] in
+  let balanced6 = balanced2 ++ [
+    mkEv("w3", 20, 50, 100, None, [EvLeakageHeard]),
+    mkEv("w4", 20, 50, 100, None, [EvTechnoNoRadio]),
+    mkEv("w5", 20, 50, 100, None, [EvLeakageHeard]),
+    mkEv("w6", 20, 50, 100, None, [EvTechnoNoRadio])
+  ] in
+  let d2 = estimateDarkness(balanced2, 1000000) in
+  let d6 = estimateDarkness(balanced6, 1000000) in
+  let w2 = d2.hideHiPpm - d2.hideLoPpm in
+  let w6 = d6.hideHiPpm - d6.hideLoPpm in
+  -- Shallow look ignores EvTechnoNoRadio & EvLeakageVanished (§5.1).
+  let shallowPost = worldPosterior(mkEv("sh", 200, 50, 100, None, [EvTechnoNoRadio]), 1000000) in
+  let deepPost = worldPosterior(mkEv("dp", 50, 200, 100, None, [EvTechnoNoRadio]), 1000000) in
+  -- Memory Health blurring: 0% health yields exact uniform weights (125,000 each).
+  let blurryPost = worldPosterior(mkEv("bl", 20, 50, 100, None, [EvBeaconConfirmed]), 0) in
+  let sharpPost = worldPosterior(mkEv("sp", 20, 50, 100, None, [EvBeaconConfirmed]), 1000000) in
+  -- Lure suspicion flag.
+  let lureEv = mkEv("lure-w", 30, 50, 100, None, [EvBeaconConfirmed, EvBeaconWithoutLeak]) in
+  let normEv = mkEv("norm-w", 30, 50, 100, None, [EvBeaconConfirmed, EvLeakageHeard]) in
+  -- Transmit cone estimate.
+  let unk = estimateUnknownListeners(sum1.darkness, 20, 3) in
+  sum1 == sum2
+    && priorSum == 1000000
+    && emptyDark.worldsRead == 0
+    && emptyDark.meanBeaconPpm + emptyDark.meanLeakPpm + emptyDark.meanHidePpm == 1000000
+    && emptyDark.rangeLabel == "none yet"
+    && darker.meanHidePpm > baseDark.meanHidePpm
+    && brighter.meanHidePpm < baseDark.meanHidePpm
+    && sum1.darkness.meanBeaconPpm + sum1.darkness.meanLeakPpm + sum1.darkness.meanHidePpm == 1000000
+    && w6 < w2
+    && (not (isDeepEnoughForLeak(mkEv("sh", 200, 50, 100, None, []))))
+    && deepPost.hidePpm > shallowPost.hidePpm
+    && blurryPost.beaconPpm == 125000
+    && sharpPost.beaconPpm > blurryPost.beaconPpm
+    && isLureSuspected(lureEv)
+    && not (isLureSuspected(normEv))
+    && unk.estimatedUnknownCount == 17
+    && unk.knownCount == 3
+    && unk.note == "the light will keep travelling"
+
+-- ------------------------------------------------------------------ AM9 advisor stance determinism & reading tilt
+
+pure func checkAdvisorReadings() -> bool =
+  let advs = namedAdvisors() in
+  let darkLow = estimateDarkness([
+    mkEv("a", 20, 50, 100, None, [EvBeaconConfirmed]),
+    mkEv("b", 20, 50, 100, None, [EvLeakageHeard])
+  ], 1000000) in
+  let darkHigh = estimateDarkness([
+    mkEv("a", 20, 50, 100, Some(80), [EvTechnoNoRadio, EvPostEmissionChange, EvLaunchFlash]),
+    mkEv("b", 20, 50, 100, Some(80), [EvTechnoNoRadio, EvLeakageVanished]),
+    mkEv("c", 20, 50, 100, Some(80), [EvTechnoNoRadio, EvPostEmissionChange]),
+    mkEv("d", 20, 50, 100, Some(80), [EvBeaconVanished, EvTechnoNoRadio])
+  ], 1000000) in
+  let rLow1 = allAdvisorReadings(darkLow) in
+  let rLow2 = allAdvisorReadings(darkLow) in
+  let rHigh = allAdvisorReadings(darkHigh) in
+  let efReads = earthFactionReadings(darkLow) in
+  -- Anxious profile tilts positively toward hiding; trusting bold profile tilts negatively.
+  let anxiousBase = mindBaseFromOcean(50, 50, 50, 50, 90) in
+  let boldTrustBase = mindBaseFromOcean(90, 20, 90, 90, 10) in
+  let anxTilt = hideLogOddsTiltMilli(anxiousBase) in
+  let boldTilt = hideLogOddsTiltMilli(boldTrustBase) in
+  let anxHid = applyHideOddsTiltPpm(300000, anxTilt) in
+  let boldHid = applyHideOddsTiltPpm(300000, boldTilt) in
+  let post = worldPosterior(mkEv("x", 20, 50, 100, None, [EvTechnoNoRadio]), 1000000) in
+  let postAnx = tiltWorldPosteriorForAdvisor(post, anxiousBase) in
+  let postBold = tiltWorldPosteriorForAdvisor(post, boldTrustBase) in
+  -- Digit-free reading notes (D-21).
+  let noDigitsOk = all(\r. not hasDigit(r.readingNote), rLow1) in
+  -- Exp LUT sanity: exp(0) == 1.0, monotonic increasing.
+  let expOk = expMilliFactorPpm(0) == 1000000
+    && expMilliFactorPpm(0 - 500) < 1000000
+    && expMilliFactorPpm(500) > 1000000
+  in
+  -- Advisor stance drops when estimated darkness rises.
+  let archProf = { role: "analyst", department: "archive", o: 85, c: 80, e: 30, a: 55, n: 40 } in
+  let archLow = advisorReadingOf(archProf, darkLow) in
+  let archHigh = advisorReadingOf(archProf, darkHigh) in
+  length(advs) == 6
+    && length(efReads) == 4
+    && rLow1 == rLow2
+    && anxTilt > 0
+    && boldTilt < 0
+    && anxHid > 300000
+    && boldHid < 300000
+    && postAnx.hidePpm > postBold.hidePpm
+    && archLow.stanceScorePpm > archHigh.stanceScorePpm
+    && noDigitsOk
+    && expOk
+
+-- ------------------------------------------------------------------ pathology guardrail checks (§7.3)
+
+pure func checkGuardrails() -> bool =
+  let wBeacon = worldMindTruthOf(7, "w_b", 0) in
+  let bOpen = { boldness: 500000, horizon: 900000, curiosity: 900000, strangerTrust: 900000, cohesion: 500000 } in
+  let bLeak = neutralMindBase() in
+  let bHush = { boldness: 200000, horizon: 900000, curiosity: 500000, strangerTrust: 100000, cohesion: 500000 } in
+  let bQuiet = { boldness: 200000, horizon: 950000, curiosity: 500000, strangerTrust: 100000, cohesion: 50000 } in
+  let allFour = [
+    mkWorldMind("1", bOpen, PBeacon, OBeacon),
+    mkWorldMind("2", bLeak, PLeak, OLeak),
+    mkWorldMind("3", bHush, PHush, OHush),
+    mkWorldMind("4", bQuiet, PHush, OQuiet)
+  ] in
+  let onlyTwo = [
+    mkWorldMind("1", bOpen, PBeacon, OBeacon),
+    mkWorldMind("2", bLeak, PLeak, OLeak)
+  ] in
+  let outOk = (checkOutcomeCoverage(allFour)).allOutcomesLive
+    && not (checkOutcomeCoverage(onlyTwo)).allOutcomesLive in
+  let domBal = checkPolicyDominance((5, 3, 2), (1, 1, 6)) in
+  let domTx = checkPolicyDominance((5, 3, 6), (1, 1, 2)) in
+  let domSil = checkPolicyDominance((1, 1, 2), (5, 3, 6)) in
+  outOk
+    && domBal.balanced
+    && domTx.transmitAlwaysWins && not domTx.balanced
+    && domSil.silenceAlwaysWins && not domSil.balanced
+    && length(allEvidenceKinds()) == 8
+    && length(allHypotheses()) == 8
+
+-- ------------------------------------------------------------------ AILANG test blocks
+
+test "AM6 AT-17 listener 100 ly on ray exposed at t=110 exact" { assert(checkAt17()) }
+test "AM6 AT-18 listener 100 ly 5 deg off ray never exposed" { assert(checkAt18()) }
+test "AM6 listener dish scaling, summary by year, and causality" { assert(checkListenerDishAndSummary()) }
+test "AM8 AT-19 wary mind hides at 50 ly, all responses, broadcast gamble" { assert(checkAt19AndResponses()) }
+test "AM7 AT-20 twin-truth determinism, darkness monotonicity, blur, lure" { assert(checkAt20AndDarkness()) }
+test "AM9 advisor base, reading tilt, stance determinism, digit-free notes" { assert(checkAdvisorReadings()) }
+test "AM6-AM9 pathology guardrail helpers" { assert(checkGuardrails()) }
+
+-- ------------------------------------------------------------------ strict-VM gate entry
+
+pure func checkLines(pairs: [(string, bool)]) -> [string] = match pairs {
+  [] => [],
+  (name, ok) :: rest => (if ok then "${name} ok" else "${name} FAIL") :: checkLines(rest)
+}
+
+export pure func readingVm(_: int) -> string =
+  let checks = [
+    ("at17", checkAt17()),
+    ("at18", checkAt18()),
+    ("listenerDishAndSummary", checkListenerDishAndSummary()),
+    ("at19AndResponses", checkAt19AndResponses()),
+    ("at20AndDarkness", checkAt20AndDarkness()),
+    ("advisorReadings", checkAdvisorReadings()),
+    ("guardrails", checkGuardrails())
+  ] in
+  let allOk = all(\p. match p { (_, ok) => ok }, checks) in
+  let verdict = if allOk then "reading-ok" else "reading-FAIL" in
+  join("\n", checkLines(checks) ++ [verdict])

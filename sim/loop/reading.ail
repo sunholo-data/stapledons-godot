@@ -1,0 +1,544 @@
+module stapledons/sim/loop/reading
+
+-- R3-LOOP-ALIEN-TEMPERAMENT AM7 + AM9 (design_docs/planned/r3/loop-alien-temperament.md §5.1-§5.3,
+-- §7.1-§7.2; D-21, D-68, D-221): View-safe Archive hypotheses, galaxy darkness estimate,
+-- transmit-card unknown-listener summary, and advisor base / reading tilt / stance data.
+--
+-- THE FIREWALL (D-68). This is a CLIENT / VIEW-SIDE module. It imports ONLY std/* and the
+-- public, non-truth stapledons/sim/loop/mind.ail. It MUST NOT import truth, mind_truth, society,
+-- world_web, temper_exposure, landing, viewbank_geo, or cells, and MUST NOT read any hidden
+-- threshold or population share.
+--
+-- The Archive's prior and likelihood table are intentionally its OWN (middle literature beacon
+-- share 0.05, NOT the engine's 0.10), so the Archive is honestly uncertain and can never leak
+-- hidden parameters by construction. Twin truths producing identical View records yield
+-- byte-identical hypotheses, darkness estimates, and advisor stances (AT-20).
+--
+-- Pure, total, strict-bytecode clean: integer-ppm arithmetic throughout with overflow-safe
+-- int64 intermediates.
+
+import std/list (map, foldl, filter, any, length)
+import std/option (Option, Some, None)
+import std/string (join)
+import stapledons/sim/loop/mind (
+  MindBase, EarthFactionBase,
+  ppmScale, clampPpm, mindBaseFromOcean, earthFactionBases, advisorStancePpm
+)
+
+-- ------------------------------------------------------------------ integer helpers
+
+pure func maxI(a: int, b: int) -> int = if a > b then a else b
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+
+pure func nthI(xs: [int], idx: int) -> int = match xs {
+  [] => 0,
+  h :: t => if idx == 0 then h else nthI(t, idx - 1)
+}
+
+pure func isqrtLoop(n: int, x: int) -> int =
+  let next = (x + n / x) / 2 in
+  if next >= x then x else isqrtLoop(n, next)
+
+pure func isqrt(n: int) -> int =
+  if n <= 0 then 0 else if n == 1 then 1 else isqrtLoop(n, n / 2 + 1)
+
+pure func clampRange(lo: int, hi: int, v: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+-- 21-knot LUT for exp(z) in ppm over z in [-1.0, +1.0] (step 0.1, zMilli in [-1000, +1000]).
+pure func expLut21Knots() -> [int] = [
+  367879, 406570, 449329, 496585, 548812, 606531, 670320, 740818, 818731, 904837, 1000000,
+  1105171, 1221403, 1349859, 1491825, 1648721, 1822119, 2013753, 2225541, 2459603, 2718282
+]
+
+export pure func expMilliFactorPpm(zMilli: int) -> int =
+  let z = clampRange(0 - 1000, 1000, zMilli) in
+  let pos = z + 1000 in               -- [0, 2000]
+  let idx = pos / 100 in              -- [0, 20]
+  let frac = pos - idx * 100 in       -- [0, 99]
+  if idx >= 20 then nthI(expLut21Knots(), 20)
+  else
+    let lo = nthI(expLut21Knots(), idx) in
+    let hi = nthI(expLut21Knots(), idx + 1) in
+    lo + ((hi - lo) * frac) / 100
+
+-- ------------------------------------------------------------------ evidence records (§5.1)
+
+-- The eight View-safe evidence rows the ship can record from its own instruments and logs.
+export type MindEvidenceKind =
+    EvBeaconConfirmed
+  | EvBeaconVanished
+  | EvLeakageHeard
+  | EvLeakageVanished
+  | EvTechnoNoRadio
+  | EvPostEmissionChange
+  | EvLaunchFlash
+  | EvBeaconWithoutLeak
+  deriving (Eq)
+
+export pure func allEvidenceKinds() -> [MindEvidenceKind] = [
+  EvBeaconConfirmed,
+  EvBeaconVanished,
+  EvLeakageHeard,
+  EvLeakageVanished,
+  EvTechnoNoRadio,
+  EvPostEmissionChange,
+  EvLaunchFlash,
+  EvBeaconWithoutLeak
+]
+
+export pure func evidenceKindName(k: MindEvidenceKind) -> string = match k {
+  EvBeaconConfirmed => "beacon_confirmed",
+  EvBeaconVanished => "beacon_vanished",
+  EvLeakageHeard => "leakage_heard",
+  EvLeakageVanished => "leakage_vanished",
+  EvTechnoNoRadio => "techno_no_radio",
+  EvPostEmissionChange => "post_emission_change",
+  EvLaunchFlash => "launch_flash",
+  EvBeaconWithoutLeak => "beacon_without_leak"
+}
+
+-- View-safe observation bundle for one world from the ship's records only.
+export type WorldEvidence = {
+  worldId: string,
+  distLy: int,
+  lookLeakReachLy: int,
+  lightAgeYear: int,
+  shipLightArrivedYear: Option[int],
+  events: [MindEvidenceKind]
+} deriving (Eq)
+
+-- "Deep enough" is a View number: the look's leak reach against the world's distance (§5.1).
+export pure func isDeepEnoughForLeak(ev: WorldEvidence) -> bool =
+  ev.lookLeakReachLy >= maxI(0, ev.distLy)
+
+-- Whether a recorded change occurred after the ship's own light could have reached the world.
+export pure func isPostEmissionTiming(ev: WorldEvidence) -> bool =
+  match ev.shipLightArrivedYear {
+    Some(arrYear) => ev.lightAgeYear >= arrYear,
+    None => false
+  }
+
+-- Flag a potential lure (§4.5.3, §5.1): a beacon from a world with hushed or absent leakage.
+export pure func isLureSuspected(ev: WorldEvidence) -> bool =
+  let hasDirectTell = any(\k. k == EvBeaconWithoutLeak, ev.events) in
+  let hasBeacon = any(\k. k == EvBeaconConfirmed, ev.events) in
+  let hasSilentTech = any(\k. k == EvTechnoNoRadio || k == EvLeakageVanished, ev.events) in
+  hasDirectTell || (hasBeacon && hasSilentTech && isDeepEnoughForLeak(ev))
+
+-- ------------------------------------------------------------------ Archive hypotheses (§5.2)
+
+-- Eight competing hypotheses: 4 temperament + 4 non-temperament explanations.
+export type MindHypothesis =
+    HBeaconBuilder
+  | HLeaker
+  | HHushed
+  | HQuiet
+  | HEnded
+  | HTranscended
+  | HFibre
+  | HNeverRadio
+  deriving (Eq)
+
+export pure func allHypotheses() -> [MindHypothesis] = [
+  HBeaconBuilder,
+  HLeaker,
+  HHushed,
+  HQuiet,
+  HEnded,
+  HTranscended,
+  HFibre,
+  HNeverRadio
+]
+
+export pure func hypothesisName(h: MindHypothesis) -> string = match h {
+  HBeaconBuilder => "beacon_builder",
+  HLeaker => "leaker",
+  HHushed => "hushed",
+  HQuiet => "quiet",
+  HEnded => "ended",
+  HTranscended => "transcended",
+  HFibre => "fibre",
+  HNeverRadio => "never_radio"
+}
+
+-- Archive's own independent prior (ppm, sum = 1,000,000).
+-- Uses the literature's middle beacon share (50,000 ppm = 0.05), never any engine pin (§5.2).
+export pure func archivePriorPpm() -> [int] = [
+  50000,   -- HBeaconBuilder (0.05)
+  350000,  -- HLeaker        (0.35)
+  120000,  -- HHushed        (0.12)
+  80000,   -- HQuiet         (0.08)
+  100000,  -- HEnded         (0.10)
+  80000,   -- HTranscended   (0.08)
+  140000,  -- HFibre         (0.14)
+  80000    -- HNeverRadio    (0.08)
+]
+
+-- Archive's own independent likelihood table (ppm, strictly positive per entry).
+-- Returns [beacon, leaker, hushed, quiet, ended, transcended, fibre, never_radio].
+export pure func archiveLikelihoodVecPpm(ev: MindEvidenceKind) -> [int] = match ev {
+  EvBeaconConfirmed    => [850000,  15000,  15000,  15000,   5000,   5000,  15000,   5000],
+  EvBeaconVanished     => [ 50000,  50000, 500000, 100000, 450000, 350000, 150000,  20000],
+  EvLeakageHeard       => [500000, 850000, 200000,  30000,  50000,  50000, 150000,  10000],
+  EvLeakageVanished    => [ 40000,  40000, 600000,  80000, 500000, 350000, 500000,  20000],
+  EvTechnoNoRadio      => [ 30000,  30000, 650000, 700000, 120000, 200000, 550000, 450000],
+  EvPostEmissionChange => [250000, 100000, 650000, 400000, 120000, 120000, 120000, 100000],
+  EvLaunchFlash        => [ 60000, 120000, 700000, 500000, 100000, 100000,  80000,  80000],
+  EvBeaconWithoutLeak  => [200000,  30000, 450000, 500000,  50000,  50000, 150000, 250000]
+}
+
+pure func zipMulPpm(ws: [int], ls: [int]) -> [int] = match (ws, ls) {
+  (w :: wr, l :: lr) => ((w * l) / 1000) :: zipMulPpm(wr, lr),
+  _ => []
+}
+
+pure func sumList(xs: [int]) -> int = foldl(\a x. a + x, 0, xs)
+
+-- Normalize positive integer weights to sum strictly to 1,000,000 ppm (remainder on index 1).
+pure func normalizeWeightsPpm(ws: [int]) -> [int] =
+  let total = sumList(ws) in
+  if total <= 0 then [125000, 125000, 125000, 125000, 125000, 125000, 125000, 125000]
+  else
+    let scaled = map(\w. (w * 1000000) / total, ws) in
+    let rem = 1000000 - sumList(scaled) in
+    match scaled {
+      w0 :: w1 :: rest => w0 :: (w1 + rem) :: rest,
+      _ => scaled
+    }
+
+pure func topHypLoop(hs: [MindHypothesis], ws: [int], bestH: MindHypothesis, bestW: int) -> MindHypothesis =
+  match (hs, ws) {
+    (h :: hr, w :: wr) =>
+      if w > bestW then topHypLoop(hr, wr, h, w) else topHypLoop(hr, wr, bestH, bestW),
+    _ => bestH
+  }
+
+pure func topHypothesisOf(ws: [int]) -> MindHypothesis =
+  topHypLoop(allHypotheses(), ws, HLeaker, 0 - 1)
+
+-- Apply Memory Health blurring (§5.2, archive-voice §5):
+-- health = 1,000,000 -> untouched; health = 0 -> uniform 125,000 ppm per hypothesis.
+export pure func blurWithMemoryHealth(ws: [int], memoryHealthPpm: int) -> [int] =
+  let h = clampPpm(memoryHealthPpm) in
+  let unif = 125000 in
+  let blended = map(\w. (w * h + unif * (1000000 - h)) / 1000000, ws) in
+  normalizeWeightsPpm(blended)
+
+export type WorldHypothesisPosterior = {
+  worldId: string,
+  weightsPpm: [int],
+  beaconPpm: int,
+  leakPpm: int,
+  hidePpm: int,
+  nonTemperamentPpm: int,
+  topHypothesis: MindHypothesis,
+  lureSuspected: bool,
+  memoryHealthPpm: int
+} deriving (Eq)
+
+pure func posteriorFromWeights(worldId: string, ws: [int], lure: bool, memHealth: int) -> WorldHypothesisPosterior =
+  let norm = normalizeWeightsPpm(ws) in
+  let bPpm = nthI(norm, 0) in
+  let lPpm = nthI(norm, 1) in
+  let hPpm = nthI(norm, 2) + nthI(norm, 3) in
+  let ntPpm = nthI(norm, 4) + nthI(norm, 5) + nthI(norm, 6) + nthI(norm, 7) in
+  {
+    worldId: worldId,
+    weightsPpm: norm,
+    beaconPpm: bPpm,
+    leakPpm: lPpm,
+    hidePpm: hPpm,
+    nonTemperamentPpm: ntPpm,
+    topHypothesis: topHypothesisOf(norm),
+    lureSuspected: lure,
+    memoryHealthPpm: clampPpm(memHealth)
+  }
+
+pure func applyEvent(ev: WorldEvidence, ws: [int], kind: MindEvidenceKind) -> [int] =
+  let deepOk = isDeepEnoughForLeak(ev) in
+  let skip = (kind == EvLeakageVanished || kind == EvTechnoNoRadio) && not deepOk in
+  if skip then ws
+  else
+    let prod = zipMulPpm(ws, archiveLikelihoodVecPpm(kind)) in
+    let floored = map(\x. maxI(1, x), prod) in
+    normalizeWeightsPpm(floored)
+
+-- Compute the Archive's posterior over the 8 hypotheses for one world from View records only.
+export pure func worldPosterior(ev: WorldEvidence, memoryHealthPpm: int) -> WorldHypothesisPosterior =
+  let rawWs = foldl(\ws k. applyEvent(ev, ws, k), archivePriorPpm(), ev.events) in
+  let blurred = blurWithMemoryHealth(rawWs, memoryHealthPpm) in
+  posteriorFromWeights(ev.worldId, blurred, isLureSuspected(ev), memoryHealthPpm)
+
+-- ------------------------------------------------------------------ darkness estimate (§5.2)
+
+export type DarknessEstimate = {
+  worldsRead: int,
+  alphaBeaconMilli: int,
+  alphaLeakMilli: int,
+  alphaHideMilli: int,
+  meanBeaconPpm: int,
+  meanLeakPpm: int,
+  meanHidePpm: int,
+  hideLoPpm: int,
+  hideHiPpm: int,
+  rangeLabel: string,
+  summaryText: string
+} deriving (Eq)
+
+pure func rangeLabelOf(worldsRead: int) -> string =
+  if worldsRead <= 0 then "none yet"
+  else if worldsRead < 8 then "wide"
+  else if worldsRead < 20 then "moderate"
+  else "narrow"
+
+pure func qualitativeHideShare(meanHidePpm: int) -> string =
+  if meanHidePpm < 120000 then "a small fraction"
+  else if meanHidePpm < 250000 then "about one in five"
+  else if meanHidePpm < 400000 then "roughly a third"
+  else if meanHidePpm < 550000 then "nearly half"
+  else "more than half"
+
+pure func addPosteriorCounts(acc: (int, int, int, int), p: WorldHypothesisPosterior) -> (int, int, int, int) =
+  match acc {
+    (aB, aL, aH, n) =>
+      let tempMass = p.beaconPpm + p.leakPpm + p.hidePpm in
+      if tempMass <= 0 then (aB, aL, aH, n)
+      else
+        let dB = (p.beaconPpm * 1000) / tempMass in
+        let dH = (p.hidePpm * 1000) / tempMass in
+        let dL = 1000 - dB - dH in
+        (aB + dB, aL + dL, aH + dH, n + 1)
+  }
+
+-- Dirichlet(1, 1, 1) updated by each world's temperament posterior as soft counts (§5.2).
+export pure func estimateDarknessFromPosteriors(posts: [WorldHypothesisPosterior]) -> DarknessEstimate =
+  let (aB, aL, aH, n) = foldl(addPosteriorCounts, (1000, 1000, 1000, 0), posts) in
+  let aSum = aB + aL + aH in
+  let mB = (aB * 1000000) / aSum in
+  let mH = (aH * 1000000) / aSum in
+  let mL = 1000000 - mB - mH in
+  let varPpm2 = ((mH * (1000000 - mH)) * 1000) / (aSum + 1000) in
+  let sdPpm = isqrt(varPpm2) in
+  let lo = clampPpm(mH - sdPpm) in
+  let hi = clampPpm(mH + sdPpm) in
+  let lbl = rangeLabelOf(n) in
+  let summary =
+    if n <= 0 then "no worlds read yet; the Archive holds an open prior"
+    else "of the minds we have read, ${qualitativeHideShare(mH)} appear to hide (${lbl}: ${show(n)} worlds)"
+  in
+  {
+    worldsRead: n,
+    alphaBeaconMilli: aB,
+    alphaLeakMilli: aL,
+    alphaHideMilli: aH,
+    meanBeaconPpm: mB,
+    meanLeakPpm: mL,
+    meanHidePpm: mH,
+    hideLoPpm: lo,
+    hideHiPpm: hi,
+    rangeLabel: lbl,
+    summaryText: summary
+  }
+
+-- Compute the ship's galaxy darkness estimate directly from View-safe world evidence records.
+export pure func estimateDarkness(records: [WorldEvidence], memoryHealthPpm: int) -> DarknessEstimate =
+  let posts = map(\ev. worldPosterior(ev, memoryHealthPpm), records) in
+  estimateDarknessFromPosteriors(posts)
+
+-- ------------------------------------------------------------------ transmit card estimate (§4.4)
+
+export type TransmitConeTarget = {
+  worldId: string,
+  distLy: int,
+  arrivalYear: int,
+  readingKind: string
+} deriving (Eq)
+
+export type UnknownListenerEstimate = {
+  knownCount: int,
+  estimatedUnknownCount: int,
+  hideShareLoPpm: int,
+  hideShareHiPpm: int,
+  worldsRead: int,
+  note: string
+} deriving (Eq)
+
+-- View-safe unknown-listener summary for the transmit card (§4.4).
+export pure func estimateUnknownListeners(dark: DarknessEstimate, expectedTotalInCone: int, knownCount: int) -> UnknownListenerEstimate =
+  let known = maxI(0, knownCount) in
+  let unk = maxI(0, expectedTotalInCone - known) in
+  {
+    knownCount: known,
+    estimatedUnknownCount: unk,
+    hideShareLoPpm: dark.hideLoPpm,
+    hideShareHiPpm: dark.hideHiPpm,
+    worldsRead: dark.worldsRead,
+    note: "the light will keep travelling"
+  }
+
+-- ------------------------------------------------------------------ advisor base, tilt & stance (§5.3)
+
+export type AdvisorProfile = {
+  role: string,
+  department: string,
+  o: int,
+  c: int,
+  e: int,
+  a: int,
+  n: int
+} deriving (Eq)
+
+export type StanceBand = StanceSend | StanceSilence | StanceHold deriving (Eq)
+
+export pure func stanceLabel(s: StanceBand) -> string = match s {
+  StanceSend => "send",
+  StanceSilence => "silence",
+  StanceHold => "hold"
+}
+
+export pure func stanceOfScore(scorePpm: int) -> StanceBand =
+  if scorePpm > 0 then StanceSend
+  else if scorePpm < 0 then StanceSilence
+  else StanceHold
+
+-- Department OCEAN mixes matching sim/loop/counsel.ail mixOf().
+export pure func advisorOceanMix(department: string) -> (int, int, int, int, int) = match department {
+  "engineering" => (55, 80, 40, 50, 35),
+  "hydroponics" => (60, 70, 50, 70, 40),
+  "infirmary"   => (60, 75, 55, 80, 40),
+  "navigation"  => (70, 70, 65, 50, 35),
+  "archive"     => (85, 80, 30, 55, 40),
+  "habitation"  => (65, 60, 70, 80, 45),
+  "maintenance" => (45, 75, 45, 55, 45),
+  _             => (60, 60, 60, 70, 40)
+}
+
+-- All six named counsel advisors (matching counsel.ail roleOrder + apprentice).
+export pure func namedAdvisors() -> [AdvisorProfile] = [
+  { role: "pilot",      department: "navigation",  o: 70, c: 70, e: 65, a: 50, n: 35 },
+  { role: "medic",      department: "infirmary",   o: 60, c: 75, e: 55, a: 80, n: 40 },
+  { role: "engineer",   department: "engineering", o: 55, c: 80, e: 40, a: 50, n: 35 },
+  { role: "analyst",    department: "archive",     o: 85, c: 80, e: 30, a: 55, n: 40 },
+  { role: "counselor",  department: "habitation",  o: 65, c: 60, e: 70, a: 80, n: 45 },
+  { role: "apprentice", department: "shipborn",    o: 60, c: 60, e: 60, a: 70, n: 40 }
+]
+
+export pure func advisorBaseOf(p: AdvisorProfile) -> MindBase =
+  mindBaseFromOcean(p.o, p.c, p.e, p.a, p.n)
+
+-- Log-odds tilt on "hide" vs non-hide in milli-nats (§5.3):
+--   tilt = 0.5 * (1 - 2*t_i) + 0.5 * (1 - 2*b_i)
+-- Positive for wary/timid advisors (read fear in silence); negative for trusting/bold ones.
+export pure func hideLogOddsTiltMilli(base: MindBase) -> int =
+  let trustTerm = (1000000 - 2 * base.strangerTrust) / 2000 in
+  let boldTerm = (1000000 - 2 * base.boldness) / 2000 in
+  trustTerm + boldTerm
+
+-- Shift a hide share (ppm) by log-odds `tiltMilli` using the integer exp LUT.
+export pure func applyHideOddsTiltPpm(hidePpm: int, tiltMilli: int) -> int =
+  let p = clampPpm(hidePpm) in
+  if p <= 0 then 0
+  else if p >= 1000000 then 1000000
+  else
+    let factor = expMilliFactorPpm(tiltMilli) in
+    let hScaled = (p * factor) / 1000 in
+    let oScaled = (1000000 - p) * 1000 in
+    let denom = hScaled + oScaled in
+    if denom <= 0 then p else clampPpm((hScaled * 1000000) / denom)
+
+-- Shift a world's posterior hide weight by an advisor's reading tilt (§5.3).
+export pure func tiltWorldPosteriorForAdvisor(post: WorldHypothesisPosterior, base: MindBase) -> WorldHypothesisPosterior =
+  let tilt = hideLogOddsTiltMilli(base) in
+  let factor = expMilliFactorPpm(tilt) in
+  let ws = post.weightsPpm in
+  let tilted = [
+    nthI(ws, 0),
+    nthI(ws, 1),
+    (nthI(ws, 2) * factor) / 1000000,
+    (nthI(ws, 3) * factor) / 1000000,
+    nthI(ws, 4),
+    nthI(ws, 5),
+    nthI(ws, 6),
+    nthI(ws, 7)
+  ] in
+  let floored = map(\x. maxI(1, x), tilted) in
+  posteriorFromWeights(post.worldId, floored, post.lureSuspected, post.memoryHealthPpm)
+
+-- Digit-free qualitative reading note for an advisor (D-21).
+pure func advisorReadingNote(role: string, stance: StanceBand, tiltMilli: int) -> string =
+  let readBias =
+    if tiltMilli > 20 then "silence looks guarded"
+    else if tiltMilli < 0 - 20 then "silence looks benign or ended"
+    else "silence looks ambiguous"
+  in
+  let act = match stance {
+    StanceSend => "favours speaking",
+    StanceSilence => "favours keeping quiet",
+    StanceHold => "holds neutral"
+  } in
+  "${role}: ${readBias}; ${act}"
+
+export type AdvisorReading = {
+  role: string,
+  department: string,
+  base: MindBase,
+  hideTiltMilli: int,
+  tiltedHidePpm: int,
+  stanceScorePpm: int,
+  stance: StanceBand,
+  stanceLabel: string,
+  readingNote: string
+} deriving (Eq)
+
+-- Deterministic base, reading tilt, and transmit stance for one advisor (§5.3).
+export pure func advisorReadingOf(p: AdvisorProfile, dark: DarknessEstimate) -> AdvisorReading =
+  let base = advisorBaseOf(p) in
+  let tilt = hideLogOddsTiltMilli(base) in
+  let tiltedH = applyHideOddsTiltPpm(dark.meanHidePpm, tilt) in
+  let score = advisorStancePpm(base, dark.worldsRead, dark.meanHidePpm) in
+  let band = stanceOfScore(score) in
+  {
+    role: p.role,
+    department: p.department,
+    base: base,
+    hideTiltMilli: tilt,
+    tiltedHidePpm: tiltedH,
+    stanceScorePpm: score,
+    stance: band,
+    stanceLabel: stanceLabel(band),
+    readingNote: advisorReadingNote(p.role, band, tilt)
+  }
+
+export pure func allAdvisorReadings(dark: DarknessEstimate) -> [AdvisorReading] =
+  map(\p. advisorReadingOf(p, dark), namedAdvisors())
+
+-- Earth's four factions on the same stance chart (§2.3, §5.3).
+export pure func earthFactionReadings(dark: DarknessEstimate) -> [AdvisorReading] =
+  map(\ef. advisorReadingOf({ role: ef.name, department: "earth", o: ef.o, c: ef.c, e: ef.e, a: ef.a, n: ef.n }, dark), earthFactionBases())
+
+-- ------------------------------------------------------------------ combined View-safe reading bundle
+
+export type ReadingSummary = {
+  posteriors: [WorldHypothesisPosterior],
+  darkness: DarknessEstimate,
+  advisors: [AdvisorReading],
+  lureSuspects: [string]
+} deriving (Eq)
+
+-- Single deterministic View-safe summary from recorded observations, Memory Health, and advisors.
+-- Equal inputs produce identical outputs regardless of hidden state (AT-20).
+export pure func buildReadingSummary(records: [WorldEvidence], memoryHealthPpm: int, advisors: [AdvisorProfile]) -> ReadingSummary =
+  let posts = map(\ev. worldPosterior(ev, memoryHealthPpm), records) in
+  let dark = estimateDarknessFromPosteriors(posts) in
+  let advs = map(\p. advisorReadingOf(p, dark), advisors) in
+  let lures = map(\p. p.worldId, filter(\p. p.lureSuspected, posts)) in
+  {
+    posteriors: posts,
+    darkness: dark,
+    advisors: advs,
+    lureSuspects: lures
+  }
+
+export pure func defaultReadingSummary(records: [WorldEvidence], memoryHealthPpm: int) -> ReadingSummary =
+  buildReadingSummary(records, memoryHealthPpm, namedAdvisors())
