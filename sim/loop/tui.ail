@@ -14,6 +14,7 @@ import ./advice (counselHere)
 import ./screens (ScreenId, Bridge, Orbit, Chart, Crew, Talk, Log, Help, Chronicle, NoteRec, TalkRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
   ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLensIn, voyageOn, nextSort, nextKind, nextHost, nextBand, nextLogFilter)
+import ./chat_screens (ChatUiState, hasCallOpen, cycleCall, closeCall, nextCallTopic, startCompose, appendDraft, backspaceDraft, cancelCompose, submitTalk, dismissInterject)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -541,3 +542,43 @@ pure func talkRecOf(before: View, after: View, e: TalkEv) -> [TalkRec] = {
   else if e.kind == "arrival" && startsWith(e.text, "Earth: ") then [talkRec("earth", "Earth", "", "", e.title, e.text, place, e)]
   else []
 }
+
+-- ------------------------------------------------------------------ W3.1/W3.6 pure chat UI key handler
+
+-- Pure, non-blocking keyboard handler for the Crew call panel and unasked advisor face card.
+-- Returns `Some(nextChatUi)` when handled (never steps the kernel, never moves a clock, never
+-- touches GameState or UiView), or `None` to fall through to normal `onKey`.
+export pure func onChatUiKey(
+  u: Ui,
+  v: View,
+  cui: ChatUiState,
+  ev: KeyEvent,
+  inputCount: int
+) -> Option[ChatUiState] =
+  if u.field != None || u.watching || u.lens != "" then None
+  else if cui.composing then match ev {
+    Finished => None,
+    Cancelled => None,
+    Input(Cancel) => Some(cancelCompose(cui)),
+    Input(Erase) => Some(backspaceDraft(cui)),
+    Input(Accept) => match submitTalk(cui, v, cui.callCrew, cui.topic, cui.draft, None, [], inputCount) {
+      Ok((nextCui, _)) => Some(nextCui),
+      Err(_) => Some(cancelCompose(cui))
+    },
+    Input(Character(ch)) => Some(appendDraft(cui, ch)),
+    _ => Some(cui)
+  }
+  else match ev {
+    Input(Character("X")) => match cui.activeCard {
+      Some(_) => Some(dismissInterject(cui)),
+      None => None
+    },
+    Input(Character("T")) => if u.screen == Crew && v.crew.on then Some(cycleCall(cui, v)) else None,
+    Input(Character("}")) => if u.screen == Crew && hasCallOpen(cui) then Some(nextCallTopic(cui)) else None,
+    Input(Cancel) => if hasCallOpen(cui) && u.screen == Crew then Some(closeCall(cui)) else None,
+    Input(Accept) => if hasCallOpen(cui) && u.screen == Crew then match submitTalk(cui, v, cui.callCrew, cui.topic, "", None, [], inputCount) {
+      Ok((nextCui, _)) => Some(nextCui),
+      Err(_) => Some(startCompose(cui))
+    } else None,
+    _ => None
+  }
