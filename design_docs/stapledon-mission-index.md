@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 208 | 2026-12-22 | 7ci part 1 LANDED on main (#577): the interlude display audit is clean; the crew audit waits on D-241 (D-181 A). Sonnet 72 FAIL, then 89 PASS [PROD... |
 | 207 | 2026-12-22 | 7bn LANDED on main (#576): the star finder's candidate count is a display binding the audit recounts (D-181 A). Sonnet 91 [PRODUCT] |
 | 206 | 2026-12-22 | D-229 LANDED on main (#575): the nightly's AI image-model and escape-prologue checks match the game again, tests only. Sonnet 91 [PRODUCT] |
 | 205 | 2026-12-21 | LL-19 exposure report LANDED on play (#573, `6dac32e9`): X4 makes EX-13 and EX-14 able to fail (edge ball, real drop1 span), adds the oracle's stru... |

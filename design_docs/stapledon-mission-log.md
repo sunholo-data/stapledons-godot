@@ -7,64 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 186 — 2026-12-18 — LL-6 (cohort influence kernel) BUILT, not published: sunholo/crew_core 0.8.0 `driftWith` drifts cohort trust toward targets settled through social_dynamics 0.5.0 `influence` over a fail-closed, id-keyed `CohortNet` (seven `NetError` causes), with `contactNet` (children listen, never speak) and `noInfluence`; ailang-packages #249 on a path dependency, publishing waits on D-215; two quorum rounds blocked, both objections resolved; executor hit its 30-minute cap with all four milestones written; judge Sonnet 90 PASS, five killable survivors killed by four new rows [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar: LL-6 is loop-lab (R3) work from Mark's 2026-12-17 tranche, the crew half of the world-minds kernel (the parent's §8.1, SD-13b).
-- **Pick:** LL-6, next in the tranche after LL-5 (iteration 185). Not already landed: no `driftWith` in any crew_core branch; the registry's latest crew_core is 0.7.0 (#232, `crew-core/trust-births`). It depends on social_dynamics 0.5.0 (#246, `3f18251`), which is unpublished pending D-215 (OPEN, default B), so 0.8.0 was built and judged on a path dependency and not published. The parent `loop-world-minds.md` still carries 183's blocked kernel objections, so LL-6's rows became their own doc `loop-world-minds-cohorts.md` (the 183–185 precedent). No directive and no ruling outranks it. No died-mid-flight traces.
-- **Preflight / observation:**
-  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797579171-8228` attempt 1. #547 (24 comments) read whole (no watermark file): 0 allowlisted directives, nothing marked. Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1797096710-86451`, already reported).
-  - Inbox: no stapledon item outranks the queue (mission-world, daneel and our own 185 digest only).
-  - Skill: the pin (`~/.ailang-driver-pin/stapledon`, `898853dc9` = ailang `origin/dev`) and the resolved copy agree on `SKILL.md` and all 13 resources.
-  - Main `e0954cbd` (unchanged since 182). Baseline: crew_core 0.7.0 235/235 on v1.0.0.
-  - Lanes measured this fire: codex refuses (refresh token expired or revoked; needs an attended sign-in); Ollama Cloud GLM and Kimi refuse (429, weekly usage limit); OpenRouter Kimi works (metered); agy Neon works (google bucket about 20 % of the week).
-- **Design (designer Opus 5.5 via `claude-sub`; quorum at pick):**
-  - First draft `5a0c1143` (rc 0, about 19 min): the network type keyed by cohort id, `Result[…, NetError]` with seven causes, influence through the weekly targets only, the Design network, the one-band bound, the measured settle cost, DW-1..DW-16, V1..V25, OQ-C1..C7. Its finding (OQ-C1): at the parent's self weight 0.6 a target moves only when a cohort's contacts head 2.4 bands the other way; across 256 identity-control cases the network changed no outcome, and never more than one band (DW-14).
-  - Round 1 (`loop-world-minds-cohorts-2026-12-18T08-01-16Z.json`): BLOCKED, $0.083. Neon: §2's fast path skipped `DuplicateCohort` when the ids matched, contradicting DW-8(11) (the controller reproduced it). Astra, GLM and Kimi unreachable.
-  - Designer revision `360da9ee` ([Q186]): duplicates checked first, always; DW-17 (`contactNet` on a duplicate-id population by position); V26–V28. It noticed that 0.7.0's `promote` on a hand-built duplicate-id population totals 198 where its `ensures` says 199: pre-existing, out of scope, a candidate queue row.
-  - Round 2 (`…T08-10-44Z.json`): BLOCKED, $0.096; Astra absent on quota, GLM and Kimi unreachable. Neon did not dispute the design: AC-C5's development-form `pkg quality` and AC-C3's full `--strict-bytecode` run had never been executed. The controller ran both on a scratch copy (quality rc 2, PUB015 the only gate; 235/235 on both backends) and applied Neon's fix verbatim under the narrow-refinement carve-out (`4d848983`, [C186], V29). No further quorum.
-- **Plan:** planner resolver `recipe codex:gpt-6.3-astra`; codex dead → `pi:ollama/kimi-k3.1-pro:cloud` dead (both recorded with `mission-lane-dead.sh`) → `pi:openrouter/moonshotai/kimi-k3.1-pro` via `mission_pi_run.sh`: verdict ok, 132,444 in / 23,504 out tok, $0.404 metered. Four milestones, 120 min, 29 named tests (`f2820816`).
-- **Build:** executor resolver `recipe agy:gemini-4-neon-high declared:provider-pin`; one run, `success=false` at 29m47s: the 30-minute cap hit during its final full `ailang test --package .`. 110 turns, 465,761 in / 124,539 out tok, $7.85 list-price-equivalent (provenance null). All four snapshots M1–M4 written; the final tree equals M4. Treated as measured partial work (every milestone present and then verified by the controller), not a lane failure.
-- **Controller checks outside any sandbox (pinned AILANG v1.0.0):**
-  - Package commits rebuilt from the snapshots: `86441db` (social-dynamics copied from #246 at `3f18251`), `8583899` (path dependency, lock), `0c7ad71` M1.2, `31f8698` M1.3, `ef51d62` M1.4 (0.8.0, CHANGELOG, AGENT.md, README, `drift_probe_test.ail`). Game: `bcd57d4d` (oracle `tools/world_minds_cohorts_ref.py` and its allowlist line), `efcf37e8` (sprint JSON).
-  - `check --package .` 30 files; `check -strict-bytecode` clean on `cohorts.ail`, `cohorts_net_test.ail`, `drift_probe_test.ail`; `lock --check` current; 264/264 on the strict VM and the interpreter; milestone boundaries M2 249/249, M3 263/263 (strict VM); `pkg quality` rc 2 with PUB015 the only gate, as V29 predicts.
-  - Oracle `--check` 22/22; `make python-guard` ok. Its negative control first read rc 0 because the oracle was untracked (an instrument failure); re-run with the oracle staged, rc 2.
-  - AC-C4: `driftProbe` byte-identical (25 lines, 26,250 B, sha256 `0eebecaac04beb8b…`) to a /tmp copy of the registry's 0.7.0; no existing crew_core `*_test.ail` changed.
-  - Mutation drills, 5 of my own, all killed: the duplicate fast path (DW-8(11), DW-17, DW-13); a band edge at 750 (DW-1); settle cap 1 (9 rows); children speaking (DW-4, DW-10, DW-15; the first attempt hit the wrong line, an instrument failure, re-run on the right one); the self floor (DW-8(7)).
-- **Evaluation:** resolver `agent-tool sonnet declared:alias-pin` → Agent tool, `model=sonnet`, foreground, own clones `../ll6-iter186-judge/{pkgs,game}`; about 34 min, 130,512 tok. **90/100 PASS, 0 blocking** (tests 20, lint 10, ACs 30, code 11/15, docs 13/15, design fidelity 6/10; `.ailang/state/evaluations/eval_R3-LOOP-WORLD-MINDS-COHORTS_round_1.json`). 61 mutations. Fix-forward `e370cb8`: four rows whose values come from the doc's rules, each proved to kill its mutant and only that row: DW-7b (network applied in week 1 only), DW-8(13) (population duplicate check disabled), DW-8(14) (Unknown before Missing; SelfBelowFloor before NotStochastic), DW-10b (children `unitRow` → zeros). 268/268 on both engines (61 s VM, 4 min 33 s interpreter). Recorded, non-blocking: the opinion-start and target-timing mutants (near-equivalent by §5.2), the opinion-mean rounding mutants, settle cap 63 (equivalent), and the mood rate in `driftOneTo` (killed only by AC-C4's manual `cmp`). The doc's probe size (73,025 B, from the prototype's draft probe) now reads the shipped 26,250 B ([E186]).
-- **Publish:** nothing published (D-215). Secret scans on the changed package and game files and both PR bodies: `verdict=clean`, hits 0, control ok. ailang-packages **#249** (draft, base `crew-core/trust-births`, stacked on #232 and #246). Game record: draft **#554** against `play/loop-lab` (`08294d09`).
-- **Routing evidence**
-
-  base=e0954cbda37e85959c2ee4e432802751c2684f24@2026-12-18T09:56:01Z (`mission-base.sh record gate4`; Gate 1 read the same SHA at 2026-12-18T07:34:03Z; steady). Package work in a full clone of ailang-packages at `../ll6-iter186/pkgs`; docs, plan, oracle and evaluation on `mission/stapledon-iter186-ll6` in `../stapledons-godot-iter186` → draft #554. Record on PR #532's branch from `../stapledons-godot-iter158`.
-
-  Driver routing note: empty. Resolver output (this fire): designer `recipe claude:claude-opus-5-5 declared:provider-pin` (rotation file holds `claude:claude-opus-5-5`, not advanced: the revision goes to the author's vendor); planner `recipe codex:gpt-6.3-astra declared:planner-lane-default-pin` (dead; fell through as above); executor `recipe agy:gemini-4-neon-high declared:provider-pin`; evaluator `agent-tool sonnet declared:alias-pin`.
-
-  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The designer, planner and executor ran through their provider recipes (`claude-sub` inside `mission_scoped_run.sh claude-role`, pi, agy); the evaluator ran through the Agent tool. One role fell back: the planner (codex refused: expired sign-in; Ollama Kimi refused: weekly limit) → OpenRouter Kimi. Every spawned role returned a deliverable.
-
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Designer `claude:claude-opus-5-5` via `claude-sub`, two runs (tok: not reported; subscription, bucket anthropic).
-  - Planner `pi:openrouter/moonshotai/kimi-k3.1-pro` (132,444 in / 23,504 out tok; $0.404 metered).
-  - Executor `agy:gemini-4-neon-high` (465,761 in / 124,539 out tok; $7.85 list-price-equivalent, provenance null; bucket google about 20 % of the week before).
-  - Evaluator Agent `sonnet` (130,512 tok; bucket anthropic).
-  - Quorum: round 1 $0.083 (Neon; Astra, GLM, Kimi unreachable); round 2 $0.096 (Neon; Astra absent on quota, GLM and Kimi unreachable).
-  - Metered total: **$0.58 of $5**.
-- **CI:** #554's fast tier (run 50270824355, head `08294d09`) was in progress at record time; it shares `play/loop-lab` `cb1ce6c0`, so it is expected to carry the inherited `script-gate-lint` red. ailang-packages has no CI for crew_core. Nothing merged into `play/loop-lab` (D-211).
-- **Ruled out:**
-  - Publishing crew_core 0.8.0: social_dynamics 0.5.0 is unpublished (D-215 OPEN, default B); a release must not pin a path or a pre-release (OQ-C6).
-  - Narrowing AC-C3: V29 measured the full-package `--strict-bytecode` run green (235/235, then 268/268).
-  - Treating the executor's timeout as a lane failure: all four milestones were written and each was verified by the controller.
-  - Parking LL-6 after round 2: Neon's objection was two unexecuted commands with a concrete fix, not a dispute of the design.
-  - A new ask on OQ-C1: the doc carries a Design default (keep 0.6) that Mark can overrule; listed on the dashboard instead.
-- **Retro:**
-  1. Lanes: the quorum ran on Neon alone in both rounds (Astra out on quota, then codex's sign-in expired; GLM and Kimi at their weekly limit). Six consecutive rounds since 184 have run at N−2 or worse. Both fixes are attended: a codex sign-in, and Ollama Cloud's weekly limit.
-  2. Instruments: two instrument failures, both caught because the control fired the wrong way: `python-guard`'s negative control passed on an untracked oracle, and one mutant hit the wrong line. Same class as 185's zsh `scanned=0`.
-  3. Process: the executor's 30-minute cap fell inside its own final full test run (4 min on the interpreter, after 110 turns). Snapshots made the partial run fully usable; a planner could size the last milestone's full-suite run into the budget.
-  4. Harness share over the last 20 log headlines: 0/20 HARNESS; this entry is PRODUCT. Bar-moving: no routable row moves clause 4; no DRIFT alarm.
-- **Record:**
-  - Charter (#532 branch): STATUS 186; STATUS 183 moved to the end of the status archive; CURRENT GOAL names iteration 186. No new ask.
-  - On #554: the [Q186]/[C186]/[E186] docs, the plan, the sprint JSON, the oracle and the evaluation JSON. On #532: this entry, the dashboard and the index.
-- **Next:** LL-7 (Real chart M2: radio over the registry, `loop-real-chart.md` M2). The world-minds kernel (WM1/WM2) still waits on the parent's round-2 objections; WM6 (swap `drift` for `driftWith` in the sim) waits on D-215 and the sim pins.
-  - Mark: OQ-C1 (self weight 0.6 makes influence rare: no target moved in 256 cases; 0.4 would move one at a 1.06-band gap) is a Design default in `loop-world-minds-cohorts.md`, open to overrule; codex sign-in expired; Ollama Cloud weekly limit; D-216, D-215, D-189, D-199, D-188 and the older asks unchanged; the inherited `script-gate-lint` red.
-
 ## 187 — 2026-12-18 — play/loop-lab's inherited `script-gate-lint` red fixed on PR #555 (not yet merged): the rogue-hole renders `hole-picture` and `hole-model` now run Godot `--script` through `$(SCRIPT_GATE)` with the render's own summary line and a timeout per target, so a render that fails to parse no longer reports success; one file, baseline unchanged; executor Neon, judge Sonnet 94 PASS [ADMIN]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Goal unmoved on the bar. This clears the red that stopped every loop PR in Mark's 2026-12-17 tranche from merging under D-211, once #555 itself merges.
@@ -1120,3 +1062,33 @@ Append-only. One entry per iteration, newest at the bottom.
   No shared skill edit.
 - **Record:** STATUS 207 added; 204 archived. Row 7bn LANDED, 7ci updated. Dashboard and index updated. Evaluation report filed. No decision added.
 - **Next:** 7ci (the prologue's directive label, the headline figures with no course, monitor faces on the first frame, the transit reading, four stale D-78 entries). Then 7bt (D-228 A), 7bs (D-184 C), 7bq (D-183 A), then LL-20.
+
+## 208 — 2026-12-22 — 7ci part 1 LANDED on main (#577): the interlude display audit is clean; the crew audit waits on D-241 (D-181 A). Sonnet 72 FAIL, then 89 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. R1 goal unmoved. Definition-of-done gate 1 (main's nightly): `display-audit-interlude` should go green, 10 reds to 9; two more wait on D-241.
+- **Pick:** 7ci, iteration 207's Next, ruled D-181 A. No routable row moves clause 4 (AC12 waits on Mark, #511).
+- **Preflight / observation:** armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797915100-54342` attempt 1. No directive on #574 or #547. Main `cf9523eb`, fast tier success; its nightly finished during this iteration with the same 10 reds (#392). Skill drift: four resource files in the resolved copy are older than origin/dev; origin/dev's copies followed for gates 2, 3 and 5.
+- **Baseline, measured on `cf9523eb`:** five routes at once. Failures: interlude 60, crew 139, comms 2,597, min 2,670, voyage 2,679.
+- **Build:** `b21b43dc` plus `20df005d`. The prologue's directive label and the four `HeroStatsRow` figures are composed bindings. The bridge monitors refresh on the prologue's first frame. The audit derives the step, orbit, plan presence, the Crew console's Course, Drive and Link words and its stay note from its own evidence (new kinds `hero-plan`, `copy-digit`, `context-digit`). Rejected controls 36 to 54, one accepted fixture of seven frames.
+- **Result:** interlude 0, crew 45 (all `transit-ISM`), comms 1,699, min 1,999, voyage 2,008. Every on-screen text on the five routes matches base except the monitors on frame 1.
+- **Controller gates:** `nav-telescope-ux` 70/0, `spire-prologue` 175/0, `movable-icons-hud` 96/0, `finder-ui` 31/0, galaxy map 205/0, `bridge-monitors` 19/0, `display-audit-controls` 54 rejected, `script-gate-lint`, `uid-guard`, `python-guard` ok. `display-audit-monitor-controls` was green on `b21b43dc` and is red on the merged head: its controls need a clean crew audit, so it waits on D-241.
+- **Evaluation:** Sonnet, slot judge-1. Round 1 on `b21b43dc`: 72, FAIL. Blocking: ten context-only paths added and only two named in the PR. It also objected that the brief's skip of the gas readout on the parked prologue went past D-77 ("nothing else"), and listed nine surviving faults. Round 2 on `20df005d`: 89 PASS, none blocking; it reproduced the failure table on all five routes. Two faults survive: a wrong Archive word (disclosed) and the listen-phrase exception applied outside the directive (minor).
+- **Routing evidence**
+
+  base=91de76b58a791ad1a892b091ebac72d6274c4f7d@2026-12-22T06:32:09Z (Gate 4). The shared checkout was not touched. Game work in slot exec-1, baseline in base-1, judge in judge-1, record in record-1. Record continues on draft #532.
+
+  - Controller `claude:claude-opus-5-6` (tok: not reported). It wrote the stage 4 phrase exception and its two controls, and the changelog entry.
+  - Designer and planner: not spawned. A small ruled change, briefed directly, as in iterations 163, 187, 206 and 207.
+  - Executor `recipe agy:gemini-4-neon-high declared:provider-pin`, two runs, both `success:true`: 742 s, $4.90, and 680 s, $3.20, subscription list estimates (not metered); first run 602,604 tok in, 77,955 out.
+  - Evaluator `agent-tool sonnet declared:alias-pin`: 167,492 tok reported after round 1, 218,167 after round 2. **judge-independence: cross-vendor** (Gemini generated, Sonnet judged).
+  - No role failed to spawn. Metered tally $0 of $5.
+- **CI:** #577 head `20df005d6957decf9958fbcb3591acd041105274`: fast tier success in 36 min. Merged as `91de76b58a791ad1a892b091ebac72d6274c4f7d`.
+- **Upstream (clause 5):** nothing new.
+- **Ruled out:** exempting the parked prologue in the audit without a ruling. Pinning it as a known finding (the same exemption by another route). Listing unseen Crew console paths as context-only in advance.
+- **Retro:**
+  1. The controller's brief told the executor to exempt a case from a rule Mark had closed with "nothing else". The reading was reasonable, but the authority was not the loop's. Before a brief narrows a ruled check, read the ruling's own words and file an ask if it closes the list.
+  2. The judge's mutation drills found nine gaps that green gates had not. Each new audit check needs a control for each direction it can fail.
+  3. A stronger unit test then showed that the new digit rule refused a correct stage 4 text no playthrough reaches.
+  No shared skill edit.
+- **Record:** STATUS 208 added; 205 archived. Row 7ci part 1 LANDED, new row 7cj. D-241 filed (OPEN). Dashboard and index updated. Evaluation report filed.
+- **Next:** 7cj (dispatch ticker counts, event card heading, spotlight label, Emergence card, four stale D-78 entries). Then 7bt (D-228 A), 7bs (D-184 C), 7bq (D-183 A), then LL-20.
