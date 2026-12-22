@@ -160,7 +160,8 @@ def plane(name, tex, kind, depth, sfx='', tint=1.0, dx=0.):
     st = 12; nx, ny = W // st + 1, H // st; idx = -np.ones((ny + 1, nx + 1), int); vs, fs, uv = [], [], []
     for j in range(ny):
         for i in range(nx):
-            if al[j*st:(j+1)*st+1, i*st:(i+1)*st+1].max(initial=0) <= 0: continue
+            pad = 24 if name == 'head' else 0  # room for the face to slide
+            if al[j*st:(j+1)*st+1, max(i*st-pad, 0):(i+1)*st+1+pad].max(initial=0) <= 0: continue
             q = []
             for jj, ii in ((j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)):
                 if idx[jj, ii] < 0: idx[jj, ii] = len(vs); vs.append((ii * st, jj * st))
@@ -183,6 +184,7 @@ def plane(name, tex, kind, depth, sfx='', tint=1.0, dx=0.):
     me.materials.append(m); return o
 OBJ = {}; pre = f'v_{VN}_'
 if Q['head']: plane('head', pre + 'head.png', 'head', 2.2)
+if VN == 'front_34': plane('neck', pre + 'neck.png', 'body', 2.6)
 for k in 'ab': OBJ['arm_' + k] = plane('arm_' + k, pre + f'arm_{k}.png', 'arm', 0 if k in Q['front'] else 7, '_' + k)
 plane('body', pre + 'body.png', 'body', 2)
 for k in 'ab': OBJ['leg_' + k] = plane('leg_' + k, pre + f'leg_{k}.png', 'leg', 4 if k == Q['near'] else 4.4, '_' + k)
@@ -217,16 +219,14 @@ sc.frame_start, sc.frame_end, sc.render.fps = 0, N - 1, 24 if WALK else 12; sc.r
 bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=ROOT + f'scenes/stapledon_captain_{VN}_{MODE}_v1.blend')
 os.makedirs(OUT, exist_ok=True); SEEN = {}
 def look(i):
-    """turn the head by sliding the face across it; the outline stays"""
-    cx, R_, chin, amp, mid = Q['look']; f = i / N; l = float(ss(.06, .13, f) - ss(.30, .37, f)); r = float(ss(.56, .63, f) - ss(.80, .87, f))
-    th = round(mid * (l + r) + amp * (r - l)); node = next(n for n in bpy.data.materials['head'].node_tree.nodes if n.type == 'TEX_IMAGE'); base = SEEN.setdefault(0, node.image)
+    """slide the face as one rigid piece; only the hair beside it gives way, so its shape never changes"""
+    hl_, fl_, fr_, hr_, chin, amp, mid = Q['look']; f = i / N; l = float(ss(.06, .14, f) - ss(.29, .37, f)); r = float(ss(.56, .64, f) - ss(.79, .87, f))
+    th = round(2 * (mid * (l + r) + amp * (r - l))) / 2; node = next(n for n in bpy.data.materials['head'].node_tree.nodes if n.type == 'TEX_IMAGE'); base = SEEN.setdefault(0, node.image)
     if th not in SEEN:
-        a = np.empty(W * H * 4, np.float32); base.pixels.foreach_get(a); a = a.reshape(H, W, 4); y, x = np.mgrid[:H, :W]; y = H - 1 - y
-        al = a[..., 3] > .5; k_ = np.ones(21) / 21; row = lambda q, d: np.convolve(np.pad(np.where(al.any(1), q, d), 10, mode='edge'), k_, 'valid')[:, None]
-        lo, hi = row(al.argmax(1), cx - 40.), row(W - 1 - al[:, ::-1].argmax(1), cx + 40.); hw = np.maximum((hi - lo) / 2, 1); u = np.clip((x - (lo + hi) / 2) / hw, -1, 1)
-        xs = x - np.sign(th) * np.minimum(abs(th) * 1.15, .40 * hw) * (1 - u * u) * (1 - ss(chin - 4, chin + 14, y)); x0 = np.clip(np.floor(xs).astype(int), 0, W - 2); fr = (xs - x0)[..., None]; b = a.copy()
-        g = lambda q: np.take_along_axis(a, q[..., None], 1); b[..., :3] = (g(x0) * (1 - fr) + g(x0 + 1) * fr)[..., :3]
-        im = bpy.data.images.new(f'head{th}', W, H, alpha=True); im.pixels.foreach_set(b.ravel()); im.update(); im.pack(); SEEN[th] = im
+        a = np.empty(W * H * 4, np.float32); base.pixels.foreach_get(a); a = a.reshape(H, W, 4); y = H - 1 - np.arange(H)
+        px = np.arange(W, dtype=float); inv = np.interp(px, px + th * np.interp(px, [hl_, fl_, fr_, hr_], [0, 1, 1, 0]), px); k = 1 - ss(chin + 4, chin + 18, y)[:, None]
+        xs = px + (inv - px) * k; x0 = np.clip(np.floor(xs).astype(int), 0, W - 2); q = (xs - x0)[..., None]; g = lambda c: np.take_along_axis(a, c[..., None], 1)
+        b = (g(x0) * (1 - q) + g(x0 + 1) * q).astype(np.float32); im = bpy.data.images.new(f'head{th}', W, H, alpha=True); im.pixels.foreach_set(b.ravel()); im.update(); im.pack(); SEEN[th] = im
     node.image = SEEN[th]
 for i in (map(int, A[2].split(',')) if len(A) > 2 and A[2] != 'all' else range(N)):
     if not WALK and Q.get('look'):
