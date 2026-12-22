@@ -1,6 +1,6 @@
 # Captain painted rig, pilot v3 (profile walk, elder walk and idle)
 
-Status: awaiting Mark's look. Not installed in the game.
+Status: Mark accepted the side view, v3 (attended, 2026-12-22: "these are good to continue with"). The back, front and diagonal views are next. Not installed in the game.
 
 The accepted paintings are cut into layers and moved on a Blender skeleton, instead of painting every frame (D-102 stands: painted captain, no mannequin).
 
