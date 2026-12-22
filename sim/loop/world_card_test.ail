@@ -36,9 +36,10 @@ import stapledons/sim/loop/world_card (
   worldCardCarouselNode, worldCardEvidenceNodes, worldCardNodes,
   voyageLegCards, voyageScreenNodes
 )
-import stapledons/sim/loop/screens (Orbit, Chart, profileNamed)
+import stapledons/sim/loop/screens (Bridge, Orbit, Chart, profileNamed)
 import stapledons/sim/loop/tui (initialUi, uiView)
-import stapledons/sim/loop/tern (pageKids)
+import stapledons/sim/loop/tern (pageKids, worldCardSlideCount, carouselSlideStep)
+import pkg/sunholo/terminal_ui/events (Input as TuiInput, Character as TuiChar)
 import std/json (encode, getString)
 import std/list (map, all, length, any, filter)
 import std/math (round, floatToInt)
@@ -450,7 +451,21 @@ export pure func checkTernWorldCardAndVoyage() -> bool = {
   let uVoy = { u0 | screen: Chart, chart: { u0.chart | lens: "voyage" } }
   let voyKids = pageKids(p, uVoy, v, x0)
   let hasVoyMap = any(\j. getString(j, "id") == Some("vg.map"), voyKids)
-  hasOrbitWc && hasOrbitEv && hasChartWc && slideChanges && hasVoyMap
+  let uOrbit = { u0 | screen: Orbit }
+  let nOrbit = worldCardSlideCount(uOrbit, v)
+  let nBridge = worldCardSlideCount({ u0 | screen: Bridge }, v)
+  let nVoy = worldCardSlideCount(uVoy, v)
+  let uWriting = { uOrbit | writing: Some("M-") }
+  let writingNotSwallowed =
+    carouselSlideStep(uWriting, v, 0, TuiInput(TuiChar("M"))) == None &&
+    carouselSlideStep(uWriting, v, 0, TuiInput(TuiChar("["))) == None &&
+    carouselSlideStep(uWriting, v, 0, TuiInput(TuiChar("]"))) == None
+  let clampedAtEnd =
+    carouselSlideStep(uOrbit, v, nOrbit - 1, TuiInput(TuiChar("]"))) == Some(nOrbit - 1) &&
+    carouselSlideStep(uOrbit, v, nOrbit - 1, TuiInput(TuiChar("["))) == Some(nOrbit - 2) &&
+    carouselSlideStep(uOrbit, v, nOrbit - 1, TuiInput(TuiChar("M"))) == Some(0)
+  hasOrbitWc && hasOrbitEv && hasChartWc && slideChanges && hasVoyMap &&
+    nOrbit >= 2 && nBridge == 0 && nVoy == 0 && writingNotSwallowed && clampedAtEnd
 }
 
 -- ------------------------------------------------------------------ suite & VM entry

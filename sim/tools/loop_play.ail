@@ -54,7 +54,7 @@ import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, picture
 import stapledons/sim/loop/screens (ScreenId, Orbit, Bridge, Chart, Log, chartLensesIn)
 import stapledons/sim/loop/draw (cells, clip, years)
 import stapledons/sim/loop/scope (viewMessage)
-import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard, revealOps, busyKids, busyBar)
+import stapledons/sim/loop/tern (TernIn, Keys, Act, Pick, Activate, Acked, Resized, Hello, Tick, Other, PicNode, Extras, Drawn, parseInput, keysForAct, keysForPick, keysForActivate, lensTabKeys, logFilterKeys, pendingVoiceNode, withPendingVoice, ribbonShipYears, worldCardSlideCount, carouselSlideStep, helloMsg, openMsg, closeMsg, opsMsg, initOps, diffOps, drawnOf, blobMsgs, pageKids, dockKids, portraitsWanted, loadingCard, revealOps, busyKids, busyBar)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -917,7 +917,11 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
   Keys(evs) => ternLoop(ctx, { t | queue: evs }, false),
   Act("lens", target) => ternLoop(ctx, { t | queue: lensTabKeys(chartLensesIn(view(t.s)), t.s.ui.chart.lens, target), slide: 0 }, false),
   Act("slide", idxStr) => match stringToInt(idxStr) {
-    Some(i) => ternLoop(ctx, { t | slide: maxInt(0, i) }, true),
+    Some(i) => {
+      let n = worldCardSlideCount(uiView(t.s.ui), view(t.s))
+      let clamped = if n <= 0 then 0 else maxInt(0, minInt(n - 1, i))
+      ternLoop(ctx, { t | slide: clamped }, clamped != t.slide)
+    },
     None => ternLoop(ctx, t, false)
   },
   Act("resetq", _) => {
@@ -948,25 +952,25 @@ func ternOn(ctx: Ctx, t: Tern, inp: TernIn) -> Tern ! {IO, FS, Clock} = match in
 func ternFeed(ctx: Ctx, t: Tern, e: KeyEvent) -> Tern ! {IO, FS, Clock} = match e {
   Input(PriorPage) => t,
   Input(FollowingPage) => t,
-  Input(Character("[")) => { t | slide: maxInt(0, t.slide - 1) },
-  Input(Character("]")) => { t | slide: t.slide + 1 },
-  Input(Character("M")) => { t | slide: 0 },
   NoInput => { t | s: feed(t.s, NoInput) },
-  ev => {
-    let uiOnly = isUiOnlyKey(t.s, ev)
-    let quitting = match ev { Input(Character("q")) => true, Finished => true, Cancelled => true, _ => false }
-    -- Never block quit; ignore mutating keys while advancing; settle pending voices cleanly offline before mutating or quitting.
-    if t.advancing != None && not uiOnly && not quitting then t else {
-      let t0 = if (not uiOnly || quitting) && t.voicePend != None then settleVoiceOffline(ctx, t) else t
-      let busy = if uiOnly || quitting then t0 else match busyFor(t0.s, ev) { Some(b) => ternDraw(ctx, t0, b.text), None => t0 }
-      let next = feed(busy.s, ev)
-      saveIfChanged(ctx, busy.s, next)
-      let tv = if isWaiting(next) && busy.voicePend == None then startTernVoice(ctx, { busy | s: next }) else { busy | s: next }
-      let pictured = pictureNowResolved(ctx, None, tv.s).s
-      let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
-      if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
-      let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
-      { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0 }
+  ev => match carouselSlideStep(uiView(t.s.ui), view(t.s), t.slide, ev) {
+    Some(nextSlide) => { t | slide: nextSlide },
+    None => {
+      let uiOnly = isUiOnlyKey(t.s, ev)
+      let quitting = match ev { Input(Character("q")) => true, Finished => true, Cancelled => true, _ => false }
+      -- Never block quit; ignore mutating keys while advancing; settle pending voices cleanly offline before mutating or quitting.
+      if t.advancing != None && not uiOnly && not quitting then t else {
+        let t0 = if (not uiOnly || quitting) && t.voicePend != None then settleVoiceOffline(ctx, t) else t
+        let busy = if uiOnly || quitting then t0 else match busyFor(t0.s, ev) { Some(b) => ternDraw(ctx, t0, b.text), None => t0 }
+        let next = feed(busy.s, ev)
+        saveIfChanged(ctx, busy.s, next)
+        let tv = if isWaiting(next) && busy.voicePend == None then startTernVoice(ctx, { busy | s: next }) else { busy | s: next }
+        let pictured = pictureNowResolved(ctx, None, tv.s).s
+        let adv = if needsRibbon(pictured) && tv.advancing == None then startAdvance(pictured) else { s: pictured, adv: tv.advancing }
+        if length(adv.s.inputs) != length(busy.s.inputs) || length(adv.s.shown) != length(busy.s.shown) then save(ctx, adv.s) else ()
+        let keepSlide = adv.s.ui.screen == t.s.ui.screen && adv.s.ui.selected == t.s.ui.selected && adv.s.ui.chart.find == t.s.ui.chart.find
+        { tv | s: { adv.s | ui: { adv.s.ui | page: 0 } }, keyAt: now(), advancing: adv.adv, slide: if keepSlide then tv.slide else 0 }
+      }
     }
   }
 }

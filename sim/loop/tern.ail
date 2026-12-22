@@ -705,6 +705,29 @@ pure func chartWorldCard(u: UiView, v: View, x: Extras) -> [Json] = match candid
   None => []
 }
 
+-- Number of slides in the active World Card on the current screen (0 when no World Card is shown).
+export pure func worldCardSlideCount(u: UiView, v: View) -> int = match shownScreen(u, v) {
+  Orbit => match v.cruise { Some(_) => 0, None => length(worldCardAt(v, "", [], []).slides) },
+  Chart =>
+    if findsLens(u.chart) then match pickedFind(v, u.chart) { Some((_, f)) => length(worldCardAt(v, f.world, [], []).slides), None => 0 }
+    else if u.chart.lens == "voyage" then 0
+    else match candidateBy(v, u.selected) { Some(c) => if c.kind == "home" then 0 else length(worldCardAt(v, c.world, [], []).slides), None => 0 },
+  _ => 0
+}
+
+-- Carousel hotkey step: ONLY intercepts [, ], M when no text input field is open and a World Card
+-- is visible, clamping cleanly to [0, total - 1] so ] never overshoots.
+export pure func carouselSlideStep(u: UiView, v: View, slide: int, e: KeyEvent) -> Option[int] = {
+  let n = worldCardSlideCount(u, v)
+  if u.writing != None || n <= 0 then None
+  else match e {
+    Input(Character("[")) => Some(maxInt(0, slide - 1)),
+    Input(Character("]")) => Some(minInt(n - 1, slide + 1)),
+    Input(Character("M")) => Some(0),
+    _ => None
+  }
+}
+
 -- A voice still being fetched in the background (W1 item 1): shows the archived line first and
 -- tells the player the live line will swap in when it lands.
 export pure func pendingVoiceNode(speaker: string, name: string, emotion: string, text: string, x: Extras) -> Json =
