@@ -1,5 +1,5 @@
 """Cut two accepted captain paintings (idle profile, walk profile 00) into rig layers.
-blender.sh --background --python scripts/stapledon_captain_cutout_layers_v1.py
+blender.sh --background --python scripts/stapledon_captain_cutout_layers_v2.py
 Coordinates are canvas px (1024 x 1536, y down), read off a grid laid over the paintings."""
 import bpy, numpy as np, os
 R = os.path.expanduser('~/dev/blender/assets/stapledon/captain_rig_v1/')
@@ -88,7 +88,7 @@ print('valid', irgb[ok].mean(0), 'filled', base[arm & near].mean(0), 'n', ok.sum
 layer('body.png', rgb, body, np.maximum(ia, (body & arm).astype(np.float32)))
 # far coat panel and the lining behind the legs
 HEM = smooth([(440,1213),(473,1227),(505,1172),(560,1150),(615,1147),(655,1158),(690,1186)], 2)
-lin = poly([(600,600),(668,600),(676,900),(690,1186)] + HEM[::-1] + [(480,1140),(540,990),(585,820)])
+lin = poly([(600,600),(672,600),(684,900),(697,1184)] + HEM[::-1] + [(480,1140),(540,990),(585,820)])
 strip = poly([(652,600),(664,690),(670,800),(680,900),(688,1100),(686,1262),(780,1262),(780,1100),(700,600)]) & fig
 good = (cream | ((v > .42) & (s < .34))) & ~grow(purp, 2) & (irgb[..., 1] > irgb[..., 2] + .03)
 legz = grow(((v < .52) & (s > .2) & (s < .6) & lin), 1)
@@ -96,7 +96,8 @@ okl = lin & fig & good & ~grow(arm, 5) & ~grow(~good & lin, 3)
 f = fill(irgb, okl | (strip & cream)); dark = np.clip((yy - 600) / 600, 0, 1)[..., None] * .10 + .82
 f = np.where((lin & ~okl)[..., None], fill(irgb, okl) + g * .7, irgb); f = ink(f, HEM)
 f = np.where(strip[..., None], irgb, f)
-layer('far_panel.png', f, lin | strip, np.maximum(ia, lin.astype(np.float32)))
+whole = grow(grow(lin | strip, 4), -4)
+layer('far_panel.png', np.where((whole & ~lin & ~strip)[..., None], fill(f, lin | strip), f), whole, np.maximum(ia, (whole & grow(lin, 6)).astype(np.float32)))
 # the leg, whole, from walk frame 00 (its reach is the walk's furthest)
 LEG = [(590,637),(639,637),(643,680),(652,730),(664,795),(688,860),(723,935),(763,993),(780,1050),(788,1120),(808,1190),(810,1240),(825,1280),(852,1322),(900,1338),(945,1334),(957,1352),(950,1368),(890,1404),(838,1427),(769,1432),(760,1370),(742,1310),(724,1258),(708,1254),(696,1220),(686,1180),(672,1140),(654,1105),(654,1070),(637,1050),(612,1010),(582,962),(557,922),(545,885),(554,830),(568,720)]
 v2, s2 = tones(srgb); c2 = (v2 > .62) & (s2 < .32) & (yy < 1222)
@@ -107,4 +108,13 @@ g2 = grain(srgb, (640, 900, 40)); inner = grow(leg, -4)
 lr = np.where((ext & ~inner)[..., None], fill(srgb, inner & purple) + g2 * .8, srgb)
 D = 14; sh = lambda q: np.roll(q, D, 1)  # line the walk frame's waist up with the idle's
 layer('leg.png', sh(lr), sh(leg | ext), sh(np.maximum(sa, ext.astype(np.float32))))
+# standing: the painting's own legs and boots, trousers completed under the hand and coat
+tz = poly([(605,612),(655,612),(664,690),(672,800),(682,900),(690,1100),(690,1262),(470,1262),(485,1130),(511,1070),(541,990),(566,905),(579,850),(589,800),(594,740),(598,680)])
+tr = grow(grow(tz & purp & fig & ~arm, 2), 4); tr = grow(tr, -4) & ~(cream & fig & ~arm)
+under = poly([(605,612),(655,612),(660,690),(640,930),(600,1010),(520,1130),(480,1130),(480,1000),(540,860),(560,740)]) & ~(fig & ~arm & ~near & ~purp & cream)
+bt = fig & (yy > 1236) & (xx > 480) & (xx < 686) & ~(cream & (yy < 1262))
+okp = tz & purp & fig & ~grow(arm, 4) & (v > .25)
+g3 = grain(irgb, (545, 1090, 50)); paint = (tr | bt) & fig & ~grow(arm, 3) & ~near
+f3 = np.where(paint[..., None], irgb, fill(irgb, okp) + g3 * .8)
+layer('idle_legs.png', f3, tr | bt | under, np.maximum(ia, under.astype(np.float32)))
 print('layers ok')
