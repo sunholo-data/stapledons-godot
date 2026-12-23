@@ -264,14 +264,14 @@ func _feet_on_floor() -> void:
 	var av := CaptainAvatar.new()
 	av.load_dir(CAPTAIN)
 	av.load_anim(CAPTAIN)
+	var walk_ok := true
+	var walked := 0
 	var worst_below := -INF
 	var worst_above := INF
 	var n := 0
 	for clip: String in av.anim.get("clips", {}):
 		var c: Dictionary = av.anim.clips[clip]
 		for facing: String in c.stages["0"]:
-			if clip == "walk":
-				continue # D-242: a forward foot is lower on the picture; captain-frames-check holds it to the deck
 			var frames: Array = c.stages["0"][facing]
 			for i in frames.size():
 				var o := {"clip": clip, "facing": facing, "flip": false, "sector": 0, "phase": (i + 0.5) / frames.size(), "clip_t": float(i) / float(c.get("fps", 2.0))}
@@ -289,9 +289,17 @@ func _feet_on_floor() -> void:
 						break
 				# Sprite3D local pixels, y up: the rect's bottom edge is offset.y.
 				var sole_m := (av.get_item_rect().position.y + (img.get_height() - (low + 1))) * av.pixel_size
+				if clip == "walk":
+					# D-242: a foot in front is lower on the picture (drawn on the deck by the shader): at most half a
+					# cycle ahead, foreshortened, plus a boot. In profile the far foot stands 60 mm up the deck.
+					var reach := 0.0 if facing == "profile" else 0.5 * float(c.cycle_m) * sin(deg_to_rad(29.0)) + 0.03
+					walk_ok = walk_ok and -sole_m <= reach + 1e-6 and sole_m <= 0.076
+					walked += 1
+					continue
 				worst_below = maxf(worst_below, -sole_m)
 				worst_above = minf(worst_above, -sole_m)
 				n += 1
+	check("feet on the floor: %d walking frames stay within the step's reach of the deck line" % walked, walked >= 120 and walk_ok)
 	check("feet on the floor: %d painted frames, no sole below the deck (worst %.4f m)" % [n, maxf(0.0, worst_below)], n > 0 and worst_below <= 1e-6)
 	check("feet on the floor: no sole more than the settle lift (2 cell px, 15 mm; about 1 px at 1440p) above the deck (%.4f m)" % maxf(0.0, -worst_above), -worst_above <= 0.0155)
 	av.free()
@@ -366,18 +374,24 @@ func _canvas_budget(av: CaptainAvatar) -> void:
 	av.load_dir(CAPTAIN)
 	av.effect = "echo"
 	var first: PackedByteArray
+	var made := {} # every frame texture ever shown, weakly held
+	var most := 0
 	for lap in 2:
 		for clip: String in ["walk", "idle"]:
 			for f: String in av.anim.clips[clip].stages["0"]:
 				var n: int = av.anim.clips[clip].stages["0"][f].size()
 				for i in n:
 					av.show_anim({"clip": clip, "facing": f, "flip": false, "sector": 0, "phase": (i + 0.5) / n, "clip_t": (i + 0.5) / float(av.anim.clips[clip].get("fps", 2.0)), "speed": 1.6, "screen_dir": Vector2(1, 0)})
+					for t: Texture2D in av._canvas.values(): made[t.get_instance_id()] = weakref(t)
+					for id: int in made.keys():
+						if made[id].get_ref() == null: made.erase(id)
+					most = maxi(most, made.size())
 					if clip == "walk" and f == "back" and i == 0:
 						if lap == 0:
 							first = av.texture.get_image().get_data()
 						else:
 							check("a frame dropped from the GPU comes back identical", av.texture.get_image().get_data() == first)
-	check("at most %d captain frames on the GPU" % CaptainAvatar.CANVAS_MAX, av._canvas.size() <= CaptainAvatar.CANVAS_MAX, str(av._canvas.size()))
+	check("at most %d captain frames alive at any moment, held or shown (%d)" % [CaptainAvatar.CANVAS_MAX, most], most <= CaptainAvatar.CANVAS_MAX and most > 40)
 
 
 ## CA2: stepping back from a station plays the reach reversed (leave_<height>, LEAVE_S); a start or stop
