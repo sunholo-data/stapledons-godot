@@ -66,6 +66,7 @@ func _people()->bool:
  var files:Dictionary={}
  for character:Dictionary in doc.characters:
   for pose:Dictionary in character.poses.values():files[root+str(pose.file)]=str(pose.sha256)
+  if character.has("walk"):files[root+str(character.walk.file)]=str(character.walk.sha256)
   if not str(character.get("entity_id","")).is_empty():files[str(character.portrait)]=str(character.portrait_sha256)
  for path:String in files:
   if FileAccess.get_sha256(path)!=files[path]:printerr("raw NPC source changed ",path);return false

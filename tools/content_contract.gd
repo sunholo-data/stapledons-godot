@@ -67,6 +67,7 @@ static func enumerate(kind: String, manifest: Dictionary, path: String, fixture:
 			for pose: Variant in row.poses.values():
 				if not pose is Dictionary: out.errors.append("manifest_schema"); continue
 				_add(out, path, str(pose.get("file", "")) + ".bin", str(pose.get("sha256", "")), true, fixture)
+			if row.get("walk") is Dictionary: _add(out, path, str(row.walk.get("file", "")) + ".bin", str(row.walk.get("sha256", "")), true, fixture)
 			if not str(row.get("entity_id", "")).is_empty():
 				_add(out, path, str(row.get("portrait", "")) + ".bin", str(row.get("portrait_sha256", "")), true, fixture)
 	else:
