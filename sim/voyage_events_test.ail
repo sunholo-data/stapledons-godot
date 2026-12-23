@@ -9,7 +9,7 @@ import ./voyage_events (
   VoyageEventCategory, EvCatDiscovery, EvCatCommonsTown, EvCatCrewFactions, EvCatCosmicTransit, EvCatSpireArchive,
   DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
   CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
-  initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
+  initialEventState, calmPacingContext, pacedEventLibrary, policyEventTemplates, livingVoices,
   triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
@@ -18,6 +18,8 @@ import ./voyage_events (
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import ./town_governance (
   FeaturedVoice, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
   initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy
 )
 import std/option (Option, Some, None)
@@ -249,6 +251,56 @@ pure func checkAiLibraryValidatorAndMerger() -> bool {
   validOk && isErr(badJson) && isErr(badSpoiler) && isErr(badStakes) && isErr(badDelta) && isErr(badDiscId) && isErr(badSingleGuild) && mergeOk && promptOk
 }
 
+pure func runPacingTicksWithCtx(seed: int, step: int, limit: int, baseCtx: PacingContext, st: VoyageEventState, fired: [string]) -> { state: VoyageEventState, fired: [string] } =
+  if step >= limit then { state: st, fired: fired }
+  else {
+    let yr = 2.0 + intToFloat(step) * 2.4;
+    let ctx = { baseCtx | shipYear: yr, cruiseGamma: 4.0, spireResonance: 0.35 };
+    let r = stepPacedEvents(seed, ctx, st);
+    match r.triggered {
+      None => runPacingTicksWithCtx(seed, step + 1, limit, baseCtx, r.state, fired),
+      Some(ev) => {
+        let nextSt = if ev.isModal then
+          let firstId = nthOr(ev.choices, 0, { id: "", label: "", stakesTag: "", moodDelta: 0, trustDelta: 0, resourceNote: "", followUpAction: "" }).id;
+          resolveEventChoice(firstId, ev, r.state).state
+        else r.state;
+        runPacingTicksWithCtx(seed, step + 1, limit, baseCtx, nextSt, fired ++ [ev.templateId])
+      }
+    }
+  }
+
+pure func checkPolicyDrivenDilemmas() -> bool {
+  let polTpls = policyEventTemplates();
+  let ctxWitness = { calmPacingContext(8.0) | beat: Crisis, firstContactPolicy: FcSilentWitness, policyEntrenchment: 0.80 };
+  let ctxBridge = { calmPacingContext(8.0) | beat: Crisis, infoTransparencyPolicy: InfoBridgeQuarantine, policyEntrenchment: 0.85 };
+  let ctxQuar = { calmPacingContext(8.0) | beat: Rising, firstContactPolicy: FcSolQuarantine, policyEntrenchment: 0.85 };
+  let allMat = canonicalPacedEvents(ctxWitness);
+  let hasCharterPetition = anyTrue(map(\t. t.id == "policy_founders_charter_petition", polTpls));
+  let hasWhistleblower = anyTrue(map(\t. t.id == "policy_quarantine_whistleblower", polTpls));
+  let hasMercyDying = anyTrue(map(\t. t.id == "policy_witness_dying_biosphere", polTpls));
+  let hasSolMutiny = anyTrue(map(\t. t.id == "policy_sol_quarantine_mutiny", polTpls));
+  let hasCurrBacklash = anyTrue(map(\t. t.id == "policy_curriculum_reform_clash", polTpls));
+  let hasOathRatify = anyTrue(map(\t. t.id == "policy_first_contact_oath", polTpls));
+
+  let runWitness = runPacingTicksWithCtx(909, 0, 10, ctxWitness, initialEventState(), []);
+  let runBridge = runPacingTicksWithCtx(909, 0, 10, ctxBridge, initialEventState(), []);
+  let runQuar = runPacingTicksWithCtx(909, 0, 10, ctxQuar, initialEventState(), []);
+
+  listLen(polTpls) >= 16 &&
+  hasCategory(polTpls, EvCatCommonsTown) &&
+  hasCategory(polTpls, EvCatCrewFactions) &&
+  hasCategory(polTpls, EvCatCosmicTransit) &&
+  hasCategory(polTpls, EvCatSpireArchive) &&
+  hasCharterPetition && hasWhistleblower && hasMercyDying && hasSolMutiny && hasCurrBacklash && hasOathRatify &&
+  allTrue(map(\ev.
+    listLen(ev.reactions) >= 2 &&
+    listLen(ev.reactions) <= 3 &&
+    allChoicesHaveStakes(ev) &&
+    inWorldCleanEvent(ev)
+  , allMat)) &&
+  (runWitness.fired != runBridge.fired || runWitness.fired != runQuar.fired)
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoint
 
 export pure func voyageEventsVm(_u: int) -> string {
@@ -257,7 +309,8 @@ export pure func voyageEventsVm(_u: int) -> string {
     checkDiscoveryTriggersAndChoices() &&
     checkLivingOnlyCrewReactions() &&
     checkBeatCoupledPacing() &&
-    checkAiLibraryValidatorAndMerger();
+    checkAiLibraryValidatorAndMerger() &&
+    checkPolicyDrivenDilemmas();
   let run = runPacingTicks(777, 0, 12, initialEventState(), []);
   let digest = join(",", run.fired);
   if ok then concat(["voyage-events-ok:", digest]) else "voyage-events-BAD"
@@ -287,4 +340,8 @@ test "W9-5 AI-growable library validator accepts clean schema JSON and rejects m
 
 test "W9-5 strict VM parity digest succeeds" {
   contains(voyageEventsVm(0), "voyage-events-ok:")
+}
+
+test "W16-4 AC9: 16+ policy-driven event dilemmas pass D-21 stakes, D-67/D-68 voice, and policy-conditioned pacing" {
+  checkPolicyDrivenDilemmas()
 }

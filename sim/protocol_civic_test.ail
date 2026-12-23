@@ -5,7 +5,7 @@ module stapledons/sim/protocol_civic_test
 
 import ./protocol_civic (
   CivicSession, CivicIntent, CivicStepOutcome,
-  ICivicCurriculum, ICivicBirthPolicy, ICivicBeds, ICivicFestival,
+  ICivicCurriculum, ICivicBirthPolicy, ICivicPolicy, ICivicBeds, ICivicFestival,
   ICivicFabricate, ICivicBeamEarth, ICivicContactAction, ICivicEventChoice,
   isCivicIntentJson, decodeCivicIntent, initialCivicSession,
   stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
@@ -15,6 +15,8 @@ import ./blueprints (isFabricated, screenUnlocksOf)
 import ./town_governance (
   CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
   BirthEncourage, BirthHold, BirthRestrict,
+  FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoOpenCommons, InfoBridgeQuarantine,
   totalHeadcount, cohortBucketsValid
 )
 import ./contact_network (earthSalvationReadiness)
@@ -215,6 +217,40 @@ test "decodeCivicIntent rejects malformed payloads with bad_intent" {
   assert bad1 == Err("bad_intent");
   assert bad2 == Err("bad_intent");
   assert bad3 == Err("bad_intent")
+}
+
+test "W16-4: civic_policy updates contact_policy and transparency, tracks entrenchment, and records charter breach vs kept on contact actions" {
+  let w0 = testWorld(91);
+  let cs0 = initialCivicSession(w0);
+  assert cs0.town.firstContactPolicy == FcSilentWitness;
+  assert cs0.town.infoTransparencyPolicy == InfoOpenCommons;
+  assert contains(cs0.lastCivicJson, "\"first_contact_policy\":\"silent_witness\"");
+  assert contains(cs0.lastCivicJson, "\"info_transparency_policy\":\"open_commons\"");
+  assert contains(cs0.lastCivicJson, "\"reversal_previews\"");
+
+  -- Advance 5 years so FcSilentWitness becomes entrenched (0.15 + 0.50 = 0.65 >= 0.50)
+  let (cs5, w5) = advanceYearsLoop(cs0, w0, 5);
+  let outKept = stepCivicWithIntents(cs5, w5, w5, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "witness" }))
+  ]);
+  assert listLen(outKept.refused) == 0;
+  assert contains(outKept.session.lastCivicJson, "\"last_charter_verdict\":\"charter_kept\"");
+  assert all(cohortBucketsValid, outKept.session.town.cohorts);
+
+  let outBreach = stepCivicWithIntents(outKept.session, w5, w5, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "reveal" }))
+  ]);
+  assert listLen(outBreach.refused) == 0;
+  assert outBreach.session.town.charterBreachCount == 1;
+  assert outBreach.session.town.dissentWarningActive;
+  assert contains(outBreach.session.lastCivicJson, "\"last_charter_verdict\":\"charter_breached\"");
+
+  let rawLine = "{\"v\":2,\"type\":\"input\",\"tick\":9,\"dtau\":0,\"intents\":[{\"k\":\"civic_policy\",\"axis\":\"contact_policy\",\"value\":\"sol_quarantine\"},{\"k\":\"civic_policy\",\"axis\":\"transparency\",\"value\":\"bridge_quarantine\"},{\"k\":\"civic_policy\",\"axis\":\"contact_policy\",\"value\":\"bogus_doctrine\"}]}";
+  let outPol = stepCivicSession(outBreach.session, w5, w5, 0.0, rawLine);
+  assert listLen(outPol.refused) == 1;
+  assert outPol.session.town.firstContactPolicy == FcSolQuarantine;
+  assert outPol.session.town.infoTransparencyPolicy == InfoBridgeQuarantine;
+  assert all(cohortBucketsValid, outPol.session.town.cohorts)
 }
 
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoints

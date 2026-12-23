@@ -32,10 +32,16 @@ import ./town_governance (
   ExternalPressures, UnauthorizedEvent, OutboundLeakKind, MoodBuckets, TrustBuckets,
   CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
   BirthEncourage, BirthHold, BirthRestrict,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  CharterPolicyChange, ChangeCurriculum, ChangeBirthPolicy, ChangeFirstContact, ChangeTransparency,
+  CharterVerdict, CharterPermitted, CharterKept, CharterBreached,
   RitualFoundingDay, RitualGardenRenewal, RitualLightWatch,
   GuildLinguists, VoiceAlive,
   LeakPreTechManifesto, LeakEarthCoordsAndDrive, LeakDespairToSol, LeakHostileChallenge,
   initialTownState, setCurriculum, setBirthPolicy, setCommonsBeds, setBlueprintRegistry,
+  firstContactPolicyOf, infoTransparencyPolicyOf, charterVerdictId,
+  enactCharterPolicy, applyCharterContactCheck,
   holdCivicRitual, townCapabilities, stepTownYears,
   totalHeadcount, aggregateMood, aggregateTrust,
   curriculumOf, encodeTownStateJson
@@ -78,6 +84,7 @@ import std/string (concat, startsWith, toLower, trim)
 export type CivicIntent =
   | ICivicCurriculum({ primary: string, minor: Option[string] })
   | ICivicBirthPolicy({ policy: string })
+  | ICivicPolicy({ axis: string, value: string, minor: Option[string] })
   | ICivicBeds({ food: int, oxygen: int, medicine: int, memorial: int })
   | ICivicFestival({ ritual: string })
   | ICivicFabricate({ blueprintId: string })
@@ -101,6 +108,7 @@ export type CivicSession = {
   activeHostId: string,
   decoding: Option[DecodingState],
   lastContactOutcome: string,
+  lastCharterVerdict: string,
   contactSuppressed: bool,
   alienPhilosophyShock: float,
   lastArrivedStarId: string,
@@ -218,6 +226,11 @@ pure func beatFor(cs: CivicSession, w: World) -> Beat =
   else if cs.town.yearTau > 0 && cs.town.yearTau - cs.town.lastRitualYear <= 2 then Resolution
   else Quiet
 
+pure func maxPolicyEntrenchment(t: TownState) -> float {
+  let e = t.entrenchment;
+  maxf(maxf(e.curriculumEntrenchment, e.birthEntrenchment), maxf(e.firstContactEntrenchment, e.transparencyEntrenchment))
+}
+
 pure func pacingContextFor(cs: CivicSession, w: World, inBeam: bool) -> PacingContext {
   let pop = totalHeadcount(cs.town);
   let fpop = if pop > 0 then intToFloat(pop) else 1.0;
@@ -230,6 +243,9 @@ pure func pacingContextFor(cs: CivicSession, w: World, inBeam: bool) -> PacingCo
     shipYear: w.ship.motion.tau,
     beat: beatFor(cs, w),
     primaryCurriculum: cs.town.primaryCurriculum,
+    firstContactPolicy: cs.town.firstContactPolicy,
+    infoTransparencyPolicy: cs.town.infoTransparencyPolicy,
+    policyEntrenchment: maxPolicyEntrenchment(cs.town),
     inEarthBeam: inBeam,
     cruiseGamma: gammaOf(w.ship.motion.phi),
     gardenMarginPct: gardenPct,
@@ -240,6 +256,22 @@ pure func pacingContextFor(cs: CivicSession, w: World, inBeam: bool) -> PacingCo
     voices: cs.town.voices
   }
 }
+
+pure func strFieldAlt(j: Json, k1: string, k2: string) -> Option[string] =
+  match getString(j, k1) {
+    Some(s) => Some(s),
+    None => getString(j, k2)
+  }
+
+pure func optionalMinorField(j: Json) -> Result[Option[string], string] =
+  if !has(j, "minor") then Ok(None)
+  else match getString(j, "minor") {
+    Some(m) => Ok(if m == "" then None else Some(m)),
+    None => match get(j, "minor") {
+      Some(v) => if encode(v) == "null" then Ok(None) else Err("bad_intent"),
+      None => Ok(None)
+    }
+  }
 
 -- --------------------------------------------------------------------------- Intent Codec
 
@@ -257,20 +289,25 @@ export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
         match getString(j, "primary") {
           None => Err("bad_intent"),
           Some(prim) =>
-            if !has(j, "minor") then Ok(ICivicCurriculum({ primary: prim, minor: None }))
-            else match getString(j, "minor") {
-              Some(m) => Ok(ICivicCurriculum({ primary: prim, minor: if m == "" then None else Some(m) })),
-              None =>
-                match get(j, "minor") {
-                  Some(v) => if encode(v) == "null" then Ok(ICivicCurriculum({ primary: prim, minor: None })) else Err("bad_intent"),
-                  None => Ok(ICivicCurriculum({ primary: prim, minor: None }))
-                }
+            match optionalMinorField(j) {
+              Ok(minOpt) => Ok(ICivicCurriculum({ primary: prim, minor: minOpt })),
+              Err(msg) => Err(msg)
             }
         }
       else if k == "civic_birth_policy" then
         match getString(j, "policy") {
           Some(p) => Ok(ICivicBirthPolicy({ policy: p })),
           None => Err("bad_intent")
+        }
+      else if k == "civic_policy" || k == "civic_charter" then
+        match (strFieldAlt(j, "axis", "sub"), strFieldAlt(j, "value", "policy")) {
+          (Some(ax), Some(val)) =>
+            if trim(ax) == "" || trim(val) == "" then Err("bad_intent")
+            else match optionalMinorField(j) {
+              Ok(minOpt) => Ok(ICivicPolicy({ axis: ax, value: val, minor: minOpt })),
+              Err(msg) => Err(msg)
+            },
+          _ => Err("bad_intent")
         }
       else if k == "civic_beds" then
         match (intFieldAlt(j, "food", "staple_pct"), intFieldAlt(j, "oxygen", "water_membrane_pct"),
@@ -360,6 +397,7 @@ export pure func initialCivicSession(w: World) -> CivicSession {
     activeHostId: "",
     decoding: None,
     lastContactOutcome: "",
+    lastCharterVerdict: "charter_permitted",
     contactSuppressed: false,
     alienPhilosophyShock: 0.0,
     lastArrivedStarId: "",
@@ -554,6 +592,55 @@ pure func applyOneCivicIntent(
         Some(pol) => ({ cs | town: setBirthPolicy(pol, cs.town) }, None)
       },
 
+    ICivicPolicy(req) => {
+      let ax = toLower(trim(req.axis));
+      if ax == "contact_policy" || ax == "charter" || ax == "first_contact" || ax == "first_contact_policy" then
+        match firstContactPolicyOf(req.value) {
+          None => (cs, Some({ i: idx, reason: "civic:unknown_charter_policy" })),
+          Some(pol) => match enactCharterPolicy(ChangeFirstContact(pol), cs.town) {
+            Ok(nextTown) => ({ cs | town: nextTown }, None),
+            Err(_) => (cs, Some({ i: idx, reason: "civic:charter_enactment_failed" }))
+          }
+        }
+      else if ax == "transparency" || ax == "info_transparency" || ax == "info_transparency_policy" then
+        match infoTransparencyPolicyOf(req.value) {
+          None => (cs, Some({ i: idx, reason: "civic:unknown_transparency_policy" })),
+          Some(pol) => match enactCharterPolicy(ChangeTransparency(pol), cs.town) {
+            Ok(nextTown) => ({ cs | town: nextTown }, None),
+            Err(_) => (cs, Some({ i: idx, reason: "civic:transparency_enactment_failed" }))
+          }
+        }
+      else if ax == "curriculum" || ax == "primary_curriculum" then
+        match curriculumOf(toLower(trim(req.value))) {
+          None => (cs, Some({ i: idx, reason: "civic:unknown_curriculum" })),
+          Some(prim) => {
+            let minRes: Result[Option[TownCurriculum], string] = match req.minor {
+              None => Ok(None),
+              Some(ms) => match curriculumOf(toLower(trim(ms))) {
+                Some(mc) => Ok(Some(mc)),
+                None => Err("civic:unknown_curriculum")
+              }
+            };
+            match minRes {
+              Err(why) => (cs, Some({ i: idx, reason: why })),
+              Ok(minOpt) => match enactCharterPolicy(ChangeCurriculum(prim, minOpt), cs.town) {
+                Ok(nextTown) => ({ cs | town: nextTown }, None),
+                Err(_) => (cs, Some({ i: idx, reason: "civic:minor_curriculum_locked" }))
+              }
+            }
+          }
+        }
+      else if ax == "birth_policy" || ax == "birth" then
+        match parseBirthPolicy(req.value) {
+          None => (cs, Some({ i: idx, reason: "civic:unknown_birth_policy" })),
+          Some(pol) => match enactCharterPolicy(ChangeBirthPolicy(pol), cs.town) {
+            Ok(nextTown) => ({ cs | town: nextTown }, None),
+            Err(_) => (cs, Some({ i: idx, reason: "civic:birth_enactment_failed" }))
+          }
+        }
+      else (cs, Some({ i: idx, reason: "civic:unknown_policy_axis" }))
+    },
+
     ICivicBeds(req) => {
       let beds: CommonsBeds = {
         staplePct: req.food,
@@ -610,34 +697,43 @@ pure func applyOneCivicIntent(
         let nextDec = advanceDecoding(caps.decodingMultiplier, caps.archiveComputeSlots, decodeDaysForArg(req.arg), baseDec);
         ({ cs | activeHostId: req.hostId, decoding: Some(nextDec), contactSuppressed: false }, None)
       } else if act == "stance" then {
-        if argLow == "silent" || argLow == "suppress" then
-          ({ cs | activeHostId: req.hostId, contactSuppressed: true, lastContactOutcome: "radio_silence" }, None)
-        else if argLow == "witness" then {
+        if argLow == "silent" || argLow == "suppress" then {
+          let chk = applyCharterContactCheck(argLow, cs.town);
+          ({ cs | town: chk.state, activeHostId: req.hostId, contactSuppressed: true,
+                  lastContactOutcome: "radio_silence", lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
+        } else if argLow == "witness" then {
           let res = resolvePreTechVisit(req.hostId, WitnessQuietly);
           let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, WitnessQuietly, harmony);
-          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
-          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "witnessed_quietly" }, None)
+          let baseTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
+          let chk = applyCharterContactCheck(argLow, baseTown);
+          ({ cs | town: chk.state, network: nextNet, activeHostId: req.hostId, contactSuppressed: false,
+                  lastContactOutcome: "witnessed_quietly", lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
         } else if argLow == "reveal" then {
           let res = resolvePreTechVisit(req.hostId, RevealSkyPrimer);
           let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, RevealSkyPrimer, harmony);
-          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
-          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "sky_primer_revealed" }, None)
+          let baseTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
+          let chk = applyCharterContactCheck(argLow, baseTown);
+          ({ cs | town: chk.state, network: nextNet, activeHostId: req.hostId, contactSuppressed: false,
+                  lastContactOutcome: "sky_primer_revealed", lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
         } else if argLow == "biosphere" || argLow == "study_biosphere" then {
           let bio = studyBiosphere(cs.seed, req.hostId, Complex, caps.biodomeResilience, 45.0);
           let nextReg =
             if bio.blueprintId == "" then cs.town.blueprints
             else match discoverBlueprint(cs.town.blueprints, bio.blueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
-          let nextTown = { setBlueprintRegistry(nextReg, cs.town) | meaningCrisis: clamp01(cs.town.meaningCrisis - bio.wonderGain * 0.25) };
-          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "biosphere_studied" }, None)
+          let baseTown = { setBlueprintRegistry(nextReg, cs.town) | meaningCrisis: clamp01(cs.town.meaningCrisis - bio.wonderGain * 0.25) };
+          let chk = applyCharterContactCheck(argLow, baseTown);
+          ({ cs | town: chk.state, activeHostId: req.hostId, contactSuppressed: false,
+                  lastContactOutcome: "biosphere_studied", lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
         } else if argLow == "excavate" || argLow == "salvage" then {
           let rem = excavateRemnant(cs.seed, req.hostId, Remnant, caps.archiveComputeSlots, caps.decodingMultiplier, 45.0);
           let nextReg =
             if rem.salvageBlueprintId == "" then cs.town.blueprints
             else match discoverBlueprint(cs.town.blueprints, rem.salvageBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
-          let nextTown = setBlueprintRegistry(nextReg, cs.town);
-          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false,
+          let baseTown = setBlueprintRegistry(nextReg, cs.town);
+          let chk = applyCharterContactCheck(argLow, baseTown);
+          ({ cs | town: chk.state, activeHostId: req.hostId, contactSuppressed: false,
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + rem.griefStrain),
-                  lastContactOutcome: "beacon_excavated" }, None)
+                  lastContactOutcome: "beacon_excavated", lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
         } else {
           let prof = seedAlienValueProfile(cs.seed, req.hostId);
           let conf = match cs.decoding {
@@ -670,10 +766,12 @@ pure func applyOneCivicIntent(
           let shockAdd =
             if reply.outcome == OutcomeHostileExpansion || reply.outcome == OutcomeInterstellarConflict || reply.outcome == OutcomeInducedEcocide
             then 0.12 else 0.03;
-          let nextTown = setBlueprintRegistry(nextReg, cs.town);
-          ({ cs | town: nextTown, network: net2, activeHostId: req.hostId, contactSuppressed: false,
+          let baseTown = setBlueprintRegistry(nextReg, cs.town);
+          let chk = applyCharterContactCheck(argLow, baseTown);
+          ({ cs | town: chk.state, network: net2, activeHostId: req.hostId, contactSuppressed: false,
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
-                  lastContactOutcome: safeOutcomeName(reply.outcome) }, None)
+                  lastContactOutcome: safeOutcomeName(reply.outcome),
+                  lastCharterVerdict: charterVerdictId(chk.verdict) }, None)
         }
       } else (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
     },
@@ -985,6 +1083,7 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
     kv("contact_suppressed", jb(cs.contactSuppressed)),
     kv("active_target_decoding", activeDecJ),
     kv("last_contact_outcome", js(cs.lastContactOutcome)),
+    kv("last_charter_verdict", js(cs.lastCharterVerdict)),
     kv("known_hosts", ja(map(knownHostJson, net.nodes))),
     kv("network_summary", jo([
       kv("league_count", jint(net.leagueCount)),

@@ -2,10 +2,11 @@
 
 .PHONY: protocol-221-parity protocol-221-test
 
-protocol-221-parity: ## W10-3: protocol_civic strict-VM == interpreter parity + full 2.21 NDJSON stdio session parity
+protocol-221-parity: ## W10-3 + W16-4: protocol_civic strict-VM == interpreter parity + full 2.21 NDJSON stdio session parity
 	@mkdir -p $(SCRATCH)/protocol-221
 	@$(AILANG) check sim/protocol_civic.ail
 	@$(AILANG) check sim/protocol_civic_test.ail
+	@cd sim && env -u AI_LIVE ../$(AILANG) test --strict-bytecode protocol_civic_test.ail > ../$(SCRATCH)/protocol-221/civic-parity-unit.log 2>&1 || { cat ../$(SCRATCH)/protocol-221/civic-parity-unit.log; exit 1; }
 	@for e in protocolCivicVm protocolCivicProbe; do \
 	  env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/protocol_civic_test.ail > $(SCRATCH)/protocol-221/$$e-vm.txt || { echo "protocol-221-parity: FAIL $$e (strict VM)"; exit 1; }; \
 	  env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/protocol_civic_test.ail > $(SCRATCH)/protocol-221/$$e-interp.txt || { echo "protocol-221-parity: FAIL $$e (interpreter)"; exit 1; }; \
