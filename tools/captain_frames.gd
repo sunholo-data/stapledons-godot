@@ -41,6 +41,7 @@ const POSE_MIN_OTHER := [0.55, 0.65] ## facings not painted yet (the first pilot
 ## 0.566-0.953). The pose and facing are judged by eye at review.
 const HELD_PREFIXES := ["use_", "sit_", "seated_", "lift_", "look_up_"]
 const HELD_POSE_MIN := [0.50, 0.50]
+const RIG_STAND_M := 1.76 ## her height on the canvas, standing (measured on the accepted idle frames below)
 const HEIGHT_TOL := 0.12 ## the shipped figure's box height against its guide's: the facing shares one scale, so a
 ##   frame's box differs with its pose and the flying coat (jog v2: 0.902-1.052); 0.7x (the seeded defect) fails
 const DE_MAX := 12.0
@@ -304,6 +305,7 @@ func _check(selftest: bool) -> bool:
 		for stage: String in anim.clips[clip].stages:
 			for facing: String in anim.clips[clip].stages[stage]:
 				for e: Dictionary in anim.clips[clip].stages[stage][facing]:
+					var rigged: bool = str(anim.clips[clip].get("source", "")) == "rig"
 					var file: String = e.file
 					if seen.has(file):
 						continue
@@ -318,7 +320,6 @@ func _check(selftest: bool) -> bool:
 					if img.get_width() != int(crop[2]) or img.get_height() != int(crop[3]) or int(crop[0]) + int(crop[2]) > int(CANVAS.x * s) or int(crop[1]) + int(crop[3]) > int(CANVAS.y * s):
 						_fail("%s: cell %dx%d does not match crop %s" % [file, img.get_width(), img.get_height(), crop])
 					disk += FileAccess.get_file_as_bytes(path).size()
-					gpu += int(img.get_width() * img.get_height() * 4 * 4.0 / 3.0)
 					var cell := Image.create(int(CANVAS.x * s), int(CANVAS.y * s), false, Image.FORMAT_RGBA8)
 					# Pose and palette compare the frame where it was painted against its guide: undo the deck
 					# settle (D-118), which moves the frame, not the guide.
@@ -326,10 +327,18 @@ func _check(selftest: bool) -> bool:
 					cell.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(int(crop[0]), int(float(crop[1]) - settled)))
 					# D-118: the lowest sole rests on the deck line: never below it, at most the lift plus 1 cell px above.
 					var below := sole_below_anchor_px(e, s)
-					if below > 0.0 or below < -(SETTLE_LIFT_PX + 1.0):
+					if rigged and clip == "walk":
+						# A foot in front is lower on the picture and drawn on the deck (captain_fx.gdshader): at most
+						# half a cycle's reach plus a boot below the line; the standing shift is checked on the idle.
+						var reach := 0.5 * float(anim.clips[clip].cycle_m) * 720.0 * s * sin(deg_to_rad(29.0)) * (0.0 if facing == "profile" else 1.0)
+						# In profile the far foot stands 46 x 0.94 canvas px farther up the deck (the rig's FAR_UP).
+						var far := 46.0 * 0.94 * s if facing == "profile" else 4.0
+						if below > reach + 4.0 or below < -(SETTLE_LIFT_PX + far):
+							_fail("%s: the lowest sole is %.1f cell px from the deck line, past the step's reach (%.1f)" % [file, below, reach])
+					elif below > 0.0 or below < -(SETTLE_LIFT_PX + 1.0):
 						_fail("%s: the lowest sole is %.1f cell px %s the deck line" % [file, absf(below), "below" if below > 0.0 else "above"])
 					var src: String = file.get_file().get_basename()
-					var row := _frame_checks(src, facing, cell, refs, false, ("res://" + str(e.guide)) if e.has("guide") else "")
+					var row := _frame_checks(src, facing, cell, refs, false, "rig" if rigged else ("res://" + str(e.guide)) if e.has("guide") else "")
 					by_facing.get_or_add(facing, []).append(row)
 					report.frames.append(row)
 	# AC3: planted feet, measured on the painted frames. In place, a planted foot must move back by
@@ -341,6 +350,9 @@ func _check(selftest: bool) -> bool:
 	for clip: String in anim.clips:
 		var c: Dictionary = anim.clips[clip]
 		if str(c.get("kind", "")) != "gait":
+			continue
+		if str(c.get("source", "")) == "rig":
+			_rig_stance(clip, c, s, stance)
 			continue
 		for facing: String in c.stages["0"]:
 			# The back view's planted foot moves in depth, which a billboard cannot draw once every sole
@@ -391,6 +403,7 @@ func _check(selftest: bool) -> bool:
 	# How far the painter's framing drifted (ingest rescales it; reported, not gated).
 	report["ingest_scale"] = anim.get("ingest_scale", {})
 	report["disk_bytes"] = disk
+	gpu = preload("res://interior/captain_avatar.gd").CANVAS_MAX * int(CANVAS.x * s) * int(CANVAS.y * s) * 4 * 4 / 3 # the avatar keeps at most this many frames there
 	report["gpu_bytes_with_mips"] = gpu
 	if disk > DISK_STAGE_MAX:
 		_fail("disk %d B > %d B for the stage" % [disk, DISK_STAGE_MAX])
@@ -400,7 +413,7 @@ func _check(selftest: bool) -> bool:
 	if not selftest:
 		return real_ok
 	# Seeded defects: each must fail.
-	var first: Dictionary = report.frames[0]
+	var first: Dictionary = report.frames.filter(func(r: Dictionary) -> bool: return r.guide != "rig")[0]
 	var cell0 := _cell_of(anim, first.src)
 	var recol := cell0.duplicate() as Image
 	for y in recol.get_height():
@@ -409,17 +422,16 @@ func _check(selftest: bool) -> bool:
 			if c.a > 0.0:
 				recol.set_pixel(x, y, Color(c.g * 0.6, c.b * 0.9, c.r, c.a)) # a cool, other palette
 	var r1 := _frame_checks(first.src, first.facing, recol, refs, true, first.guide)
-	var other := "profile" if first.facing == "back" else "back"
-	var wrong := _frame_checks(first.src, other, cell0, refs, true, _other_guide(first.guide, first.facing, other))
+	var sat: Dictionary = report.frames.filter(func(r: Dictionary) -> bool: return str(r.src).begins_with("seated_"))[0]
+	var wrong := _frame_checks(first.src, first.facing, _cell_of(anim, sat.src), refs, true, first.guide) # a seated figure against a standing guide
 	report["selftest_wrong_pose_iou"] = wrong.get("iou", 0.0)
-	# The pose control for every frame: its IoU against the other facing's guide of the same index.
-	var cross := {}
-	for row: Dictionary in report.frames:
-		var o2 := "profile" if row.facing == "back" else "back"
-		var c2 := _cell_of(anim, row.src)
-		var cr := _frame_checks(row.src, o2, c2, refs, true, _other_guide(row.guide, row.facing, o2))
-		cross[row.src] = {"iou": cr.get("iou", 0.0), "legs": cr.get("legs", 0.0)}
-	report["cross_pose_iou"] = cross
+	# A rigged foot that slides must fail: the same walk, claiming a 15% longer stride.
+	var slid: Dictionary = anim.clips.walk.duplicate(true)
+	slid.cycle_m = float(slid.cycle_m) * 1.15
+	var before: int = report.failures.size()
+	_rig_stance("walk", slid, s, [])
+	var slide_fails: bool = report.failures.size() > before
+	report.failures.resize(before)
 	var small := cell0.duplicate() as Image
 	small.resize(int(cell0.get_width() * 0.7), int(cell0.get_height() * 0.7), Image.INTERPOLATE_BILINEAR)
 	var padded := Image.create(cell0.get_width(), cell0.get_height(), false, Image.FORMAT_RGBA8)
@@ -429,13 +441,17 @@ func _check(selftest: bool) -> bool:
 	var e0: Dictionary = anim.clips.values()[0].stages["0"].values()[0][0].duplicate(true)
 	e0.crop[1] = float(e0.crop[1]) + 3.0
 	var sunk := sole_below_anchor_px(e0, s) > 0.0
-	report["selftest"] = {"recoloured_fails": not r1.ok, "wrong_pose_fails": not wrong.ok, "wrong_scale_fails": not r3.ok, "sunk_sole_fails": sunk, "real_frames_pass": real_ok}
-	print("selftest: recoloured %s, wrong pose %s, wrong scale %s, sunk sole %s" % ["fails" if not r1.ok else "PASSES", "fails" if not wrong.ok else "PASSES", "fails" if not r3.ok else "PASSES", "fails" if sunk else "PASSES"])
-	return real_ok and not r1.ok and not wrong.ok and not r3.ok and sunk
-
-
-static func _other_guide(guide: String, facing: String, other: String) -> String:
-	return guide.replace("_%s_" % facing, "_%s_" % other)
+	# The drawn boot moved without the record moving must fail too: one stance's pictures shifted in turn.
+	var loose: Dictionary = anim.clips.walk.duplicate(true)
+	for i in 24:
+		loose.stages["0"].profile[i].crop[0] = float(loose.stages["0"].profile[i].crop[0]) + 3.0 * (i % 3)
+	before = report.failures.size()
+	_rig_stance("walk", loose, s, [])
+	var loose_fails: bool = report.failures.size() > before
+	report.failures.resize(before)
+	report["selftest"] = {"recoloured_fails": not r1.ok, "wrong_pose_fails": not wrong.ok, "wrong_scale_fails": not r3.ok, "sunk_sole_fails": sunk, "sliding_foot_fails": slide_fails, "loose_boot_fails": loose_fails, "real_frames_pass": real_ok}
+	print("selftest: recoloured %s, wrong pose %s, wrong scale %s, sunk sole %s, sliding foot %s, loose boot %s" % ["fails" if not r1.ok else "PASSES", "fails" if not wrong.ok else "PASSES", "fails" if not r3.ok else "PASSES", "fails" if sunk else "PASSES", "fails" if slide_fails else "PASSES", "fails" if loose_fails else "PASSES"])
+	return real_ok and not r1.ok and not wrong.ok and not r3.ok and sunk and slide_fails and loose_fails
 
 
 func _cell_of(anim: Dictionary, src: String) -> Image:
@@ -458,6 +474,17 @@ func _frame_checks(src: String, facing: String, cell: Image, refs: Dictionary, q
 	if gpath == "":
 		gpath = "res://art/captain-anim-v1/guides/" + src + ".png"
 	var row := {"src": src, "facing": facing, "ok": true, "notes": [], "guide": gpath}
+	if gpath == "rig": # moved from accepted paintings: no pose guide to match, the palette still must hold
+		_palette_checks(row, facing, cell, refs)
+		# Height: against the accepted still of the same figure, both on the contract canvas.
+		var tall := float(_figure_rect(cell, 0.5).size.y) / (RIG_STAND_M * 720.0 * CELL_SCALE)
+		row["height_ratio"] = tall
+		if absf(tall - 1.0) > HEIGHT_TOL:
+			row.ok = false
+			row.notes.append("figure %.3fx her standing height" % tall)
+		if not row.ok and not quiet:
+			_fail("%s (%s): %s" % [src, facing, ", ".join(row.notes)])
+		return row
 	if not FileAccess.file_exists(gpath):
 		row.ok = false
 		row.notes.append("no guide")
@@ -491,6 +518,13 @@ func _frame_checks(src: String, facing: String, cell: Image, refs: Dictionary, q
 	if absf(hr - 1.0) > HEIGHT_TOL:
 		row.ok = false
 		row.notes.append("figure %.3fx the guide's height" % hr)
+	_palette_checks(row, facing, cell, refs)
+	if not row.ok and not quiet:
+		_fail("%s (%s): %s" % [src, facing, ", ".join(row.notes)])
+	return row
+
+
+func _palette_checks(row: Dictionary, facing: String, cell: Image, refs: Dictionary) -> void:
 	var still: String = REF_STILL.get(facing, REF_STILL.back)
 	if not refs.has(still):
 		var ri := Image.load_from_file(ProjectSettings.globalize_path(DIR.path_join(still)))
@@ -512,9 +546,63 @@ func _frame_checks(src: String, facing: String, cell: Image, refs: Dictionary, q
 			row.ok = false
 			row.notes.append("%s dE %.1f > %.0f" % [key, de[key], DE_MAX])
 	row["de"] = de
-	if not row.ok and not quiet:
-		_fail("%s (%s): %s" % [src, facing, ", ".join(row.notes)])
-	return row
+
+
+## D-242: a rigged walk records each flat sole. From one frame to the next it must move back by exactly the
+## deck the captain covers (across the view, and foreshortened for the 29 deg view in depth), and the picture
+## must really have a boot there.
+func _rig_stance(clip: String, c: Dictionary, s: float, stance: Array) -> void:
+	var dir := {"back": Vector2(0, -1), "back_34": Vector2(1, -1).normalized(), "profile": Vector2(1, 0), "front_34": Vector2(1, 1).normalized(), "front": Vector2(0, 1)}
+	for facing: String in c.stages["0"]:
+		var list: Array = c.stages["0"][facing]
+		var n := list.size()
+		var step := -float(c.cycle_m) / n * 720.0 * s * Vector2(dir[facing].x, dir[facing].y * sin(deg_to_rad(29.0)))
+		var pairs := 0
+		for i in n:
+			var cell := _cell_of_entry(list[i], s)
+			for a: Array in list[i].planted:
+				var at := Vector2(a[1], a[2])
+				var boot := false
+				for dy in range(-4, 5): # the recorded point is the ball of the foot, at the boot's edge
+					for dx in range(-4, 5):
+						boot = boot or cell.get_pixelv(Vector2i(at) + Vector2i(dx, dy)).a > 0.5
+				if not boot:
+					_fail("%s %s frame %d: no boot at its planted sole %s" % [clip, facing, i, at])
+				# Against the frame where this foot came down flat, so a slow slide adds up and shows.
+				var k := 0
+				while k < n / 2 and list[posmod(i - k - 1, n)].planted.any(func(b: Array) -> bool: return b[0] == a[0]):
+					k += 1
+				if k == 0:
+					continue
+				pairs += 1
+				var first: Array = list[posmod(i - k, n)].planted.filter(func(b: Array) -> bool: return b[0] == a[0])[0]
+				var px := (at - Vector2(first[1], first[2]) - step * k).length() / (720.0 * s) * SCREEN_PX_PER_M
+				stance.append({"clip": clip, "facing": facing, "from": posmod(i - k, n), "to": i, "side": a[0], "drift_px_1440": snappedf(px, 0.001)})
+				if px > STANCE_PX_MAX:
+					_fail("%s %s frames %d->%d (%s planted): the foot slides %.1f px at 1440p (> %.0f)" % [clip, facing, posmod(i - k, n), i, a[0], px, STANCE_PX_MAX])
+		# And measured on the picture itself: the boot drawn in a stance's first frame is found again in the later
+		# ones, where the record says it is (within a cell px). Where the legs cross, the other boot hides it, so
+		# two of a stance's frames may disagree.
+		for side: String in ["L", "R"]:
+			var first := Image.new()
+			var from := Vector2.ZERO
+			var seen := 0
+			var steady := 0
+			for i in n:
+				for a: Array in list[i].planted:
+					if a[0] != side:
+						continue
+					var cell := _cell_of_entry(list[i], s)
+					if seen == 0:
+						first = cell
+						from = Vector2(a[1], a[2])
+					seen += 1
+					var d := _patch_offset(first, from, cell, Vector2(a[1], a[2]))
+					steady += int(absf(d.x) <= 1.0 and absf(d.y) <= 1.0)
+			if seen < 5 or steady < seen - 2:
+				_fail("%s %s (%s): the drawn boot leaves its planted place (%d of %d frames steady)" % [clip, facing, side, steady, seen])
+		if pairs < 8:
+			_fail("%s %s: only %d planted steps recorded" % [clip, facing, pairs])
 
 
 static func _de(a: Vector3, b: Vector3) -> float:
@@ -678,6 +766,30 @@ static func _sole_near(img: Image, thr: float, x_hint: float, radius: int) -> Ve
 				sx += x
 				n += 1
 	return Vector2(sx / maxf(1, n), bottom)
+
+
+## Where the boot around `at_a` in one picture is found in another, as an offset from `at_b` (cell px, +-4 searched).
+static func _patch_offset(a: Image, at_a: Vector2, b: Image, at_b: Vector2) -> Vector2:
+	var spots: Array[Vector2i] = []
+	for y in range(-16, 3, 2):
+		for x in range(-20, 13, 2):
+			var p := Vector2i(at_a.round()) + Vector2i(x, y)
+			if Rect2i(Vector2i.ZERO, a.get_size()).has_point(p) and a.get_pixelv(p).a > 0.5:
+				spots.append(Vector2i(x, y))
+	var best := Vector2(9, 9)
+	var least := INF
+	for dy in range(-4, 5):
+		for dx in range(-4, 5):
+			var sum := 0.0
+			for o in spots:
+				var p := (Vector2i(at_b.round()) + o + Vector2i(dx, dy)).clamp(Vector2i.ZERO, b.get_size() - Vector2i.ONE)
+				var ca := a.get_pixelv(Vector2i(at_a.round()) + o)
+				var cb := b.get_pixelv(p)
+				sum += absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) + 2.0 * absf(ca.a - cb.a)
+			if sum < least:
+				least = sum
+				best = Vector2(dx, dy)
+	return best
 
 
 ## The planted boot's [heel side, centre, toe side] at the bottom of the figure near the guide's boot:

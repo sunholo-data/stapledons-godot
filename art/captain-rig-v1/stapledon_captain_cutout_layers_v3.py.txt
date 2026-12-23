@@ -1,0 +1,122 @@
+"""Cut two accepted captain paintings (idle profile, walk profile 00) into rig layers.
+blender.sh --background --python scripts/stapledon_captain_cutout_layers_v3.py
+Coordinates are canvas px (1024 x 1536, y down), read off a grid laid over the paintings."""
+import bpy, numpy as np, os
+R = os.path.expanduser('~/dev/blender/assets/stapledon/captain_rig_v1/')
+W, H = 1024, 1536
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+
+def load(n):
+    im = bpy.data.images.load(R + n); a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a)
+    a = a.reshape(H, W, 4)[::-1].copy(); a[..., 3] = np.clip((a[..., 3] - .5) / .4, 0, 1); return a
+def save(n, a):
+    im = bpy.data.images.new(n, W, H, alpha=True); im.pixels.foreach_set(np.clip(a, 0, 1)[::-1].astype(np.float32).ravel())
+    im.filepath_raw = R + n; im.file_format = 'PNG'; im.save()
+def poly(p):
+    m = np.zeros((H, W), bool); n = len(p)
+    for i in range(n):
+        (x0, y0), (x1, y1) = p[i], p[(i + 1) % n]
+        if y0 == y1: continue
+        c = ((yy >= min(y0, y1)) & (yy < max(y0, y1))); m ^= c & (xx < x0 + (yy - y0) * (x1 - x0) / (y1 - y0))
+    return m
+def grow(m, r):
+    for _ in range(abs(r)):
+        s = m.copy() if r > 0 else ~m; t = s.copy()
+        t[1:] |= s[:-1]; t[:-1] |= s[1:]; t[:, 1:] |= s[:, :-1]; t[:, :-1] |= s[:, 1:]; m = t if r > 0 else ~t
+    return m
+def soft(m, n=1):
+    a = m.astype(np.float32)
+    for _ in range(n):
+        p = np.pad(a, 1, mode='edge'); a = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 4 * a) / 8
+    return a
+def fill(rgb, ok):
+    """push-pull fill of rgb where not ok"""
+    def rec(c, w):
+        if max(w.shape) <= 1: return np.where(w[..., None] > 0, c / np.maximum(w, 1e-6)[..., None], .5)
+        h, k = w.shape; h2, k2 = (h + 1) // 2, (k + 1) // 2
+        c = np.pad(c, ((0, h % 2), (0, k % 2), (0, 0))); w0 = np.pad(w, ((0, h % 2), (0, k % 2)))
+        cs = c.reshape(h2, 2, k2, 2, 3).sum((1, 3)); ws = w0.reshape(h2, 2, k2, 2).sum((1, 3))
+        s = np.maximum(ws, 1); lo = rec(cs / s[..., None], np.minimum(ws, 1))
+        up = lo.repeat(2, 0).repeat(2, 1)[:h, :k]
+        for _ in range(2):
+            p = np.pad(up, ((1, 1), (1, 1), (0, 0)), mode='edge'); up = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 4
+        return c[:h, :k] + (1 - np.minimum(w, 1))[..., None] * up
+    w = ok.astype(np.float32); return np.where(ok[..., None], rgb, rec(rgb * w[..., None], w))
+def grain(rgb, box):
+    x, y, s = box; p = rgb[y:y + s, x:x + s]; lo = fill(p[::1], np.ones((s, s), bool)); k = p.copy()
+    for _ in range(12):
+        q = np.pad(k, ((1, 1), (1, 1), (0, 0)), mode='edge'); k = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4
+    d = p - k; t = np.concatenate([np.concatenate([d, d[:, ::-1]], 1), np.concatenate([d[::-1], d[::-1, ::-1]], 1)], 0)
+    return np.tile(t, (H // (2 * s) + 1, W // (2 * s) + 1, 1))[:H, :W]
+def ink(rgb, pts, w=2.2, col=(.10, .07, .06)):
+    d = np.full((H, W), 1e9, np.float32)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        vx, vy = x1 - x0, y1 - y0; t = np.clip(((xx - x0) * vx + (yy - y0) * vy) / (vx * vx + vy * vy), 0, 1)
+        d = np.minimum(d, np.hypot(xx - x0 - t * vx, yy - y0 - t * vy))
+    a = np.clip(w + .5 - d, 0, 1)[..., None] * .92; return rgb * (1 - a) + np.array(col, np.float32) * a
+def smooth(p, n=3):
+    for _ in range(n):
+        q = [p[0]]
+        for a, b in zip(p, p[1:]): q += [(a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25), (a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75)]
+        p = q + [p[-1]]
+    return p
+def layer(n, rgb, m, a):
+    ok = grow(m, -1) & (a > .95); al = soft(m) * a
+    save(n, np.dstack([fill(rgb, ok | (al > .9)), al]))
+
+I, S = load('idle.png'), load('w00.png'); irgb, ia = I[..., :3], I[..., 3]; srgb, sa = S[..., :3], S[..., 3]
+def tones(c):
+    mx, mn = c.max(-1), c.min(-1); return mx, (mx - mn) / np.maximum(mx, 1e-3)
+v, s = tones(irgb); cream = (v > .60) & (s < .34)
+purp = (irgb[..., 2] > irgb[..., 1] + .01) & (v < .62)
+ARM = [(500,390),(530,401),(549,418),(558,450),(553,510),(552,580),(560,660),(585,734),(595,787),(613,850),(614,868),(609,908),(592,918),(570,916),(553,902),(549,860),(545,812),(521,816),(503,760),(488,690),(473,630),(466,560),(456,510),(447,440),(456,408),(475,394)]
+arm = poly(ARM) & ~(grow(purp & (v > .16), 2) & (yy > 795)) & ~((s > .5) & (yy < 460)); layer('arm.png', irgb, arm, ia)
+EDGE = [(605,628),(598,680),(594,740),(589,800),(579,850),(566,905),(541,990),(511,1070),(491,1120),(466,1160),(439,1213),(407,1282)]
+EDGE = smooth(EDGE, 2)
+# body: torso, head and the near coat panel, with the cloth behind the arm painted in
+near = poly([(0,0),(1024,0),(1024,640),(700,662),(662,662),(653,628)] + EDGE + [(400,1300),(0,1300)])
+back = smooth([(447,430),(456,500),(471,570),(483,630),(486,668)])
+fig = ia > .5
+torso_fill = poly(back + [(486,668),(470,720),(470,960),(566,905)] + EDGE[::-1][len(EDGE)//2:] + [(605,628),(560,380),(500,384),(452,400)])
+body = near & ((fig & ~arm) | (arm & torso_fill)) & ~poly([(400,452),(449,452)] + [q for q in back if 452 < q[1] < 612] + [(478,612),(400,612)])
+ok = near & fig & ~grow(poly(ARM), 5) & cream & (v > .86)
+rgb = fill(irgb, ok | ~grow(arm, 4)); base = fill(irgb, ok); base = base * np.clip(np.median(irgb[ok], 0) / np.maximum(base, .05), .9, 1.25) ** .8; g = grain(irgb, (430, 1010, 60))
+rep = (grow(arm, 4) | poly([(478,640),(600,640),(590,800),(566,905),(555,925),(530,905),(505,850)])) & near
+rgb = np.where(rep[..., None], base + g * .8, irgb)
+keep = np.clip(soft(grow(rep, -1), 14), 0, 1)[..., None]; rgb = irgb * (1 - keep) + rgb * keep
+print('valid', irgb[ok].mean(0), 'filled', base[arm & near].mean(0), 'n', ok.sum()); rgb = ink(rgb, [q for q in back if q[1] > 460]); rgb = ink(rgb, [p for p in EDGE if 720 < p[1] < 930]); rgb = ink(rgb, smooth([(462,408),(480,401),(502,398),(530,408),(552,424)]), .7)
+layer('body.png', rgb, body, np.maximum(ia, (body & arm).astype(np.float32)))
+# far coat panel and the lining behind the legs
+HEM = smooth([(440,1213),(473,1227),(505,1172),(560,1150),(615,1147),(655,1158),(690,1186)], 2)
+lin = poly([(600,600),(672,600),(684,900),(697,1184)] + HEM[::-1] + [(480,1140),(540,990),(585,820)])
+strip = poly([(652,600),(664,690),(670,800),(680,900),(688,1100),(686,1262),(780,1262),(780,1100),(700,600)]) & fig
+good = (cream | ((v > .42) & (s < .34))) & ~grow(purp, 2) & (irgb[..., 1] > irgb[..., 2] + .03)
+legz = grow(((v < .52) & (s > .2) & (s < .6) & lin), 1)
+okl = lin & fig & good & ~grow(arm, 5) & ~grow(~good & lin, 3)
+f = fill(irgb, okl | (strip & cream)); dark = np.clip((yy - 600) / 600, 0, 1)[..., None] * .10 + .82
+f = np.where((lin & ~okl)[..., None], fill(irgb, okl) + g * .7, irgb); f = ink(f, [q for q in HEM if q[0] < 606])
+f = np.where(strip[..., None], irgb, f)
+band = grow(poly([(640,655),(672,655),(684,900),(664,900)]) & ~(cream & fig), 2) & poly([(640,655),(678,655),(690,900),(664,900)])  # leftover trouser ink on the coat's inner edge
+f = np.where(band[..., None], fill(irgb, strip & cream & ~band), f)
+whole = grow(grow(lin | strip, 4), -4)
+layer('far_panel.png', np.where((whole & ~lin & ~strip)[..., None], fill(f, lin | strip), f), whole, np.maximum(ia, (whole & grow(lin, 6)).astype(np.float32)))
+# the leg, whole, from walk frame 00 (its reach is the walk's furthest)
+LEG = [(590,637),(639,637),(643,680),(652,730),(664,795),(688,860),(723,935),(763,993),(780,1050),(788,1120),(808,1190),(810,1240),(825,1280),(852,1322),(900,1338),(945,1334),(957,1352),(950,1368),(890,1404),(838,1427),(769,1432),(760,1370),(742,1310),(724,1258),(708,1254),(696,1220),(686,1180),(672,1140),(654,1105),(654,1070),(637,1050),(612,1010),(582,962),(557,922),(545,885),(554,830),(568,720)]
+v2, s2 = tones(srgb); c2 = (v2 > .62) & (s2 < .32) & (yy < 1222)
+leg = grow(grow(poly(LEG) & (sa > .5) & ~grow(c2, 1), 3), -3)
+ext = poly([(586,612),(545,680),(518,760),(520,830),(543,888),(640,900),(640,700),(641,612)])
+purple = leg & (yy < 1230) & (v2 > .2)
+g2 = grain(srgb, (640, 900, 40)); inner = grow(leg, -4)
+lr = np.where((ext & ~inner)[..., None], fill(srgb, inner & purple) + g2 * .8, srgb)
+D = 14; sh = lambda q: np.roll(q, D, 1)  # line the walk frame's waist up with the idle's
+layer('leg.png', sh(lr), sh(leg | ext), sh(np.maximum(sa, ext.astype(np.float32))))
+# standing: the painting's own legs and boots, trousers completed under the hand and coat
+tz = poly([(605,612),(655,612),(664,690),(672,800),(682,900),(690,1100),(690,1262),(470,1262),(485,1130),(511,1070),(541,990),(566,905),(579,850),(589,800),(594,740),(598,680)])
+tr = grow(grow(tz & purp & fig & ~arm, 2), 4); tr = grow(tr, -4) & ~(cream & fig & ~arm)
+under = poly([(605,612),(655,612),(660,690),(640,930),(600,1010),(520,1130),(480,1130),(480,1000),(540,860),(560,740)]) & ~(fig & ~arm & ~near & ~purp & cream)
+bt = fig & (yy > 1236) & (xx > 480) & (xx < 686) & ~(cream & (yy < 1262))
+okp = tz & purp & fig & ~grow(arm, 4) & (v > .25)
+g3 = grain(irgb, (545, 1090, 50)); paint = (tr | bt) & fig & ~grow(arm, 3) & ~near
+f3 = np.where(paint[..., None], irgb, fill(irgb, okp) + g3 * .8)
+layer('idle_legs.png', f3, tr | bt | under, np.maximum(ia, under.astype(np.float32)))
+print('layers ok')

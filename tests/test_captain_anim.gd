@@ -252,10 +252,10 @@ func _gait_from_clip() -> void:
 	check("use_gait: an empty clip keeps the default cycle", b.cycle_m == CaptainAnim.DEFAULT_CYCLE_M)
 
 
-## D-138 supersedes D-115: one shared 2.2 m/s pace for WASD and walk-to.
+## D-243 supersedes D-138 (2.2) and D-115 (1.3): one shared 1.6 m/s pace for WASD and walk-to.
 func _speed() -> void:
-	check("the captain walks at the approved 2.2 m/s pace (D-138)", is_equal_approx(ShipConsoles.WALK_SPEED_MPS, 2.2))
-	check("the default cycle is the painted walk's (1.4857 m)", is_equal_approx(CaptainAnim.DEFAULT_CYCLE_M, 1.4857))
+	check("the captain walks at the approved 1.6 m/s pace (D-243)", is_equal_approx(ShipConsoles.WALK_SPEED_MPS, 1.6))
+	check("the default cycle is the rigged walk's (1.1489 m)", is_equal_approx(CaptainAnim.DEFAULT_CYCLE_M, 1.1489))
 
 
 ## D-118: on the billboard as the game draws it (show_anim's offset and pixel size), every painted frame's
@@ -264,6 +264,8 @@ func _feet_on_floor() -> void:
 	var av := CaptainAvatar.new()
 	av.load_dir(CAPTAIN)
 	av.load_anim(CAPTAIN)
+	var walk_ok := true
+	var walked := 0
 	var worst_below := -INF
 	var worst_above := INF
 	var n := 0
@@ -287,9 +289,17 @@ func _feet_on_floor() -> void:
 						break
 				# Sprite3D local pixels, y up: the rect's bottom edge is offset.y.
 				var sole_m := (av.get_item_rect().position.y + (img.get_height() - (low + 1))) * av.pixel_size
+				if clip == "walk":
+					# D-242: a foot in front is lower on the picture (drawn on the deck by the shader): at most half a
+					# cycle ahead, foreshortened, plus a boot. In profile the far foot stands 60 mm up the deck.
+					var reach := 0.0 if facing == "profile" else 0.5 * float(c.cycle_m) * sin(deg_to_rad(29.0)) + 0.03
+					walk_ok = walk_ok and -sole_m <= reach + 1e-6 and sole_m <= 0.076
+					walked += 1
+					continue
 				worst_below = maxf(worst_below, -sole_m)
 				worst_above = minf(worst_above, -sole_m)
 				n += 1
+	check("feet on the floor: %d walking frames stay within the step's reach of the deck line" % walked, walked >= 120 and walk_ok)
 	check("feet on the floor: %d painted frames, no sole below the deck (worst %.4f m)" % [n, maxf(0.0, worst_below)], n > 0 and worst_below <= 1e-6)
 	check("feet on the floor: no sole more than the settle lift (2 cell px, 15 mm; about 1 px at 1440p) above the deck (%.4f m)" % maxf(0.0, -worst_above), -worst_above <= 0.0155)
 	av.free()
@@ -314,9 +324,10 @@ func _between_frames() -> void:
 		av.show_anim(o)
 		check("%s: drawn through the effect shader on the walk" % fx, av.material_override != null and av.shown.get("effect", "") == fx)
 		check("%s: t is 1 at a frame change" % fx, absf(float(av.shown.effect_t) - 1.0) < 1e-3, str(av.shown.effect_t))
-		o.phase = 3.0 / n + (30.0 / frame_ms) / n
+		var half_ms := 0.5 * minf(CaptainAvatar.EFFECT_MS, frame_ms) # it lasts EFFECT_MS, or one frame when that is shorter
+		o.phase = 3.0 / n + (half_ms / frame_ms) / n
 		av.show_anim(o)
-		check("%s: t is 0.5 after 30 ms of walking" % fx, absf(float(av.shown.effect_t) - 0.5) < 1e-3, str(av.shown.effect_t))
+		check("%s: t is 0.5 half way through (%.0f ms)" % [fx, half_ms], absf(float(av.shown.effect_t) - 0.5) < 1e-3, str(av.shown.effect_t))
 		o.reduced = true
 		av.show_anim(o)
 		check("%s: off under reduced motion" % fx, av.shown.get("effect", "") == "none")
@@ -324,7 +335,7 @@ func _between_frames() -> void:
 	av.show_anim({"clip": "idle", "facing": "back", "flip": false, "sector": 0, "clip_t": 0.0})
 	check("the effect is off on the idle clip", av.shown.get("effect", "") == "none")
 	# On the canvas the sole still rests on the walk point (the canvas carries the settled crop).
-	av.show_anim({"clip": "walk", "facing": "back", "flip": true, "sector": 0, "phase": 0.5, "speed": 1.3, "screen_dir": Vector2(0, 1)})
+	av.show_anim({"clip": "walk", "facing": "profile", "flip": true, "sector": 6, "phase": 0.2, "speed": 1.3, "screen_dir": Vector2(-1, 0)})
 	var img: Image = av.texture.get_image()
 	var low := -1
 	for y in range(img.get_height() - 1, -1, -1):
@@ -335,20 +346,52 @@ func _between_frames() -> void:
 		if low >= 0:
 			break
 	var sole_m := (av.get_item_rect().position.y + (img.get_height() - (low + 1))) * av.pixel_size
-	check("on the effect's canvas the sole still rests on the walk point (%.4f m, the 15 mm lift)" % sole_m, sole_m >= 0.0 and sole_m <= 0.0155)
+	check("on the effect's canvas the sole still rests on the walk point (%.4f m, the 15 mm lift and at most one cell px of the rig's stance)" % sole_m, sole_m >= 0.0 and sole_m <= 0.0225)
 	av.free()
 
 
-## D-120: the painted walk is the game's (manifest.json), back and profile, 12 frames each.
+## D-242: the rigged walk and idle are the game's (manifest.json) in all five drawn facings.
 func _walk_in_game() -> void:
 	var av := CaptainAvatar.new()
 	av.load_anim(CAPTAIN)
 	var walk: Dictionary = av.anim.get("clips", {}).get("walk", {})
-	check("the game's manifest carries the painted walk (D-120)", not walk.is_empty())
+	check("the game's manifest carries the walk (D-120, rigged in D-242)", not walk.is_empty())
 	if not walk.is_empty():
-		check("12 walk frames in back and in profile", walk.stages["0"].get("back", []).size() == 12 and walk.stages["0"].get("profile", []).size() == 12)
+		var idle: Dictionary = av.anim.clips.idle
+		var seconds := {}
+		for f: String in ["back", "back_34", "profile", "front_34", "front"]:
+			check("%s: 24 walk frames and a moving idle" % f, walk.stages["0"].get(f, []).size() == 24 and idle.stages["0"].get(f, []).size() >= 12)
+			seconds[f] = idle.stages["0"].get(f, []).size() / float(idle.fps)
+		check("the idle loops in 8 s (4 s in profile, which only breathes)", seconds.back == 8.0 and seconds.front == 8.0 and seconds.profile == 4.0, str(seconds))
+		_canvas_budget(av)
 		check("no pilot-only manifest left", not FileAccess.file_exists(CAPTAIN.path_join("anim_pilot.json")))
 	av.free()
+
+
+## D-242: however long she walks and idles, at most CANVAS_MAX frames stay on the GPU, and a frame that was
+## dropped comes back the same.
+func _canvas_budget(av: CaptainAvatar) -> void:
+	av.load_dir(CAPTAIN)
+	av.effect = "echo"
+	var first: PackedByteArray
+	var made := {} # every frame texture ever shown, weakly held
+	var most := 0
+	for lap in 2:
+		for clip: String in ["walk", "idle"]:
+			for f: String in av.anim.clips[clip].stages["0"]:
+				var n: int = av.anim.clips[clip].stages["0"][f].size()
+				for i in n:
+					av.show_anim({"clip": clip, "facing": f, "flip": false, "sector": 0, "phase": (i + 0.5) / n, "clip_t": (i + 0.5) / float(av.anim.clips[clip].get("fps", 2.0)), "speed": 1.6, "screen_dir": Vector2(1, 0)})
+					for t: Texture2D in av._canvas.values(): made[t.get_instance_id()] = weakref(t)
+					for id: int in made.keys():
+						if made[id].get_ref() == null: made.erase(id)
+					most = maxi(most, made.size())
+					if clip == "walk" and f == "back" and i == 0:
+						if lap == 0:
+							first = av.texture.get_image().get_data()
+						else:
+							check("a frame dropped from the GPU comes back identical", av.texture.get_image().get_data() == first)
+	check("at most %d captain frames alive at any moment, held or shown (%d)" % [CaptainAvatar.CANVAS_MAX, most], most <= CaptainAvatar.CANVAS_MAX and most > 40)
 
 
 ## CA2: stepping back from a station plays the reach reversed (leave_<height>, LEAVE_S); a start or stop

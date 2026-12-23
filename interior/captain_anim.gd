@@ -27,7 +27,7 @@ const LOOK_UP_S := 2.0
 const LEAVE_S := 0.4 ## the step back from a station: the reach clip reversed
 const BOB_M := 0.01 ## the stills' bob (a painted walk carries its own)
 const LEAN_DEG := 2.0
-const DEFAULT_CYCLE_M := 1.4857 # the calm walk's cycle in game (D-115: art/captain-anim-v3, 1.3 m/s, 105 steps a minute)
+const DEFAULT_CYCLE_M := 1.1489 # the rigged walk's cycle in game (D-242: art/captain-rig-v1; at 1.6 m/s, 167 steps a minute)
 const STATION_CLIPS := ["use_low", "use_mid", "use_high"]
 ## The use height per station (DL1 heights: the Voyage and Crew desks 0.95 m, the Archive terminal and
 ## the navigation pods 1.1 m); unknown stations use the middle height.

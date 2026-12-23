@@ -4,35 +4,1100 @@
     "cell_scale": 0.1875,
     "clips": {
       "idle": {
-        "fps": 2.0,
+        "fps": 3.0,
         "kind": "time",
         "loop": true,
+        "source": "rig",
         "stages": {
           "0": {
             "back": [
               {
                 "crop": [
-                  50.0,
-                  25.0,
-                  96.0,
-                  247.0
+                  53,
+                  29,
+                  91,
+                  241
                 ],
                 "file": "anim/y0/idle_back_00.webp",
-                "flip": false,
-                "guide": "art/captain-anim-v1/guides/idle_back_00.png"
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_01.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_02.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_03.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  29,
+                  92,
+                  241
+                ],
+                "file": "anim/y0/idle_back_04.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_05.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_06.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  92,
+                  242
+                ],
+                "file": "anim/y0/idle_back_07.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_08.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_09.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_10.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/idle_back_11.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  92,
+                  242
+                ],
+                "file": "anim/y0/idle_back_12.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  92,
+                  242
+                ],
+                "file": "anim/y0/idle_back_13.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  28,
+                  92,
+                  242
+                ],
+                "file": "anim/y0/idle_back_14.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  52,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_15.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  52,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_16.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  52,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_17.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  52,
+                  29,
+                  92,
+                  241
+                ],
+                "file": "anim/y0/idle_back_18.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_19.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_20.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_21.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_22.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  91,
+                  241
+                ],
+                "file": "anim/y0/idle_back_23.webp",
+                "flip": false
+              }
+            ],
+            "back_34": [
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_00.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_01.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_02.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_03.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_04.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_05.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_06.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  91,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_07.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_08.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_09.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_10.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_11.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_12.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_13.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_14.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_15.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  54,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_16.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_17.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_18.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_19.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  91,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_20.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_21.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  90,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_22.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  55,
+                  30,
+                  91,
+                  240
+                ],
+                "file": "anim/y0/idle_back_34_23.webp",
+                "flip": false
+              }
+            ],
+            "front": [
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_00.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_01.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_02.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  59,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_03.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  59,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_04.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  59,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_05.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  59,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_06.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_07.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_08.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_09.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_10.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_11.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_12.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  58,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_13.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_14.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_15.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_16.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  56,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_17.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_18.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_19.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_20.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_21.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_22.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  84,
+                  242
+                ],
+                "file": "anim/y0/idle_front_23.webp",
+                "flip": false
+              }
+            ],
+            "front_34": [
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_00.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_01.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_02.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_03.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_04.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_05.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_06.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_07.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_08.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_09.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_10.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_11.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_12.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_13.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_14.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  32,
+                  32,
+                  95,
+                  237
+                ],
+                "file": "anim/y0/idle_front_34_15.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  32,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_16.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  32,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_17.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_18.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_19.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_20.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  96,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_21.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  96,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_22.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  33,
+                  31,
+                  95,
+                  238
+                ],
+                "file": "anim/y0/idle_front_34_23.webp",
+                "flip": false
               }
             ],
             "profile": [
               {
                 "crop": [
-                  42.0,
-                  17.0,
-                  95.0,
-                  255.0
+                  66,
+                  29,
+                  72,
+                  241
                 ],
                 "file": "anim/y0/idle_profile_00.webp",
-                "flip": false,
-                "guide": "art/captain-anim-v1/guides/idle_profile_00.png"
+                "flip": false
+              },
+              {
+                "crop": [
+                  65,
+                  29,
+                  74,
+                  241
+                ],
+                "file": "anim/y0/idle_profile_01.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  63,
+                  30,
+                  76,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_02.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  62,
+                  30,
+                  77,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_03.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  61,
+                  30,
+                  78,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_04.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  61,
+                  30,
+                  78,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_05.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  62,
+                  30,
+                  77,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_06.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  62,
+                  30,
+                  77,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_07.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  64,
+                  30,
+                  75,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_08.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  65,
+                  30,
+                  73,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_09.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  66,
+                  30,
+                  72,
+                  240
+                ],
+                "file": "anim/y0/idle_profile_10.webp",
+                "flip": false
+              },
+              {
+                "crop": [
+                  66,
+                  29,
+                  72,
+                  241
+                ],
+                "file": "anim/y0/idle_profile_11.webp",
+                "flip": false
               }
             ]
           }
@@ -447,308 +1512,1707 @@
         "contacts": [
           [
             0.0,
-            "L"
+            "R"
           ],
           [
             0.5,
-            "R"
+            "L"
           ]
         ],
-        "cycle_m": 1.4857,
-        "cycle_note": "In game: the guide cycle 1.2994 m / cos 29 deg (the v2 scale finding: the guide's 29 deg view draws ground distances at 823 px/m, the billboard shows painted pixels at 720 px/m). 0.1238 m and 95.2 ms a frame at 1.3 m/s; cadence 105 steps a minute.",
+        "cycle_m": 1.1489,
+        "cycle_note": "D-242: the rigged walk covers cycle_m of deck a cycle across the view; away and toward it is drawn foreshortened for a 29 deg view.",
         "kind": "gait",
+        "source": "rig",
         "stages": {
           "0": {
             "back": [
               {
                 "crop": [
-                  58.0,
-                  30.0,
-                  86.0,
-                  241.0
+                  53,
+                  29,
+                  91,
+                  242
                 ],
                 "file": "anim/y0/walk_back_00.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_00.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  53.0,
-                  25.0,
-                  92.0,
-                  245.0
+                  53,
+                  29,
+                  91,
+                  238
                 ],
                 "file": "anim/y0/walk_back_01.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_01.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  52.0,
-                  25.0,
-                  99.0,
-                  247.0
+                  53,
+                  28,
+                  91,
+                  241
                 ],
                 "file": "anim/y0/walk_back_02.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_02.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  49.0,
-                  21.0,
-                  98.0,
-                  251.0
+                  52,
+                  27,
+                  92,
+                  243
                 ],
                 "file": "anim/y0/walk_back_03.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_03.png",
-                "planted": "L"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    262.378
+                  ]
+                ]
               },
               {
                 "crop": [
-                  47.0,
-                  17.0,
-                  98.0,
-                  255.0
+                  52,
+                  27,
+                  91,
+                  243
                 ],
                 "file": "anim/y0/walk_back_04.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_04.png",
-                "planted": "L"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    265.511
+                  ]
+                ]
               },
               {
                 "crop": [
-                  45.0,
-                  17.0,
-                  100.0,
-                  251.0
+                  52,
+                  27,
+                  92,
+                  246
                 ],
                 "file": "anim/y0/walk_back_05.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_05.png",
-                "planted": "flight"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    268.644
+                  ]
+                ]
               },
               {
                 "crop": [
-                  45.0,
-                  20.0,
-                  108.0,
-                  252.0
+                  53,
+                  27,
+                  91,
+                  250
                 ],
                 "file": "anim/y0/walk_back_06.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_06.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    271.778
+                  ]
+                ]
               },
               {
                 "crop": [
-                  47.0,
-                  19.0,
-                  101.0,
-                  252.0
+                  53,
+                  28,
+                  91,
+                  252
                 ],
                 "file": "anim/y0/walk_back_07.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_07.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    274.911
+                  ]
+                ]
               },
               {
                 "crop": [
-                  45.0,
-                  19.0,
-                  103.0,
-                  252.0
+                  53,
+                  29,
+                  92,
+                  254
                 ],
                 "file": "anim/y0/walk_back_08.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_08.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    110.04,
+                    278.044
+                  ]
+                ]
               },
               {
                 "crop": [
-                  46.0,
-                  25.0,
-                  100.0,
-                  246.0
+                  53,
+                  29,
+                  93,
+                  256
                 ],
                 "file": "anim/y0/walk_back_09.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_09.png",
-                "planted": "R"
+                "planted": []
               },
               {
                 "crop": [
-                  49.0,
-                  23.0,
-                  100.0,
-                  249.0
+                  54,
+                  30,
+                  93,
+                  255
                 ],
                 "file": "anim/y0/walk_back_10.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_10.png",
-                "planted": "R"
+                "planted": []
               },
               {
                 "crop": [
-                  51.0,
-                  24.0,
-                  98.0,
-                  248.0
+                  54,
+                  30,
+                  92,
+                  250
                 ],
                 "file": "anim/y0/walk_back_11.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_back_11.png",
-                "planted": "flight"
+                "planted": []
+              },
+              {
+                "crop": [
+                  54,
+                  29,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/walk_back_12.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  54,
+                  29,
+                  92,
+                  238
+                ],
+                "file": "anim/y0/walk_back_13.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  55,
+                  28,
+                  91,
+                  240
+                ],
+                "file": "anim/y0/walk_back_14.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  55,
+                  27,
+                  91,
+                  242
+                ],
+                "file": "anim/y0/walk_back_15.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    262.378
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  27,
+                  91,
+                  243
+                ],
+                "file": "anim/y0/walk_back_16.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    265.511
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  27,
+                  91,
+                  246
+                ],
+                "file": "anim/y0/walk_back_17.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    268.644
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  27,
+                  91,
+                  250
+                ],
+                "file": "anim/y0/walk_back_18.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    271.778
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  54,
+                  28,
+                  92,
+                  252
+                ],
+                "file": "anim/y0/walk_back_19.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    274.911
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  92,
+                  254
+                ],
+                "file": "anim/y0/walk_back_20.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    82.912,
+                    278.044
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  52,
+                  29,
+                  93,
+                  256
+                ],
+                "file": "anim/y0/walk_back_21.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  51,
+                  30,
+                  94,
+                  255
+                ],
+                "file": "anim/y0/walk_back_22.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  53,
+                  30,
+                  91,
+                  250
+                ],
+                "file": "anim/y0/walk_back_23.webp",
+                "flip": false,
+                "planted": []
+              }
+            ],
+            "back_34": [
+              {
+                "crop": [
+                  51,
+                  31,
+                  102,
+                  249
+                ],
+                "file": "anim/y0/walk_back_34_00.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  50,
+                  31,
+                  99,
+                  246
+                ],
+                "file": "anim/y0/walk_back_34_01.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  49,
+                  30,
+                  96,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_02.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  48,
+                  29,
+                  97,
+                  250
+                ],
+                "file": "anim/y0/walk_back_34_03.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    140.149,
+                    262.195
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  51,
+                  29,
+                  94,
+                  250
+                ],
+                "file": "anim/y0/walk_back_34_04.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    135.579,
+                    264.411
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  29,
+                  90,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_05.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    131.01,
+                    266.626
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  56,
+                  29,
+                  90,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_06.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    126.441,
+                    268.842
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  56,
+                  30,
+                  91,
+                  249
+                ],
+                "file": "anim/y0/walk_back_34_07.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    121.871,
+                    271.058
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  57,
+                  30,
+                  95,
+                  252
+                ],
+                "file": "anim/y0/walk_back_34_08.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    117.3,
+                    273.273
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  58,
+                  31,
+                  99,
+                  253
+                ],
+                "file": "anim/y0/walk_back_34_09.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  60,
+                  32,
+                  101,
+                  251
+                ],
+                "file": "anim/y0/walk_back_34_10.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  61,
+                  32,
+                  103,
+                  251
+                ],
+                "file": "anim/y0/walk_back_34_11.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  62,
+                  31,
+                  104,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_12.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  63,
+                  31,
+                  103,
+                  246
+                ],
+                "file": "anim/y0/walk_back_34_13.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  63,
+                  30,
+                  102,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_14.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  64,
+                  29,
+                  100,
+                  250
+                ],
+                "file": "anim/y0/walk_back_34_15.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    112.832,
+                    261.258
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  64,
+                  29,
+                  97,
+                  250
+                ],
+                "file": "anim/y0/walk_back_34_16.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    108.262,
+                    263.474
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  64,
+                  29,
+                  93,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_17.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    103.693,
+                    265.688
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  63,
+                  29,
+                  90,
+                  248
+                ],
+                "file": "anim/y0/walk_back_34_18.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    99.124,
+                    267.904
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  62,
+                  30,
+                  90,
+                  250
+                ],
+                "file": "anim/y0/walk_back_34_19.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    94.554,
+                    270.121
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  60,
+                  31,
+                  91,
+                  251
+                ],
+                "file": "anim/y0/walk_back_34_20.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    89.983,
+                    272.335
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  59,
+                  31,
+                  91,
+                  253
+                ],
+                "file": "anim/y0/walk_back_34_21.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  57,
+                  32,
+                  92,
+                  252
+                ],
+                "file": "anim/y0/walk_back_34_22.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  54,
+                  32,
+                  100,
+                  252
+                ],
+                "file": "anim/y0/walk_back_34_23.webp",
+                "flip": false,
+                "planted": []
+              }
+            ],
+            "front": [
+              {
+                "crop": [
+                  53,
+                  29,
+                  88,
+                  257
+                ],
+                "file": "anim/y0/walk_front_00.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  53,
+                  29,
+                  88,
+                  257
+                ],
+                "file": "anim/y0/walk_front_01.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  53,
+                  28,
+                  86,
+                  258
+                ],
+                "file": "anim/y0/walk_front_02.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  53,
+                  27,
+                  85,
+                  257
+                ],
+                "file": "anim/y0/walk_front_03.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    279.85
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  53,
+                  27,
+                  85,
+                  254
+                ],
+                "file": "anim/y0/walk_front_04.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    276.717
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  53,
+                  27,
+                  86,
+                  251
+                ],
+                "file": "anim/y0/walk_front_05.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    273.584
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  54,
+                  27,
+                  87,
+                  248
+                ],
+                "file": "anim/y0/walk_front_06.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    270.451
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  28,
+                  87,
+                  244
+                ],
+                "file": "anim/y0/walk_front_07.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    267.318
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  28,
+                  88,
+                  246
+                ],
+                "file": "anim/y0/walk_front_08.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    88.68,
+                    264.184
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  56,
+                  29,
+                  88,
+                  250
+                ],
+                "file": "anim/y0/walk_front_09.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  57,
+                  29,
+                  88,
+                  255
+                ],
+                "file": "anim/y0/walk_front_10.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  58,
+                  29,
+                  87,
+                  257
+                ],
+                "file": "anim/y0/walk_front_11.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  58,
+                  29,
+                  88,
+                  257
+                ],
+                "file": "anim/y0/walk_front_12.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  58,
+                  29,
+                  88,
+                  257
+                ],
+                "file": "anim/y0/walk_front_13.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  60,
+                  28,
+                  87,
+                  258
+                ],
+                "file": "anim/y0/walk_front_14.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  61,
+                  27,
+                  86,
+                  257
+                ],
+                "file": "anim/y0/walk_front_15.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    279.85
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  61,
+                  27,
+                  85,
+                  254
+                ],
+                "file": "anim/y0/walk_front_16.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    276.717
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  60,
+                  27,
+                  86,
+                  251
+                ],
+                "file": "anim/y0/walk_front_17.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    273.584
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  59,
+                  27,
+                  86,
+                  248
+                ],
+                "file": "anim/y0/walk_front_18.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    270.451
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  57,
+                  28,
+                  88,
+                  244
+                ],
+                "file": "anim/y0/walk_front_19.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    267.318
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  56,
+                  28,
+                  88,
+                  246
+                ],
+                "file": "anim/y0/walk_front_20.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    110.719,
+                    264.184
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  55,
+                  29,
+                  88,
+                  250
+                ],
+                "file": "anim/y0/walk_front_21.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  54,
+                  29,
+                  88,
+                  255
+                ],
+                "file": "anim/y0/walk_front_22.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  54,
+                  29,
+                  87,
+                  257
+                ],
+                "file": "anim/y0/walk_front_23.webp",
+                "flip": false,
+                "planted": []
+              }
+            ],
+            "front_34": [
+              {
+                "crop": [
+                  31,
+                  33,
+                  112,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_00.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  30,
+                  32,
+                  113,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_01.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  30,
+                  31,
+                  112,
+                  254
+                ],
+                "file": "anim/y0/walk_front_34_02.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  29,
+                  31,
+                  112,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_03.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    101.664,
+                    275.464
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  30,
+                  30,
+                  109,
+                  250
+                ],
+                "file": "anim/y0/walk_front_34_04.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    97.095,
+                    273.249
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  30,
+                  30,
+                  105,
+                  248
+                ],
+                "file": "anim/y0/walk_front_34_05.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    92.526,
+                    271.033
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  31,
+                  31,
+                  100,
+                  244
+                ],
+                "file": "anim/y0/walk_front_34_06.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    87.956,
+                    268.819
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  32,
+                  31,
+                  98,
+                  242
+                ],
+                "file": "anim/y0/walk_front_34_07.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    83.387,
+                    266.603
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  34,
+                  32,
+                  101,
+                  240
+                ],
+                "file": "anim/y0/walk_front_34_08.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "R",
+                    78.816,
+                    264.388
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  35,
+                  33,
+                  106,
+                  244
+                ],
+                "file": "anim/y0/walk_front_34_09.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  37,
+                  33,
+                  108,
+                  248
+                ],
+                "file": "anim/y0/walk_front_34_10.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  39,
+                  33,
+                  107,
+                  251
+                ],
+                "file": "anim/y0/walk_front_34_11.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  40,
+                  33,
+                  106,
+                  251
+                ],
+                "file": "anim/y0/walk_front_34_12.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  41,
+                  32,
+                  101,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_13.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  41,
+                  32,
+                  99,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_14.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  39,
+                  31,
+                  101,
+                  251
+                ],
+                "file": "anim/y0/walk_front_34_15.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    130.014,
+                    274.526
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  43,
+                  31,
+                  97,
+                  249
+                ],
+                "file": "anim/y0/walk_front_34_16.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    125.445,
+                    272.312
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  42,
+                  30,
+                  97,
+                  247
+                ],
+                "file": "anim/y0/walk_front_34_17.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    120.876,
+                    270.096
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  41,
+                  31,
+                  97,
+                  244
+                ],
+                "file": "anim/y0/walk_front_34_18.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    116.306,
+                    267.881
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  39,
+                  31,
+                  98,
+                  241
+                ],
+                "file": "anim/y0/walk_front_34_19.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    111.737,
+                    265.665
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  37,
+                  32,
+                  99,
+                  240
+                ],
+                "file": "anim/y0/walk_front_34_20.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    107.166,
+                    263.451
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  35,
+                  33,
+                  100,
+                  244
+                ],
+                "file": "anim/y0/walk_front_34_21.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  34,
+                  33,
+                  105,
+                  249
+                ],
+                "file": "anim/y0/walk_front_34_22.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  33,
+                  33,
+                  108,
+                  252
+                ],
+                "file": "anim/y0/walk_front_34_23.webp",
+                "flip": false,
+                "planted": []
               }
             ],
             "profile": [
               {
                 "crop": [
-                  27.0,
-                  35.0,
-                  146.0,
-                  237.0
+                  59,
+                  30,
+                  112,
+                  237
                 ],
                 "file": "anim/y0/walk_profile_00.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_00.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  1.0,
-                  34.0,
-                  163.0,
-                  238.0
+                  57,
+                  30,
+                  110,
+                  238
                 ],
                 "file": "anim/y0/walk_profile_01.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_01.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  5.0,
-                  31.0,
-                  143.0,
-                  241.0
+                  55,
+                  29,
+                  108,
+                  240
                 ],
                 "file": "anim/y0/walk_profile_02.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_02.png",
-                "planted": "L"
+                "planted": []
               },
               {
                 "crop": [
-                  34.0,
-                  32.0,
-                  93.0,
-                  240.0
+                  53,
+                  29,
+                  108,
+                  240
                 ],
                 "file": "anim/y0/walk_profile_03.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_03.png",
-                "planted": "L"
+                "planted": [
+                  [
+                    "R",
+                    140.518,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  50.0,
-                  52.0,
-                  99.0,
-                  219.0
+                  53,
+                  28,
+                  104,
+                  241
                 ],
                 "file": "anim/y0/walk_profile_04.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_04.png",
-                "planted": "L"
+                "planted": [
+                  [
+                    "R",
+                    134.055,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  33.0,
-                  26.0,
-                  133.0,
-                  245.0
+                  53,
+                  28,
+                  98,
+                  241
                 ],
                 "file": "anim/y0/walk_profile_05.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_05.png",
-                "planted": "flight"
+                "planted": [
+                  [
+                    "R",
+                    127.592,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  29.0,
-                  23.0,
-                  142.0,
-                  249.0
+                  54,
+                  29,
+                  94,
+                  240
                 ],
                 "file": "anim/y0/walk_profile_06.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_06.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    121.131,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  4.0,
-                  23.0,
-                  153.0,
-                  248.0
+                  55,
+                  29,
+                  97,
+                  240
                 ],
                 "file": "anim/y0/walk_profile_07.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_07.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    114.667,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  2.0,
-                  24.0,
-                  142.0,
-                  248.0
+                  58,
+                  30,
+                  97,
+                  239
                 ],
                 "file": "anim/y0/walk_profile_08.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_08.png",
-                "planted": "R"
+                "planted": [
+                  [
+                    "R",
+                    108.204,
+                    266.115
+                  ]
+                ]
               },
               {
                 "crop": [
-                  13.0,
-                  30.0,
-                  128.0,
-                  242.0
+                  60,
+                  30,
+                  101,
+                  239
                 ],
                 "file": "anim/y0/walk_profile_09.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_09.png",
-                "planted": "R"
+                "planted": []
               },
               {
                 "crop": [
-                  32.0,
-                  29.0,
-                  138.0,
-                  242.0
+                  63,
+                  31,
+                  106,
+                  236
                 ],
                 "file": "anim/y0/walk_profile_10.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_10.png",
-                "planted": "R"
+                "planted": []
               },
               {
                 "crop": [
-                  35.0,
-                  29.0,
-                  140.0,
-                  243.0
+                  67,
+                  31,
+                  105,
+                  235
                 ],
                 "file": "anim/y0/walk_profile_11.webp",
                 "flip": false,
-                "guide": "art/captain-anim-v3/guides/walk_profile_11.png",
-                "planted": "flight"
+                "planted": []
+              },
+              {
+                "crop": [
+                  68,
+                  30,
+                  103,
+                  237
+                ],
+                "file": "anim/y0/walk_profile_12.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  70,
+                  30,
+                  97,
+                  239
+                ],
+                "file": "anim/y0/walk_profile_13.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  68,
+                  29,
+                  94,
+                  240
+                ],
+                "file": "anim/y0/walk_profile_14.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  66,
+                  29,
+                  89,
+                  241
+                ],
+                "file": "anim/y0/walk_profile_15.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    140.518,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  69,
+                  28,
+                  82,
+                  241
+                ],
+                "file": "anim/y0/walk_profile_16.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    134.055,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  76,
+                  28,
+                  69,
+                  240
+                ],
+                "file": "anim/y0/walk_profile_17.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    127.592,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  76,
+                  29,
+                  70,
+                  236
+                ],
+                "file": "anim/y0/walk_profile_18.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    121.131,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  74,
+                  29,
+                  76,
+                  233
+                ],
+                "file": "anim/y0/walk_profile_19.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    114.667,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  72,
+                  30,
+                  80,
+                  232
+                ],
+                "file": "anim/y0/walk_profile_20.webp",
+                "flip": false,
+                "planted": [
+                  [
+                    "L",
+                    108.204,
+                    258.008
+                  ]
+                ]
+              },
+              {
+                "crop": [
+                  69,
+                  30,
+                  92,
+                  234
+                ],
+                "file": "anim/y0/walk_profile_21.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  65,
+                  31,
+                  104,
+                  235
+                ],
+                "file": "anim/y0/walk_profile_22.webp",
+                "flip": false,
+                "planted": []
+              },
+              {
+                "crop": [
+                  62,
+                  31,
+                  110,
+                  236
+                ],
+                "file": "anim/y0/walk_profile_23.webp",
+                "flip": false,
+                "planted": []
               }
             ]
           }
@@ -764,30 +3228,6 @@
     "ingest_scale": {
       "idle_back_00": 1.00551615445232,
       "idle_profile_00": 0.982169390787519,
-      "jog_back_00": 0.930359937402191,
-      "jog_back_01": 0.930359937402191,
-      "jog_back_02": 0.930359937402191,
-      "jog_back_03": 0.930359937402191,
-      "jog_back_04": 0.930359937402191,
-      "jog_back_05": 0.930359937402191,
-      "jog_back_06": 0.930359937402191,
-      "jog_back_07": 0.930359937402191,
-      "jog_back_08": 0.930359937402191,
-      "jog_back_09": 0.930359937402191,
-      "jog_back_10": 0.930359937402191,
-      "jog_back_11": 0.930359937402191,
-      "jog_profile_00": 0.915644171779141,
-      "jog_profile_01": 0.915644171779141,
-      "jog_profile_02": 0.915644171779141,
-      "jog_profile_03": 0.915644171779141,
-      "jog_profile_04": 0.915644171779141,
-      "jog_profile_05": 0.915644171779141,
-      "jog_profile_06": 0.915644171779141,
-      "jog_profile_07": 0.915644171779141,
-      "jog_profile_08": 0.915644171779141,
-      "jog_profile_09": 0.915644171779141,
-      "jog_profile_10": 0.915644171779141,
-      "jog_profile_11": 0.915644171779141,
       "lift_back_00": 0.964750957854406,
       "lift_back_34_00": 0.999230769230769,
       "lift_front_00": 0.97341211225997,

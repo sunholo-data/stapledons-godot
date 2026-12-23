@@ -23,7 +23,7 @@ var _tour_view_from:=Vector2.ZERO
 var _tour_view_to:=Vector2.ZERO
 var _tour_view_elapsed:=0.
 var _tour_view_active:=false
-const WALK_SPEED_MPS := ShipConsoles.WALK_SPEED_MPS # one pace for WASD and Walk to (D-138)
+const WALK_SPEED_MPS := ShipConsoles.WALK_SPEED_MPS # one pace for WASD and Walk to (D-243)
 ## D-92 (camera-forward.md §D1.5): the developer free camera's first-person turn at a departure
 ## (level, toward the bow) and at a stop (level, toward the body 30 deg off the bow, kinematic +X
 ## = glTF -X): Vector2(tilt deg, yaw rad, ShipCamera's convention).

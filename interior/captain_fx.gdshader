@@ -51,6 +51,18 @@ vec4 over(vec4 a, vec4 b) {
 }
 
 void fragment() {
+	// D-242: walking toward or away from us, the forward foot is drawn below the walk point, where the
+	// picture's plane has already passed under the deck. Give those texels the depth of the deck they
+	// stand on, so the floor does not hide them; everything above the deck keeps the picture's own depth.
+	DEPTH = FRAGCOORD.z;
+	vec3 here = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 eye = INV_VIEW_MATRIX[3].xyz;
+	float deck = NODE_POSITION_WORLD.y + 0.02;
+	if (here.y < deck && eye.y > deck) {
+		vec3 on_deck = eye + (here - eye) * (eye.y - deck) / (eye.y - here.y);
+		vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(on_deck, 1.0);
+		DEPTH = clip.z / clip.w;
+	}
 	vec4 base = texture(cur_tex, UV);
 	vec4 col = base;
 	if (mode == 1) {
