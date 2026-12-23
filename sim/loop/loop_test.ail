@@ -10,7 +10,7 @@ import stapledons/sim/loop/types (Interest, visitOf, interestBefore, interestBef
 import stapledons/sim/loop/look (tidalLockGyr)
 import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture, holeModelConds, holeModelOf)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
-import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
+import stapledons/sim/loop/lens (darkLens, darkLensRate, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma,
   newLifeWith, captainCardAt, captainCatalogue, answerCard, successorLine, badgesFor)
 import stapledons/sim/loop/state (GameState, loopParams, Phase, Docked, Planned, InFlight, Survey, Council, Over)
@@ -26,12 +26,12 @@ import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions, studyHere, studyGain)
 import stapledons/sim/loop/study (noLessons, addYears, gainOf, learnedAfter, learnedOf, kindOfState)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, signalsAt, witnessName, revealFate, passDistanceAu, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scanAtRest, lensScan, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, signalsAt, ageMilliOf, witnessName, revealFate, passDistanceAu, biosphereAt)
 import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
 import pkg/sunholo/biosphere/traits (contentKey as bioKey)
 import std/string (length as strLen)
 import stapledons/sim/evidence (Target)
-import stapledons/sim/evidence (beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
+import stapledons/sim/evidence (beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus, RadioTruth, RadioCand, RestLook, QBeacon, observeTargetAtRest, beaconsAtRest, ledgerText)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LyAgedSetting, stapledon3000LyAgedProbability, drawUniforms, canonBaseline)
@@ -1866,6 +1866,121 @@ pure func checkOpeningBeacon() -> bool {
   })
 }
 
+-- The worlds below are named for their minds in seed 7's selected universe (darkness -272,320 ppm):
+-- tw-7 hushes 40.245 years into its technology, to 0.012862 of full power, and tw-340 turns a beacon
+-- on at 78.174 years. bornAt gives a world its first and last technological years.
+pure func bornAt(t: Target, techT: float, endT: float) -> Target =
+  { t | history: { t.history | mind: match t.history.mind { Some(m) => Some({ m | preTechT: techT - 5000.0, techT: techT, endT: endT }), None => None } } }
+
+pure func mindless(t: Target) -> Target = { t | history: { t.history | mind: None } }
+
+-- tw-7, 1 ly from Sol, 41.5 years old in the first look's light: already hushed.
+pure func hushedNear() -> Target = bornAt(technologicalLineage("tw-7", { x: 1.0, y: 0.0, z: 0.0 }), 0.0 - 42.5, 1000000.0)
+
+pure func fullPower(_t: Target, _tEm: float) -> RadioTruth = { leak: 1.0, beacon: false }
+
+-- Look n of 30-day looks from Sol, at a world the ship knows.
+pure func knownLook(sig: (Target, float) -> RadioTruth, t: Target, lookS: float, n: int, cands: [RadioCand]) -> RestLook =
+  observeTargetAtRest(sig, dShipSuite(), 0.0, lookS, false, n, cands, [t.world], t, { x: 0.0, y: 0.0, z: 0.0 }, intToFloat(n - 1) * 30.0 / 365.25)
+
+-- A look's records and candidates as text, every field.
+pure func lookText(r: RestLook) -> string =
+  join("\n", ledgerText(r.records) :: map(\c. "${c.world} ${show(c.snr)} ${show(c.seconds)} ${show(c.beacon)}", r.newCands))
+
+pure func within9(x: float, want: float) -> bool = absFloat(x / want - 1.0) <= 0.000000001
+
+pure func millenniumS() -> float = 1000.0 * 31557600.0
+
+-- D-68: while the residual is not detected, a world gone quiet and the same world with no mind give
+-- the same bytes: fifty misses, the false alarm of look 7,776, and the look after it.
+pure func checkQuietTwins(tr: Truth) -> bool {
+  let sig = signalsAt(tr);
+  let hushed = \n cands. knownLook(sig, hushedNear(), stopLookS(), n, cands);
+  let silent = \n cands. knownLook(sig, mindless(hushedNear()), stopLookS(), n, cands);
+  let missAt = \snr r. length(r.newCands) == 0 && (match r.records { [o] => not o.detected && o.value == 0.0 && o.snr == snr, _ => false });
+  let a = hushed(7776, []);
+  let b = silent(7776, []);
+  (sig(hushedNear(), 0.0 - 1.0)).leak == 0.012862 && (sig(mindless(hushedNear()), 0.0 - 1.0)).leak == 0.0
+    && all(\n. { let h = hushed(n, []); missAt(23.648128047370722, h) && lookText(h) == lookText(silent(n, [])) }, range(1, 51))
+    && lookText(a) == lookText(b) && length(a.newCands) == 1
+    && (match a.records { [o] => o.detected && o.snr == 10.0 && within9(o.value, 7.799160665130e-28), _ => false })
+    && missAt(10.0, hushed(7777, a.newCands)) && lookText(hushed(7777, a.newCands)) == lookText(silent(7777, b.newCands))
+}
+
+test "TW-5 quietTwins: a hushed world and an empty one give byte-identical radio records while nothing is detected" { checkQuietTwins(newTruth(7, defaultSetup())) }
+
+-- The other side of D-68: a residual the dish does detect is an honest measurement, by a long look
+-- (TV) or in a radar crossing (look 195,204 is the first).
+pure func checkResidualDetected(tr: Truth) -> bool {
+  let sig = signalsAt(tr);
+  let h = knownLook(sig, hushedNear(), millenniumS(), 1, []);
+  let s = knownLook(sig, mindless(hushedNear()), millenniumS(), 1, []);
+  let radar = knownLook(sig, hushedNear(), stopLookS(), 195204, []);
+  let full = knownLook(fullPower, hushedNear(), stopLookS(), 195204, []);
+  length(h.newCands) == 1 && length(s.newCands) == 0
+    && (match (h.records, s.records) {
+      ([a], [b]) => a.detected && within9(a.snr, 33.56137600771) && within9(a.value, 7.501586830573e-30)
+        && not b.detected && b.value == 0.0 && within9(b.snr, 2609.343493057871),
+      _ => false
+    })
+    && (match (radar.records, full.records) {
+      ([a], [b]) => a.detected && b.detected && a.snr > 26000.0 && within9(a.snr, 0.012862 * b.snr) && within9(a.value, 0.012862 * b.value),
+      _ => false
+    })
+}
+
+test "TW-5b residualDetected: a detected residual is recorded as measured and tells the twins apart" { checkResidualDetected(newTruth(7, defaultSetup())) }
+
+-- D-68: the universe's darkness reaches no View.
+pure func checkDarknessHidden(s: GameState) -> bool {
+  let viewAt = \d. encodeView(observe({ s | truth: { s.truth | darknessDeltaPpm: d } }));
+  viewAt(272320) == viewAt(0 - 272320)
+}
+
+test "TW-6 darknessHidden: two games that differ only in darkness give byte-identical Views" { checkDarknessHidden(newGame(7, defaultSetup())) }
+
+-- 100 ly away, technological from year -200: the light of year t left at age t + 100.
+pure func checkBeaconInItsLight(tr: Truth) -> bool {
+  let sol = { x: 0.0, y: 0.0, z: 0.0 };
+  let builder = bornAt(technologicalLineage("tw-340", { x: 100.0, y: 0.0, z: 0.0 }), 0.0 - 200.0, 1000000.0);
+  let heard = \t. (beaconsAtRest(signalsAt(tr), dShipSuite(), stopLookS(), 1, [], { star: sol, living: true, listRadiusLy: 1000.0 }, sol, [builder], t)).records;
+  length(heard(0.0 - 22.0)) == 0
+    && (match heard(0.0 - 21.0) { [o] => o.quantity == QBeacon && o.detected && o.lastLightYear == 0.0 - 121.0, _ => false })
+}
+
+test "TW-8 beaconInItsLight: a beacon is heard once the light left after it was built, not before" { checkBeaconInItsLight(newTruth(7, defaultSetup())) }
+
+pure func checkDarknessDrawn() -> bool =
+  map(\mode. (newTruth(7, { defaultSetup() | universe: mode })).darknessDeltaPpm, ["select", "pure", "dial:stapledon"]) == [0 - 272320, 110494, 0 - 309702]
+
+test "TW-10 darknessDrawn: seed 7's darkness in each universe mode" { checkDarknessDrawn() }
+
+pure func checkRadioAge() -> bool =
+  map(\a. ageMilliOf(0.0 - 5000.0, a - 5000.0), [0.0 - 1.0, 0.0, 0.5, 999.0, 1000000000.0]) == [0, 0, 500, 999000, 1000000]
+
+test "TW-11 radioAge: whole thousandths of a year, from 0 to the 1,000-year cap" { checkRadioAge() }
+
+-- tw-340, technological from year 0 to 500: nothing before, full leakage from the first year, its
+-- beacon to the end, nothing from the end on.
+pure func checkRadioLife(tr: Truth) -> bool {
+  let t = bornAt(technologicalLineage("tw-340", { x: 1.0, y: 0.0, z: 0.0 }), 0.0, 500.0);
+  let at = \year. { let r = signalsAt(tr)(t, year); (r.leak, r.beacon) };
+  map(at, [0.0 - 0.001, 0.0, 78.0, 79.0, 499.999, 500.0, 5000.0])
+      == [(0.0, false), (1.0, false), (1.0, false), (1.0, true), (1.0, true), (0.0, false), (0.0, false)]
+    && (signalsAt(tr)(mindless(t), 100.0)).leak == 0.0 && not (signalsAt(tr)(mindless(t), 100.0)).beacon
+}
+
+test "TW-12 radioLife: a world is silent before its technology, from its end on, and without a mind" { checkRadioLife(newTruth(7, defaultSetup())) }
+
+-- The dish through a dark lens hears the hushed world at its residual power too (gain 10,000).
+pure func checkLensHearsResidual(tr: Truth) -> bool {
+  let near = { tr | known: [hushedNear()] };
+  let r = lensScan(near, { x: 0.0, y: 0.0, z: 0.0 }, 0.0, "tw-7", darkLensRate(darkLens(10.0)), stopLookS(), [], [], near.priorVec, 10000.0, 1, []);
+  match r.radio { [o] => o.detected && within9(o.snr, 3041.622229) && within9(o.value, 7.501586830573e-30), _ => false }
+}
+
+test "TW-14 lensHearsResidual: a dark lens hears the hushed world's residual" { checkLensHearsResidual(newTruth(7, defaultSetup())) }
+
 test "TW-13 openingBeacon: seed 9 hears a beacon at the opening and confirms it by listening again" { checkOpeningBeacon() }
 
 -- The lens look (loop-lab §1.6): at rest at Sol every world on the chart offers one, its card
@@ -2911,6 +3026,14 @@ export pure func loopVm(_u: int) -> string {
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
     ("TW-7 beaconShare", checkBeaconShare()),
     ("TW-13 openingBeacon", checkOpeningBeacon()),
+    ("TW-5 quietTwins", checkQuietTwins(s7.truth)),
+    ("TW-5b residualDetected", checkResidualDetected(s7.truth)),
+    ("TW-6 darknessHidden", checkDarknessHidden(s7)),
+    ("TW-8 beaconInItsLight", checkBeaconInItsLight(s7.truth)),
+    ("TW-10 darknessDrawn", checkDarknessDrawn()),
+    ("TW-11 radioAge", checkRadioAge()),
+    ("TW-12 radioLife", checkRadioLife(s7.truth)),
+    ("TW-14 lensHearsResidual", checkLensHearsResidual(s7.truth)),
     ("lensLook", checkLensLook(7)),
     ("setupIds", checkSetupIds()),
     ("solIsDefault", checkSolIsDefault()),
