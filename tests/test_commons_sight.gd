@@ -98,6 +98,15 @@ func _whole_deck() -> void:
 	print("index: %.1f ms, %.1f MB static memory" % [(Time.get_ticks_usec() - t0) / 1000.0, (OS.get_static_memory_usage() - mem) / 1048576.0], " ", again.checks)
 	var slowest := 0
 	check("the painted finish gives the camera its sight lines", painted.ok and sight != null)
+	var landing: Dictionary = painted.landing
+	var bays: Array = landing.node.get_meta("bays")
+	check("the lift's six slabs are unseen but still solid", landing.slabs.size() == 6 and landing.slabs.all(func(n: MeshInstance3D) -> bool: return not n.visible and not n.find_children("*", "StaticBody3D", true, false).is_empty()))
+	var fits := landing.slabs.all(func(n: MeshInstance3D) -> bool:
+		var box := (n.global_transform * n.get_aabb()).grow(0.02)
+		return bays.any(func(b: Transform3D) -> bool: return box.has_point(b.origin + Vector3.UP * 0.1)))
+	check("a railing stands on every slab's line (%d bays)" % bays.size(), bays.size() == 12 and fits)
+	var bay: ArrayMesh = landing.node.multimesh.mesh
+	check("a bay is light and no higher than its slab (%d triangles, %.2f m)" % [bay.get_faces().size() / 3, bay.get_aabb().end.y], bay.get_faces().size() / 3 < 1500 and bay.get_aabb().end.y <= 1.3)
 	var court: Dictionary = demo.director.stage_at("commons", Vector3(25, 57, -5))
 	var views := 0
 	var blocked := 0
@@ -119,5 +128,5 @@ func _whole_deck() -> void:
 	check("across the deck: %d of %d views were blocked, %d are now" % [blocked, views, still], views > 800 and blocked > 60 and still <= 25) # 25: nearly all inside a building's own footprint
 	print("slowest check %.1f ms" % (slowest / 1000.0))
 	levels.remove(painted)
-	check("removing the finish removes the sight lines", demo.director.commons_sight == null)
+	check("removing the finish removes the sight lines and brings the slabs back", demo.director.commons_sight == null and landing.slabs.all(func(n: MeshInstance3D) -> bool: return n.visible))
 	demo.free()
