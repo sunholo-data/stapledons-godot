@@ -32,7 +32,6 @@ import stapledons/sim/loop/mind_truth (
 import stapledons/sim/loop/society (
   MindBase as SocMindBase,
   mindBaseFromOcean as socMindBaseFromOcean,
-  seedWorldBase as socSeedWorldBase,
   halfLifeYearsMilli as socHalfLifeYearsMilli,
   halfLifeDaysOf as socHalfLifeDaysOf,
   susceptibilityOf as socSusceptibilityOf,
@@ -141,10 +140,10 @@ pure func checkOceanAndEarth() -> bool =
     && advisorStancePpm(anx, 0, 0) == 0 - 7510
     && advisorStancePpm(arch, 0, 0) == 16213
 
--- Bit-for-bit parity with sim/loop/society.ail (MindBase, OCEAN, alien draws, LUT, readers)
+-- Bit-for-bit parity with sim/loop/society.ail (MindBase, OCEAN, LUT, readers); at zero darkness a mind is its raw draw
 pure func checkSocietyParity() -> bool =
   let testWorlds = ["tau_ceti", "alpha_cen_a", "eps_eridani", "sol", "w_0"] in
-  let drawsOk = all(\w. sameMindAsSoc(seedAlienBase(42, w), socSeedWorldBase(42, w)), testWorlds) in
+  let drawsOk = all(\w. mindBaseWithDarkness(42, w, 0) == seedAlienBase(42, w), testWorlds) in
   let sEf = socEarthFactions() in
   let mEf = earthFactionBases() in
   let earthOk = match (sEf, mEf) {

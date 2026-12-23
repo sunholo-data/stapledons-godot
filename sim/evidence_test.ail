@@ -8,8 +8,10 @@ import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit
  Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
  cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
  priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText,
- RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus,
+ RadioTruth, RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus,
  LensRate, lensLook, pollutes, lightsUp, technoStatus, QCf4, QCfc11, QNightLights)
+import ./loop/truth (newTruth, signalsAt)
+import ./loop/types (defaultSetup)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
 import ./data/presets (presetOf)
 import ./worlds_model (StarRow, Planet, systemFrom)
@@ -298,8 +300,10 @@ pure func restReach() -> bool =
  && radarCrossingChance(yearS())>radarCrossingChance(days(30.0)) && radarCrossingChance(yearS())<0.0001
 test "OB-150, OB-129, OB-35: at rest a radar crossing is rare; at S/N 10 it reaches 457 ly, the TV carrier 1.54 ly in 30 days and 2.87 ly in a year" {restReach()}
 
+-- A world that leaks at full power and builds no beacon.
+pure func fullPower() -> (Target,float) -> RadioTruth = \_t _e. {leak:1.0,beacon:false}
 pure func rest(t:Target,lookS:float,n:int,cs:[RadioCand],known:[string]) -> RestLook =
- observeTargetAtRest(suite(),look(),lookS,false,n,cs,known,t,origin(),0.0)
+ observeTargetAtRest(fullPower(),suite(),look(),lookS,false,n,cs,known,t,origin(),0.0)
 pure func radioOf(r:RestLook) -> [Observation] = filter(\o. o.quantity==QLeakage,r.records)
 -- A technological world at 1 ly leaks TV into a 30-day stare (SNR 23.6): a candidate, then seen again:
 -- confirmed, and the belief over both looks puts minds near certainty; the first alone is modest.
@@ -346,6 +350,73 @@ pure func restSilentLeak() -> bool {
  && length((rest(twin("quiet-tech",100.0,always(),quiet()),days(30.0),1,[],[])).records)==0
 }
 test "D-68 at rest: no false candidate or silence for a world the ship has never seen" {restSilentLeak()}
+
+-- ---------- radio from each world's mind (LL-20 AM3; design loop-temper-kernel-wiring.md TW-1 to TW-4, TW-9) ----------
+-- Seed 7's selected universe, a dark one: its own answer for each world (loop/truth.ail signalsAt).
+-- There tw-0 leaks for its whole life, and tw-7 hushes 40.245 years in, to 0.012862 of full power.
+pure func seed7() -> (Target,float) -> RadioTruth = signalsAt(newTruth(7,defaultSetup()))
+pure func lookAt(sig:(Target,float) -> RadioTruth,t:Target,lookS:float,n:int,cs:[RadioCand],known:[string],time:float) -> RestLook =
+ observeTargetAtRest(sig,suite(),0.0,lookS,false,n,cs,known,t,origin(),time)
+pure func close(x:float,want:float) -> bool = absFloat(x/want-1.0)<=0.000000001
+pure func millennium() -> float = 1000.0*yearS()
+-- The ledgers the kernel wrote for this world before minds decided its radio.
+pure func leakerBefore() -> [string] = [
+ "[{\"world\":\"tw-0\",\"host\":\"host-of-tw-0\",\"instrument\":\"dish-100m\",\"method\":\"radio\",\"quantity\":\"leakage\",\"detected\":true,\"value\":5.832364197304268e-28,\"snr\":23.648128047370722,\"level\":\"strong\",\"last_light_year\":-1,\"false_positive_notes\":[\"interference and unexplained narrowband events\"]}]",
+ "[{\"world\":\"tw-0\",\"host\":\"host-of-tw-0\",\"instrument\":\"dish-100m\",\"method\":\"radio\",\"quantity\":\"leakage\",\"detected\":true,\"value\":5.832364197304268e-28,\"snr\":2609.3434930578705,\"level\":\"strong\",\"last_light_year\":-1,\"false_positive_notes\":[\"interference and unexplained narrowband events\"]}]"]
+pure func leakerUnchanged() -> bool {
+ let sig=seed7();
+ let text=\lookS. ledgerText((lookAt(sig,twin("tw-0",1.0,always(),quiet()),lookS,1,[],[],0.0)).records);
+ [text(days(30.0)),text(millennium())]==leakerBefore()
+}
+test "TW-1 an ordinary leaker's records are byte for byte what they were" {leakerUnchanged()}
+pure func hushedMiss() -> bool {
+ let sig=seed7();
+ let t=twin("tw-7",1.0,always(),quiet());
+ let known=lookAt(sig,t,days(30.0),1,[],["tw-7"],0.0);
+ let unknown=lookAt(sig,t,days(30.0),1,[],[],0.0);
+ length(known.records)==1 && all(\o. o.quantity==QLeakage && not o.detected && o.snr==23.648128047370722 && o.value==0.0,known.records)
+ && length(known.newCands)==0 && length(unknown.records)==0 && length(unknown.newCands)==0
+}
+test "TW-2 a known world gone quiet is a miss at an ordinary leaker's S/N; an unknown one leaves no record" {hushedMiss()}
+pure func residualHeard() -> bool {
+ let r=lookAt(seed7(),twin("tw-7",1.0,always(),quiet()),millennium(),1,[],["tw-7"],0.0);
+ length(r.records)==1 && length(r.newCands)==1
+ && all(\o. o.detected && close(o.snr,33.56137600771) && close(o.value,7.501586830573e-30),r.records)
+}
+test "TW-3 a thousand-year look hears the residual leakage at its true S/N and flux" {residualHeard()}
+-- Onset at year -30, 1 ly away: the light at t = 0 left at age 29, at t = 12 at age 41.
+pure func hushBetweenLooks() -> bool {
+ let sig=seed7();
+ let t=twin("tw-7",1.0,civilisation(-5000.0,-30.0,1000000.0,2000000.0),quiet());
+ let a=lookAt(sig,t,days(30.0),1,[],[],0.0);
+ let b=lookAt(sig,t,days(30.0),2,a.newCands,["tw-7"],12.0);
+ length(a.newCands)==1 && length(a.records)==1 && all(\o. o.detected && close(o.snr,23.648128047370722),a.records)
+ && length(b.newCands)==0 && length(b.records)==1 && all(\o. not o.detected && close(o.snr,23.648128047370722),b.records)
+ && narrowbandStatus(a.records++b.records)=="not seen again"
+}
+test "TW-4 a candidate that hushes before the next look is not seen again" {hushBetweenLooks()}
+-- 10 ly away, onset at year -45: the light at t = 0 left at age 35, before the hush, though the world
+-- is 45 by then. It is heard at full power; the same world 15 years older is not heard.
+pure func hushStillOnItsWay() -> bool {
+ let look=\sig tech. lookAt(sig,twin("tw-7",10.0,civilisation(-5000.0,tech,1000000.0,2000000.0),quiet()),millennium(),1,[],["tw-7"],0.0);
+ let a=look(seed7(),-45.0);
+ length(a.newCands)==1 && all(\o. o.detected && close(o.snr,26.0934349305787),a.records)
+ && ledgerText(a.records)==ledgerText((look(fullPower(),-45.0)).records)
+ && length((look(seed7(),-60.0)).newCands)==0
+}
+test "TW-19 a distant world is heard as it was when the light left, not as it is on arrival" {hushStillOnItsWay()}
+-- 200 unknown worlds, 1,000 years into their technology as the light left, at 1 and 100 ly in 30 days
+-- and 1,000 years: with the same draws, whatever is heard is also heard at full power, and some is not.
+pure func hushOnlyLoses() -> bool {
+ let sig=seed7();
+ let cases=flatMap(\k. flatMap(\ly. {
+  let t=twin("tw-${show(k)}",ly,civilisation(-100000.0,0.0-ly-1000.0,1000000.0,2000000.0),[0.5,0.5,intToFloat(k)/200.0]);
+  map(\lookS. (length((lookAt(sig,t,lookS,1,[],[],0.0)).newCands)>0,length((lookAt(fullPower(),t,lookS,1,[],[],0.0)).newCands)>0),[days(30.0),millennium()])
+ },[1.0,100.0]),range(0,200));
+ length(cases)==800 && all(\c. match c {(own,full)=>not own || full},cases)
+ && any(\c. match c {(own,full)=>own && full},cases) && any(\c. match c {(own,full)=>full && not own},cases)
+}
+test "TW-9 a hush only loses signals: nothing is heard that full power would miss" {hushOnlyLoses()}
 
 -- ---------- D-196: technosignatures in a lens look ----------
 -- The Sun's lens as the loop reads it (rays at 1.05 solar radii; the corona as the noise).
@@ -403,7 +474,10 @@ pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",below
  ("ob51",ob51()),("ob52",ob52()),("transit",transit()),("measuredInclination",measuredInclination()),("cruise",cruise()),
  ("deterministic",deterministic()),("seam",seam()),("beliefPosteriors",beliefPosteriors()),("d68WireClean",d68WireClean()),
  ("restReach",restReach()),("tvConfirms",tvConfirms()),("falseFallsBack",falseFallsBack()),("restSilentLeak",restSilentLeak()),
- ("lensTechno",lensTechno()),("technoConfirms",technoConfirms())]
+ ("lensTechno",lensTechno()),("technoConfirms",technoConfirms()),
+ ("TW-1 leakerUnchanged",leakerUnchanged()),("TW-2 hushedMiss",hushedMiss()),("TW-3 residualHeard",residualHeard()),
+ ("TW-4 hushBetweenLooks",hushBetweenLooks()),("TW-9 hushOnlyLoses",hushOnlyLoses()),
+ ("TW-19 hushStillOnItsWay",hushStillOnItsWay())]
 export pure func evidenceVm() -> string = match filter(\c. match c {(_,ok)=>not ok},checks()) {
  []=>"evidence-ok",
  bad=>"EVIDENCE-FAIL: ${join(",",map(\c. match c {(name,_)=>name},bad))}"

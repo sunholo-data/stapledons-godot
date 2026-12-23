@@ -23,7 +23,7 @@ import stapledons/sim/loop/society (
   oneFactionSociety, makeSociety, societyViewAt, societySupportAt,
   societyBeamingAt, societyAnsweringAt, societyApply, societyApplyWith, societyRun, societyTrace,
   periodicSteadyState, firstDayBelow, decayPpm, daysOfYears, yearsOfDays,
-  MindBase, neutralMindBase, mindBaseFromOcean, seedWorldBase,
+  MindBase, neutralMindBase, mindBaseFromOcean,
   susceptibilityOf, quorumOf, fearMultiplierOf, halfLifeYearsMilli, halfLifeDaysOf, kinshipPpm,
   apportionPpm, maxSocieties, maxWorldEdges, maxWebEdges, maxAgentsPerNet, virtualCapPpm,
   maxHopLimit, maxWorldDeliveries, maxReweightCommits, accountCooldownDays,
@@ -66,8 +66,9 @@ import stapledons/sim/loop/society (
 )
 import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
-import std/list (length, map, foldl, all, zip, range)
+import std/list (length, map, foldl, all, zip, range, find)
 import std/result (Result, Ok, Err)
+import stapledons/sim/loop/mind_truth (seedAlienBase, mindBaseWithDarkness, worldMindTruthOf)
 import std/string (join)
 
 pure func absInt(x: int) -> int = if x < 0 then 0 - x else x
@@ -433,7 +434,7 @@ pure func checkMindBaseAndEarth() -> bool =
   let h05 = halfLifeYearsMilli(50000) in
   let h50 = halfLifeYearsMilli(500000) in
   let h95 = halfLifeYearsMilli(950000) in
-  let wb = seedWorldBase(42, "tau_ceti") in
+  let wb = mindBaseWithDarkness(42, "tau_ceti", 0) in
   let inRange = \v. v >= 50000 && v <= 950000 in
   length(ef) == 4
     && sumPows(ef) == 1000000
@@ -456,9 +457,32 @@ pure func checkMindBaseAndEarth() -> bool =
     && fearMultiplierOf({ neutralMindBase() | boldness: 0 }) == 1500000
     && fearMultiplierOf({ neutralMindBase() | boldness: 1000000 }) == 500000
 
+-- TW-15 (LL-20 AM3): a world's society has the mind its radio follows, at ordinary darkness and in
+-- a dark universe (seed 7's own offset), where it trusts strangers less.
+pure func checkOneMindPerWorld() -> bool =
+  let traitsAt = \d. map(\f. f.traits, (oneFactionWorld(7, d, "tw-7", 500000, 0, 36525)).factions) in
+  let raw = seedAlienBase(7, "tw-7") in
+  let dark = (worldMindTruthOf(7, "tw-7", 0 - 272320)).effectiveBase in
+  traitsAt(0) == [raw] && traitsAt(0 - 272320) == [dark] && dark.strangerTrust < raw.strangerTrust
+
+-- TW-17: every way a society is seeded takes the universe's darkness. tw-4 in seed 7: no faction's
+-- trust meets a clamp, so each falls by just what the world's mind loses. The last touch is past the cap.
+pure func checkSeededInTheDark() -> bool =
+  let mindAt = \d. (worldMindTruthOf(7, "tw-4", d)).effectiveBase in
+  let lost = (mindAt(0)).strangerTrust - (mindAt(0 - 272320)).strangerTrust in
+  let trusts = \fs. map(\f. f.traits.strangerTrust, fs) in
+  let seeded = \d hist. match seedFactionSociety(7, d, "tw-4", 500000, 0, hist) { Some(s) => trusts(s.factions), None => [] } in
+  let falls = \hist. length(seeded(0, hist)) >= 2 && seeded(0 - 272320, hist) == map(\t. t - lost, seeded(0, hist)) in
+  let full = foldl(\r i. touchSociety(r, 7, 0, "cap_${show(i)}", 500000, 0, HTranscended), emptySocietyRegistry(), range(0, 48)) in
+  let touched = \reg. match find(\s. s.worldId == "tw-4", (touchSociety(reg, 7, 0 - 272320, "tw-4", 500000, 0, HTech)).societies) { Some(s) => s.factions, None => [] } in
+  lost == 272320 && falls(HTech) && falls(HPreTech)
+    && (match seedFactionSociety(7, 0 - 272320, "tw-4", 500000, 0, HTranscended) { Some(s) => map(\f. f.traits, s.factions) == [mindAt(0 - 272320)], None => false })
+    && trusts(touched(emptySocietyRegistry())) == seeded(0 - 272320, HTech)
+    && length(full.societies) == maxSocieties() && map(\f. f.traits, touched(full)) == [mindAt(0 - 272320)]
+
 -- WM2.2: multi-faction seeding (2-5), history gating, pre-tech myth classes, and 48-society cap.
 pure func checkFactionSeedingAndCap() -> bool =
-  let countsOk = all(\i. match seedFactionSociety(17, "tech_${show(i)}", 600000, 100, HTech) {
+  let countsOk = all(\i. match seedFactionSociety(17, 0, "tech_${show(i)}", 600000, 100, HTech) {
     None => false,
     Some(s) =>
       let n = length(s.factions) in
@@ -468,12 +492,12 @@ pure func checkFactionSeedingAndCap() -> bool =
         && s.xPreTau == s.anchorTau && s.xSettledTau == s.anchorTau
         && not s.isOneFactionFallback
   }, range(0, 20)) in
-  let noneOk = match seedFactionSociety(17, "dead", 0, 0, HNone) { None => true, Some(_) => false } in
-  let trOk = match seedFactionSociety(17, "tr", 500000, 0, HTranscended) {
+  let noneOk = match seedFactionSociety(17, 0, "dead", 0, 0, HNone) { None => true, Some(_) => false } in
+  let trOk = match seedFactionSociety(17, 0, "tr", 500000, 0, HTranscended) {
     Some(s) => length(s.factions) == 1 && s.isOneFactionFallback,
     None => false
   } in
-  let ptOk = match seedFactionSociety(17, "pt", 0, 0, HPreTech) {
+  let ptOk = match seedFactionSociety(17, 0, "pt", 0, 0, HPreTech) {
     Some(s) =>
       let n = length(s.factions) in
       let promo = promotePreTechToTech(s, 500) in
@@ -484,7 +508,7 @@ pure func checkFactionSeedingAndCap() -> bool =
     && classifyPreTechMyth([700000, 600000], [700000, 600000]) == MythWandererCult
     && classifyPreTechMyth([800000, 700000], [100000, 100000]) == MythRenaissance
     && classifyPreTechMyth([200000, 200000], [200000, 200000]) == MythNone in
-  let reg = foldl(\r i. touchSociety(r, 99, "cap_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
+  let reg = foldl(\r i. touchSociety(r, 99, 0, "cap_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
   let capOk = length(reg.societies) == 52 && reg.stats.fallbackCount == 4 in
   countsOk && noneOk && trOk && ptOk && mythOk && capOk
 
@@ -563,7 +587,7 @@ pure func checkEvidenceAndWitness() -> bool =
 -- WM2.5: AC-W2 control: 1-faction world under rules 1 reacts to an attributed strike; D-198 scalar does not.
 pure func checkOneFactionAllKinds() -> bool =
   let origin = v3(0.0, 0.0, 0.0) in
-  let w = oneFactionWorld(11, "x", 800000, 0, 0) in
+  let w = oneFactionWorld(11, 0, "x", 800000, 0, 0) in
   let sc = newScalarSupport(800000, 0, 0) in
   let strikeEv = mkEv("9.flash.0", "other", 10.0, "flash", 15.9, true, "other", origin, Sphere) in
   let del = { id: "9.flash.0@x", observer: "x", tArrive: daysOfYears(20.0), evidence: strikeEv, caught: true, attributable: true, hop: 0 } in
@@ -613,7 +637,7 @@ pure func checkSd15StrikeWitness() -> bool =
 
 -- WM2.8: AC-W4 path independence: committed state is byte-identical regardless of view reads.
 pure func checkPathIndependence() -> bool =
-  match seedFactionSociety(23, "pi_world", 500000, 0, HTech) {
+  match seedFactionSociety(23, 0, "pi_world", 500000, 0, HTech) {
     None => false,
     Some(s0) =>
       let origin = v3(0.0, 0.0, 0.0) in
@@ -921,6 +945,8 @@ test "SD-12 and SD-13b world and cohort FJ" { assert(checkSd12AndSd13b()) }
 test "emission-time beaming, answering, latch, and validation" { assert(checkEmissionAndLatch()) }
 test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
 test "WM2 mind base and Earth factions" { assert(checkMindBaseAndEarth()) }
+test "TW-15 one mind per world: society and radio share it, darkness included" { assert(checkOneMindPerWorld()) }
+test "TW-17 every seeding of a society takes the universe's darkness, past the cap too" { assert(checkSeededInTheDark()) }
 test "WM2 faction seeding, gating, myth, and 48-cap" { assert(checkFactionSeedingAndCap()) }
 test "WM2 virtual agent decay and scaling settleBase" { assert(checkVirtualDecayAndSettleBase()) }
 test "WM2 ActEvidence v2, visibility, and witness chances" { assert(checkEvidenceAndWitness()) }
@@ -954,6 +980,8 @@ export pure func societyVm(arg: int) -> string =
     ("emissionAndLatch", checkEmissionAndLatch()),
     ("lazyContinuityAndRounds", checkLazyContinuityAndRounds()),
     ("mindBaseAndEarth", checkMindBaseAndEarth()),
+    ("TW-15 oneMindPerWorld", checkOneMindPerWorld()),
+    ("TW-17 seededInTheDark", checkSeededInTheDark()),
     ("factionSeedingAndCap", checkFactionSeedingAndCap()),
     ("virtualDecayAndSettleBase", checkVirtualDecayAndSettleBase()),
     ("evidenceAndWitness", checkEvidenceAndWitness()),

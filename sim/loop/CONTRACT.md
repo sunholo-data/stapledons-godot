@@ -4,7 +4,7 @@ R3-LOOP-LAB (design `design_docs/planned/r3/loop-lab.md` §1, §2, §8). This is
 client (the TUI in `sim/tools/loop_play.ail`, bots, agent captains) may depend on. A client
 holds no rule: it shows the `View`, offers the legal `Action`s and sends back a key.
 
-Kernel version: `loop-kernel-0.2.0` (`types.kernelVersion()`). The types live in
+Kernel version: `loop-kernel-0.4.0` (`types.kernelVersion()`). The types live in
 `sim/loop/types.ail` (imports only std, so no truth type can reach a client).
 
 ## API
@@ -46,6 +46,12 @@ from `worlds_model.ail`, no client in the R10 set (the projection `view.ail`, ev
 `eligibleHistoryUniforms`, `HistoryDrawPlan`, `FixedHistories`, `ChanceHistory`, `SurveyHistory`);
 tests are exempt, and controls on `catalogue.ail` (`systemFrom(`) and `view.ail`
 (`queryStopTargets(`) must trip R11.
+
+**R16 (D-68, LL-20).** Why a world is loud or quiet is truth. Only the truth modules (`truth`,
+`mind_truth`, `temper_exposure`, `harm`, `society`, `world_web`) and tests may import `mind_truth` or
+name an alien mind, the universe's darkness, or the radio truth taken from them (`signalsAt`,
+`RadioTruth`, `witnessName`). `sim/evidence.ail` asks through a function it is given and never imports
+`mind_truth`. The View carries no field for a mind, an outcome, a hush, a leak factor or darkness.
 
 **Star catalogues (`reach-100pc-4` and `embedded`, D-224).** Only two catalogue ids exist:
 `reach-100pc-4` (`make play`'s default) and `embedded` (the 32-star test sky with its own far
@@ -248,13 +254,17 @@ radarCrossingChance), and how many candidates it looks at again. Events: `stare`
 then one `signal` per world whose narrowband status changed.
 
 Narrowband radio (evidence.observeAtRest, at every look at rest: the opening, an arrival, a survey,
-a wait, a stare): a hit is S/N 10 or more (the search's threshold, Price et al. 2020); a known
+a wait, a stare): the search's threshold is S/N 10 (Price et al. 2020). A signal expected near 10 is
+a hit by chance (one expected at exactly 10, half the time), and one expected below 5 never is. A known
 world (catalogued, or seen before) can give a false signal of interest at the rate Breakthrough
 Listen measured, 1 in 2,769 looks. The first hit at a world is a **candidate** (`signal`: "A
 narrowband signal at …"); every later look at rest looks for it again, at the S/N a steady
 transmitter at the first hit's flux would give over the new look. Seen again it is **confirmed**;
 not seen, the record is a miss at that S/N, and the belief falls back by how deep the re-look was
 (a re-look as deep as the first halves the odds; twice as deep and more puts it below the prior).
+A fresh radio miss at a known world is different: it carries the S/N an ordinary leaker would have
+reached. It does not say whether the world is empty or has gone quiet. Faint leakage that the dish
+does detect is recorded as measured. The View never carries why a world is loud or quiet.
 The ship keeps every narrowband record it made (`GameState.radioLedger`, kernel-only), so a
 world's belief weighs all its looks. The View carries only beliefs, as before.
 
@@ -265,8 +275,11 @@ At every look at rest the dish also hears any beacon aimed at the star the ship 
 stars, about a second on each: the living-world stars nearest its builder, as many as the
 registry's beacon holds (160,000, each revisited every 1.852 days). Sol is a living star; any
 other star is one if a world at it is alive. Nobody aims at the ship, so the ship must be inside
-the beam: at the star, or on its focal line opposite the builder. One world in ten that is
-technological when the light leaves builds one (Design). A beacon heard is a `QBeacon` record
+the beam: at the star, or on its focal line opposite the builder. Who builds one follows from each
+world's own temperament (LL-20): the trusting, curious and patient do, some years into their radio
+age, about one technological world in ten in a universe of ordinary darkness (Design). Others leak
+all their lives, or hush and leave only faint leakage. All of it is judged in the light that reaches
+the ship, so a world is heard as it was when that light left. A beacon heard is a `QBeacon` record
 (signal `beacon`), a candidate (`signal`: "A beacon pulse from …"), confirmed when heard again; a
 beacon candidate is looked for again only where its beam points, and not hearing it records
 nothing. The View carries only the beliefs, as for leakage.
@@ -796,7 +809,7 @@ pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
 NDJSON. Line 1 is the header with all seven keys in the order shown, then one line per input:
 
 ```
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.2.0","rules":"a529491958e80445","setup":"sol","universe":"select","stars":"embedded"}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.4.0","rules":"dca344edc1e8b667","setup":"sol","universe":"select","stars":"embedded"}
 {"kind":"input","key":"3s"}
 {"kind":"input","key":"y","note":"pushing feels wrong here"}
 ```
@@ -812,7 +825,7 @@ Notes never reach `step`; a run replays identically with or without them.
 Missing rules count as `none`. A different kernel or rules fingerprint yields the message from
 `record.refusalOf(kernel, rules)`:
 
-> recorded on loop-kernel-0.1.0 (rules none); this build is loop-kernel-0.2.0 (rules a529491958e80445): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played.
+> recorded on loop-kernel-0.3.0 (rules a043fdc7059280cf); this build is loop-kernel-0.4.0 (rules dca344edc1e8b667): the loop lab replays only runs from its own kernel (D-224). Its transcript (.md) still reads as played.
 
 `loop_play` checks the record first in replay, step and adopt, before reading keys or choosing a
 catalogue. A direct replay refused at that check prints `play-replay: <file>: <message>` to stderr
@@ -863,8 +876,9 @@ is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, 
 **Kernel version and rules pin (LL-21, D-224).** Every outcome change increments `n` in
 `loop-kernel-0.n.0` in the same commit, then requires a new `rulesFingerprint()` literal
 from `make loop-rules-print` and a refresh of the affected goldens and recording fixtures.
-`rulesPinned` checks the first 16 hex digits of SHA-256 over two embedded replay probes' final
-Views, events and refusals. `make loop-rules-bump`, part of `play-quick` and `ci-loop`, compares
+`rulesPinned` checks the first 16 hex digits of SHA-256 over three embedded replay probes' final
+Views, events and refusals: a Sol game and a canon game at seed 7, and seed 9's opening beacon heard
+again. Runs from before 0.4.0, where a beacon was a coin flip, are refused. `make loop-rules-bump`, part of `play-quick` and `ci-loop`, compares
 both committed literals at HEAD and its merge base with `origin/play/loop-lab`. Under CI it
 fetches missing history and fails if the base remains unavailable. A local run with no target ref
 may skip. Repeat the guard at committed HEAD. Neither the probe nor the guard proves unvisited

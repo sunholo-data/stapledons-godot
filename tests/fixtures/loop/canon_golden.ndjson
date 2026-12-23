@@ -1,4 +1,4 @@
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.3.0","rules":"a043fdc7059280cf","setup":"canon-standard","universe":"select","stars":"embedded"}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.4.0","rules":"dca344edc1e8b667","setup":"canon-standard","universe":"select","stars":"embedded"}
 {"kind":"input","key":"1c"}
 {"kind":"input","key":"1p"}
 {"kind":"input","key":"1s"}

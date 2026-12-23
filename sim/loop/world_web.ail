@@ -19,8 +19,9 @@ import stapledons/sim/loop/society (
   maxSocieties, maxWorldEdges, maxWebEdges, maxHopLimit, maxWorldDeliveries,
   settleCap, settleMacsBound, virtualCapPpm,
   factionSupportAt, factionViewAt, rulingFactionIdx, attachVirtualSources,
-  oneFactionWorld, halfLifeDaysOf, seedWorldBase
+  oneFactionWorld, halfLifeDaysOf
 )
+import stapledons/sim/loop/mind_truth (mindBaseWithDarkness)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, weighted, scale)
 import pkg/sunholo/celestial/kepler (Vec3)
 import std/list (length, map, foldl, filter, find, any, take, range, zip)
@@ -235,7 +236,8 @@ pure func replaceWebNode(ws: WebState, updated: WebNode) -> WebState =
 
 -- Register a world society in the web, enforcing the 48-society cap (D-208 M7).
 -- Past 48 societies, a newly added technological world is downgraded to a 1-faction fallback.
-export pure func addWebNode(ws: WebState, seed: int, pos: Vec3, soc: FactionSociety, day: int) -> WebState =
+-- deltaPpm: the universe's darkness (Truth.darknessDeltaPpm).
+export pure func addWebNode(ws: WebState, seed: int, deltaPpm: int, pos: Vec3, soc: FactionSociety, day: int) -> WebState =
   match findWebNode(ws, soc.worldId) {
     Some(_) => ws,
     None =>
@@ -243,8 +245,8 @@ export pure func addWebNode(ws: WebState, seed: int, pos: Vec3, soc: FactionSoci
       let overCap = curCount >= maxSocietiesPerRun() in
       let finalSoc =
         if overCap && not soc.isOneFactionFallback && not soc.isEarth then
-          let b = seedWorldBase(seed, soc.worldId) in
-          oneFactionWorld(seed, soc.worldId, factionSupportAt(soc, day), day, halfLifeDaysOf(b.horizon))
+          let b = mindBaseWithDarkness(seed, soc.worldId, deltaPpm) in
+          oneFactionWorld(seed, deltaPpm, soc.worldId, factionSupportAt(soc, day), day, halfLifeDaysOf(b.horizon))
         else
           soc
       in

@@ -18,10 +18,10 @@ import std/string (compare, startsWith)
 import std/list (map, sortBy)
 import std/math (round, floatToInt, floor)
 
-export pure func kernelVersion() -> string = "loop-kernel-0.3.0"
+export pure func kernelVersion() -> string = "loop-kernel-0.4.0"
 
 -- The rules probe fingerprint (LL-21, D-224).
-export pure func rulesFingerprint() -> string = "a043fdc7059280cf"
+export pure func rulesFingerprint() -> string = "dca344edc1e8b667"
 
 -- ------------------------------------------------------------------ setup
 

@@ -1,0 +1,349 @@
+{
+  "sprint_id": "R3-LOOP-TEMPER-KERNEL-WIRING",
+  "design_doc": "design_docs/planned/r3/loop-temper-kernel-wiring.md",
+  "sprint_plan": "design_docs/planned/r3/loop-temper-kernel-wiring-sprint.md",
+  "charter_row": "LL-20 AM3",
+  "iteration": 214,
+  "status": "implemented",
+  "branch": "mission/stapledon-iter214-ll20-am3",
+  "base": "06358b04",
+  "design_head": "1c4dfa0d",
+  "pr_target": "play/loop-lab",
+  "rulings": [
+    "D-68",
+    "D-185",
+    "D-186",
+    "D-187",
+    "D-218",
+    "D-219",
+    "D-220",
+    "D-221",
+    "D-222",
+    "D-224"
+  ],
+  "environment": "export PATH=$PWD/runtime/bin:$PATH && unset CI LONG AI_LIVE LOOP_TEST_FLAGS && export AILANG=$PWD/runtime/bin/ailang && test \"$(command -v ailang)\" = \"$AILANG\" && ailang --version | grep -Fx 'AILANG v1.0.0'",
+  "executor_rules": [
+    "Controller commits each milestone. No git writes, publishing, Godot, make loop-test, loop-parity, ci-loop, make test or LONG=1.",
+    "Separate detached nice -n 15 process groups. At most four concurrent gates. Use unique logs and rc files. Bound every wait. Start play-quick early (593 s observed). Drain all jobs before return.",
+    "Mutate one copy at a time. Require cmp exit 1 after the edit, the intended failure, cmp exit 0 after restore and a green rerun. Record sandbox blocks as UNINFORMATIVE UNDER SANDBOX."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "action": "depend",
+      "package": "sunholo/worlds@0.6.0, sunholo/observe@0.12.0",
+      "reason": "Reuse pinned history and detection functions. AM2 supplies the policy."
+    },
+    {
+      "milestone": "M2",
+      "action": "none",
+      "package": "none",
+      "reason": "Local society callers reuse mind_truth."
+    },
+    {
+      "milestone": "M3",
+      "action": "none",
+      "package": "none",
+      "reason": "Repository tests and CI wiring only."
+    },
+    {
+      "milestone": "M4",
+      "action": "none",
+      "package": "none",
+      "reason": "Repository replay identity and fixtures only."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Wire emission-time radio and migrate all witnesses",
+      "loc": 180,
+      "depends_on": [],
+      "files": [
+        "sim/evidence.ail",
+        "sim/evidence_test.ail",
+        "sim/loop/truth.ail",
+        "sim/loop/step.ail",
+        "sim/loop/loop_test.ail",
+        "sim/loop/chart_test.ail",
+        "sim/tools/loop_chart_probe.ail",
+        "sim/tools/loop_minds.ail"
+      ],
+      "test_first": "TW-13 first. The old rule gives no opening beacon at seed 9. Save both old TW-1 strings before replacing the API. Move TW-7 into the witness migration.",
+      "acceptance_criteria": [
+        "AC-2",
+        "AC-3",
+        "AC-4"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make loop-chart-test",
+        "make evidence-test",
+        "make loop-rules-bump loop-rules-print",
+        "ailang check sim/tools/loop_chart_probe.ail",
+        "ailang check sim/tools/loop_minds.ail",
+        "rc=0; git grep -n -e 'hasBeacon(' -e 'beaconUniform(' -e 'beaconPrevalence(' -- sim || rc=$?; test \"$rc\" = 1"
+      ],
+      "mutation_drills": [
+        "Disable the merged beacon pass. TW-13 and beaconAimedAtSol must fail."
+      ],
+      "passes": true,
+      "evidence": {
+        "red_first": "TW-13 BAD on the base kernel. Both TW-1 strings captured on the base through the evidence_test fixture.",
+        "gates": [
+          "play-quick (123 checks): rc 0 in 548.5 s",
+          "loop-chart-test (58 tests): rc 0 in 198.1 s",
+          "evidence-test: rc 0 in 3.1 s",
+          "both tool checks, old-rule grep, rules-bump, rules-print (a043fdc7059280cf): rc 0 in 39.9 s"
+        ],
+        "drills": [
+          "merged beacon pass disabled -> TW-13, beaconAimedAtSol"
+        ],
+        "notes": [
+          "First play-quick: rc 2, eight checks BAD. Seed 126 now opens with a real beacon (far:far:1:0:hz, 462 ly) as chart row 1. The tests pick Tau Ceti through firstRow/firstStop. The full gate was rerun green.",
+          "loop-chart-test ran before that loop_test-only fix; it does not read loop_test.ail."
+        ]
+      }
+    },
+    {
+      "id": "M2",
+      "title": "Fold the society draw into mind_truth and thread darkness",
+      "loc": 50,
+      "depends_on": [
+        "M1"
+      ],
+      "files": [
+        "sim/loop/society.ail",
+        "sim/loop/world_web.ail",
+        "sim/loop/society_test.ail",
+        "sim/loop/world_web_test.ail",
+        "sim/loop/mind_test.ail",
+        "sim/loop/mind_truth.ail"
+      ],
+      "test_first": "TW-15 first in society_test and societyVm. The raw base disagrees with effective stranger trust for seed 7 tw-7 at -272320.",
+      "acceptance_criteria": [
+        "AC-9",
+        "AC-13"
+      ],
+      "acceptance_commands": [
+        "make loop-society-test",
+        "make loop-mind-test",
+        "rc=0; git grep -n 'seedWorldBase' -- sim || rc=$?; test \"$rc\" = 1"
+      ],
+      "mutation_drills": [
+        "Force zero in oneFactionWorld. TW-15 dark fails and neutral holds."
+      ],
+      "passes": true,
+      "evidence": {
+        "red_first": "On the M1 tree with the old API, tw-7 matches at darkness 0 and not at -272320 (trust 107254 against 50000).",
+        "gates": [
+          "loop-society-test: rc 0 in 3.6 s",
+          "loop-mind-test and seedWorldBase grep: rc 0 in 9.1 s"
+        ],
+        "drills": [
+          "zero darkness in oneFactionWorld -> TW-15 (neutral half holds)"
+        ]
+      }
+    },
+    {
+      "id": "M3",
+      "title": "Test the radio boundary, extend R16 and repair strict VM coverage",
+      "loc": 170,
+      "depends_on": [
+        "M2"
+      ],
+      "files": [
+        "sim/evidence_test.ail",
+        "sim/loop/loop_test.ail",
+        "tools/loop_firewall.sh",
+        "mk/loop-mind.mk"
+      ],
+      "test_first": "TW-5 first. Base detects the full-power twin. M2 should pass. Demonstrate missing R16 name coverage and missing loop-temper-test before repair.",
+      "acceptance_criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-5",
+        "AC-9",
+        "AC-10"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make evidence-test",
+        "make loop-firewall",
+        "make loop-temper-test",
+        "make loop-mind-test",
+        "grep -Fx 'ci-loop: loop-temper-test loop-mind-test' mk/loop-mind.mk",
+        "make evidence-d68",
+        "make evidence-parity",
+        "make lab-agree"
+      ],
+      "mutation_drills": [
+        "Force leak 1 → TW-2 and TW-4",
+        "Scale miss S/N → TW-2 and TW-5",
+        "Scale miss gate → TW-2 and TW-5",
+        "Use reception time → TW-8",
+        "Ignore build age → TW-8",
+        "Leave flux unscaled → TW-3",
+        "Zero residual → TW-3 and TW-5b",
+        "Skip false alarms after hush → TW-5 look 7776",
+        "Pass constant lens policy → TW-14 through lensScan",
+        "Zero the drawn offset → TW-10",
+        "Expose darkness in the View → TW-6 and R16",
+        "Exercise signalsAt in view, witnessName and RadioTruth in actions, mind_truth import in evidence.",
+        "Break one test in each of the four files separately and remove each CI prerequisite separately."
+      ],
+      "passes": true,
+      "evidence": {
+        "red_first": "Base detects the hushed twin at full power and misses the silent one. W failed on the signalsAt control. make had no loop-temper-test.",
+        "gates": [
+          "play-quick (131 checks): rc 0 in 576.2 s",
+          "evidence-test (33 tests): rc 0 in 20.3 s",
+          "loop-firewall (109 controls): rc 0 in 12.9 s",
+          "loop-temper-test (31 tests): rc 0 in 8.5 s",
+          "loop-mind-test: rc 0 in 9.2 s",
+          "CI prerequisite line: rc 0 in 0.0 s",
+          "evidence-d68: rc 0 in 4.2 s",
+          "evidence-parity: rc 0 in 10.1 s",
+          "lab-agree: rc 0 in 14.3 s"
+        ],
+        "drills": [
+          "leak forced to 1 -> TW-2 TW-3 TW-4 TW-9 TW-5 TW-5b TW-14",
+          "miss S/N scaled -> TW-2 TW-5 TW-5b",
+          "miss gate scaled -> TW-2 TW-5 TW-5b",
+          "reception time -> TW-8",
+          "build age ignored -> TW-8 TW-12",
+          "TV flux unscaled -> TW-3 TW-5b TW-14",
+          "radar flux unscaled -> TW-5b",
+          "residual zeroed -> TW-3 TW-5 TW-5b TW-14",
+          "false alarm skipped after a hush -> TW-5",
+          "constant lens policy -> TW-14",
+          "darkness field 0 -> TW-10",
+          "darkness in View seed -> TW-6, firewall R16",
+          "signalsAt, witnessName, evidence-import checks disabled one at a time -> firewall controls 95, 96, 97",
+          "RadioTruth planted in actions.ail; mind_truth import planted in evidence.ail -> firewall R16",
+          "one named test forced false in each of the four files -> loop-temper-test",
+          "either CI prerequisite removed -> G"
+        ],
+        "notes": [
+          "The base firewall has 106 controls, not 105, so the new count is 109."
+        ],
+        "after_review": {
+          "why": "The judge passed AM3 (82) with five surviving mutations. Tests and firewall only; no kernel file changed.",
+          "checks": [
+            "TW-16 darknessFelt (loop_test)",
+            "TW-17 seededInTheDark (society_test)",
+            "TW-18 fallbackInTheDark (world_web_test)",
+            "TW-19 hushStillOnItsWay (evidence_test)",
+            "TW-6 now also takes one step (key a) and compares Views and events",
+            "R16 sweep is a function, run on a planted tree: 111 controls"
+          ],
+          "gates": [
+            "play-quick (132 checks): rc 0 in 505.4 s",
+            "evidence-test: rc 0 in 7.5 s",
+            "loop-society-test: rc 0 in 1.5 s",
+            "loop-mind-test: rc 0 in 10.1 s",
+            "loop-firewall (111 controls): rc 0 in 12.1 s",
+            "loop-rules-bump: rc 0 in 0.3 s",
+            "uid-guard: rc 0 in 0.2 s",
+            "script-gate-lint: rc 0 in 3.7 s"
+          ],
+          "drills": [
+            "signalsAt at darkness 0 -> TW-16",
+            "leak aged at reception (time for tEm) -> TW-19 (TW-4 stays ok)",
+            "seedFactionSociety HTech, HPreTech, HTranscended at darkness 0, one at a time -> TW-17",
+            "touchSociety past the cap, and under it, at darkness 0 -> TW-17",
+            "addWebNode fallback at darkness 0 -> TW-18",
+            "darkness in a step's event text; darkness in a step's ship clock -> TW-6",
+            "r16 call in the module loop removed -> firewall control 98",
+            "r16_import of evidence.ail removed -> firewall control 99",
+            "r16_sweep . removed -> firewall fails"
+          ],
+          "notes": [
+            "Darkness changes only strangerTrust, so darkness 0 in the half-life mind alone (HTranscended and both fallbacks) changes nothing.",
+            "TW-6: in seed 7 the step is identical at +272,320 and -272,320. In seed 9 it differs, because the beacon at far:far:1:9:hz is heard again only in the brighter universe; the check asserts that too."
+          ]
+        }
+      }
+    },
+    {
+      "id": "M4",
+      "title": "Add the third replay, bump to 0.4.0 and refresh four headers",
+      "loc": 70,
+      "depends_on": [
+        "M3"
+      ],
+      "files": [
+        "sim/loop/loop_test.ail",
+        "sim/loop/types.ail",
+        "sim/loop/CONTRACT.md",
+        "tests/fixtures/loop/canon_golden.md",
+        "tests/fixtures/loop/canon_golden.ndjson",
+        "tests/fixtures/loop/tui_golden.md",
+        "tests/fixtures/loop/tui_golden.ndjson"
+      ],
+      "test_first": "Assert the three-part digest and 0.3.0 refusal. Base has only two probes and accepts that header. Bump version before measuring the new pin.",
+      "acceptance_criteria": [
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-8"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make loop-tui-test",
+        "make loop-canon-golden",
+        "make loop-replay-test",
+        "make loop-rules-bump loop-rules-print",
+        "git diff --numstat 06358b04 -- tests/fixtures/loop && git diff -U0 06358b04 -- tests/fixtures/loop",
+        "make loop-firewall"
+      ],
+      "mutation_drills": [
+        "Omit the third probe at fixed new version and pin. Require rulesPinned BAD."
+      ],
+      "passes": true,
+      "evidence": {
+        "red_first": "At M3 the digest had two probes and the 0.3.0 header was accepted.",
+        "gates": [
+          "play-quick (131 checks): rc 0 in 537.1 s",
+          "loop-tui-test: rc 0 in 395.7 s",
+          "loop-canon-golden: rc 0 in 124.2 s",
+          "loop-replay-test: rc 0 in 74.2 s",
+          "rules-bump, rules-print (dca344edc1e8b667): rc 0 in 15.8 s",
+          "loop-firewall: rc 0 in 7.5 s",
+          "loop-chart-test: rc 0 in 192.2 s",
+          "evidence-test, evidence-d68: rc 0 in 16.2 s",
+          "loop-temper-test, loop-mind-test, loop-society-test: rc 0 in 17.1 s",
+          "rulesProbes named test alone: rc 0 in 49.1 s",
+          "golden numstat against 06358b04: 1 1 for each of four files, header tokens only",
+          "third probe costs 0.9 s of loop-rules-print (budget 3 s)"
+        ],
+        "drills": [
+          "third probe dropped -> rulesPinned"
+        ],
+        "notes": [
+          "rules-bump reads committed HEAD, so it must be repeated after the M4 commit."
+        ]
+      }
+    }
+  ],
+  "controller_only": {
+    "after_M4_commit": [
+      "make loop-rules-bump loop-rules-print",
+      "git diff --numstat 06358b04 -- tests/fixtures/loop && git diff -U0 06358b04 -- tests/fixtures/loop"
+    ],
+    "AC-11": [
+      "make loop-minds loop-far-beacons"
+    ],
+    "AC-12": [
+      "make loop-parity",
+      "make loop-chart-parity",
+      "make loop-society-parity"
+    ],
+    "optional_ci_targets": [
+      "loop-interject-test",
+      "loop-world-card-test",
+      "loop-chat-test"
+    ],
+    "landing": "Keep intermediate commits private to the sprint. Squash at landing for the D-224 same-commit rule."
+  }
+}

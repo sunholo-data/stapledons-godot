@@ -71,8 +71,12 @@
 #      symbols (seedAlienBase, drawGalaxyDarknessPpm, worldMindTruthOf, worldMindTruthForUniverse,
 #      WorldMindTruth, mindBaseWithDarkness, darknessDomain, darkForestDarknessPpm,
 #      worldLeakFactorAtAge, worldBeaconActiveAtAge, darknessDeltaPpm, galaxyDarkness, appetitePpm,
-#      alienBase), and types.ail declares no View field for appetite, hushAge, darknessDelta,
-#      galaxyDarkness, alienBase, WorldMindTruth or signalPolicy. Public mind.ail may import only std.
+#      alienBase) or the radio truth taken from them (signalsAt, RadioTruth, witnessName; AM3). Every
+#      other sim/loop module is held to the same rule, except the truth modules (truth, mind_truth,
+#      temper_exposure, harm, society, world_web) and tests; sim/evidence.ail, which only asks the
+#      truth through a function it is given, never imports mind_truth. types.ail declares no
+#      View field for appetite, hushAge, darknessDelta, galaxyDarkness, alienBase, WorldMindTruth or
+#      signalPolicy. Public mind.ail may import only std.
 #   R17 (R3-LOOP-ALIEN-TEMPERAMENT AM6-AM9, D-68, §7.2) temper_exposure is truth and reading.ail is
 #      View-side: no client imports temper_exposure by any path or names temper_exposure truth helpers,
 #      and reading.ail is held to client() and imports only std/* and stapledons/sim/loop/mind.
@@ -180,11 +184,12 @@ r14_types() {
   return 0
 }
 re_mindt_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?mind_truth[[:space:](]'
-re_mindt_name='(^|[^[:alnum:]_])(seedAlienBase|drawGalaxyDarknessPpm|worldMindTruthOf|worldMindTruthForUniverse|WorldMindTruth|mindBaseWithDarkness|darknessDomain|darkForestDarknessPpm|worldLeakFactorAtAge|worldBeaconActiveAtAge|darknessDeltaPpm|galaxyDarkness|appetitePpm|alienBase)([^[:alnum:]_]|$)'
+re_mindt_name='(^|[^[:alnum:]_])(seedAlienBase|drawGalaxyDarknessPpm|worldMindTruthOf|worldMindTruthForUniverse|WorldMindTruth|mindBaseWithDarkness|darknessDomain|darkForestDarknessPpm|worldLeakFactorAtAge|worldBeaconActiveAtAge|darknessDeltaPpm|galaxyDarkness|appetitePpm|alienBase|signalsAt|RadioTruth|witnessName)([^[:alnum:]_]|$)'
 re_mindt_type='(^|[^[:alnum:]_])(appetite|appetitePpm|hushAge|hushAgeMilli|darknessDelta|darknessDeltaPpm|galaxyDarkness|alienBase|WorldMindTruth|signalPolicy)([[:space:]:]|$)'
+r16_import() { hits=$(code "$1" | grep -E "$re_mindt_import") && { echo "$1: imports the mind_truth module (R16): $hits"; return 1; }; return 0; }
 r16() {
-  hits=$(code "$1" | grep -E "$re_mindt_import") && { echo "$1: imports the mind_truth module (R16): $hits"; return 1; }
-  hits=$(code "$1" | grep -E "$re_mindt_name") && { echo "$1: names hidden alien-draw or galaxy-darkness truth symbols (R16): $hits"; return 1; }
+  r16_import "$1" || return 1
+  hits=$(code "$1" | grep -E "$re_mindt_name") && { echo "$1: names hidden alien-draw, radio-truth or galaxy-darkness symbols (R16): $hits"; return 1; }
   return 0
 }
 r16_types() {
@@ -295,6 +300,17 @@ for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|*_test.ail) continue ;; esac
   r10 "$f" || fail=1
 done
+# R16 beyond the clients: only the truth modules may know why a world is loud or quiet.
+r16_sweep() {
+  rc=0; swept="${swept:-}$1 "
+  for f in "$1"/sim/loop/*.ail; do
+    case "${f##*/}" in truth.ail|mind_truth.ail|temper_exposure.ail|harm.ail|society.ail|world_web.ail|*_test.ail) continue ;; esac
+    r16 "$f" || rc=1
+  done
+  r16_import "$1/sim/evidence.ail" || rc=1
+  return $rc
+}
+r16_sweep . || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|sim/loop/society.ail) continue ;; esac
   hits=$(code "$f" | grep -E "$re_history") && { echo "$f: reads world histories outside truth.ail and society.ail: $hits"; fail=1; }
@@ -310,8 +326,8 @@ control() {
 }
 c() { printf '%s\n' "$2" > "$scratch/firewall-$1.ail"; echo "$scratch/firewall-$1.ail"; }
 control "absolute truth import" r1 "$(c abs 'import stapledons/sim/loop/truth (Truth)')"
-control "relative ./truth import" r1 "$(c rel 'import ./truth (scan)')"
-control "bare truth import" r1 "$(c bare 'import truth (scan)')"
+control "relative ./truth import" r1 "$(c rel 'import ./truth (scanAtRest)')"
+control "bare truth import" r1 "$(c bare 'import truth (scanAtRest)')"
 control "parent-relative truth import" r1 "$(c parent 'import ../loop/truth as T')"
 control "session.st.truth read" r2 "$(c field '  let t = s.st.truth')"
 control "truth field read, trailing comment" r2 "$(c trailing '  let t = st.truth -- just looking')"
@@ -472,6 +488,23 @@ control "absolute act_evidence import (R13)" r13 "$(c actev-abs 'import stapledo
 control "landing_screens.ail importing the kernel's landing (R13)" r13 "$scratch/firewall-landingscreens-kernel.ail"
 { cat sim/loop/landing_screens.ail; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-landingscreens-state.ail"
 control "landing_screens.ail importing state (R5)" r5 "$scratch/firewall-landingscreens-state.ail"
+{ cat sim/loop/view.ail; printf '%s\n' '  let r = signalsAt(w)(t, 0.0)'; } > "$scratch/firewall-view-signals.ail"
+control "view.ail calling signalsAt (R16)" r16 "$scratch/firewall-view-signals.ail"
+{ cat sim/loop/actions.ail; printf '%s\n' '  let w = witnessName(u, "tw", "hush")'; } > "$scratch/firewall-actions-witness.ail"
+control "actions.ail calling witnessName (R16)" r16 "$scratch/firewall-actions-witness.ail"
+{ cat sim/evidence.ail; printf '%s\n' 'import stapledons/sim/loop/mind_truth (worldMindTruthOf)'; } > "$scratch/firewall-evidence-mindt.ail"
+control "evidence.ail importing mind_truth (R16)" r16_import "$scratch/firewall-evidence-mindt.ail"
+# The sweep itself, on a small tree: a leak in a module that is no client, and one in evidence.ail.
+tree="$scratch/firewall-tree"
+mkdir -p "$tree/sim/loop"
+cp sim/loop/step.ail "$tree/sim/loop/step.ail"; cp sim/evidence.ail "$tree/sim/evidence.ail"
+r16_sweep "$tree" || { echo "loop-firewall: FAIL the clean R16 tree is refused"; exit 1; }
+printf '%s\n' '  let r = signalsAt(w)(t, 0.0)' >> "$tree/sim/loop/step.ail"
+control "the sweep over a step.ail calling signalsAt (R16)" r16_sweep "$tree"
+cp sim/loop/step.ail "$tree/sim/loop/step.ail"
+cp "$scratch/firewall-evidence-mindt.ail" "$tree/sim/evidence.ail"
+control "the sweep over an evidence.ail importing mind_truth (R16)" r16_sweep "$tree"
+case "$swept" in ". "*) ;; *) echo "loop-firewall: FAIL the R16 sweep did not run on this tree"; exit 1 ;; esac
 control "absolute temper_exposure import (R17)" r17 "$(c texp-abs 'import stapledons/sim/loop/temper_exposure (WorldListener)')"
 control "relative ./temper_exposure import (R17)" r17 "$(c texp-rel 'import ./temper_exposure (geometricExposure)')"
 { cat "$reading"; printf '%s\n' 'import ./mind_truth (seedAlienBase)'; } > "$scratch/firewall-reading-mindt.ail"
@@ -494,4 +527,4 @@ printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); mind_truth is truth and no client or mind.ail imports mind_truth or names hidden alien-draw/darkness symbols (R16); temper_exposure is truth and reading.ail is View-side (R17); harm.ail is truth and types.ail declares no harm truth fields (R18); salvation_paths.ail is public/client-safe (R19); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail and society.ail read histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; the hunt's records hold no truth and only truth.ail and step.ail name the lone holes (R8); the crew's counsel reads only the View (R9); cells are truth and no client imports cells or names truth-only cell/pool helpers or the far beacon layer (R10); no client names worlds_model/lab_source history or draw-plan builders (R11); society is truth and no client imports society or names sigma/support/faction/bloc (R12); ActEvidence/struckEvents/giftGates are kernel-only (R13); viewbank_geo is truth and no client imports viewbank_geo or names hidden geo surface helpers (R14); world_card and world_card_svg are View-only (R15); mind_truth is truth and no module outside the truth imports mind_truth or names hidden alien-draw, radio-truth or darkness symbols (R16); temper_exposure is truth and reading.ail is View-side (R17); harm.ail is truth and types.ail declares no harm truth fields (R18); salvation_paths.ail is public/client-safe (R19); $n controls caught)"

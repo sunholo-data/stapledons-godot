@@ -11,7 +11,7 @@ module stapledons/sim/loop/chart_test
 import stapledons/sim/loop/types (Event, defaultSetup, canonSetup, difficulties, namedStar)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredOf, planetsId, catalogueKnown, catalogueRefusal, withPlanets, navRows, rowOfStar, rowOfStarIn, rowIn, starOf, uninhabitableWorlds, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin, luminosityIn, teffIn, radiusMassIn)
 import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, universeFor, farReachLy, RadioGate, GateStar, radioGateOf, radioGateIn, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, lookTargets, beaconSiteAt, sweepCensus, lensSweepWith, arrivalReport, biosphereAt, stopLookS,
-  longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage)
+  longList, farBeaconNeeded, farNeedLy, growCellPool, beaconListRadiusLy, farBeaconLayer, technologicalLineage, signalsAt, witnessName)
 import stapledons/sim/data/presets (allPresets)
 import stapledons/sim/data/stars (destinationStars)
 import stapledons/sim/data/worlds_rules (rvSurveyBrightV, rvSurveyRadiusPc)
@@ -584,14 +584,14 @@ pure func checkRg5() -> bool = {
           let (tok, hsum, qsum) = tacc;
           -- Check at stopLookS (design default)
           let rsStop = scanAtRest(trM2, seed, posP, t, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
-          let r0Stop = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts0, posP, t);
-          let rRStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], refRadioOnly, posP, t);
+          let r0Stop = observeAtRest(signalsAt(trM2), suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts0, posP, t);
+          let rRStop = observeAtRest(signalsAt(trM2), suite, 0.0, suite.stopLookS, false, 1, [], [], refRadioOnly, posP, t);
           let refStop = filter(\o. o.instrument == suite.receiver.id, r0Stop.records ++ rRStop.records);
           let eqStop = eqObsList(sortObs(rsStop.radio), sortObs(refStop));
           -- Check at stareS (same radR = 646.36 ly; exercises real distant radar QLeakage detections)
           let rsM2 = scanAtRest(trM2, seed, posP, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
-          let r0Ref = observeAtRest(suite, suite.stopLookS, stareS, true, 1, [], [], ts0, posP, t);
-          let rRRef = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refRadioOnly, posP, t);
+          let r0Ref = observeAtRest(signalsAt(trM2), suite, suite.stopLookS, stareS, true, 1, [], [], ts0, posP, t);
+          let rRRef = observeAtRest(signalsAt(trM2), suite, 0.0, stareS, false, 1, [], [], refRadioOnly, posP, t);
           let refRadio = filter(\o. o.instrument == suite.receiver.id, r0Ref.records ++ rRRef.records);
           let m2Dish = filter(\o. not member(lookIds, o.world), rsM2.radio);
           let eqFull = eqObsList(sortObs(rsM2.radio), sortObs(refRadio));
@@ -640,9 +640,9 @@ pure func checkRg5b() -> bool = {
               let (tok, dsum) = tacc;
               let site = beaconSiteAt(trM2, sPos, t, ts0);
               let rsM2 = scanAtRest(trM2, seed, sPos, t, suite.stopLookS, stareS, true, 1, [], [], [], [], prior, true);
-              let r0Ref = observeAtRest(suite, suite.stopLookS, stareS, true, 1, [], [], ts0, sPos, t);
-              let rRRef = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refRadioOnly, sPos, t);
-              let bRef = beaconsAtRest(suite, stareS, 1, [], site, sPos, tsAllRef, t);
+              let r0Ref = observeAtRest(signalsAt(trM2), suite, suite.stopLookS, stareS, true, 1, [], [], ts0, sPos, t);
+              let rRRef = observeAtRest(signalsAt(trM2), suite, 0.0, stareS, false, 1, [], [], refRadioOnly, sPos, t);
+              let bRef = beaconsAtRest(signalsAt(trM2), suite, stareS, 1, [], site, sPos, tsAllRef, t);
               let m2Beacons = filter(\o. o.quantity == QBeacon, rsM2.radio);
               let eqBeacons = eqObsList(sortObs(m2Beacons), sortObs(bRef.records));
               let refBeliefs = worldCandidates(prior, targetHostClasses(tsAllRef), r0Ref.records ++ rRRef.records ++ bRef.records);
@@ -705,8 +705,8 @@ pure func checkRg6() -> bool = {
             let fullAll2 = queryStopTargets(makeAgedCoreSource(navRows(cat2), cat2.planetList, None, ages), seed, tr0.wParams, Some(tr0.preset.dial), pos2, radR, radR, 0.0, []);
             let fullBand2 = filter(\w. { let d = norm(sub(w.pos, pos2)); d > imgR && d <= radR }, fullAll2);
             let refRadioOnly2 = filter(\w. not member(lookIds2, w.world), dedupTargets(fullBand2 ++ knownFar));
-            let r0Ref2 = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, ts0_2, pos2, 100.0);
-            let rRRef2 = observeAtRest(suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds1, refRadioOnly2, pos2, 100.0);
+            let r0Ref2 = observeAtRest(signalsAt(rs1.scan.truth), suite, suite.stopLookS, suite.stopLookS, true, lookNo, [], knownIds1, ts0_2, pos2, 100.0);
+            let rRRef2 = observeAtRest(signalsAt(rs1.scan.truth), suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds1, refRadioOnly2, pos2, 100.0);
             let refRecs = filter(\o. member(knownFarSet, o.world) && o.quantity == QLeakage, r0Ref2.records ++ rRRef2.records);
             let m2Recs = filter(\o. member(knownFarSet, o.world) && o.quantity == QLeakage, rs2.radio);
             let noDups = allUniqueIds(map(obsKey, rs2.radio));
@@ -1060,11 +1060,11 @@ pure func checkCc6() -> bool =
           let (curOk, curHits, curTr) = tacc;
           let (nextTr, ro) = radioOnlyTargetsWith(curTr, seed, p1, t, imgR, radR, ts0);
           let roCells = filter(\w. startsWith(w.host, "syn1:"), ro);
-          let dishStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], roCells, p1, t);
-          let refStop = observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], refCells, p1, t);
+          let dishStop = observeAtRest(signalsAt(nextTr), suite, 0.0, suite.stopLookS, false, 1, [], [], roCells, p1, t);
+          let refStop = observeAtRest(signalsAt(nextTr), suite, 0.0, suite.stopLookS, false, 1, [], [], refCells, p1, t);
           let eqStop = eqObsList(sortObs(dishStop.records), sortObs(refStop.records));
-          let dishStare = observeAtRest(suite, 0.0, stareS, false, 1, [], [], roCells, p1, t);
-          let refStare = observeAtRest(suite, 0.0, stareS, false, 1, [], [], refCells, p1, t);
+          let dishStare = observeAtRest(signalsAt(nextTr), suite, 0.0, stareS, false, 1, [], [], roCells, p1, t);
+          let refStare = observeAtRest(signalsAt(nextTr), suite, 0.0, stareS, false, 1, [], [], refCells, p1, t);
           let eqStare = eqObsList(sortObs(dishStare.records), sortObs(refStare.records));
           let hits = length(filter(\o. o.quantity == QLeakage && o.detected && startsWith(o.host, "syn1:") && not member(lookIds, o.world), dishStare.records));
           (curOk && eqStop && eqStare, curHits + hits, nextTr)
@@ -1096,12 +1096,12 @@ pure func nearestLivingCell(tr: Truth, p2Near: Vec3, t: float, ts: [Target]) -> 
       Some(best) => if norm(sub(tg.pos, p2Near)) < norm(sub(best.pos, p2Near)) then Some(tg) else acc
     }, None, ts)
 
-pure func findFiringLook(suite: Suite, worlds: [Target], knownIds: [string], pos: Vec3, t: float, lookNo: int, maxLook: int) -> int =
+pure func findFiringLook(tr: Truth, suite: Suite, worlds: [Target], knownIds: [string], pos: Vec3, t: float, lookNo: int, maxLook: int) -> int =
   if lookNo > maxLook then 2
   else {
-    let r = observeAtRest(suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds, worlds, pos, t);
+    let r = observeAtRest(signalsAt(tr), suite, 0.0, suite.stopLookS, false, lookNo, [], knownIds, worlds, pos, t);
     if length(r.records) > 0 then lookNo
-    else findFiringLook(suite, worlds, knownIds, pos, t, lookNo + 1, maxLook)
+    else findFiringLook(tr, suite, worlds, knownIds, pos, t, lookNo + 1, maxLook)
   }
 
 pure func checkCc7() -> bool =
@@ -1120,7 +1120,7 @@ pure func checkCc7() -> bool =
         let (allOk, kRecs, oopHits, bHits) = sacc;
         let tr0 = cdenseCellsTruth(seed, cat3);
         let (tr1, ts1) = lookTargets(tr0, seed, p1, imgR, radR);
-        let obs1 = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts1, p1, 0.0);
+        let obs1 = observeAtRest(signalsAt(tr1), suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts1, p1, 0.0);
         let wbs1 = worldCandidates(prior, targetHostClasses(ts1), obs1.records);
         let seen1 = fromList(map(\wb. (wb.world, true), wbs1));
         let known1 = filter(\tg. member(seen1, tg.world), ts1);
@@ -1145,18 +1145,18 @@ pure func checkCc7() -> bool =
             let knownBandInRo = length(knownBandCells) > 0
               && all(\w. member(ro2Set, w.world), knownBandCells);
             let outOfPoolKnown = filter(\w. not member(pool2Set, w.world), knownBandCells);
-            let lookNo = findFiringLook(suite, outOfPoolKnown, knownIds1, p2, t2, 2, 200);
+            let lookNo = findFiringLook(tr2b, suite, outOfPoolKnown, knownIds1, p2, t2, 2, 200);
             let fullBall2 = cellTargetsInBallAged(seed, tr0.wParams, re3RadiusLy(), p2, radR);
             let fullBand2 = filter(\w. { let d = norm(sub(w.pos, p2)); d > imgR && d <= radR }, fullBall2);
             let refRo2 = filter(\w. not member(lookIds2, w.world), dedupTargets(fullBand2 ++ knownBandCells));
-            let r0_2 = observeAtRest(suite, suite.stopLookS, stareS, true, lookNo, [], knownIds1, ts0_2, p2, t2);
-            let rR_2 = observeAtRest(suite, 0.0, stareS, false, lookNo, [], knownIds1, ro2, p2, t2);
-            let rR_ref = observeAtRest(suite, 0.0, stareS, false, lookNo, [], knownIds1, refRo2, p2, t2);
+            let r0_2 = observeAtRest(signalsAt(tr2b), suite, suite.stopLookS, stareS, true, lookNo, [], knownIds1, ts0_2, p2, t2);
+            let rR_2 = observeAtRest(signalsAt(tr2b), suite, 0.0, stareS, false, lookNo, [], knownIds1, ro2, p2, t2);
+            let rR_ref = observeAtRest(signalsAt(tr2b), suite, 0.0, stareS, false, lookNo, [], knownIds1, refRo2, p2, t2);
             let site2 = beaconSiteAt(trAfter1, p2, t2, ts0_2);
             let tsAll2 = ts0_2 ++ ro2;
             let tsAllRef2 = ts0_2 ++ refRo2;
-            let b2 = beaconsAtRest(suite, stareS, lookNo, [], site2, p2, tsAll2, t2);
-            let bRef2 = beaconsAtRest(suite, stareS, lookNo, [], site2, p2, tsAllRef2, t2);
+            let b2 = beaconsAtRest(signalsAt(tr2b), suite, stareS, lookNo, [], site2, p2, tsAll2, t2);
+            let bRef2 = beaconsAtRest(signalsAt(tr2b), suite, stareS, lookNo, [], site2, p2, tsAllRef2, t2);
             let eqBeacons = eqObsList(sortObs(b2.records), sortObs(bRef2.records));
             let knownRecsGot = filter(\o. member(knownBandSet, o.world), rR_2.records);
             let knownRecsRef = filter(\o. member(knownBandSet, o.world), rR_ref.records);
@@ -2030,12 +2030,12 @@ export pure func checkEx6() -> bool =
     }
   }
 
-pure func findFalseCandLookEx(suite: Suite, ts: [Target], sol: Vec3, look: int, limit: int) -> Option[int] =
+pure func findFalseCandLookEx(tr: Truth, suite: Suite, ts: [Target], sol: Vec3, look: int, limit: int) -> Option[int] =
   if look > limit then None
   else {
-    let r = observeAtRest(suite, 0.0, suite.stopLookS, false, look, [], [], ts, sol, 0.0);
+    let r = observeAtRest(signalsAt(tr), suite, 0.0, suite.stopLookS, false, look, [], [], ts, sol, 0.0);
     if any(\o. o.instrument == suite.receiver.id && o.quantity == QLeakage && o.detected, r.records) then Some(look)
-    else findFalseCandLookEx(suite, ts, sol, look + 1, limit)
+    else findFalseCandLookEx(tr, suite, ts, sol, look + 1, limit)
   }
 
 export pure func checkEx7() -> bool =
@@ -2060,14 +2060,14 @@ export pure func checkEx7() -> bool =
         let uniqAll = allUniqueIds(map(\t. t.world, ts0 ++ ro));
         let fullPop = queryStopTargets(makeAgedCoreSource(hostRows, c4.planetList, None, ages), seed, tr4.wParams, Some(tr4.preset.dial), sol, radR, radR, 0.0, []);
         let gotStop = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
-          (observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
+          (observeAtRest(signalsAt(tr4), suite, 0.0, suite.stopLookS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
         let refStop = filter(\o. o.instrument == suite.receiver.id,
-          (observeAtRest(suite, 0.0, suite.stopLookS, false, 1, [], [], fullPop, sol, 0.0)).records);
+          (observeAtRest(signalsAt(tr4), suite, 0.0, suite.stopLookS, false, 1, [], [], fullPop, sol, 0.0)).records);
         let eqStop = eqObsList(sortObs(gotStop), sortObs(refStop));
         let gotStare = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
-          (observeAtRest(suite, 0.0, stareS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
+          (observeAtRest(signalsAt(tr4), suite, 0.0, stareS, false, 1, [], [], ts0 ++ ro, sol, 0.0)).records);
         let refStare = filter(\o. o.instrument == suite.receiver.id,
-          (observeAtRest(suite, 0.0, stareS, false, 1, [], [], fullPop, sol, 0.0)).records);
+          (observeAtRest(signalsAt(tr4), suite, 0.0, stareS, false, 1, [], [], fullPop, sol, 0.0)).records);
         let eqStare = eqObsList(sortObs(gotStare), sortObs(refStare));
         let sils = length(filter(\o. not o.detected, gotStare));
         (allOk && onceEach && uniqAll && eqStop && eqStare, sCnt + sils)
@@ -2077,13 +2077,13 @@ export pure func checkEx7() -> bool =
       let (tr1Look, ts0_1) = lookTargets(tr1, 1, sol, imgR, radR);
       let ro1 = radioOnlyTargets(tr1Look, 1, sol, 0.0, imgR, radR, ts0_1);
       let fullPop1 = queryStopTargets(makeAgedCoreSource(hostRows, c4.planetList, None, ages), 1, tr1.wParams, Some(tr1.preset.dial), sol, radR, radR, 0.0, []);
-      let falseCandOk = match findFalseCandLookEx(suite, fullPop1, sol, 1, 1000) {
+      let falseCandOk = match findFalseCandLookEx(tr1Look, suite, fullPop1, sol, 1, 1000) {
         None => false,
         Some(fcLook) => {
           let gotFc = filter(\o. o.instrument == suite.receiver.id && member(catSet, o.world),
-            (observeAtRest(suite, 0.0, suite.stopLookS, false, fcLook, [], [], ts0_1 ++ ro1, sol, 0.0)).records);
+            (observeAtRest(signalsAt(tr1Look), suite, 0.0, suite.stopLookS, false, fcLook, [], [], ts0_1 ++ ro1, sol, 0.0)).records);
           let refFc = filter(\o. o.instrument == suite.receiver.id,
-            (observeAtRest(suite, 0.0, suite.stopLookS, false, fcLook, [], [], fullPop1, sol, 0.0)).records);
+            (observeAtRest(signalsAt(tr1Look), suite, 0.0, suite.stopLookS, false, fcLook, [], [], fullPop1, sol, 0.0)).records);
           any(\o. o.detected && o.quantity == QLeakage, gotFc) && eqObsList(sortObs(gotFc), sortObs(refFc))
         }
       };
@@ -2503,15 +2503,16 @@ export pure func checkDr9() -> bool = {
     Err(_) => false,
     Ok(cat3) => {
       let tr0 = newTruthIn(7, defaultSetup(), cat3);
-      let wIn = technologicalLineage("w-in", { x: 100.0, y: 0.0, z: 0.0 }, 0.006);
-      let wFar = technologicalLineage("w-far", { x: 1300.0, y: 0.0, z: 0.0 }, 0.006);
-      let wTs = technologicalLineage("w-ts", { x: 800.0, y: 0.0, z: 0.0 }, 0.006);
-      let wOk = technologicalLineage("w-ok", { x: 900.0, y: 0.0, z: 0.0 }, 0.006);
+      let builder = \stem ly. technologicalLineage(witnessName(tr0, stem, "beacon"), { x: ly, y: 0.0, z: 0.0 });
+      let wIn = builder("w-in", 100.0);
+      let wFar = builder("w-far", 1300.0);
+      let wTs = builder("w-ts", 800.0);
+      let wOk = builder("w-ok", 900.0);
       -- The memo (1,000 ly) does not cover the list (1,200 ly): a reader that drew would add real worlds.
       let tr = withCellsMemoCc(tr0, Some({ at: sol, radiusLy: 1000.0, pool: [wIn, wFar, wTs, wOk] }), [wOk]);
       let site = siteCc(sol, true, 1200.0);
       let layer = farBeaconLayer(tr, 7, site, sol, 3.6, radR, [wTs]);
-      eqStringsTail(worldsCc(layer), ["w-ok"])
+      all(\t. startsWith(t.world, "w-"), [wIn, wFar, wTs, wOk]) && eqStringsTail(worldsCc(layer), [wOk.world])
     }
   };
   let catCase = match c4Res() {
@@ -2542,9 +2543,10 @@ export pure func checkDr9() -> bool = {
   memoCase && catCase && gateCase
 }
 
-pure func witnessMemoCc(tr: Truth) -> Truth =
+-- One world, 2,000 ly out along x, in the Sol memo.
+pure func witnessMemoCc(tr: Truth, world: string) -> Truth =
   { tr | measured: match tr.measured {
-    Some(m) => Some({ m | cells: Some({ at: origin(), radiusLy: 3000.0, pool: [technologicalLineage("w2000", { x: 2000.0, y: 0.0, z: 0.0 }, 0.006)] }) }),
+    Some(m) => Some({ m | cells: Some({ at: origin(), radiusLy: 3000.0, pool: [technologicalLineage(world, { x: 2000.0, y: 0.0, z: 0.0 })] }) }),
     None => None
   } }
 
@@ -2560,11 +2562,12 @@ export pure func checkDr2() -> bool =
       let prior = (literature()).predictive;
       let sol = origin();
       let tr0 = newTruthIn(34, { defaultSetup() | universe: "pure" }, cat3);
+      let w2000 = witnessName(tr0, "w2000", "beacon");
+      let w500 = witnessName(tr0, "w500", "beacon");
       let longOk = beaconListRadiusLy(tr0.priorVec) > 2000.0;
-      let rs = scanAtRest(witnessMemoCc(tr0), 34, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
-      let heardFar = any(\o. o.world == "w2000" && o.quantity == QBeacon && o.detected, rs.radio);
-      let w500 = technologicalLineage("w500", { x: 500.0, y: 0.0, z: 0.0 }, 0.006);
-      let trB = withCellsMemoCc(tr0, Some({ at: sol, radiusLy: 3000.0, pool: [w500, technologicalLineage("w2000", { x: 2000.0, y: 0.0, z: 0.0 }, 0.006)] }),
+      let rs = scanAtRest(witnessMemoCc(tr0, w2000), 34, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
+      let heardFar = any(\o. o.world == w2000 && o.quantity == QBeacon && o.detected, rs.radio);
+      let trB = withCellsMemoCc(tr0, Some({ at: sol, radiusLy: 3000.0, pool: [technologicalLineage(w500, { x: 500.0, y: 0.0, z: 0.0 }), technologicalLineage(w2000, { x: 2000.0, y: 0.0, z: 0.0 })] }),
         match tr0.measured { Some(m) => m.catalogued, None => [] });
       let radioR = radioRestReachLy(suite, suite.stopLookS);
       let rsB = scanAtRest(trB, 34, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
@@ -2572,11 +2575,11 @@ export pure func checkDr2() -> bool =
       let (trR, radioOnly) = radioOnlyTargetsWith(trL, 34, sol, 3.6, imagingRadiusLy(), radioR, ts0);
       let site = beaconSiteAt(trB, sol, 3.6, ts0);
       let far = farBeaconLayer(trR, 34, site, sol, 3.6, radioR, ts0 ++ radioOnly);
-      let ref = beaconsAtRest(suite, suite.stopLookS, 1, [], site, sol, ts0 ++ radioOnly ++ far, 3.6);
+      let ref = beaconsAtRest(signalsAt(trB), suite, suite.stopLookS, 1, [], site, sol, ts0 ++ radioOnly ++ far, 3.6);
       let got = beaconObs(rsB.radio);
-      let orderOk = eqStringsTail(map(\o. o.world, filter(\o. o.world == "w500" || o.world == "w2000", got)), ["w500", "w2000"])
+      let orderOk = eqStringsTail(map(\o. o.world, filter(\o. o.world == w500 || o.world == w2000, got)), [w500, w2000])
         && eqObsList(got, beaconObs(ref.records));
-      longOk && heardFar && orderOk
+      longOk && w500 != "" && w2000 != "" && heardFar && orderOk
     }
   }
 
@@ -2589,21 +2592,23 @@ export pure func checkDr3() -> bool =
       let suite = shipSuite();
       let prior = (literature()).predictive;
       let sol = origin();
-      let tr = witnessMemoCc(newTruthIn(7, defaultSetup(), cat3));
+      let tr0 = newTruthIn(7, defaultSetup(), cat3);
+      let w2000 = witnessName(tr0, "w2000", "beacon");
+      let tr = witnessMemoCc(tr0, w2000);
       let radioR = radioRestReachLy(suite, suite.stopLookS);
       let (_, ts0) = lookTargets(tr, 7, sol, imagingRadiusLy(), radioR);
       let site = beaconSiteAt(tr, sol, 3.6, ts0);
       let rs = scanAtRest(tr, 7, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
       let memoOk = match rs.scan.truth.measured {
         Some(m) => match m.cells {
-          Some(cp) => sameVecCc(cp.at, sol) && cp.radiusLy == 3000.0 && eqStringsTail(worldsCc(cp.pool), ["w2000"]),
+          Some(cp) => sameVecCc(cp.at, sol) && cp.radiusLy == 3000.0 && eqStringsTail(worldsCc(cp.pool), [w2000]),
           None => false
         },
         None => false
       };
-      site.living && not farBeaconNeeded(site, radioR)
+      w2000 != "" && site.living && not farBeaconNeeded(site, radioR)
         && length(farBeaconLayer(tr, 7, site, sol, 3.6, radioR, [])) == 0
-        && not any(\o. o.world == "w2000", rs.radio)
+        && not any(\o. o.world == w2000, rs.radio)
         && memoOk
     }
   }
@@ -2630,7 +2635,7 @@ pure func dr1Rest(cat3: Catalogue, seed: int, setup: Setup) -> bool = {
   let rs = scanAtRest(tr, seed, sol, 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], prior, true);
   let (tr1, ts0) = lookTargets(tr, seed, sol, imagingRadiusLy(), radioR);
   let (_, radioOnly) = radioOnlyTargetsWith(tr1, seed, sol, 3.6, imagingRadiusLy(), radioR, ts0);
-  let ref = beaconsAtRest(suite, suite.stopLookS, 1, [], beaconSiteAt(tr, sol, 3.6, ts0), sol, ts0 ++ radioOnly, 3.6);
+  let ref = beaconsAtRest(signalsAt(tr), suite, suite.stopLookS, 1, [], beaconSiteAt(tr, sol, 3.6, ts0), sol, ts0 ++ radioOnly, 3.6);
   let memoOk = match memoOfCc(rs.scan.truth) {
     Some(cp) => sameVecCc(cp.at, sol) && cp.radiusLy == radioR
       && eqStringsTail(encodePoolCc(cp.pool), encodePoolCc(cellCandidatesNearAged(seed, tr.wParams, sol, radioR))),
