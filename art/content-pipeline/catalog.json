@@ -433,19 +433,19 @@
       }
     },
     {
-      "budget_basis": "Independent Godot 4.7.2 baseline at ec415f33/candidate19e4a763; no growth allowance; decoded RGBA8 full-chain estimates, not VRAM.",
+      "budget_basis": "Independent Godot 4.7.2 baseline at ec415f33/candidate19e4a763; no growth allowance; raised 2026-12-23 by exactly the first rigged resident walk (D-242 V1, one 24-frame sheet); decoded RGBA8 full-chain estimates, not VRAM.",
       "budgets": {
-        "disk_bytes": 1136462.0,
-        "files": 28.0,
+        "disk_bytes": 1835705.0,
+        "files": 29.0,
         "materials": 0.0,
-        "max_dimension": 288.0,
+        "max_dimension": 1152.0,
         "meshes": 0.0,
         "surfaces": 0.0,
-        "texture_bytes": 8071548.0,
+        "texture_bytes": 15149412.0,
         "triangles": 0.0,
         "vertices": 0.0
       },
-      "closure_sha256": "53500c9ce6a25d95aef1271d67334709f4cdd5c41a678971c73cfe27af24f1e2",
+      "closure_sha256": "121d431d8f62448f51532fe2a0708509d53e74269b762883f0dfbea9cf3d96a6",
       "id": "painted-npcs",
       "inputs": [
         {
@@ -563,7 +563,7 @@
         "production": "pending combined native acceptance"
       },
       "runtime_manifest": "res://assets/characters/npcs/manifest.json",
-      "runtime_manifest_sha256": "7d0d23a1f53339aa18a63df80e9a304691c00781724d7543975d864c0cc23284"
+      "runtime_manifest_sha256": "652f1e0068767b07b4ad89316e796bd64013466aa79ba0bf1aa1ea03bd3a065a"
     },
     {
       "budget_basis": "Independent Godot 4.7.2 baseline at ec415f33/candidate19e4a763; no growth allowance; decoded RGBA8 full-chain estimates, not VRAM.",

@@ -37,7 +37,7 @@ static func inspect(demo: Node) -> Dictionary:
 	var stamp := FileAccess.get_file_as_string("res://runtime/build_version.txt").strip_edges() if FileAccess.file_exists("res://runtime/build_version.txt") else ""
 	var build := stamp if packed else "unexported (source checkout)"
 	if packed and (build.is_empty() or build.begins_with("unexported")): return _failure("packed build identity missing")
-	return {"ok":true, "errors":[], "identity":{"build":build,"runtime_stamp":stamp,"packed":packed,"counts":counts,"manifest_hashes":hashes,"captain_stage":demo.avatar.stage,"residents":"static painted poses; no crowd simulation"}}
+	return {"ok":true, "errors":[], "identity":{"build":build,"runtime_stamp":stamp,"packed":packed,"counts":counts,"manifest_hashes":hashes,"captain_stage":demo.avatar.stage,"residents":"painted poses and rigged strolls; no crowd simulation"}}
 
 static func matches(actual: Dictionary, expected: Dictionary) -> bool:
 	for key in expected:
