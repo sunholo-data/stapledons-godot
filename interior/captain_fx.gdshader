@@ -14,6 +14,8 @@ shader_type spatial;
 // Ordinary alpha blending keeps the painted edge and echo while retaining opaque coverage behind it.
 render_mode unshaded, cull_disabled, shadows_disabled;
 
+#include "res://interior/figure_light.gdshaderinc"
+
 uniform sampler2D cur_tex : source_color, filter_linear_mipmap;
 uniform sampler2D prev_tex : source_color, filter_linear_mipmap;
 uniform int mode = 0;
@@ -90,6 +92,6 @@ void fragment() {
 		vec4 blurred = vec4(acc.rgb / max(acc.a, 1e-5), acc.a);
 		col = mix(base, blurred, t);
 	}
-	ALBEDO = col.rgb;
+	ALBEDO = lit_figure(cur_tex, UV, col);
 	ALPHA = col.a;
 }

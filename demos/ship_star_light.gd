@@ -21,7 +21,7 @@ extends RefCounted
 ##                (meter f(y), adaptation E_ship / (E_ship + E f(y)), Exposure's EYE rule), applied as
 ##                one gain on all scene radiance this rig drives (star, lamps, the spire lamp's glow,
 ##                fill, practical, ambient). Display-referred in every setting, so Processed in True
-##                (eval B2): the captain's painted figure (unlit art), the console screens and the
+##                (eval B2): the painted figures (unlit art; interior/figure_light.gd adds a labelled, display-referred tint), the console screens and the
 ##                markers keep their display level. The star's bounce is a labelled ambient (no GI).
 ##     Processed  (the Auto view) the ship's light controller: its lamps follow the star's
 ##                direction and colour at a level compressed to fit, log10 between LUX_FLOOR
@@ -379,7 +379,7 @@ func manifest() -> Dictionary:
 		"colour": "physical hue: blackbody at Teff x Doppler factor (the renderer's lookup), unit max channel",
 		"mode": mode, "exposure": exposure,
 		"exposure_model": "presentation, not a physical claim: an eye model on the deck, gain = E_ship / (E_ship + E f(y)), f(y) = (1 + y) / 2 above the deck plane, cut off %s below it; one gain on all scene radiance the rig drives (star, lamps, the spire lamp's glow, fill, practical, ambient); the star's bounce an ambient term, %s x E f(y) (no GI)" % [BELOW_DECK_CUT, BOUNCE] if mode == "true" else "none (exposure 1)",
-		"display_referred": "Processed in every setting: the captain's painted figure (unlit art), the console screens and the markers keep their display level; they are not re-exposed",
+		"display_referred": "Processed in every setting: the painted figures (the captain, crew and residents: unlit art; interior/figure_light.gd adds a labelled, display-referred tint), the console screens and the markers keep their display level; they are not re-exposed",
 		"brightness": ("True: physical illuminance: energy x Y(colour) = E / %s lx (linear, any colour), E = seen illuminance at the ship (sim e_v_lux x Doppler flux ratio x eclipse transmission); the ship's lamps at their own level (%s lx per unit of energy), so star : lamps = E / E_ship" % [LUX_PER_ENERGY, LUX_PER_ENERGY]) if mode == "true"
 			else ("Processed, the ship's light controller: log-compressed, not physical: energy = %.1f x log10(E / %s lx) / log10(%s / %s), E = seen illuminance at the ship (sim e_v_lux x Doppler flux ratio x eclipse transmission)" % [ENERGY_MAX, LUX_FLOOR, LUX_FULL, LUX_FLOOR]),
 		"broad_key": ("the ship's lamps keep their own illuminance in True (no dimming, no floor); the broad key retired on the bridge, where the spire keys the deck" if mode == "true"

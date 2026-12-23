@@ -254,14 +254,22 @@ func _canvas_tex(e: Dictionary, flip: bool, s: float) -> Texture2D:
 			sh.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(int(2.0 * anchor_px.x * s) - w, 0)) # mirror about the anchor, not the canvas centre
 			img = sh
 		img.generate_mipmaps()
-		_canvas[key] = ImageTexture.create_from_image(img)
-		if _canvas.size() > CANVAS_MAX:
+		# Room first, then the new frame: never more than CANVAS_MAX alive. The oldest is never the one on
+		# show or its echo, which were both used on the last draw.
+		if _canvas.size() >= CANVAS_MAX:
 			_canvas.erase(_canvas.keys()[0])
+		_canvas[key] = ImageTexture.create_from_image(img)
 	else:
 		var hit: Texture2D = _canvas[key]
 		_canvas.erase(key) # to the back of the queue
 		_canvas[key] = hit
 	return _canvas[key]
+
+## D-242 VF3: the room's and the star's light on her (interior/figure_light.gd).
+func set_light(light: Dictionary) -> void:
+	if _fx != null:
+		FigureLight.apply(_fx, light)
+
 
 func _image(file: String) -> Image:
 	if not _images.has(file):
