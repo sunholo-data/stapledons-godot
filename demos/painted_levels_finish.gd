@@ -24,11 +24,13 @@ static func install(demo:Node,npc_catalog:String="res://assets/characters/npcs/m
  if proxies!=null:proxies.visible=false
  # D-139/D-141: residents use static painted poses; hiding the decorative proxy crowd pauses its walk loops.
  demo.geometry.set_meta("painted_levels_finish",true)
- out.ok=true;out.bridge=bridge;out.commons=commons;out.people=people;out.proxies=proxies;out.proxy_visibility=proxy_visibility
+ if demo.get("director")!=null:demo.director.commons_sight=CommonsSight.new(commons.changes.map(func(row:Dictionary)->MeshInstance3D:return row.node))
+ out.ok=true;out.demo=demo;out.bridge=bridge;out.commons=commons;out.people=people;out.proxies=proxies;out.proxy_visibility=proxy_visibility
  print("painted-levels: ",bridge.changes.size()," bridge meshes, ",commons.changes.size()," Commons meshes, ",people.residents.size()," painted residents")
  return out
 static func remove(result:Dictionary)->void:
  if not result.get("ok",false):return
+ if is_instance_valid(result.demo) and result.demo.get("director")!=null:result.demo.director.commons_sight=null
  if is_instance_valid(result.people.node):result.people.node.free()
  if is_instance_valid(result.get("proxies")):result.proxies.visible=result.proxy_visibility
  Commons.remove(result.commons);Bridge.remove(result.bridge)

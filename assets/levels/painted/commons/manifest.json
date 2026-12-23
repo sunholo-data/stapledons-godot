@@ -11019,7 +11019,7 @@
   "resources": {
     "res://assets/levels/painted/commons/crafted_atlas.res": "546ec1b8982447d58d5dd5642e49d369522bb674e9566260da5faaeb7a7a668d",
     "res://assets/levels/painted/commons/crafted_paint.res": "8ea1a43204b5df8ce1422fd3498e19cfd0159831c8d41f36285f8b8c4ac7bec3",
-    "res://assets/levels/painted/commons/floor_atlas.res": "d086d70a6a988278b96dfb02805648293125dbc56a870f4b6a503f14eedd94b8",
+    "res://assets/levels/painted/commons/floor_atlas.res": "2ce4ff5ee28024a4b5efe500ddc1d8379c6952aafe1643442682438c3b6da773",
     "res://assets/levels/painted/commons/floor_paint.res": "ade956f896223dc483fcc09482a0041a21a1b8d74d474107149c129ab389b321",
     "res://assets/levels/painted/commons/ground_paint.res": "d6d360b263827bc5b0fbaa5116618dd0317d33a1169f1510cdd1fac2e2003585"
   },

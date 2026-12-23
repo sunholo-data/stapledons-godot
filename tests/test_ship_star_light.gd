@@ -290,6 +290,7 @@ func _run() -> void:
 	check("the broad key never drops below its 25% floor and dims monotonically", key_floor_ok and key_monotonic)
 	check("the shadow handover is continuous (max opacity step %.3f per 0.08 decade < 0.2)" % opacity_jump, opacity_jump < 0.2)
 	body(levels, "sun").e_v_lux = lux_earth
+	check("star and key share two shadow zones, the near one 40 m deep (no cut across the deck)", [star.light, key].all(func(l: DirectionalLight3D) -> bool: return l.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS and is_equal_approx(l.directional_shadow_split_1 * l.directional_shadow_max_distance, 40.0)))
 	check("the shadow bias is the tuned ship key's", star.light.shadow_bias == key.shadow_bias and star.light.shadow_normal_bias == key.shadow_normal_bias)
 	var dark := world.duplicate(true)
 	for b: Dictionary in dark.system.bodies:

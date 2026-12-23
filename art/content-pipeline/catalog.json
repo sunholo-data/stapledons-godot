@@ -651,13 +651,18 @@
         "triangles": 769386.0,
         "vertices": 661166.0
       },
-      "closure_sha256": "9d17bd59e9711adb5e4c77538ef0f708dc384c77583a606c0af5decd86fa8393",
+      "closure_sha256": "aaf4549fd07b65438bc00e1fb53eb3598cad18a3047ed8571f982764a95bc3f6",
       "id": "painted-commons",
       "inputs": [
         {
           "bytes": 2420417.0,
           "path": "res://art/environment-painted-pilot/commons-finish/commons-floor-albedo.png",
           "sha256": "c376a446baa26766b45c61e1d074166c054238e6b800d15468dececa541d56d9"
+        },
+        {
+          "bytes": 2011011.0,
+          "path": "res://art/environment-painted-pilot/commons-finish/commons-floor-sage.png",
+          "sha256": "dc9b176c6a887947bca6ab625b8cf7b6da23560e18f46300e89755c3414aced1"
         },
         {
           "bytes": 2157.0,
@@ -694,7 +699,7 @@
       "provenance": {
         "limitations": "Not a claim of prompt-to-image determinism. Historical external generation outputs not retained locally are not reconstructible from model/seed.",
         "model": "not_exposed",
-        "processing": "existing tools/painted_levels_stage.gd; geometry-preserving material rebind",
+        "processing": "existing tools/painted_levels_stage.gd; geometry-preserving material rebind; deck ground toned sage by tools/commons_floor_tone.gd (D-242 VF7)",
         "seed": "not_exposed",
         "source_revision": "painted candidate 19e4a763; captain tracked ancestry retained in generation notes",
         "tool": "OpenAI built-in image_gen.imagegen; mechanical Godot processing"
@@ -704,7 +709,7 @@
         "production": "pending combined native acceptance"
       },
       "runtime_manifest": "res://assets/levels/painted/commons/manifest.json",
-      "runtime_manifest_sha256": "c4472c8c4fa851e171da696346150676cf02eb777dcbd58e228980ebd5ef447e"
+      "runtime_manifest_sha256": "762274cab61039674415cdc757f2f0a875033507b7ab03147bb12bb1ac6e11d4"
     }
   ],
   "schema": "stapledons.content.catalog/1"
