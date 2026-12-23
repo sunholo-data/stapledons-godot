@@ -4,6 +4,13 @@ extends SceneTree
 ##       a player-originated decision intent (plan, commit, cancel, approach, leave) or starts or
 ##       drops a session, aboard at rest, in transit, on the guided voyage and at Sgr A*. Tour
 ##       intents (the itinerary's own legs) are allowed and must be the itinerary's next leg.
+##       These sections start aboard (the player's own "direct" opening choice), and each state
+##       asserts that it is the state it names, before the first input and after the last.
+##   NT1 the opening: the same rule while the opening escape plays. Every key, click, gesture and
+##       visible button is tried with it playing: whatever stops it (ends, pauses or moves it on)
+##       is recorded and the next input gets a fresh opening. Red until Mark rules: one press of M
+##       (or the dock's or radar's chart button) ends the opening, jumps to Earth orbit and sends
+##       the crew's default orders as the player's.
 ##   NT3 (R2-CREW AC15) with the crew aboard and a crew hold open, one press of any button at the
 ##       Crew console (the situations view it opens on, the roster board, every call) queues no crew
 ##       decision (an offer, start, relief, a reply, the captaincy switch, an auto-run preset,
@@ -43,6 +50,7 @@ func _run() -> void:
 	await sweep_state("in transit")
 	await sweep_state("guided voyage")
 	await sweep_state("Sgr A*")
+	await sweep_opening()
 	await sweep_crew()
 	await test_no_deadlines()
 	await test_review_no_deadlines()
@@ -52,7 +60,7 @@ func _run() -> void:
 
 func new_demo(extra := {}) -> Node:
 	var demo: Node = load("res://demos/ship_geometry_demo.tscn").instantiate()
-	demo.setup_options = {"stars": false, "background": false, "live_start": true, "sky_state": "rest", "from_menu": true, "settings_dir": "user://test_no_twitch"}
+	demo.setup_options = {"stars": false, "background": false, "live_start": true, "sky_state": "rest", "from_menu": true, "opening_mode": "direct", "settings_dir": "user://test_no_twitch"}
 	demo.setup_options.merge(extra, true)
 	DirAccess.make_dir_recursive_absolute("user://test_no_twitch")
 	root.add_child(demo)
@@ -94,6 +102,29 @@ func enter(demo: Node, state: String) -> void:
 	c.leave()
 	step(demo, 0.7)
 	demo.set_preset("reset")
+
+
+## Whether the ship really is in the state the sweep names, read from the sim and the demo.
+func in_state(demo: Node, state: String) -> bool:
+	if opening_active(demo):
+		return state == "the opening"
+	var journey := str(GalaxyMap.field_value(session(demo).world, "journey.state"))
+	var phase := str(GalaxyMap.field_value(session(demo).world, "ship.phase"))
+	var free: bool = demo.solar_tour == null and demo.black_hole == null
+	match state:
+		"at rest":
+			return free and not demo.live_journey and journey != "committed" and phase == "at_rest"
+		"in transit":
+			return free and demo.live_journey and journey == "committed" and phase in ["boosting", "cruising", "braking"]
+		"guided voyage":
+			return demo.solar_tour != null and demo.black_hole == null
+		"Sgr A*":
+			return demo.black_hole != null and demo.solar_tour == null
+	return false
+
+
+func opening_active(demo: Node) -> bool:
+	return demo.escape_controller != null and demo.escape_controller.is_active()
 
 
 func events() -> Array:
@@ -142,6 +173,7 @@ func events() -> Array:
 func sweep_state(state: String) -> void:
 	var demo: Node = await new_demo()
 	await enter(demo, state)
+	check("NT1 %s: the ship really is in that state before the first input" % state, in_state(demo, state))
 	var sim := session(demo)
 	sim.record_sent = true
 	sim.sent_log.clear()
@@ -201,6 +233,7 @@ func sweep_state(state: String) -> void:
 			if entry.source == "player":
 				bad.append([b.name, entry.intents])
 		sim.sent_log.clear()
+	check("NT1 %s: the ship is still in that state after the last input" % state, in_state(demo, state))
 	check("NT1 %s: %d HUD buttons pressed" % [state, pressed], pressed >= 5)
 	check("NT1 %s: no player decision intent from any key, click, gesture or HUD button %s" % [state, bad.slice(0, 3)], bad.is_empty())
 	check("NT1 %s: every tour intent is the itinerary's own next leg" % state, tour_bad.is_empty())
@@ -210,6 +243,138 @@ func sweep_state(state: String) -> void:
 		check("NT1 %s: journey state and plan unchanged (%s)" % [state, journey_state], str(GalaxyMap.field_value(sim.world, "journey.state")) in [journey_state, "arrived"] and (journey_state != "planned" or now == plan_before))
 	demo.queue_free()
 	await process_frame
+
+
+## The buttons openly labelled "Skip intro". Ending the opening is what they say they do, so it is
+## not held against them; a player intent is, as for any other input. "Slingshot" and "Pause" need
+## no exemption: they move or hold the opening without ending it.
+const OPENING_SKIPS := ["CompassSkipButton", "EmergenceSkipButton"]
+## The guide's own first steps: Acknowledge, Open Archive (button or Y) and Comms (2). They end the
+## opening by design since Wave 12; tests/test_spire_prologue.gd asserts it. A player intent still counts.
+const OPENING_STEPS := ["EmergenceAckButton", "EmergencePrimaryButton", "Y", "2"]
+const OPENING_OWN := ["plan", "commit", "finish_escape_prologue"] # what the escape itself sends, as "tour"
+
+
+func opening_demo() -> Node:
+	var demo: Node = await new_demo({"opening_mode": "emergence"})
+	demo.journey_sim.record_sent = true
+	demo.journey_sim.sent_log.clear()
+	return demo
+
+
+## Playing as it began: under way, not paused, still on the first orbit.
+func opening_playing(demo: Node) -> bool:
+	return opening_active(demo) and not demo.escape_controller.paused and demo.escape_controller.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT
+
+
+## NT1 while the opening plays: every input gets a playing opening, so one that ends it cannot
+## leave the rest being tried at Earth.
+func sweep_opening() -> void:
+	var inputs := events()
+	# Control: left alone for longer than the whole sweep, the opening neither ends nor decides.
+	var demo: Node = await opening_demo()
+	check("NT1 the opening: the escape is playing at the start", in_state(demo, "the opening") and opening_playing(demo))
+	for i in inputs.size() + 100:
+		demo._process(0.05)
+		demo.journey_tick()
+	check("NT1 the opening: left alone it plays on and sends nothing", opening_playing(demo) and demo.journey_sim.sent_log.all(func(e: Dictionary) -> bool: return e.intents.is_empty()))
+	demo.queue_free()
+	await process_frame
+	demo = await opening_demo()
+	var found := {"tried": 0, "unready": [], "decided": [], "ended": [], "stopped": []}
+	for e in inputs:
+		if not opening_playing(demo):
+			found.unready.append(input_name(e))
+		root.push_input(e, false)
+		await process_frame
+		demo = await after_opening_input(demo, input_name(e), found)
+	# Then every button on screen, once each, in the three layouts the player can have: the compass,
+	# the dock and the radar; the opening's briefing card open; the Tab panel open (it covers the
+	# rest). The layout is set and the list read afresh every time, so a new demo is covered too.
+	var done := {}
+	for layout in ["compass", "card", "panel"]:
+		while true:
+			if demo.ship_hud.tab_panel.visible != (layout == "panel"):
+				demo.toggle_controls()
+			var opening_ui: SpirePrologueOverlay = demo.consoles.spire_prologue
+			if layout == "card" and not opening_ui.card_panel.visible:
+				opening_ui.briefing_toggle_button.pressed.emit()
+			demo._process(0.05)
+			var next: BaseButton = null
+			for b: BaseButton in demo.ship_hud.find_children("*", "BaseButton", true, false) + demo.consoles.panel_layer.find_children("*", "BaseButton", true, false):
+				if b.is_visible_in_tree() and not b.disabled and b != demo.menu_button and b != demo.ship_hud.help_button and not done.has(button_key(demo, b)):
+					next = b
+					break
+			if next == null:
+				break
+			var label: String = str(next.name) if not str(next.name).begins_with("@") else "button " + next.text
+			done[button_key(demo, next)] = label
+			if not opening_playing(demo):
+				found.unready.append(label)
+			next.pressed.emit()
+			if is_instance_valid(next) and next.toggle_mode:
+				next.toggled.emit(not next.button_pressed)
+			demo = await after_opening_input(demo, label, found)
+	print("NT1 the opening: inputs that paused it or moved it on, without ending it: %s" % [found.stopped])
+	check("NT1 the opening: %d inputs tried, %d of them buttons, each with the opening playing %s" % [found.tried, done.size(), found.unready], found.unready.is_empty() and done.size() >= 5 and OPENING_SKIPS.all(func(n): return n in done.values()))
+	check("NT1 the opening: no player decision intent from any key, click, gesture or button %s" % [found.decided], found.decided.is_empty())
+	check("NT1 the opening: nothing but Skip intro and the guide's own steps ends it %s" % [found.ended], found.ended.is_empty())
+	demo.queue_free()
+	await process_frame
+
+
+## A button's place in the tree, the same in every demo (generated names carry a running number).
+func button_key(demo: Node, b: Node) -> String:
+	return "%s#%d" % [RegEx.create_from_string("@\\d+").sub(str(demo.get_path_to(b)), "@", true), b.get_index()]
+
+
+func input_name(e: InputEvent) -> String:
+	var up: bool = (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton) and not e.is_pressed()
+	var what := OS.get_keycode_string(e.keycode) if e is InputEventKey else e.as_text()
+	return what + (" at %s" % e.position if e is InputEventMouseButton else "") + (" (release)" if up else "")
+
+
+## What one input did to the opening. Returns the demo for the next input: the same one if the
+## opening plays on, otherwise a fresh one.
+func after_opening_input(demo: Node, label: String, found: Dictionary) -> Node:
+	found.tried += 1
+	demo._process(0.05)
+	demo.consoles.cancel_walk()
+	if demo.consoles.focused != "":
+		demo.consoles.leave()
+	if demo.navigation_window != null and demo.navigation_window.visible:
+		demo.close_navigation()
+	demo._process(0.05) # a console holds the opening while it is open; closed, it plays on
+	demo.journey_tick()
+	var playing := opening_playing(demo)
+	if not playing: # this demo is dropped: let everything the press queued go out first
+		for i in 3:
+			demo._process(0.05)
+			demo.journey_tick()
+	# A choice queued during the opening leaves on the escape's own heartbeat, marked "tick", and one
+	# queued in the map waits there unsent. Neither says "player", so both are looked for here.
+	var sent: Array = []
+	var own: Array = []
+	for entry: Dictionary in demo.journey_sim.sent_log:
+		for i: Dictionary in entry.intents:
+			if entry.source == "tour" and i.get("k", "") in OPENING_OWN:
+				own.append(i.get("k", ""))
+			else:
+				sent.append(i)
+	sent.append_array(demo.journey_map._queue)
+	demo.journey_sim.sent_log.clear()
+	if not sent.is_empty():
+		found.decided.append([label, sent])
+	if not opening_active(demo):
+		if not label in OPENING_SKIPS + OPENING_STEPS:
+			found.ended.append([label, "player intents %d" % sent.size(), "own %s" % [own]])
+	elif not playing:
+		found.stopped.append(label)
+	if playing and sent.is_empty():
+		return demo
+	demo.queue_free()
+	await process_frame
+	return await opening_demo()
 
 
 ## A tour plan intent's target is the next leg of the itinerary (by catalogue id or body).
