@@ -11,10 +11,12 @@ const CHEST := 0.9
 const MOVED_M := 0.4 ## how far the captain walks between checks
 const RETURN_M := 1.2 ## a wider place must stay clear this far before the eye goes back out
 const EASE := 2.2 ## 1/s: how fast the eye takes its new place
+const HURRY := 9.0 ## 1/s: the same while a building hides the captain
 
 var checks := 0
 var chosen := Vector2(1, 0)
 var now := Vector2(1, 0)
+var hidden := false ## a building hides the captain from where the eye is now
 var _items: Array[Dictionary] = []
 var _at := Vector3.INF
 var _view := ""
@@ -67,7 +69,13 @@ func adjust(pose: Transform3D, foot: Vector3, view: String, dt: float, cut: bool
 			chosen = to
 			_wide_from = Vector3.INF
 		_view = view
-	now = chosen if cut else now.lerp(chosen, 1.0 - exp(-EASE * dt))
+	if cut:
+		now = chosen
+	elif not now.is_equal_approx(chosen): # on the way there, look every frame: hurry past whatever is in between
+		hidden = not clear(eye_at(pose.origin, foot, now), foot)
+		now = now.lerp(chosen, 1.0 - exp(-(HURRY if hidden else EASE) * dt))
+		if now.distance_to(chosen) < 0.002:
+			now = chosen
 	return moved(pose, foot, now)
 
 

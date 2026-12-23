@@ -51,6 +51,13 @@ func _wall() -> void:
 		last = eye
 	check("walking past it the eye eases, never jumps (%.0f mm in one frame at most)" % (biggest * 1000.0), biggest < 0.30)
 	check("standing still costs nothing, walking a check every 0.4 m (%d in 6.4 m)" % (sight.checks - n), sight.checks - n <= 17 and sight.checks > n)
+	sight.adjust(Transform3D(pose.basis, pose.origin + far), far, "bow", 0.1, true)
+	var dark := 0
+	for i in 600: # and in behind it from the open deck
+		var at := Vector3(12.0 - 1.6 * (i + 1) / 60.0, 0, 0)
+		var eye := sight.adjust(Transform3D(pose.basis, pose.origin + at), at, "bow", 1.0 / 60.0, false).origin
+		dark += int(not sight.clear(eye, at))
+	check("walking in behind it the captain is lost for under half a second (%.2f s)" % (dark / 60.0), dark < 30)
 	wall.free()
 
 
@@ -85,6 +92,11 @@ func _whole_deck() -> void:
 	var levels := preload("res://demos/painted_levels_finish.gd")
 	var painted: Dictionary = levels.install(demo)
 	var sight: CommonsSight = demo.director.commons_sight
+	var mem := OS.get_static_memory_usage()
+	var t0 := Time.get_ticks_usec()
+	var again := CommonsSight.new(painted.commons.changes.map(func(row: Dictionary) -> MeshInstance3D: return row.node))
+	print("index: %.1f ms, %.1f MB static memory" % [(Time.get_ticks_usec() - t0) / 1000.0, (OS.get_static_memory_usage() - mem) / 1048576.0], " ", again.checks)
+	var slowest := 0
 	check("the painted finish gives the camera its sight lines", painted.ok and sight != null)
 	var court: Dictionary = demo.director.stage_at("commons", Vector3(25, 57, -5))
 	var views := 0
@@ -100,8 +112,12 @@ func _whole_deck() -> void:
 				var pose: Transform3D = demo.director.stage_pose(demo.director._stage_defaults(v), foot)
 				views += 1
 				blocked += int(not sight.clear(pose.origin, foot))
+				t0 = Time.get_ticks_usec()
+				sight.best(pose.origin, foot)
+				slowest = maxi(slowest, Time.get_ticks_usec() - t0)
 				still += int(not sight.clear(sight.adjust(pose, foot, str(v.id), 0.1, true).origin, foot))
-	check("across the deck: %d of %d views were blocked, %d are now" % [blocked, views, still], views > 800 and blocked > 60 and still <= 30)
+	check("across the deck: %d of %d views were blocked, %d are now" % [blocked, views, still], views > 800 and blocked > 60 and still <= 25) # 25: nearly all inside a building's own footprint
+	print("slowest check %.1f ms" % (slowest / 1000.0))
 	levels.remove(painted)
 	check("removing the finish removes the sight lines", demo.director.commons_sight == null)
 	demo.free()
