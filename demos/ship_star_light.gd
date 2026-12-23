@@ -227,6 +227,8 @@ func install(rig: Dictionary) -> void:
 	light = DirectionalLight3D.new()
 	light.name = "StarLight"
 	light.directional_shadow_max_distance = key.directional_shadow_max_distance
+	light.directional_shadow_mode = key.directional_shadow_mode
+	light.directional_shadow_split_1 = key.directional_shadow_split_1
 	light.shadow_bias = key.shadow_bias
 	light.shadow_normal_bias = key.shadow_normal_bias
 	light.light_energy = 0.0

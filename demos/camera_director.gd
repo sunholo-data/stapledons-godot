@@ -498,6 +498,9 @@ func _select_stage(foot: Vector3) -> void:
 		ceiling_blend = 0.0
 
 
+var commons_sight: CommonsSight = null ## D-242 VF7, set by the painted finish; null leaves the staged pose
+
+
 func _stage_target(v: Dictionary, anchor: Vector3, foot: Vector3, dt: float) -> Transform3D:
 	var under := false
 	if level_name() != "bridge" and str(v.get("kind", "walk")) != "enclosed" and demo.camera.is_inside_tree():
@@ -508,7 +511,10 @@ func _stage_target(v: Dictionary, anchor: Vector3, foot: Vector3, dt: float) -> 
 		under = not demo.camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 	var amount := 1.0 if under else 0.0
 	ceiling_blend = amount if motion == "reduced" or not has_pose else move_toward(ceiling_blend,amount,dt/0.3)
-	return stage_pose(v,anchor).interpolate_with(stage_pose(v,anchor,true),ceiling_blend)
+	var staged := stage_pose(v,anchor).interpolate_with(stage_pose(v,anchor,true),ceiling_blend)
+	if commons_sight == null or level_name() != "commons" or str(v.get("kind", "walk")) == "enclosed":
+		return staged
+	return commons_sight.adjust(staged, foot, str(v.get("id", "")), dt, motion == "reduced" or not has_pose)
 
 
 func _envelope_slide(eye: Vector3, id: String) -> Vector3:
