@@ -1095,3 +1095,40 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Record:** STATUS 213 added; 210 archived. Rows 7bq and 7z updated, new row 7cr. No new decision. Dashboard and index updated. Evaluation report filed.
 - **Loop-lab rows are out of date (found after the merge):** the queue still shows LL-20 and LL-22 as not started, but `play/loop-lab` at `06358b04` (attended Waves 5 and 6, PRs #580 and #581, merged 2026-12-22) has code for them. By commit title: LL-20 AM0 to AM2 (`19dad87c`), AM6 to AM9 (`865009a8`), AM10 to AM12 (`6842932f`); LL-22 SB0 (`30d2837e`), SB2's table and SB5 to SB7 (`7f0cc9ed`). No title names AM3, AM4, AM5, SB1, SB3 or SB4. Targets and modules for LL-23 (`loop-holes`, `prospectOf`, the bots) and LL-26 (`sim/loop/interject.ail`) exist too. Read from titles and file names only; no acceptance command was run.
 - **Next:** compare LL-20, LL-22, LL-23 and LL-26 with `play/loop-lab`, running each milestone's own acceptance command, update the rows, then build the first slice still missing. Check for an attended session on the same files first. If D-244 or D-245 is answered A, merge #582 or #583 first; D-246 A or B unblocks 7cm (c).
+
+## 214 — 2026-12-23 — LL-20 AM3 LANDED on `play/loop-lab` (#586): beacons and silences follow from each world's temperament, kernel 0.4.0; the LL-20/22/23/26 rows are audited; crew over-certainty is D-247. Sonnet 93 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. R1 goal unmoved. Loop-lab goal (D-185, D-191): who the ship can hear now follows from each civilisation's mind.
+- **Pick:** iteration 213's Next. No routable row moves clause 4 (AC12 waits on Mark, #511).
+- **Preflight / observation:** armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797999663-74547` attempt 1. No directive on #574 or #547. Main `7869df7b`, fast tier success (`checks=1`). `play/loop-lab` `06358b04`, CI success. Skill files match. The controller's first command printed `MISSION_` and `AILANG_` driver variables with values, against the names-only rule, for the second iteration running; names holding KEY or TOKEN were masked and no credential was printed.
+- **Audit of the loop-lab rows** (pinned v1.0.0, `06358b04`, each module's own tests): see rows LL-20, LL-22, LL-23 and LL-26. AM3 was the first missing slice of LL-20.
+- **Baseline:** 17 targets and 4 orphan test files, all rc 0 (`play-quick` 593 s on a busy host). The first baseline run used the wrong AILANG (1.4.1 from PATH) and was thrown away.
+- **Design:** `design_docs/planned/r3/loop-temper-kernel-wiring.md`. Quorum round 1 blocked: "same records as a silent world" contradicted a detectable residual; the promise now covers undetected residuals only. Round 2 blocked on one narrow point: the hushed twin had never been run. The reviewers' fix was applied as written: both twins ran on one scratch build (V16) and the controller reran it. Looks 1 to 50, the false alarm at look 7,776 and the look after it are identical; two mutations fail. No third round (narrow-fix rule).
+- **Design finding:** `society.ail` drew each world's mind a second time and ignored darkness, so a world could hush for low trust and still receive the ship with high trust. Folded into one draw.
+- **Build:** six commits, head `b1dd75de`. M1 radio follows the mind, M2 one mind for radio and society, M3 checks TW-1 to TW-15, firewall R16 and the CI repair, M4 kernel `0.4.0`, rules `dca344edc1e8b667`, a third probe that hears a beacon. The controller's fifth commit refreshes the header of `voices_run.ndjson`, which had kept `loop-rules-refusal` red since the 0.3.0 bump. The sixth adds TW-16 to TW-19 and the firewall sweep after the first judgement.
+- **What play shows:** no screen or wording changes. Games differ where a builder is in range: seed 126 opens with a beacon 462 ly away at the top of its list. Over seeds 1 to 12 (select, Sol), 21 builders aim at Sol; 2 have a beacon on, 0 did under the coin flip. Both fit one in ten. Selection still assumes the old shares until AM5.
+- **Gates (controller):** on `f660591e`, 17 of 17 rc 0: `play-quick` 571 s (131 checks), `loop-tui-test`, `loop-canon-golden`, `loop-replay-test`, `loop-chart-test`, `loop-firewall`, `evidence-test`, `evidence-d68`, `evidence-parity`, `lab-agree`, `loop-mind-test`, `loop-temper-test`, `loop-society-test`, `loop-rules-bump`, `loop-minds`, `uid-guard`, `python-guard`. Also `loop-society-parity` and `loop-far-beacons` (24 rows, all empty layers); `loop-chart-parity` rc 0 in 2,493 s. On `0acfcd63`: `loop-rules-refusal`, `loop-voices-test`. On the final code (executor): `play-quick` 505 s (132 checks), firewall 111 controls and six more, all rc 0.
+- **Evaluation:** Sonnet, two rounds: 82 PASS on `0acfcd63` with five surviving mutations (darkness ignored by the radio, leakage aged at arrival, three society sites), then 93 PASS on `b1dd75de` with all five caught. Its own search over 21,600 pairs of a hushed and an empty world found no difference without a detection. Four low notes are in row 7cs. Report: `.ailang/state/evaluations/ll20-am3-iter214.md`.
+- **CI:** success on `b1dd75de` in 29 min, 3 of 3 jobs (run 51264881840), and on `0acfcd63` before it. The first head `f660591e` failed one job (run 51258067668): `loop-rules-bump` could not find the base branch in the shallow clone; no test failed. The same guard passed on both later heads, cause not traced (row 7cs (d)). Merged as `e72e158d` with a merge commit, same tree as the judged commit; merge CI running when this was written.
+- **Routing evidence**
+
+  base=7869df7b58821b8c1919b91e1725ec562e0ebabc@2026-12-23T06:50:10Z (Gate 4). The shared checkout was not touched. Slots: exec-1 build, base-1 baseline and controller gates, judge-1 judge, record-1 record. Record continues on draft #532.
+
+  - Controller `claude:claude-opus-5-6` (tok: not reported).
+  - Designer `recipe claude:claude-opus-5-6 declared:provider-pin`: draft 3,635,629 tok, round 1 revision 1,953,339, round 2 revision 1,765,062 (all with cache).
+  - Quorum: `oc-kimi-k3-1-pro`, `codex:gpt-6.3-astra`, `oc-glm-5-4`; `gemini-4-neon` absent both times (unreachable).
+  - Planner `codex:gpt-6.3-astra declared:planner-lane-default-pin`: 235,173 tok.
+  - Executor `agent-tool opus declared:alias-pin`: 365,029 tok, then 105,877 for the fixes. The `agy:gemini-4-neon-high` lane was unusable at the start (probe rc 75) and the driver handed the role to opus.
+  - Evaluator `agent-tool sonnet declared:alias-pin`: 169,313 tok, then 197,238 for round 2. **judge-independence: same vendor, different model** (Opus generated, Sonnet judged).
+  - No role failed to spawn. Metered tally $0.35 of $5 (two quorum rounds).
+- **Upstream (clause 5):** nothing new.
+- **Ruled out:** a changed rules fingerprint as proof that the rule changed: the two old probes never heard a beacon, so it did not move. A third quorum round.
+- **Leftovers:** row 7cs. D-247.
+- **Retro:**
+  1. The old fingerprint could not see this rule at all. When a kernel rule changes, first check that a probe exercises it.
+  2. A gate outside CI (`loop-rules-refusal`) stayed red unseen through a version bump. Row 7cs.
+  3. Both quorum blocks were real and cheap to answer: the claim under dispute took 35 seconds to run. Run the disputed claim before asking reviewers to accept it.
+  4. The first version passed every gate, and still five mutations survived the judge. Two of them broke a stated goal of the slice. For each goal in a design, name the mutation that breaks it.
+  No shared skill edit.
+- **Record:** STATUS 214 added; 211 archived. Rows LL-20, LL-22, LL-23 and LL-26 added with the audit, new row 7cs, new D-247. Dashboard and index updated. Evaluation report filed.
+- **Next:** LL-20 AM4 (contacts per voyage), then AM5 (selection on the new shares). If D-244 or D-245 is answered A, merge #582 or #583 first; D-246 A or B unblocks 7cm (c).
