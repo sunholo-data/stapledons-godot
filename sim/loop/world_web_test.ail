@@ -46,9 +46,9 @@ pure func absI(x: int) -> int = if x < 0 then 0 - x else x
 pure func near(a: int, b: int, tol: int) -> bool = absI(a - b) <= tol
 
 pure func mkSoc(seed: int, id: string, sigma: int) -> FactionSociety =
-  match seedFactionSociety(seed, id, sigma, 0, HTech) {
+  match seedFactionSociety(seed, 0, id, sigma, 0, HTech) {
     Some(s) => s,
-    None => oneFactionWorld(seed, id, sigma, 0, 36525)
+    None => oneFactionWorld(seed, 0, id, sigma, 0, 36525)
   }
 
 pure func mkEdge(fromW: string, toW: string, dist: float, trust: int, fear: int, kin: int, kind: EdgeKind) -> WebEdge = {
@@ -71,9 +71,9 @@ pure func mkEdge(fromW: string, toW: string, dist: float, trust: int, fear: int,
 
 pure func checkEdgesAndCaps() -> bool =
   let ws0 = emptyWebState() in
-  let ws1 = addWebNode(ws0, 7, v3(0.0, 0.0, 0.0), seedEarthSociety(), 0) in
-  let ws2 = addWebNode(ws1, 7, v3(12.0, 0.0, 0.0), mkSoc(7, "tau_ceti", 600000), 0) in
-  let ws3 = addWebNode(ws2, 7, v3(0.0, 20.0, 0.0), mkSoc(7, "eridani", 400000), 0) in
+  let ws1 = addWebNode(ws0, 7, 0, v3(0.0, 0.0, 0.0), seedEarthSociety(), 0) in
+  let ws2 = addWebNode(ws1, 7, 0, v3(12.0, 0.0, 0.0), mkSoc(7, "tau_ceti", 600000), 0) in
+  let ws3 = addWebNode(ws2, 7, 0, v3(0.0, 20.0, 0.0), mkSoc(7, "eridani", 400000), 0) in
   -- No edge exists before delivery!
   let noEdgeBefore = match findWebEdge(ws3, "tau_ceti", "sol") { None => true, Some(_) => false } in
   let acct = {
@@ -106,7 +106,7 @@ pure func checkEdgesAndCaps() -> bool =
     && match findWebEdge(wsMany, "tau_ceti", "sol") { Some(_) => true, None => false } in
   -- 48-society cap: adding 52 nodes downgrades the 4 beyond 48 to 1-faction fallbacks!
   let ws52 = foldl(\w i.
-    addWebNode(w, 13, v3(0.0, 0.0, 0.0), mkSoc(13, "s_${show(i)}", 500000), 0)
+    addWebNode(w, 13, 0, v3(0.0, 0.0, 0.0), mkSoc(13, "s_${show(i)}", 500000), 0)
   , emptyWebState(), range(0, 52)) in
   let cap48Ok = maxSocietiesPerRun() == 48
     && maxTotalWebEdges() == 480
@@ -136,9 +136,9 @@ pure func checkBlocsHysteresisAndCouncil() -> bool =
   -- Triangle sides 12, 20, 25 ly: place A=(0,0,0), B=(25,0,0), C=(x,y,0) where |AC|=12, |BC|=20.
   -- x = (25^2 + 12^2 - 20^2)/(2*25) = 369/50 = 7.38, y = sqrt(144 - 54.4644) = 9.462325
   let ws0 = emptyWebState() in
-  let ws1 = addWebNode(ws0, 5, v3(0.0, 0.0, 0.0), mkSoc(5, "A", 700000), 0) in
-  let ws2 = addWebNode(ws1, 5, v3(25.0, 0.0, 0.0), mkSoc(5, "B", 650000), 0) in
-  let ws3 = addWebNode(ws2, 5, v3(7.38, 9.462325, 0.0), mkSoc(5, "C", 800000), 0) in
+  let ws1 = addWebNode(ws0, 5, 0, v3(0.0, 0.0, 0.0), mkSoc(5, "A", 700000), 0) in
+  let ws2 = addWebNode(ws1, 5, 0, v3(25.0, 0.0, 0.0), mkSoc(5, "B", 650000), 0) in
+  let ws3 = addWebNode(ws2, 5, 0, v3(7.38, 9.462325, 0.0), mkSoc(5, "C", 800000), 0) in
   -- Pre-seed high-trust edges so offer/accept flow runs through advanceWebTo!
   let wsE = foldl(\w e. upsertWebEdge(w, e), ws3, [
     mkEdge("A", "B", 25.0, 750000, 0, 750000, EdgeNeutral),
@@ -189,7 +189,7 @@ pure func checkBlocsHysteresisAndCouncil() -> bool =
 -- ------------------------------------------------------------------ 3. Rivals & arms races (§7.2, §7.4, D-208 M14)
 
 pure func checkRivalsAndArmsRaces() -> bool =
-  let ws0 = addWebNode(addWebNode(emptyWebState(), 3, v3(0.0, 0.0, 0.0), mkSoc(3, "R1", 500000), 0), 3, v3(10.0, 0.0, 0.0), mkSoc(3, "R2", 500000), 0) in
+  let ws0 = addWebNode(addWebNode(emptyWebState(), 3, 0, v3(0.0, 0.0, 0.0), mkSoc(3, "R1", 500000), 0), 3, 0, v3(10.0, 0.0, 0.0), mkSoc(3, "R2", 500000), 0) in
   let wsOneWay = upsertWebEdge(ws0, mkEdge("R1", "R2", 10.0, 200000, 700000, 200000, EdgeRival)) in
   let wsBoth = upsertWebEdge(wsOneWay, mkEdge("R2", "R1", 10.0, 300000, 600000, 200000, EdgeRival)) in
   let oneWayNotMutual = not areMutualRivals(wsOneWay, "R1", "R2") in
@@ -230,7 +230,7 @@ pure func checkGiftMultipliers() -> bool =
 
 pure func checkBubbleGuardSpreadRows() -> bool =
   let openTraits = { boldness: 800000, horizon: 500000, curiosity: 850000, strangerTrust: 850000, cohesion: 500000 } in
-  let baseSoc = oneFactionWorld(2, "bw", 700000, 0, 36525) in
+  let baseSoc = oneFactionWorld(2, 0, "bw", 700000, 0, 36525) in
   let openSoc = { baseSoc |
     factions: [{ name: "Open", traits: openTraits, power: 1000000, unrest: 0 }],
     anchorOmega: [850000], xPreOmega: [850000], xSettledOmega: [850000]
@@ -256,7 +256,7 @@ pure func checkBubbleGuardSpreadRows() -> bool =
 -- ------------------------------------------------------------------ 6. Queue caps C1-C3 & determinism
 
 pure func checkWebQueueCapsAndDeterminism() -> bool =
-  let ws0 = addWebNode(addWebNode(emptyWebState(), 9, v3(0.0, 0.0, 0.0), mkSoc(9, "X", 500000), 0), 9, v3(10.0, 0.0, 0.0), mkSoc(9, "Y", 500000), 0) in
+  let ws0 = addWebNode(addWebNode(emptyWebState(), 9, 0, v3(0.0, 0.0, 0.0), mkSoc(9, "X", 500000), 0), 9, 0, v3(10.0, 0.0, 0.0), mkSoc(9, "Y", 500000), 0) in
   let acct = { sender: "X", daySent: 0, shipTrustPpm: 800000, shipFearPpm: 0, revealedBase: neutralMindBase(), witnessedStrikeTarget: None, witnessedGift: false, thirdWorldStances: [] } in
   -- C1: hop 4 > maxHopLimit (3) rejected.
   let (wsHop, okHop) = enqueueWebMessage(ws0, { id: "h4", sender: "X", receiver: "Y", sentDay: 0, arriveDay: 3652, hop: maxHopLimit() + 1, kind: MsgAccount(acct) }) in

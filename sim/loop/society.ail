@@ -33,6 +33,7 @@ import stapledons/sim/loop/act_evidence (
   Visibility, Local, Sphere, Cone, To, ActEvidence,
   allActEvidenceKinds, deliveryId, deliveryDay, reachAt
 )
+import stapledons/sim/loop/mind_truth (mindBaseWithDarkness)
 import stapledons/sim/rng (keyed, idHash, top53)
 import std/list (length, map, foldl, filter, any, zip, range, take, drop, find)
 import std/option (Option, Some, None)
@@ -450,7 +451,6 @@ export pure func surveyRevisitYears() -> float = 5.0
 export pure func watchRadiusLy() -> float = 20.0
 
 -- Keyed RNG domains (independent of existing sim streams).
-pure func mindDomain() -> int = 1835626084      -- 0x6d696e64 "mind" (loop-alien-temperament §1.3)
 pure func societyDomain() -> int = 1397703507   -- 0x534f4353 "SOCS"
 pure func upheavalBaseDom() -> int = 1431324753 -- base upheaval stream
 pure func upheavalCandDom() -> int = 1431324754 -- unrest candidate stream (3x base)
@@ -518,17 +518,8 @@ export pure func mindBaseFromOcean(o: int, c: int, e: int, a: int, n: int) -> Mi
     cohesion: clampBaseTrait(500000 + (0 - 150 * do_ + 200 * dc - 150 * de + 200 * da - 200 * dn) * 10)
   }
 
--- Alien world base drawn once from (seed, worldId, "mind", traitIdx) in [50,000, 950,000].
-export pure func seedWorldBase(seed: int, worldId: string) -> MindBase =
-  let h = idHash(worldId) in
-  let drawT = \idx. 50000 + (top53(keyed(seed, mindDomain(), h, idx)) % 900001) in
-  {
-    boldness: drawT(0),
-    horizon: drawT(1),
-    curiosity: drawT(2),
-    strangerTrust: drawT(3),
-    cohesion: drawT(4)
-  }
+-- An alien world's base is mind_truth.mindBaseWithDarkness: the same mind its radio follows. Every
+-- function below that seeds one takes deltaPpm, the universe's Truth.darknessDeltaPpm.
 
 -- FJ susceptibility lambda_i = 0.2 + 0.6 * cohesion (range [200,000, 800,000]).
 export pure func susceptibilityOf(b: MindBase) -> int =
@@ -752,8 +743,8 @@ export pure func seedEarthSociety() -> FactionSociety =
 
 -- One-faction world (used past 48-society cap, for Transcended, and for D-198 compatibility).
 -- Appraises ALL §3.3 kinds; D-198's three kinds keep r = S on tau (§5.2 [Q183]).
-export pure func oneFactionWorld(seed: int, worldId: string, sigma0: int, t0Day: int, halfLifeDays: int) -> FactionSociety =
-  let base = seedWorldBase(seed, worldId) in
+export pure func oneFactionWorld(seed: int, deltaPpm: int, worldId: string, sigma0: int, t0Day: int, halfLifeDays: int) -> FactionSociety =
+  let base = mindBaseWithDarkness(seed, worldId, deltaPpm) in
   let v0 = clampPpm(sigma0) in
   let hl = if halfLifeDays <= 0 then 0 else halfLifeDays in
   let fs = [{ name: "Consensus", traits: base, power: scale(), unrest: 0 }] in
@@ -781,14 +772,14 @@ pure func seedTechFactions(seed: int, worldId: string, base: MindBase, count: in
   }}, zip(idxs, powers))
 
 -- Seed a technological world's society (2-5 factions, keyed) at first touch.
-export pure func seedFactionSociety(seed: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> Option[FactionSociety] =
+export pure func seedFactionSociety(seed: int, deltaPpm: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> Option[FactionSociety] =
   match hist {
     HNone => None,
     HTranscended =>
-      let base = seedWorldBase(seed, worldId) in
-      Some(oneFactionWorld(seed, worldId, sigma0, t0Day, halfLifeDaysOf(base.horizon))),
+      let base = mindBaseWithDarkness(seed, worldId, deltaPpm) in
+      Some(oneFactionWorld(seed, deltaPpm, worldId, sigma0, t0Day, halfLifeDaysOf(base.horizon))),
     HPreTech =>
-      let base = seedWorldBase(seed, worldId) in
+      let base = mindBaseWithDarkness(seed, worldId, deltaPpm) in
       let count = 2 + (top53(keyed(seed, societyDomain(), idHash("${worldId}:ptcount"), 0)) % 2) in
       let fs = seedTechFactions(seed, worldId, base, count) in
       let uTau = repeatInt(0, count) in
@@ -797,7 +788,7 @@ export pure func seedFactionSociety(seed: int, worldId: string, sigma0: int, t0D
       let hl = halfLifeDaysOf(weighted(map(\f. f.power, fs), map(\f. f.traits.horizon, fs))) in
       Some(initFactionSociety(worldId, fs, uTau, uPhi, uOmega, t0Day, hl, false, false, true, MythNone)),
     HTech =>
-      let base = seedWorldBase(seed, worldId) in
+      let base = mindBaseWithDarkness(seed, worldId, deltaPpm) in
       let count = 2 + (top53(keyed(seed, societyDomain(), idHash("${worldId}:fcount"), 0)) % 4) in
       let fs = seedTechFactions(seed, worldId, base, count) in
       let powers = map(\f. f.power, fs) in
@@ -1273,7 +1264,7 @@ export type SocietyRegistry = {
 export pure func emptySocietyRegistry() -> SocietyRegistry =
   { societies: [], stats: emptyProbeStats() }
 
-export pure func touchSociety(reg: SocietyRegistry, seed: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> SocietyRegistry =
+export pure func touchSociety(reg: SocietyRegistry, seed: int, deltaPpm: int, worldId: string, sigma0: int, t0Day: int, hist: FactionHistoryState) -> SocietyRegistry =
   match find(\s. s.worldId == worldId, reg.societies) {
     Some(_) => reg,
     None =>
@@ -1281,10 +1272,10 @@ export pure func touchSociety(reg: SocietyRegistry, seed: int, worldId: string, 
       let overCap = curCount >= maxSocieties() in
       let maybeSoc =
         if overCap && hist == HTech then
-          let b = seedWorldBase(seed, worldId) in
-          Some(oneFactionWorld(seed, worldId, sigma0, t0Day, halfLifeDaysOf(b.horizon)))
+          let b = mindBaseWithDarkness(seed, worldId, deltaPpm) in
+          Some(oneFactionWorld(seed, deltaPpm, worldId, sigma0, t0Day, halfLifeDaysOf(b.horizon)))
         else
-          seedFactionSociety(seed, worldId, sigma0, t0Day, hist)
+          seedFactionSociety(seed, deltaPpm, worldId, sigma0, t0Day, hist)
       in
       match maybeSoc {
         None => reg,
@@ -1381,9 +1372,9 @@ pure func hammerReweights(fs: FactionSociety, rem: int, folded: int) -> (Faction
     hammerReweights(next, rem - 1, folded + (if wasFolded then 1 else 0))
 
 export pure func runCapSaturatingProbe(seed: int) -> ProbeStats =
-  let reg0 = foldl(\r i. touchSociety(r, seed, "w_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
+  let reg0 = foldl(\r i. touchSociety(r, seed, 0, "w_${show(i)}", 500000, 0, HTech), emptySocietyRegistry(), range(0, 52)) in
   let st1 = hammerWorldDeliveries(reg0.stats, 1200) in
-  let soc0 = match reg0.societies { h :: _ => h, [] => oneFactionWorld(seed, "w_0", 500000, 0, 10000) } in
+  let soc0 = match reg0.societies { h :: _ => h, [] => oneFactionWorld(seed, 0, "w_0", 500000, 0, 10000) } in
   let (_, folded) = hammerReweights(soc0, 25, 0) in
   let scaleMacs = scaleMacsBound(5, 19) in
   let st2 = { st1 |

@@ -7,10 +7,10 @@ module stapledons/sim/loop/mind_truth
 -- THE FIREWALL (D-68). This module is a kernel TRUTH module alongside sim/loop/truth.ail and
 -- sim/loop/society.ail. No client (view.ail, screens, draw, tui, session, loop_play, knowledge,
 -- catalogue, hunt, counsel, tech, or mind.ail) may import it or expose alien draws or galaxy
--- darkness before the chronicle reveal. tools/loop_firewall.sh (R15) enforces this with controls.
+-- darkness before the chronicle reveal. tools/loop_firewall.sh (R16) enforces this with controls.
 --
--- Keyed RNG parity: mindDomain() = 0x6d696e64 (1835626084) and seedAlienBase match
--- sim/loop/society.ail seedWorldBase bit-for-bit.
+-- The only alien mind draw: radio (truth.ail signalsAt) and society (society.ail, world_web.ail)
+-- both read a world's mind from here.
 --
 -- Pure, total, strict-bytecode clean.
 
@@ -25,7 +25,7 @@ import stapledons/sim/loop/mind (
 
 -- ------------------------------------------------------------------ keyed domains
 
-export pure func mindDomain() -> int = 1835626084      -- 0x6d696e64 "mind" (matches society.ail)
+export pure func mindDomain() -> int = 1835626084      -- 0x6d696e64 "mind"
 export pure func darknessDomain() -> int = 1684107883  -- 0x6461726b "dark" (D-221 A1)
 
 -- Named dark-forest start-up scenario constant (§3.5: Delta = -0.3 fixed).
@@ -34,7 +34,6 @@ export pure func darkForestDarknessPpm() -> int = 0 - 300000
 -- ------------------------------------------------------------------ alien base draws (§1.3)
 
 -- Keyed once-per-world alien MindBase draw in [50,000, 950,000], independent per trait.
--- Bit-for-bit identical to sim/loop/society.ail seedWorldBase(seed, worldId).
 export pure func seedAlienBase(seed: int, worldId: string) -> MindBase =
   let h = idHash(worldId) in
   let drawT = \idx. 50000 + (top53(keyed(seed, mindDomain(), h, idx)) % 900001) in
