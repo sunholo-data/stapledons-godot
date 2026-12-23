@@ -2,8 +2,9 @@ extends SceneTree
 ## Wave 9 Slice 4 (W9-4) Headless Godot UX Gate:
 ##   1. TownCouncilPanel: visual-first 3-step Town Cards (default "1. Town School" with 4 concise cards,
 ##      sliders & locked blueprints collapsed by default, >= 35% 3D Commons viewport open, clean step switches).
-##   2. CrewDecisionCards + CrewConsole: plain-English Situation Cards with real Crew Portraits & 1-click
-##      "Assign <First Name>" buttons when enable_decisions_default() is called, emitting legal crew intents
+##   2. CrewDecisionCards + CrewConsole: plain-English Situation Cards with real Crew Portraits and
+##      "Assign <First Name>" buttons when enable_decisions_default() is called. The first press only arms
+##      ("Confirm: Assign <First Name>"), the second emits the legal crew intents (D-56, D-228 A),
 ##      while keeping CrewConsole.new() defaulting to "roster" untouched.
 ##   3. ContactConsole: context-aware Earth-Orbit Standby Card by default (has_active_alien_target == false,
 ##      "Sweep Sky" / "Star Chart" next-step buttons, 5-pane console collapsed), transitioning cleanly into
@@ -79,6 +80,7 @@ func _has_multiline_visible_label(node: Node) -> bool:
 func _run() -> void:
 	await test_town_3_step_visual_cards()
 	await test_crew_situation_assignment_cards()
+	await test_crew_assign_confirm()
 	await test_contact_context_aware_steps()
 	print("town-crew-contact-ux: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
@@ -240,7 +242,7 @@ func test_crew_situation_assignment_cards() -> void:
 	var has_raw_protocol := all_texts.any(func(t: String) -> bool: return t.contains("work_state") or t.contains("work_medic") or t.contains("tc0-"))
 	check("Situation Cards show plain English with zero raw internal protocol strings", not has_raw_protocol)
 
-	# Clicking Assign emits legal crew_core intent and immediately marks officer as Assigned — In Progress.
+	# Assign arms on the first press; the second emits legal crew_core intent and marks the officer Assigned — In Progress.
 	var emitted_intents := []
 	cc.intents.connect(func(list: Array) -> void: emitted_intents.append(list))
 	var emitted_deltas := []
@@ -287,13 +289,22 @@ func test_crew_situation_assignment_cards() -> void:
 
 	assign_btn.pressed.emit()
 	await process_frame
+	check("The first press on Assign only arms: nothing emitted, nobody assigned, resources unchanged, the button asks to confirm",
+		emitted_intents.is_empty() and emitted_deltas.is_empty() and cc.sending.is_empty()
+		and cc.decision_cards.assignments.is_empty()
+		and (cc.decision_cards.status_labels.get(sid) as Label).text == "Awaiting Assignment"
+		and (cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label).text.contains("0 / 5")
+		and _assign_button(cc, sid, first_cand_id).text == "Confirm: Assign Farah")
+
+	_assign_button(cc, sid, first_cand_id).pressed.emit()
+	await process_frame
 
 	var status_lbl := cc.decision_cards.status_labels.get(sid) as Label
 	var summary_morale_after := cc.decision_cards.find_child("SummaryMoraleLabel", true, false) as Label
 	var summary_biodome_after := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
 	var summary_officers_after := cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label
 	var proj_fat_lbl := cc.decision_cards.find_child("FatigueLabel_%s_%s" % [sid, first_cand_id], true, false) as Label
-	check("Clicking Assign emits legal crew_core offer/ask intent and updates card to Assigned — In Progress",
+	check("The confirming press on Assign emits legal crew_core offer/ask intent and updates card to Assigned — In Progress",
 		emitted_intents.size() == 1
 		and (emitted_intents[0] as Array).size() >= 1
 		and status_lbl != null
@@ -317,6 +328,14 @@ func test_crew_situation_assignment_cards() -> void:
 		and busy_notice != null and busy_notice.text.contains("reassigning pulls"))
 
 	reassign_btn.pressed.emit()
+	await process_frame
+	check("The first press on Reassign only arms: the officer stays at the first post and the button asks to confirm",
+		emitted_intents.size() == 1 and emitted_deltas.size() == 1
+		and (cc.decision_cards.status_labels.get(sid) as Label).text.contains("Assigned — In Progress")
+		and (cc.decision_cards.status_labels.get(sid3) as Label).text == "Awaiting Assignment"
+		and _assign_button(cc, sid3, first_cand_id).text == "Confirm: Reassign Farah")
+
+	_assign_button(cc, sid3, first_cand_id).pressed.emit()
 	await process_frame
 	var old_status := cc.decision_cards.status_labels.get(sid) as Label
 	var new_status := cc.decision_cards.status_labels.get(sid3) as Label
@@ -370,6 +389,219 @@ func test_crew_situation_assignment_cards() -> void:
 	check("CrewDecisionCards copy has zero forbidden D-67/D-68 words %s" % [crew_hits], crew_hits.is_empty())
 
 	cc.queue_free()
+	await process_frame
+
+
+## The deck's button for one candidate, looked up afresh (an assignment rebuilds the cards).
+func _assign_button(cc: CrewConsole, sid: String, mid: String) -> Button:
+	return cc.decision_cards.assign_buttons.get("%s:%s" % [sid, mid]) as Button if cc.decision_cards != null else null
+
+
+## The texts of every button now asking to confirm.
+func _confirming(cc: CrewConsole) -> Array:
+	var out := []
+	if cc.decision_cards != null:
+		for b: Button in cc.decision_cards.assign_buttons.values():
+			if b.text.begins_with("Confirm: "):
+				out.append(b.text)
+	return out
+
+
+## A console on the situations view with what it sends collected in `sent`.
+func _situations_console(section: Dictionary, sent: Array) -> CrewConsole:
+	var cc := CrewConsole.new()
+	root.add_child(cc)
+	cc.enable_decisions_default()
+	cc.show_crew(section.duplicate(true))
+	cc.intents.connect(func(list: Array) -> void: sent.append(list))
+	return cc
+
+
+func _member_of(section: Dictionary, id: String) -> Dictionary:
+	for m: Dictionary in section.members:
+		if str(m.id) == id:
+			return m
+	return {}
+
+
+## D-228 A (row 7bt): Assign arms a confirm, held in CrewConsole.armed alone.
+func test_crew_assign_confirm() -> void:
+	var board: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/crew/console_v2/board.json"))
+	var mixed: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/crew/console_v2/mixed.json"))
+	const GARDEN := "hydroponic_drift"
+	const SIGNAL := "sky_signal_triage"
+	const HOME := "founder_homesickness"
+	const LONG_NAME := "Katarzyna Le" ## the widest given name in sim/data/crew_names.ail, at this font
+	const CONSOLE_W := 912.0 ## the console's width in the ship at the base 960 px view
+	var sent := []
+	var cc := _situations_console(board, sent)
+	var impacts := []
+	cc.resource_impact_changed.connect(func(d: Dictionary) -> void: impacts.append(d))
+
+	# Arming: one armed decision, its button dressed in place, the deck and its Hold marks kept.
+	(cc.decision_cards.hold_buttons[SIGNAL] as Button).pressed.emit()
+	impacts.clear()
+	var deck := cc.decision_cards
+	var first := _assign_button(cc, GARDEN, "medic")
+	var plain := first.theme_type_variation
+	first.pressed.emit()
+	check("Arming marks exactly the pressed button %s and highlights it" % [_confirming(cc)],
+		_confirming(cc) == ["Confirm: Assign Farah"] and first.text == "Confirm: Assign Farah"
+		and first.theme_type_variation != plain and first.theme_type_variation == "HUDSelected" and cc.armed != "")
+	check("Arming sends nothing, assigns nobody, moves no resource and locks nobody",
+		sent.is_empty() and impacts.is_empty() and deck.assignments.is_empty() and cc.sending.is_empty() and deck.get_net_deltas().assigned_count == 0)
+	check("Arming keeps the same deck and its Hold mark",
+		cc.decision_cards == deck and _assign_button(cc, GARDEN, "medic") == first
+		and deck.held_situations.has(SIGNAL) and (deck.status_labels[SIGNAL] as Label).text.contains("Held"))
+
+	_assign_button(cc, HOME, "analyst").pressed.emit()
+	check("Pressing another Assign moves the arm %s" % [_confirming(cc)],
+		_confirming(cc) == ["Confirm: Assign Mariam"] and first.text == "Assign Farah" and first.theme_type_variation == plain and sent.is_empty()
+		and cc.decision_cards == deck and deck.held_situations.has(SIGNAL))
+
+	# The same person on another situation is another decision.
+	_assign_button(cc, HOME, "medic").pressed.emit()
+	first.pressed.emit()
+	check("The same person on another situation re-arms, it does not confirm", sent.is_empty() and _confirming(cc) == ["Confirm: Assign Farah"] and first.text.begins_with("Confirm: "))
+
+	# The console's `armed` is the only record: clearing it (as the station does on leaving) disarms the button.
+	cc.armed = ""
+	check("Clearing the console's armed decision disarms the button", _confirming(cc).is_empty())
+	first.pressed.emit()
+	check("After that the next press arms again and sends nothing", sent.is_empty() and _confirming(cc) == ["Confirm: Assign Farah"])
+
+	# An arm never expires on a timer: 600 s pass on the scene clock.
+	Engine.time_scale = 6000.0
+	await create_timer(600.0).timeout
+	Engine.time_scale = 1.0
+	check("The arm is still there 600 s later", _confirming(cc) == ["Confirm: Assign Farah"] and sent.is_empty())
+
+	# Esc and B back out of the arm only; the next one is the station's.
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	var pad_b := InputEventJoypadButton.new()
+	pad_b.button_index = JOY_BUTTON_B
+	pad_b.pressed = true
+	for ev: InputEvent in [esc, pad_b]:
+		var who := "Esc" if ev == esc else "B"
+		cc.armed = ""
+		_assign_button(cc, GARDEN, "medic").pressed.emit()
+		var used := cc.key(ev)
+		check("%s disarms, stays on the view, and keeps the deck and its Hold mark" % who,
+			used and cc.armed == "" and _confirming(cc).is_empty() and cc.active_view == "decisions"
+			and cc.decision_cards == deck and deck.held_situations.has(SIGNAL) and sent.is_empty())
+		check("%s with nothing armed is left to the station" % who, not cc.key(ev))
+
+	# Hold, on any situation, clears the arm.
+	for sid: String in [SIGNAL, GARDEN]:
+		cc.armed = ""
+		_assign_button(cc, GARDEN, "medic").pressed.emit()
+		(cc.decision_cards.hold_buttons[sid] as Button).pressed.emit()
+		check("Hold on %s disarms" % sid, cc.armed == "" and _confirming(cc).is_empty() and sent.is_empty())
+
+	# Every way off the view clears it, and coming back shows a plain button.
+	var ways := {
+		"the roster": func() -> void: cc.press("view:roster"),
+		"the society view": func() -> void: cc.press("view:population"),
+		"the situations view again": func() -> void: cc.press("view:decisions"),
+		"opening a call": func() -> void: cc.press("call:pilot"),
+		"ending a call": func() -> void: cc.end_call(),
+	}
+	for way: String in ways:
+		cc.show_decisions_view()
+		_assign_button(cc, GARDEN, "medic").pressed.emit()
+		var was_armed := cc.armed != ""
+		(ways[way] as Callable).call()
+		var now := cc.armed
+		cc.show_decisions_view()
+		check("Going to %s disarms" % way, was_armed and now == "" and _confirming(cc).is_empty() and sent.is_empty())
+
+	# A sim update keeps the arm while the decision is the same one.
+	_assign_button(cc, GARDEN, "medic").pressed.emit()
+	var later := board.duplicate(true)
+	later["tick"] = int(later.get("tick", 0)) + 1
+	_member_of(later, "pilot")["work_state"] = "working"
+	cc.show_crew(later)
+	check("A sim update about someone else keeps the arm and its label", _confirming(cc) == ["Confirm: Assign Farah"] and _assign_button(cc, GARDEN, "medic").theme_type_variation == "HUDSelected")
+	cc.set_ship_baselines({"biodome": 72.0, "power": 64.0, "trust": 77.0, "free_compute": 4})
+	check("New ship baselines keep the arm and its label", _confirming(cc) == ["Confirm: Assign Farah"] and _assign_button(cc, GARDEN, "medic").text.begins_with("Confirm: "))
+	_assign_button(cc, GARDEN, "medic").pressed.emit()
+	check("The confirming press after an update sends the one offer and assigns",
+		sent.size() == 1 and (sent[0] as Array).map(func(i: Dictionary) -> String: return str(i.k)) == ["crew_offer", "crew_ask"]
+		and cc.armed == "" and cc.sending.has("medic") and str(cc.decision_cards.assignments.get(GARDEN, {}).get("member_id", "")) == "medic")
+	var done_btn := _assign_button(cc, GARDEN, "medic")
+	check("The assigned button is disabled and a press on it does nothing", done_btn.disabled and done_btn.text == "✓ Farah Assigned — In Progress")
+	done_btn.pressed.emit()
+	check("Nothing is armed or sent from it", sent.size() == 1 and cc.armed == "")
+	for i in 2:
+		_assign_button(cc, SIGNAL, "engineer").pressed.emit()
+	check("The confirmed assignment keeps the card's own approach", str(cc.decision_cards.assignments.get(SIGNAL, {}).get("approach", "")) == "stage_plan")
+	cc.queue_free()
+
+	# The decision changed under the arm: disarm. Each case is armed on Farah.
+	var state_changed := board.duplicate(true)
+	_member_of(state_changed, "medic")["work_state"] = "working"
+	var turned := board.duplicate(true)
+	turned["turn"] = 1 # the ship's situations rotate: the garden's is gone, Farah is still free
+	var left := board.duplicate(true)
+	left["members"] = (left.members as Array).filter(func(m: Dictionary) -> bool: return str(m.id) != "medic")
+	var other_issue := mixed.duplicate(true)
+	for q: Dictionary in other_issue.concerns:
+		if str(q.actor) == "medic":
+			q["issue"] = "another-issue"
+	var held: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/crew/console_v2/hold.json"))
+	var other_hold := held.duplicate(true)
+	other_hold.holds[0]["id"] = "another-hold"
+	var asks_rest := held.duplicate(true)
+	_member_of(asks_rest, "medic")["stand_down"] = "rest-1"
+	var agreed := board.duplicate(true)
+	_member_of(agreed, "medic").merge({"work_state": "agreed", "work": {"task": "t1", "recipe": "work_medic", "status": "offered"}}, true)
+	var other_work := agreed.duplicate(true)
+	_member_of(other_work, "medic").work["task"] = "t2"
+	for c: Array in [
+		["their work state changed", board, state_changed, GARDEN],
+		["the situation is gone", board, turned, GARDEN],
+		["they are no longer aboard", board, left, GARDEN],
+		["they raise a different concern", mixed, other_issue, GARDEN],
+		["it is a different hold", held, other_hold, HOME],
+		["they ask to stand down", held, asks_rest, HOME],
+		["the agreed work is another", agreed, other_work, GARDEN],
+	]:
+		var out := []
+		var con := _situations_console(c[1], out)
+		_assign_button(con, c[3], "medic").pressed.emit()
+		var armed_first := _confirming(con) == ["Confirm: Assign Farah"]
+		con.show_crew(c[2])
+		check("An update disarms when %s" % c[0], armed_first and con.armed == "" and _confirming(con).is_empty() and con.active_view == "decisions" and out.is_empty())
+		var again := _assign_button(con, c[3], "medic")
+		if again != null:
+			again.pressed.emit()
+			check("The next press only arms when %s" % c[0], out.is_empty() and _confirming(con).size() == 1)
+		con.queue_free()
+
+	# The confirm label never widens the deck: the longest first name aboard, for Assign and Reassign,
+	# in the narrowest frame the station gives the console.
+	var long_crew := board.duplicate(true)
+	for m: Dictionary in long_crew.members:
+		m["name"] = LONG_NAME
+	var wide_sent := []
+	var wide := _situations_console(long_crew, wide_sent)
+	wide.size = Vector2(CONSOLE_W, 640.0)
+	await process_frame
+	await process_frame
+	for step: String in ["Assign", "Reassign"]:
+		var sid := GARDEN if step == "Assign" else HOME
+		var w0 := wide.decision_cards.get_combined_minimum_size().x
+		_assign_button(wide, sid, "medic").pressed.emit()
+		await process_frame
+		await process_frame
+		var b := _assign_button(wide, sid, "medic")
+		var w1 := wide.decision_cards.get_combined_minimum_size().x
+		check("%s: the deck needs %.0f px armed and %.0f px unarmed, in %.0f px; the button's text fits (%.0f of %.0f px)" % [b.text, w1, w0, wide.size.x, b.get_minimum_size().x, b.size.x],
+			b.text == "Confirm: %s %s" % [step, LONG_NAME.split(" ")[0]] and w1 <= w0 and w1 <= wide.size.x and b.get_minimum_size().x <= b.size.x + 0.01)
+		b.pressed.emit()
+	wide.queue_free()
 	await process_frame
 
 
