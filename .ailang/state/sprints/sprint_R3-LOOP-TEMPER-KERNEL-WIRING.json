@@ -1,0 +1,229 @@
+{
+  "sprint_id": "R3-LOOP-TEMPER-KERNEL-WIRING",
+  "design_doc": "design_docs/planned/r3/loop-temper-kernel-wiring.md",
+  "sprint_plan": "design_docs/planned/r3/loop-temper-kernel-wiring-sprint.md",
+  "charter_row": "LL-20 AM3",
+  "iteration": 214,
+  "status": "planned",
+  "branch": "mission/stapledon-iter214-ll20-am3",
+  "base": "06358b04",
+  "design_head": "1c4dfa0d",
+  "pr_target": "play/loop-lab",
+  "rulings": [
+    "D-68",
+    "D-185",
+    "D-186",
+    "D-187",
+    "D-218",
+    "D-219",
+    "D-220",
+    "D-221",
+    "D-222",
+    "D-224"
+  ],
+  "environment": "export PATH=$PWD/runtime/bin:$PATH && unset CI LONG AI_LIVE LOOP_TEST_FLAGS && export AILANG=$PWD/runtime/bin/ailang && test \"$(command -v ailang)\" = \"$AILANG\" && ailang --version | grep -Fx 'AILANG v1.0.0'",
+  "executor_rules": [
+    "Controller commits each milestone. No git writes, publishing, Godot, make loop-test, loop-parity, ci-loop, make test or LONG=1.",
+    "Separate detached nice -n 15 process groups. At most four concurrent gates. Use unique logs and rc files. Bound every wait. Start play-quick early (593 s observed). Drain all jobs before return.",
+    "Mutate one copy at a time. Require cmp exit 1 after the edit, the intended failure, cmp exit 0 after restore and a green rerun. Record sandbox blocks as UNINFORMATIVE UNDER SANDBOX."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "action": "depend",
+      "package": "sunholo/worlds@0.6.0, sunholo/observe@0.12.0",
+      "reason": "Reuse pinned history and detection functions. AM2 supplies the policy."
+    },
+    {
+      "milestone": "M2",
+      "action": "none",
+      "package": "none",
+      "reason": "Local society callers reuse mind_truth."
+    },
+    {
+      "milestone": "M3",
+      "action": "none",
+      "package": "none",
+      "reason": "Repository tests and CI wiring only."
+    },
+    {
+      "milestone": "M4",
+      "action": "none",
+      "package": "none",
+      "reason": "Repository replay identity and fixtures only."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Wire emission-time radio and migrate all witnesses",
+      "loc": 180,
+      "depends_on": [],
+      "files": [
+        "sim/evidence.ail",
+        "sim/evidence_test.ail",
+        "sim/loop/truth.ail",
+        "sim/loop/step.ail",
+        "sim/loop/loop_test.ail",
+        "sim/loop/chart_test.ail",
+        "sim/tools/loop_chart_probe.ail",
+        "sim/tools/loop_minds.ail"
+      ],
+      "test_first": "TW-13 first. The old rule gives no opening beacon at seed 9. Save both old TW-1 strings before replacing the API. Move TW-7 into the witness migration.",
+      "acceptance_criteria": [
+        "AC-2",
+        "AC-3",
+        "AC-4"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make loop-chart-test",
+        "make evidence-test",
+        "make loop-rules-bump loop-rules-print",
+        "ailang check sim/tools/loop_chart_probe.ail",
+        "ailang check sim/tools/loop_minds.ail",
+        "rc=0; git grep -n -e 'hasBeacon(' -e 'beaconUniform(' -e 'beaconPrevalence(' -- sim || rc=$?; test \"$rc\" = 1"
+      ],
+      "mutation_drills": [
+        "Disable the merged beacon pass. TW-13 and beaconAimedAtSol must fail."
+      ],
+      "passes": null
+    },
+    {
+      "id": "M2",
+      "title": "Fold the society draw into mind_truth and thread darkness",
+      "loc": 50,
+      "depends_on": [
+        "M1"
+      ],
+      "files": [
+        "sim/loop/society.ail",
+        "sim/loop/world_web.ail",
+        "sim/loop/society_test.ail",
+        "sim/loop/world_web_test.ail",
+        "sim/loop/mind_test.ail",
+        "sim/loop/mind_truth.ail"
+      ],
+      "test_first": "TW-15 first in society_test and societyVm. The raw base disagrees with effective stranger trust for seed 7 tw-7 at -272320.",
+      "acceptance_criteria": [
+        "AC-9",
+        "AC-13"
+      ],
+      "acceptance_commands": [
+        "make loop-society-test",
+        "make loop-mind-test",
+        "rc=0; git grep -n 'seedWorldBase' -- sim || rc=$?; test \"$rc\" = 1"
+      ],
+      "mutation_drills": [
+        "Force zero in oneFactionWorld. TW-15 dark fails and neutral holds."
+      ],
+      "passes": null
+    },
+    {
+      "id": "M3",
+      "title": "Test the radio boundary, extend R16 and repair strict VM coverage",
+      "loc": 170,
+      "depends_on": [
+        "M2"
+      ],
+      "files": [
+        "sim/evidence_test.ail",
+        "sim/loop/loop_test.ail",
+        "tools/loop_firewall.sh",
+        "mk/loop-mind.mk"
+      ],
+      "test_first": "TW-5 first. Base detects the full-power twin. M2 should pass. Demonstrate missing R16 name coverage and missing loop-temper-test before repair.",
+      "acceptance_criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-5",
+        "AC-9",
+        "AC-10"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make evidence-test",
+        "make loop-firewall",
+        "make loop-temper-test",
+        "make loop-mind-test",
+        "grep -Fx 'ci-loop: loop-temper-test loop-mind-test' mk/loop-mind.mk",
+        "make evidence-d68",
+        "make evidence-parity",
+        "make lab-agree"
+      ],
+      "mutation_drills": [
+        "Force leak 1 → TW-2 and TW-4",
+        "Scale miss S/N → TW-2 and TW-5",
+        "Scale miss gate → TW-2 and TW-5",
+        "Use reception time → TW-8",
+        "Ignore build age → TW-8",
+        "Leave flux unscaled → TW-3",
+        "Zero residual → TW-3 and TW-5b",
+        "Skip false alarms after hush → TW-5 look 7776",
+        "Pass constant lens policy → TW-14 through lensScan",
+        "Zero the drawn offset → TW-10",
+        "Expose darkness in the View → TW-6 and R16",
+        "Exercise signalsAt in view, witnessName and RadioTruth in actions, mind_truth import in evidence.",
+        "Break one test in each of the four files separately and remove each CI prerequisite separately."
+      ],
+      "passes": null
+    },
+    {
+      "id": "M4",
+      "title": "Add the third replay, bump to 0.4.0 and refresh four headers",
+      "loc": 70,
+      "depends_on": [
+        "M3"
+      ],
+      "files": [
+        "sim/loop/loop_test.ail",
+        "sim/loop/types.ail",
+        "sim/loop/CONTRACT.md",
+        "tests/fixtures/loop/canon_golden.md",
+        "tests/fixtures/loop/canon_golden.ndjson",
+        "tests/fixtures/loop/tui_golden.md",
+        "tests/fixtures/loop/tui_golden.ndjson"
+      ],
+      "test_first": "Assert the three-part digest and 0.3.0 refusal. Base has only two probes and accepts that header. Bump version before measuring the new pin.",
+      "acceptance_criteria": [
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-8"
+      ],
+      "acceptance_commands": [
+        "make play-quick",
+        "make loop-tui-test",
+        "make loop-canon-golden",
+        "make loop-replay-test",
+        "make loop-rules-bump loop-rules-print",
+        "git diff --numstat 06358b04 -- tests/fixtures/loop && git diff -U0 06358b04 -- tests/fixtures/loop",
+        "make loop-firewall"
+      ],
+      "mutation_drills": [
+        "Omit the third probe at fixed new version and pin. Require rulesPinned BAD."
+      ],
+      "passes": null
+    }
+  ],
+  "controller_only": {
+    "after_M4_commit": [
+      "make loop-rules-bump loop-rules-print",
+      "git diff --numstat 06358b04 -- tests/fixtures/loop && git diff -U0 06358b04 -- tests/fixtures/loop"
+    ],
+    "AC-11": [
+      "make loop-minds loop-far-beacons"
+    ],
+    "AC-12": [
+      "make loop-parity",
+      "make loop-chart-parity",
+      "make loop-society-parity"
+    ],
+    "optional_ci_targets": [
+      "loop-interject-test",
+      "loop-world-card-test",
+      "loop-chat-test"
+    ],
+    "landing": "Keep intermediate commits private to the sprint. Squash at landing for the D-224 same-commit rule."
+  }
+}
