@@ -1,0 +1,1 @@
+{"view":{"evidence":{"candidates":[{"id":"tau-ceti-e","host":"CNS5:1","kind":"hz"},{"id":"wolf-1061-c","kind":"hz"}]}},"bindings":[{"field":"client.finder.empty","fmt":"%s","parts":["No survey candidates yet",["client.finder.empty","text"]],"text":"No survey candidates yet","context":{"client":{"finder":{"empty":""}}}}],"labels":[]}

@@ -243,7 +243,7 @@ var reason_plot_button := Button.new()
 var reason_browse_button := Button.new()
 var reason_computing_label := Label.new()
 var discovery_spotlight := PanelContainer.new()
-var discovery_spotlight_label := Label.new()
+var discovery_spotlight_label := ComposedBinding.new()
 var discovery_spotlight_button := Button.new()
 var _spotlight_candidate_index := -1
 var commit_reason_card := ReasonCard.new()
@@ -1125,6 +1125,9 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	discovery_spotlight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	discovery_spotlight_label.custom_minimum_size.x = 290
 	discovery_spotlight_label.add_theme_font_size_override("font_size", 12)
+	discovery_spotlight_label.record_context = true
+	discovery_spotlight_label.compose([["client.map.empty", "text"]]) # no discovery yet: no words
+	discovery_spotlight_label.update_from({"client": {"map": {"empty": ""}}})
 	spot_row.add_child(discovery_spotlight_label)
 	discovery_spotlight_button.name = "DiscoverySpotlightPlotButton"
 	discovery_spotlight_button.text = "Focus & Plot Course →"
@@ -1541,10 +1544,11 @@ func _refresh_discovery_spotlight() -> void:
 	var sure := str(c.get("belief", {}).get("sure", "")) if c.get("belief") is Dictionary else ""
 	var host_cls := str(c.get("host_class", "")).to_lower()
 	var caution := " · caution: red-dwarf abiotic O2 ambiguity" if (cls == "bio" and (sure == "hint" or host_cls.contains("red") or host_cls.contains("m"))) else ""
-	if cls == "bio":
-		discovery_spotlight_label.text = "★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at %s (%.1f ly · SNR %.1f)%s" % [cname, dist_ly, snr, caution]
-	else:
-		discovery_spotlight_label.text = "◈ ARTIFICIAL SIGNAL DETECTED — %s (%.1f ly · SNR %.1f)" % [cname, dist_ly, snr]
+	var lead := "★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at " if cls == "bio" else "◈ ARTIFICIAL SIGNAL DETECTED — "
+	# D-181: the name, distance and SNR are view fields; the words (and the O2 in the caution) are copy.
+	discovery_spotlight_label.compose([lead, ["client.map.spotlight.name", "text"], " (", ["client.map.spotlight.distance_ly", "%.1f"],
+		" ly · SNR ", ["client.map.spotlight.snr", "%.1f"], ")" + caution])
+	discovery_spotlight_label.update_from({"client": {"map": {"spotlight": {"name": cname, "distance_ly": dist_ly, "snr": snr}}}})
 	discovery_spotlight.visible = true
 
 
