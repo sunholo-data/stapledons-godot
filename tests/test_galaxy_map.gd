@@ -349,6 +349,52 @@ func sent_lines(kind: String) -> int:
 	return n
 
 
+## D-184: the commit dialog's reason card lives as long as the map, not as long as its place in the
+## tree: the captain's chair moves the map between viewports (ui/chair_screen_host.gd). The card has a
+## parent only while a commit has a finder candidate, so both states are moved and both are freed.
+func test_commit_card_survives_moves(map: GalaxyMap, vp: SubViewport) -> bool:
+	map.select(acen_a)
+	map.set_cruise_phi(map.phi_default)
+	map.tick()
+	var chair := SubViewport.new()
+	root.add_child(chair)
+	var move := func() -> void:
+		for k in 2:
+			map.reparent(chair)
+			map.reparent(vp)
+		vp.remove_child(map)
+		vp.add_child(map)
+	move.call()
+	ok("the unparented commit card survives moving the map", is_instance_valid(map.commit_reason_card))
+	ok("the commit dialog opens after the move", map.open_commit_dialog() and map.dialog.visible)
+	ok("no finder candidate: the card stays out of the dialog", map.commit_reason_card.get_parent() == null)
+	var fixture: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/finder/candidates.json"))
+	var evidence: Dictionary = fixture["finder"]
+	evidence["candidates"][0]["host"] = ACEN_A_ID
+	map.sim.world["evidence"] = evidence
+	map.refresh()
+	ok("the card shows in the dialog for a finder candidate", map.commit_reason_card.is_visible_in_tree() and map.dialog.is_ancestor_of(map.commit_reason_card))
+	move.call()
+	map.refresh()
+	ok("the parented commit card survives moving the map and still shows", is_instance_valid(map.commit_reason_card) and map.commit_reason_card.is_visible_in_tree())
+	map.sim.world.erase("evidence")
+	map.refresh()
+	move.call()
+	ok("the card survives a move after leaving the dialog", is_instance_valid(map.commit_reason_card) and map.commit_reason_card.get_parent() == null)
+	map.close_commit_dialog()
+	chair.free()
+	for state: String in ["never in the tree", "unparented", "parented"]:
+		var other := GalaxyMap.new()
+		var card := other.commit_reason_card
+		if state != "never in the tree":
+			vp.add_child(other)
+		if state == "parented":
+			other._dialog_box.add_child(card)
+		other.free()
+		ok("freeing the map frees its commit card (%s)" % state, not is_instance_valid(card))
+	return true
+
+
 ## The commit dialog (D-12): both clocks and years left from the sim; nothing
 ## is sent before 1.5 s of continuous hold (fake clock); then commit {plan_id}.
 func test_commit_hold(map: GalaxyMap) -> bool:
@@ -645,6 +691,7 @@ func _initialize() -> void:
 		test_handedness.bind(map),
 		test_picking.bind(map),
 		test_names.bind(map),
+		test_commit_card_survives_moves.bind(map, vp),
 		test_commit_hold.bind(map), # irreversible from here on
 		test_post_commit_cancel.bind(map),
 		test_transit.bind(map),
