@@ -11,10 +11,10 @@ extends SceneTree
 ##       is recorded and the next input gets a fresh opening. Red until Mark rules: one press of M
 ##       (or the dock's or radar's chart button) ends the opening, jumps to Earth orbit and sends
 ##       the crew's default orders as the player's.
-##   NT3 (R2-CREW AC15) with the crew aboard and a crew hold open, one press of any Crew page
-##       button at the Voyage console queues no confirmed crew decision (start, relief, the
-##       captaincy switch, an auto-run preset, Resume): each arms its confirm first. Only Offer work
-##       acts on one press, and an offer is the crew's to accept or decline.
+##   NT3 (R2-CREW AC15) with the crew aboard and a crew hold open, one press of any button at the
+##       Crew console (the situations view it opens on, the roster board, every call) queues no crew
+##       decision (an offer, start, relief, a reply, the captaincy switch, an auto-run preset,
+##       Resume): each arms its confirm first.
 ##   NT4 (R2-INTERLUDE AC7) the crossing review: every page, the Hold page included, stays shown
 ##       through 600 s of fake time with the sim ticking; nothing turns or dismisses it but input.
 ##   NT2 (AC5) an open commit dialog, an open console panel and an unanswered confirm survive
@@ -398,8 +398,48 @@ func sweep_crew() -> void:
 	c.use("crew", "open")
 	var page: CrewConsole = c.crew_console
 	var held_id := str(sim.crew.holds[0].get("actor", "")) if not (sim.crew.get("holds", []) as Array).is_empty() else ""
-	check("NT3 the Crew console shows the held row", page != null and held_id != "" and page.find_child("Member_" + held_id, true, false) != null and (page.find_child("Quick_" + held_id, true, false) as Button).text == "Resume ▸")
+	# It opens on the situations view (Wave 9 W9-4): the held person's card is there, and one press of
+	# any of its buttons decides nothing (D-228 A). Each is found again by name: a press may rebuild the deck.
 	var bad: Array = []
+	check("NT3 the Crew console opens on the situations view with a card for the held person", page != null and page.active_view == "decisions" and page.decision_cards != null and page.decision_cards.get_situations().any(func(s: Dictionary) -> bool:
+		var sid := str(s.id)
+		return (sid.begins_with("hold_") or sid.begins_with("concern_")) and str(s.candidates[0].id) == held_id and page.find_child("SituationCard_" + sid, true, false) != null and not (page.find_child("Assign_%s_%s" % [sid, held_id], true, false) as Button).disabled))
+	var names: Array = page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return not b.disabled).map(func(b: Button) -> String: return str(b.name)) if page != null else []
+	var armed_first := 0
+	for n: String in names:
+		if page.active_view != "decisions": page.show_decisions_view()
+		page.armed = ""
+		sim.queued.clear()
+		var b := page.find_child(n, true, false) as Button
+		if b == null or b.disabled:
+			bad.append([n, "not there to press"])
+			continue
+		b.pressed.emit()
+		if n.begins_with("Assign_") and page.armed != "": armed_first += 1
+		for i: Dictionary in sim.queued:
+			if CREW_CONFIRMED.has(i.get("k", "")):
+				bad.append([n, i["k"]])
+	sim.queued.clear()
+	var assigns := names.filter(func(n: String) -> bool: return n.begins_with("Assign_")).size()
+	check("NT3 %d situations buttons pressed once each; %d of %d Assign buttons armed a confirm" % [names.size(), armed_first, assigns], names.size() >= 10 and assigns >= 6 and armed_first == assigns)
+	if page != null:
+		if page.active_view != "decisions": page.show_decisions_view()
+		# Esc and B at the ship back out of an armed Assign and do not step back from the console.
+		for key: bool in [true, false]:
+			var back: InputEvent = InputEventKey.new() if key else InputEventJoypadButton.new()
+			if key: (back as InputEventKey).physical_keycode = KEY_ESCAPE
+			else: (back as InputEventJoypadButton).button_index = JOY_BUTTON_B
+			back.set("pressed", true)
+			page.armed = ""
+			var assign := page.find_children("Assign_*", "Button", true, false).filter(func(b: Button) -> bool: return not b.disabled)[0] as Button
+			assign.pressed.emit()
+			var was := page.armed != "" and assign.text.begins_with("Confirm: ")
+			demo._unhandled_input(back)
+			check("NT3 %s disarms Assign and stays at the Crew console" % ("Esc" if key else "B"), was and page.armed == "" and not assign.text.begins_with("Confirm: ") and c.focused == "crew" and page.active_view == "decisions" and sim.queued.is_empty())
+		page.armed = ""
+		(page.find_child("Tab_Roster", true, false) as Button).pressed.emit()
+	var quick := page.find_child("Quick_" + held_id, true, false) as Button if page != null else null
+	check("NT3 the Crew console shows the held row", page != null and held_id != "" and page.find_child("Member_" + held_id, true, false) != null and quick != null and quick.text == "Resume ▸")
 	var pressed := 0
 	var ids: Array = [""] + sim.crew.members.map(func(m): return str(m.id))
 	for who in ids: # the board, then each member's call

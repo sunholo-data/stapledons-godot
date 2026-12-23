@@ -643,8 +643,10 @@ func close_chair_system() -> void:
 		demo.journey_map.release_commit()
 		demo.journey_map.close_commit_dialog()
 	if crew_console != null and crew_console.armed != "":
+		var on_deck := crew_console.armed.begins_with(CrewConsole.ASSIGN)
 		crew_console.armed = ""
-		crew_console._build()
+		if not on_deck: # the situations deck redraws in place; a rebuild would drop its Hold marks
+			crew_console._build()
 	if focused != "":
 		var was := focused
 		focused = ""

@@ -2384,13 +2384,11 @@ func _process(delta: float) -> void:
 	_overlay.queue_redraw()
 
 
-func _exit_tree() -> void:
-	if is_instance_valid(commit_reason_card) and commit_reason_card.get_parent() == null:
-		commit_reason_card.free()
-
-
 ## Losing window focus releases the hold (the button-up may never arrive).
+## The commit card dies with the map object, not on leaving the tree: the captain's chair reparents the map.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		commit_reason_card.free()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		release_commit()
 

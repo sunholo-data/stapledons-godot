@@ -25,8 +25,72 @@ func _run() -> void:
 		await exercise(demo, command)
 	demo.queue_free()
 	await process_frame
+	await armed_assign_on_leaving_crew()
 	print("captain-command: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
+
+## D-228 A (row 7bt): stepping back, a strategy screen and a chair screen each clear an armed Assign and
+## keep the deck's Hold marks; back at the panel one press only arms again.
+func armed_assign_on_leaving_crew() -> void:
+	const SETTINGS := "user://test_captain_command_assign"
+	DirAccess.make_dir_recursive_absolute(SETTINGS)
+	var demo: Node = load("res://demos/ship_geometry_demo.tscn").instantiate()
+	demo.setup_options = {"stars": false, "background": false, "live_start": true, "sky_state": "rest", "from_menu": true, "settings_dir": SETTINGS}
+	root.add_child(demo)
+	await process_frame
+	demo.auto = false
+	demo.journey_auto_tick = false
+	demo.escape_exits = false
+	var c: ShipConsoles = demo.consoles
+	var sim: SimBridge = demo.journey_sim
+	check("the live ship has a crew to assign", sim != null and not sim.crew.is_empty())
+	if sim == null or sim.crew.is_empty():
+		demo.queue_free()
+		return
+	var at_station := func() -> bool:
+		c.go_to("crew")
+		return c.use("crew", "open")
+	await leave_with_armed_assign("stepping back", c, sim, at_station, c.leave, at_station)
+	c.leave()
+	await leave_with_armed_assign("switching strategy screens", c, sim, c.open_strategy_station.bind("crew"), c.open_strategy_station.bind("voyage"), c.open_strategy_station.bind("crew"))
+	c.leave()
+	demo.avatar_pos = demo.walk_bridge.closest_walkable(demo.chair_seat() + Vector3(0, 0, .8), 3.)
+	c.press_e()
+	for k in 50: demo._process(1. / 60.)
+	check("the live captain is seated at the command screen", demo.seated() and c.command.visible)
+	var chair_crew := func() -> bool: return c.command.select_system("crew")
+	await leave_with_armed_assign("switching chair screens", c, sim, chair_crew, c.command.select_system.bind("voyage"), chair_crew)
+	demo.queue_free()
+	await process_frame
+
+
+func leave_with_armed_assign(way: String, c: ShipConsoles, sim: SimBridge, enter: Callable, go: Callable, back: Callable) -> void:
+	enter.call()
+	await process_frame
+	var page := c.crew_console
+	var ready := c.focused == "crew" and page != null and page.active_view == "decisions" and page.decision_cards != null
+	check("%s: the Crew panel is open on the situations view" % way, ready)
+	if not ready: return
+	var deck := page.decision_cards
+	var held := str(deck.situations[0].id)
+	var other: Dictionary = deck.situations[1]
+	var key := CrewDecisionCards.assign_key(str(other.id), str(other.candidates[0].id))
+	if not deck.held_situations.has(held): (deck.hold_buttons[held] as Button).pressed.emit()
+	sim.queued.clear()
+	(deck.assign_buttons[key] as Button).pressed.emit()
+	check("%s: one situation is held and another's Assign is armed" % way, deck.held_situations.keys() == [held] and page.armed != "" and (deck.assign_buttons[key] as Button).text.begins_with("Confirm: Assign "))
+	go.call()
+	check("%s leaves the Crew panel and clears the arm" % way, c.focused != "crew" and page.armed == "")
+	back.call()
+	await process_frame
+	deck = page.decision_cards
+	var button := deck.assign_buttons[key] as Button
+	check("%s: back at the panel the Hold mark is there and the button reads \"%s\"" % [way, button.text],
+		c.focused == "crew" and deck.held_situations.keys() == [held] and (deck.status_labels[held] as Label).text.contains("Held") and button.text.begins_with("Assign "))
+	button.pressed.emit()
+	check("%s: one press there sends and assigns nothing" % way, sim.queued.is_empty() and deck.assignments.is_empty() and page.armed != "")
+	page.armed = ""
+
 
 func exercise(demo: Node, command: Variant) -> void:
 	check("standing cannot claim chair authority", not command.open())
