@@ -19,3 +19,8 @@ R3-LOOP-TEMPER-KERNEL-WIRING (LL-20 AM3, D-68, D-220, D-221, D-224;
 
 - Checks TW-1 to TW-15, a wider D-68 firewall rule R16 with three new controls, and
   `make loop-temper-test`. That target and `loop-mind-test` now run in `ci-loop`.
+
+### Fixed
+
+- `make loop-rules-refusal` passes again: its recorded voices run still carried a 0.2.0 header, so the
+  corpus check refused it.
