@@ -31,13 +31,15 @@ func _run() -> void:
 		for pose: String in character.poses:
 			var file: String = character.poses[pose].file
 			DirAccess.copy_absolute("res://assets/characters/npcs/" + file, fixture.path_join(file))
+		if character.has("walk"): DirAccess.copy_absolute("res://assets/characters/npcs/" + character.walk.file, fixture.path_join(character.walk.file))
 	var file := fixture.path_join("manifest.json")
 	_write(file, catalog)
 	check("catalog fixture is a positive control", not painter.read_catalog(file).is_empty())
-	for fault: String in ["pose_hash", "missing_pose", "duplicate_identity", "portrait_identity", "path_escape"]:
+	for fault: String in ["pose_hash", "walk_hash", "missing_pose", "duplicate_identity", "portrait_identity", "path_escape"]:
 		var bad := catalog.duplicate(true)
 		match fault:
 			"pose_hash": bad.characters[0].poses.front.sha256 = "wrong"
+			"walk_hash": bad.characters[0].walk.sha256 = "wrong"
 			"missing_pose": bad.characters[0].poses.erase("back")
 			"duplicate_identity": bad.characters.append(bad.characters[0].duplicate(true))
 			"portrait_identity": bad.characters[3].portrait = bad.characters[4].portrait
@@ -106,6 +108,7 @@ func _run() -> void:
 		var short_watch: Dictionary = painter.install(demo, rows, ["medic", "engineer"], painter.CATALOG, watch.slice(0, 1))
 		check("a watch missing one of the crew is refused", not short_watch.ok)
 		pilot.free()
+	await _strolls(painter, demo)
 	for fault: String in ["unknown_crew", "duplicate_crew", "floating", "no_crew_slots"]:
 		var invalid: Array = rows.duplicate(true); var crew: Array = ["medic", "engineer"]
 		match fault:
@@ -118,6 +121,47 @@ func _run() -> void:
 		check(fault + " installation refuses atomically", not refused.ok and demo.geometry.get_child_count() == before)
 	demo.queue_free(); await process_frame
 	_finish()
+func _strolls(painter: GDScript, demo: ReviewDemo) -> void:
+	var wall := MeshInstance3D.new(); var slab := BoxMesh.new(); slab.size = Vector3(.2, 1.2, 4)
+	wall.mesh = slab; wall.position = Vector3(5, 57.6, 0); demo.geometry.add_child(wall); wall.create_trimesh_collision()
+	await physics_frame; await physics_frame
+	var rows: Array = [{"name": "promenade_walker_0", "ship_m": [0, 0, 57.025], "activity": "walk", "facing": 5}, {"name": "sitter", "ship_m": [-7, 0, 57.025], "activity": "reading", "facing": 0},
+		{"name": "promenade_walker_1", "ship_m": [0, 20, 57.025], "activity": "walk", "facing": 5}]
+	demo.camera.position = Vector3(0, 60, 9); demo.camera.rotation = Vector3.ZERO
+	var watch := [{"name": "w1", "crew": "engineer", "ship_m": [30, 4, 57.025], "activity": "conversation", "facing": 0}, {"name": "w2", "crew": "medic", "ship_m": [34, 4, 57.025], "activity": "conversation", "facing": 0}]
+	var made: Dictionary = painter.install(demo, rows, ["medic", "engineer"], painter.CATALOG, watch)
+	check("strolling residents install", made.ok)
+	if not made.ok: return
+	var pilot: Node3D = made.node; pilot.set_process(false)
+	var who: Dictionary = pilot.people[0]; var still: Dictionary = pilot.people[2]
+	check("a resident with a rigged walk strolls; one without stays put", who.has("stroll") and not still.has("stroll"))
+	var aboard := Captain.new(); aboard.camera = demo.camera; aboard.avatar_pos = Vector3(0, 82, 0); pilot.host = aboard
+	var least := INF; var most := -INF; var slip := 0.0; var pictures := {}; var wrong := 0; var fastest := 0.0
+	var cast: MultiMeshInstance3D = pilot.get_node("ResidentShadows"); var apart := 0.0
+	for k in 60 * 40:
+		var was: float = who.sprite.position.x
+		pilot._process(1. / 60.)
+		var now := ResidentStroll.at(who.stroll, who.walked); var x: float = who.sprite.position.x
+		least = minf(least, x); most = maxf(most, x); fastest = maxf(fastest, absf(x - was) * 60.)
+		apart = maxf(apart, absf(cast.get_meta("placed")[0].origin.x - x))
+		if now.way != 0:
+			pictures[who.sprite.texture] = true
+			slip = maxf(slip, absf(fposmod(now.cycle - ResidentStroll.LEGS_TOGETHER - (x - float(who.stroll.from) if now.way > 0 else float(who.stroll.from) + float(who.stroll.length) - x) / who.stroll.cycle_m + .5, 1.) - .5))
+			wrong += int(who.sprite.flip_h != (now.way < 0))
+	check("the stroll covers clear deck only, short of the wall and the sitter (%.1f to %.1f m)" % [least, most], least > -6.3 and most < 4.6 and most - least >= ResidentStroll.LEAST)
+	check("every walking picture is used and follows the ground covered (%d pictures, %.4f of a cycle adrift)" % [pictures.size(), slip], pictures.size() == 24 and slip < .001)
+	check("they face the way they walk and keep to an easy pace (%.2f m/s)" % fastest, wrong == 0 and fastest <= ResidentStroll.SPEED + .01)
+	check("the shadow walks with them", apart < .001)
+	while ResidentStroll.at(who.stroll, who.walked).way == 0 or ResidentStroll.at(who.stroll, who.walked).pace < 1.: pilot._process(.05)
+	var going := ResidentStroll.at(who.stroll, who.walked); var here: Vector3 = who.sprite.position
+	aboard.avatar_pos = here + Vector3(going.way * .8, 0, 0)
+	for k in 60: pilot._process(1. / 60.)
+	check("a stroller stands and waits when the captain is in the way", who.sprite.position.is_equal_approx(here) and who.sprite.texture == who.textures.profile)
+	aboard.avatar_pos = Vector3(0, 82, 0); pilot._process(.5)
+	check("and goes on once she has passed", not who.sprite.position.is_equal_approx(here))
+	var quiet := MotionOff.new(); quiet.camera = demo.camera; pilot.host = quiet; here = who.sprite.position
+	pilot._process(3.); check("reduced motion stands a stroller still", who.sprite.position.is_equal_approx(here) and not who.sprite.texture in who.textures.walk)
+	pilot.free(); quiet.free(); aboard.free(); wall.queue_free(); await physics_frame
 func _write(path: String, value: Dictionary) -> void:
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(value))
 func _finish() -> void:
