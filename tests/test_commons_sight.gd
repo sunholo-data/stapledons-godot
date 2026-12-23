@@ -101,7 +101,7 @@ func _whole_deck() -> void:
 	var landing: Dictionary = painted.landing
 	var bays: Array = landing.node.get_meta("bays")
 	check("the lift's six slabs are unseen but still solid", landing.slabs.size() == 6 and landing.slabs.all(func(n: MeshInstance3D) -> bool: return not n.visible and not n.find_children("*", "StaticBody3D", true, false).is_empty()))
-	var fits := landing.slabs.all(func(n: MeshInstance3D) -> bool:
+	var fits: bool = landing.slabs.all(func(n: MeshInstance3D) -> bool:
 		var box := (n.global_transform * n.get_aabb()).grow(0.02)
 		return bays.any(func(b: Transform3D) -> bool: return box.has_point(b.origin + Vector3.UP * 0.1)))
 	check("a railing stands on every slab's line (%d bays)" % bays.size(), bays.size() == 12 and fits)
