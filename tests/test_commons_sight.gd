@@ -100,11 +100,20 @@ func _whole_deck() -> void:
 	check("the painted finish gives the camera its sight lines", painted.ok and sight != null)
 	var landing: Dictionary = painted.landing
 	var bays: Array = landing.node.get_meta("bays")
-	check("the lift's six slabs are unseen but still solid", landing.slabs.size() == 6 and landing.slabs.all(func(n: MeshInstance3D) -> bool: return not n.visible and not n.find_children("*", "StaticBody3D", true, false).is_empty()))
-	var fits: bool = landing.slabs.all(func(n: MeshInstance3D) -> bool:
+	var lift_slabs: Array = landing.slabs.filter(CommonsLanding.is_slab)
+	check("the lift's six slabs and seven rough pieces are unseen but still solid", lift_slabs.size() == 6 and landing.slabs.size() == 6 + CommonsLanding.ROUGH.size() and landing.slabs.all(func(n: MeshInstance3D) -> bool: return not n.visible and not n.find_children("*", "StaticBody3D", true, false).is_empty()))
+	var fits: bool = lift_slabs.all(func(n: MeshInstance3D) -> bool:
 		var box := (n.global_transform * n.get_aabb()).grow(0.02)
 		return bays.any(func(b: Transform3D) -> bool: return box.has_point(b.origin + Vector3.UP * 0.1)))
-	check("a railing stands on every slab's line (%d bays)" % bays.size(), bays.size() == 12 and fits)
+	check("a railing stands on every slab's line (%d bays in all)" % bays.size(), fits)
+	var space: PhysicsDirectSpaceState3D = demo.camera.get_world_3d().direct_space_state
+	var afloat := bays.filter(func(b: Transform3D) -> bool: # its middle, nudged to either side of the edge
+		var mid: Vector3 = b * Vector3(CommonsLanding.BAY / 2.0, 0.3, 0)
+		return [-0.4, 0.4].all(func(d: float) -> bool:
+			var from := mid + b.basis.z.normalized() * d
+			return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.7)).is_empty()))
+	check("every bay stands on a deck, walkway, balcony or terrace (%d afloat)" % afloat.size(), afloat.is_empty())
+	check("five painted pieces take the rough ones' places, without new collision", landing.props.size() == CommonsLanding.SWAPS.size() and landing.props.all(func(p: Node) -> bool: return p.find_children("*", "StaticBody3D", true, false).is_empty()))
 	var bay: ArrayMesh = landing.node.multimesh.mesh
 	check("a bay is light and no higher than its slab (%d triangles, %.2f m)" % [bay.get_faces().size() / 3, bay.get_aabb().end.y], bay.get_faces().size() / 3 < 1500 and bay.get_aabb().end.y <= 1.3)
 	var court: Dictionary = demo.director.stage_at("commons", Vector3(25, 57, -5))

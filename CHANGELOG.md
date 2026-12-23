@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **A grown railing round the Commons lift** (D-242 VF7) replaces six plain slabs, which stay as unseen collision (`demos/commons_landing.gd`; one draw call, about 1,170 triangles a bay).
+- **The Commons lift area is finished** (D-242 VF7). An open railing of grown stems replaces the lift's six plain slabs and the court's post fence, and edges the walkway, balcony and terrace; the rough canopy, benches, planters and desk give way to the Commons' own painted ones. The old pieces stay as unseen collision (`demos/commons_landing.gd`).
 - **The Commons reads as a place** (D-242 VF7). Its deck is painted pale sage instead of petrol, so sunlight, shadows and paths show (paint only, no light changed). When a building stands between the camera and the captain, the camera comes closer or rises until it sees them (`demos/commons_sight.gd`: blocked views across the deck 95 of 862, now 25). The star's shadows use two zones instead of four, which removes straight cuts across the deck.
 - **The ship feels lived in** (D-242 VF1 to VF4). The medic and the chief engineer keep watch either side of the helm, glance up now and then and turn when the captain comes near; the Commons keeps its 42 residents. The room and the star tint and edge every painted figure (`interior/figure_light.gd`, display-referred, never below 0.70), and residents cast shadows. The Transit figures arrive folded into a small tab: click to open.
 - **The Commons residents breathe and shift their weight** (D-242 V1). The existing paintings are moved by a pixel or two in the shader (`interior/resident_life.gdshader`), each person in their own rhythm; reduced motion holds them still.

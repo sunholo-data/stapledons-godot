@@ -26,7 +26,7 @@ static func install(demo:Node,npc_catalog:String="res://assets/characters/npcs/m
  demo.geometry.set_meta("painted_levels_finish",true)
  var meshes:Array=commons.changes.map(func(row:Dictionary)->MeshInstance3D:return row.node)
  out.landing=CommonsLanding.install(meshes,demo.geometry)
- if demo.get("director")!=null:demo.director.commons_sight=CommonsSight.new(meshes.filter(func(n:MeshInstance3D)->bool:return n.visible))
+ if demo.get("director")!=null:demo.director.commons_sight=CommonsSight.new(meshes.filter(func(n:MeshInstance3D)->bool:return n.visible)+CommonsLanding.prop_meshes(out.landing))
  out.ok=true;out.demo=demo;out.bridge=bridge;out.commons=commons;out.people=people;out.proxies=proxies;out.proxy_visibility=proxy_visibility
  print("painted-levels: ",bridge.changes.size()," bridge meshes, ",commons.changes.size()," Commons meshes, ",people.residents.size()," painted residents")
  return out

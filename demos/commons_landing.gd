@@ -1,9 +1,22 @@
 class_name CommonsLanding
 extends RefCounted
-## D-242 VF7: the lift landing's six plain slabs are drawn as an open railing of grown stems. The slabs stay as
-## collision, unseen. One 4 m bay, drawn for every bay in one call, painted from the Commons' own colour sheet.
+## D-242 VF7: the first rough pieces round the Commons lift give way to finished ones. The lift's six slabs, the
+## court's post fence and the bare edges of the walkway, balcony and terrace get an open railing of grown stems
+## (one 4 m bay, drawn for every bay in one call). The rough canopy, benches, planters and desk are swapped for
+## the Commons' own painted ones. The old pieces stay as collision, unseen.
 const PAINT := "res://assets/levels/painted/commons/crafted_paint.res"
 const SLABS := ["Landing perimeter", "Guardrail 57"]
+const ROUGH := ["CommonsChunk_0_2_0", "CommonsChunk_0_2_-1", "CommonsChunk_0_1_0", "CommonsChunk_0_1_-1", "CommonsChunk_0_1_-2", "CommonsChunk_0_1_1", "CommonsChunk_0_0_-1"]
+const FENCE := [AABB(Vector3(13.95, 57, -20), Vector3(0.1, 1.3, 13)), AABB(Vector3(13.95, 57, -3), Vector3(0.1, 1.3, 13))] ## either side of the way in
+## [centre x, centre z, radius, from deg, to deg, height]: the edges people could fall from (level greybox arcs).
+const EDGES := [[26.0, 140.0, 151.0, 84.5, 96.8, 66.0], [26.0, 140.0, 153.0, 84.5, 91.0, 66.0], [40.0, -14.0, 4.0, -90.0, 90.0, 66.0], [30.0, -8.0, 8.0, -60.0, 90.0, 61.0]]
+## [painted prop, place, turn in degrees, size]
+const SWAPS := [
+	["rib_shade_canopy", Vector3(18.75, 57.0, 3.0), 90.0, Vector3(0.76, 0.76, 1.15)],
+	["civic_bench", Vector3(19.9, 57.0, 2.7), -90.0, Vector3(0.62, 0.9, 0.62)],
+	["civic_bench", Vector3(24.0, 57.0, 8.0), 0.0, Vector3(0.62, 0.9, 0.62)],
+	["curved_garden_parapet", Vector3(18.0, 57.0, 7.1), 0.0, Vector3(0.6, 0.8, 0.6)],
+	["notice_read_station", Vector3(5.0, 57.0, -5.0), 0.0, Vector3(0.8, 0.8, 0.8)]]
 const BAY := 4.0
 const TOP := 1.16
 const CREAM := 0 ## cells of the painted sheet (4 x 2)
@@ -21,6 +34,25 @@ static func install(meshes: Array, parent: Node3D) -> Dictionary:
 	var bays: Array[Transform3D] = []
 	for n: MeshInstance3D in slabs:
 		bays.append_array(bays_for(n.global_transform * n.get_aabb()))
+	for box: AABB in FENCE:
+		bays.append_array(bays_for(box))
+	for e: Array in EDGES:
+		bays.append_array(bays_round(e))
+	slabs.append_array(meshes.filter(func(n: Node) -> bool: return str(n.name) in ROUGH))
+	var props: Array[Node3D] = []
+	for s: Array in SWAPS:
+		var from := parent.find_child(s[0], true, false) as Node3D
+		if from == null:
+			push_error("commons landing: no painted " + str(s[0]))
+			continue
+		var copy := from.duplicate() as Node3D
+		for body: Node in copy.find_children("*", "StaticBody3D", true, false):
+			body.free()
+		copy.name = "CommonsLanding_%s_%d" % [s[0], props.size()]
+		parent.add_child(copy)
+		copy.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(s[2])) * Basis.from_scale(s[3]), s[1])
+		props.append(copy)
+	for n: MeshInstance3D in slabs:
 		n.visible = false
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
@@ -34,13 +66,23 @@ static func install(meshes: Array, parent: Node3D) -> Dictionary:
 	node.material_override = load(PAINT)
 	node.set_meta("bays", bays) # the headless renderer keeps no instance data
 	parent.add_child(node)
-	return {"node": node, "slabs": slabs}
+	return {"node": node, "slabs": slabs, "props": props}
+
+
+static func prop_meshes(result: Dictionary) -> Array:
+	var out := []
+	for p: Node in result.props:
+		out.append_array(p.find_children("*", "MeshInstance3D", true, false).filter(func(n: MeshInstance3D) -> bool: return n.mesh != null and not "FOLIAGE" in str(p.get_path_to(n))))
+	return out
 
 
 static func remove(result: Dictionary) -> void:
 	for n: MeshInstance3D in result.get("slabs", []):
 		if is_instance_valid(n):
 			n.visible = true
+	for n: Node in result.get("props", []):
+		if is_instance_valid(n):
+			n.free()
 	if is_instance_valid(result.get("node")):
 		result.node.free()
 
@@ -56,6 +98,19 @@ static func bays_for(box: AABB) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	for i in n:
 		out.append(Transform3D(Basis(dir * (length / n / BAY), Vector3.UP, side), start + dir * (length / n) * i))
+	return out
+
+
+## Bays along an arc, each a straight chord of it.
+static func bays_round(e: Array) -> Array[Transform3D]:
+	var n := maxi(1, roundi(deg_to_rad(e[4] - e[3]) * e[2] / BAY))
+	var out: Array[Transform3D] = []
+	for i in n:
+		var ends := [i, i + 1].map(func(k: int) -> Vector3:
+			var a := deg_to_rad(lerpf(e[3], e[4], float(k) / n))
+			return Vector3(e[0] + e[2] * cos(a), e[5], e[1] - e[2] * sin(a)))
+		var along: Vector3 = ends[1] - ends[0]
+		out.append(Transform3D(Basis(along / BAY, Vector3.UP, along.normalized().cross(Vector3.UP)), ends[0]))
 	return out
 
 
