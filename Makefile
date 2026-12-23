@@ -866,6 +866,10 @@ export-smoke:      ## run the exported .app's capture with NO ailang on PATH; mu
 
 DEV_BUCKET ?= stapledons-voyage-dev-builds
 
+.PHONY: publish-sky-check
+publish-sky-check: ## a published build carries the Milky Way: a checkout without the pictures only warned (builds 1344 and 1374 shipped without)
+	@for f in noirlab_10k_destarred.png noirlab_10k_skymodel.png; do test -s "$(SKY)/$$f" || { echo "publish-dev: $(SKY)/$$f is missing; run make sky-assets"; exit 1; }; done
+publish-dev: publish-sky-check
 publish-dev: export-pack-check-strict   # L6b pack oracle, strict: an absent witness fails here (AC8)
 
 publish-dev: export-macos export-smoke   ## upload this build to the private dev bucket (needs gcloud auth); install with tools/install_review_build.sh --dev
