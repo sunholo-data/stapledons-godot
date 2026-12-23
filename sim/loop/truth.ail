@@ -9,7 +9,7 @@ module stapledons/sim/loop/truth
 -- populated by the strategy runner's world source (lab_source.makeCoreSource over the 32
 -- embedded stars, with the far field out to the selection's 3,000 ly sector, or to the Gaia
 -- sphere for a dial; see farReachLy), observed through the game's own
--- detector (evidence.observeAtStop with data/detect.shipSuite). What leaves this module is
+-- detector (evidence.observeAtRest with data/detect.shipSuite). What leaves this module is
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
@@ -29,7 +29,9 @@ import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, radarHintReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/loop/mind (outcomeName)
+import stapledons/sim/loop/mind_truth (drawGalaxyDarknessPpm, worldMindTruthOf, worldLeakFactorAtAge, worldBeaconActiveAtAge)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioTruth, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, radarHintReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy, QPlanet, QOxygen, QOxygenMethane, QRedEdge)
 import pkg/sunholo/observe/belief (HostClass)
 
@@ -75,6 +77,7 @@ export type RadioGate = { stars: [GateStar] }
 type CellPool = { at: Vec3, radiusLy: float, pool: [Target] }
 export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target], radio: Option[RadioGate], cells: Option[CellPool], catalogued: [Target] }
 
+-- darknessDeltaPpm: how wary this universe makes every mind in it (D-221; hidden, D-68).
 export type Truth = {
   src: WorldSource,
   preset: Preset,
@@ -86,6 +89,7 @@ export type Truth = {
   universe: SelectedUniverse,
   passAu: float,
   fateDraw: float,
+  darknessDeltaPpm: int,
   measured: Option[Measured]
 }
 
@@ -206,6 +210,7 @@ export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
     universe: u,
     passAu: passDistanceAu(seed),
     fateDraw: unit53(keyed(seed, 0x666174, idHash("fate"), 1)),
+    darknessDeltaPpm: drawGalaxyDarknessPpm(seed, u.drawIndexN),
     measured: if not measured then None else Some({
       cat: cat,
       ballAt: None,
@@ -454,24 +459,6 @@ pure func knownWith(known: [Target], ts: [Target]) -> [Target] = {
   known ++ reverse(added)
 }
 
--- One look from `pos` at galaxy time `t`, integrating `lookS` seconds per world. `prior` is the
--- prior the records update: the ship's (knowledge.ail, the literature's, D-187), never the
--- universe's own (tr.priorVec is for the offline tools and tests that measure the universe).
-export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float, prior: [float]) -> Scan {
-  let suite = shipSuite();
-  let (tr1, ts) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioRadiusLy());
-  let rs = observeAtStop(suite, lookS, ts, pos, t);
-  let wbs = worldCandidates(prior, targetHostClasses(ts), rs);
-  let seen = map(\wb. wb.world, wbs);
-  let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
-  {
-    truth: { tr1 | known: knownWith(tr1.known, detected) },
-    beliefs: wbs,
-    positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
-    records: foldl(\n _r. n + 1, 0, rs)
-  }
-}
-
 -- A look at rest (loop-lab §1.3): the telescope integrates imagingLookS per world when withImaging
 -- (a radio stare leaves it out), the dish radioLookS (evidence.observeAtRest: TV over the whole
 -- look, a radar for one crossing, false candidates at the measured rate, candidates looked for
@@ -564,14 +551,46 @@ export pure func beaconSiteAt(tr: Truth, pos: Vec3, t: float, ts: [Target]) -> B
   }
 
 -- A test witness (loop-test beaconAimedAtSol): a Sun-twin's Earth twin at pos, technological
--- from a million years ago to a million years ahead, with signal uniforms [0.5, 0.5, u2]. Built
--- here because only this module may name a world history (loop-firewall R3).
-export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Target = {
+-- from a million years ago to a million years ahead. Its id decides its mind (witnessName finds an id
+-- with the outcome a test wants). Built here because only this module may name a world history
+-- (loop-firewall R3).
+export pure func technologicalLineage(world: string, pos: Vec3) -> Target = {
   world: world, host: "host-${world}", catalogued: false, pos: pos, hostClass: HostFGK, teffK: 5772.0, rSun: 1.0,
   aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
   history: { biosphere: Complex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: Remnant, tracesUntilT: 2000000.0 }) },
-  u: [0.5, 0.5, u2]
+  u: [0.5, 0.5, 0.5]
 }
+
+-- A world's age as a radio civilisation when its light left, in thousandths of a year. Every age
+-- threshold is below 216 years, so 1,000 years caps it (and keeps an old world from overflowing).
+export pure func ageMilliOf(techT: float, tEm: float) -> int {
+  let years = tEm - techT;
+  if years <= 0.0 then 0 else if years >= 1000.0 then 1000000 else floatToInt(years * 1000.0)
+}
+
+-- What each world sends out by radio in an emission year (evidence.RadioTruth), from its own drawn
+-- mind under this universe's darkness. Nothing before its technology or from its end on.
+export pure func signalsAt(tr: Truth) -> (Target, float) -> RadioTruth = \t tEm. match t.history.mind {
+  None => { leak: 0.0, beacon: false },
+  Some(m) =>
+    if tEm < m.techT || tEm >= m.endT then { leak: 0.0, beacon: false }
+    else {
+      let w = worldMindTruthOf(tr.universe.seed, t.world, tr.darknessDeltaPpm);
+      let age = ageMilliOf(m.techT, tEm);
+      { leak: intToFloat(worldLeakFactorAtAge(w, age)) / 1000000.0, beacon: worldBeaconActiveAtAge(w, age) }
+    }
+}
+
+-- For tests: the first of "stem-0" to "stem-4999" whose mind has the outcome ("beacon", "leak",
+-- "hush" or "quiet") in this universe; "" if none has.
+export pure func witnessName(tr: Truth, stem: string, outcome: string) -> string = witnessFrom(tr, stem, outcome, 0)
+
+pure func witnessFrom(tr: Truth, stem: string, outcome: string, k: int) -> string =
+  if k >= 5000 then "" else {
+    let id = "${stem}-${show(k)}";
+    if outcomeName((worldMindTruthOf(tr.universe.seed, id, tr.darknessDeltaPpm)).outcome) == outcome then id
+    else witnessFrom(tr, stem, outcome, k + 1)
+  }
 
 -- The builders whose lists may hold the site: the targets about it and the far field's
 -- technological lineages within the list radius.
@@ -722,6 +741,7 @@ export pure func radioOnlyTargets(tr: Truth, seed: int, pos: Vec3, t: float, img
 export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
   cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], includeBeacons: bool) -> RestScan {
   let suite = shipSuite();
+  let sig = signalsAt(tr);
   let radioR = radioRestReachLy(suite, radioLookS);
   let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
   let site = beaconSiteAt(tr, pos, t, ts0);
@@ -736,12 +756,12 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
     None => tr1
   };
   let (tr2, radioOnly) = radioOnlyTargetsWith(tr1g, seed, pos, t, imagingRadiusLy(), radioR, ts0);
-  let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
-  let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
+  let r0 = observeAtRest(sig, suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
+  let rR = if length(radioOnly) == 0 then { records: [], newCands: [] } else observeAtRest(sig, suite, 0.0, radioLookS, false, look, cands, knownWorlds, radioOnly, pos, t);
   let tsAll = ts0 ++ radioOnly;
   let far = if includeBeacons && farBeaconNeeded(site, radioR) then farBeaconLayer(tr2, seed, site, pos, t, radioR, tsAll) else [];
   let builders = (if includeBeacons && site.living then beaconBuilders(tr, site, tsAll) else tsAll) ++ far;
-  let b = if includeBeacons then beaconsAtRest(suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
+  let b = if includeBeacons then beaconsAtRest(sig, suite, radioLookS, look, cands, site, pos, builders, t) else { records: [], newCands: [] };
   let ts = builders;
   let r = { records: r0.records ++ rR.records ++ b.records, newCands: r0.newCands ++ rR.newCands ++ b.newCands };
   let worlds = uniq(map(\o. o.world, r.records));
@@ -781,7 +801,7 @@ export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, lr: L
     None => { beliefs: [], records: 0, radio: [], techno: [], newCands: [] },
     Some(tg) => {
       let optical = lensLook(shipSuite(), tg, focal, t, lr, seconds);
-      let heard = if radioGain > 0.0 && seconds > 0.0 then lensRadio(shipSuite(), radioGain, seconds, look, cands, tg, focal, t) else { records: [], newCands: [] };
+      let heard = if radioGain > 0.0 && seconds > 0.0 then lensRadio(signalsAt(tr), shipSuite(), radioGain, seconds, look, cands, tg, focal, t) else { records: [], newCands: [] };
       let rs = optical ++ heard.records;
       let hosts = targetHostClasses([tg]) ++ map(\b. (b.world, b.hostClass), old);
       { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs),

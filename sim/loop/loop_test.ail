@@ -26,12 +26,12 @@ import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions, studyHere, studyGain)
 import stapledons/sim/loop/study (noLessons, addYears, gainOf, learnedAfter, learnedOf, kindOfState)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, revealFate, passDistanceAu, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, signalsAt, witnessName, revealFate, passDistanceAu, biosphereAt)
 import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
 import pkg/sunholo/biosphere/traits (contentKey as bioKey)
 import std/string (length as strLen)
 import stapledons/sim/evidence (Target)
-import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
+import stapledons/sim/evidence (beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LyAgedSetting, stapledon3000LyAgedProbability, drawUniforms, canonBaseline)
@@ -1204,8 +1204,13 @@ test "arrivalChart: at arrival the chart lists the onward stars from the new sta
 -- clipped to "1 in 1.3", read as 77 % beside an empty bar; "1 in 120k" to "1 in 120").
 pure func sumP(b: BeliefView) -> float = foldl(\a x. a + x, 0.0, b.p)
 
+-- The keys that plan, push and arrive at the first chart's nearest world with signs of life. Seed 126
+-- opens with a beacon 462 ly away as its first row, so Tau Ceti's living world is its second.
+pure func firstStop(seed: int) -> string = "${firstRow(seed)}py"
+pure func firstRow(seed: int) -> string = if seed == 126 then "2" else "1"
+
 pure func checkArrivalReport(seed: int) -> bool {
-  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"]);
+  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), [firstStop(seed)]);
   let v = observe(s1.st);
   match v.hindsight {
     None => false,
@@ -1229,7 +1234,7 @@ test "arrivalReport: an arrival opens on Orbit with its report and the survey's 
 
 pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k == "pretech" || k == "technological" || k == "remnant" || k == "transcended" || k == "ecocide"
 
-pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
+pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), [firstStop(seed)])
 
 -- An arrival's find and the voyage's last stop carry the life, minds, label and Earth year
 -- from its own arrival report, after the opening's stop at Sol.
@@ -1287,7 +1292,7 @@ test "biosphereArrival: an arrival at a living world describes its biosphere in 
 -- projection the client may read): the same world's draw, made from the truth, is absent from the
 -- encoded View at the plan and appears once the ship is there.
 pure func checkBiosphereHidden(seed: int) -> bool {
-  let planned = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1p"])
+  let planned = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["${firstRow(seed)}p"])
   let s1 = arrivedAt(seed)
   match (observe(s1.st)).hindsight {
     None => false,
@@ -1479,8 +1484,7 @@ test "headerUniverse: the run header records the universe mode" { checkHeaderUni
 -- The selected universe reaches the voyage (design §1): its far field fills the selection's
 -- 3,000 ly sector at the universe's own density (the dial keeps the Gaia sphere), and where the
 -- physics allows a minds world to be heard, it is (loop-lab §1.3): a ship resting 1 ly from a
--- technological lineage, while the light reaching it left during the lineage's technological
--- years, hears its TV carrier in a 30-day look (SNR 23.6, over the search's S/N 10) as a
+-- technological lineage, in light that left in its first radio years (before any mind hushes), hears its TV carrier in a 30-day look (SNR 23.6, over the search's S/N 10) as a
 -- candidate, and the next 30-day look confirms it: minds near certain there. (From 20 ly, as
 -- before D-187, nothing is heard: the carrier reaches 1.54 ly in 30 days, and a radar is on the
 -- ship only for a crossing, 1 in 147,170 per 30 days.)
@@ -1491,11 +1495,12 @@ pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
     None => false,
     Some(m) => {
       let pos = { x: t.pos.x + 1.0, y: t.pos.y, z: t.pos.z };
-      let when = (m.techT + m.endT) / 2.0 + 1.0;
+      let when = m.techT + 1.0 + 1.0;
+      let next = when + 30.0 / 365.25;
       let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, false);
-      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec, false);
+      let b = scanAtRest(a.scan.truth, seed, pos, next, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec, false);
       let mine = \wbs. filter(\wb. wb.world == t.world, wbs);
-      any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
+      next - 1.0 < m.endT && any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
         && any(\wb. nthOr(wb.p, 4, 0.0) > 0.999, mine(b.scan.beliefs))
         && length(filter(\c. c.world == t.world, a.newCands)) == 1
     }
@@ -1792,33 +1797,31 @@ pure func checkMutinyEnds(seed: int) -> bool {
 -- point 2 ly from Sol (no living star there to aim at), nor 550 AU abeam of the Sun (a 1e-4 rad
 -- beam is 316 AU in radius at 100 ly). On Sol's focal line opposite the builder, 550 AU behind
 -- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
--- About one technological world in ten builds one (Design, the registry's 0.1), and the list
--- radius is finite in a universe with life.
-pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test", { x: 100.0, y: 0.0, z: 0.0 }, u2)
+-- The list radius is finite in a universe with life.
+pure func beaconBuilder(world: string) -> Target = technologicalLineage(world, { x: 100.0, y: 0.0, z: 0.0 })
 
-pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
-
-pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, includeBeacons: bool) -> (int, string, float) {
+pure func heardBeacons(tr: Truth, world: string, seed: int, pos: Vec3, includeBeacons: bool) -> (int, string, float) {
   let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, includeBeacons);
   let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, includeBeacons);
-  let mine = filter(\o. o.world == "beacon-test", a.radio ++ b.radio);
-  let p = foldl(\m wb. if wb.world == "beacon-test" then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
-  (length(filter(\c. c.world == "beacon-test" && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
+  let mine = filter(\o. o.world == world, a.radio ++ b.radio);
+  let p = foldl(\m wb. if wb.world == world then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
+  (length(filter(\c. c.world == world && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
 }
 
 -- The actual game receives and confirms the planted beacon on successive 30-day stares.
 pure func beaconStares(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let planted = { s0 | truth: { s0.truth | farPool: [beaconBuilder(beaconU(0))] } };
+  let world = witnessName(s0.truth, "beacon-test", "beacon");
+  let planted = { s0 | truth: { s0.truth | farPool: [beaconBuilder(world)] } };
   match stepKey(planted, "a") {
     Err(_) => false,
     Ok((s1, _)) => {
-      let mine1 = filter(\o. o.world == "beacon-test", s1.radioLedger);
+      let mine1 = filter(\o. o.world == world, s1.radioLedger);
       evNarrowbandStatus(mine1) == "candidate"
-        && any(\c. c.world == "beacon-test" && c.beacon, s1.radioCands)
+        && any(\c. c.world == world && c.beacon, s1.radioCands)
         && (match stepKey(s1, "a") {
           Err(_) => false,
-          Ok((s2, _)) => evNarrowbandStatus(filter(\o. o.world == "beacon-test", s2.radioLedger)) == "confirmed"
+          Ok((s2, _)) => evNarrowbandStatus(filter(\o. o.world == world, s2.radioLedger)) == "confirmed"
         })
     }
   }
@@ -1826,20 +1829,44 @@ pure func beaconStares(seed: int) -> bool {
 
 pure func checkBeaconAimedAtSol(seed: int) -> bool {
   let tr0 = newTruth(seed, defaultSetup());
-  let tr = { tr0 | farPool: [beaconBuilder(beaconU(0))] };
-  let shares = length(filter(\k. evHasBeacon(beaconBuilder(intToFloat(k) / 2000.0)), range(0, 2000)));
-  let (n, st, p) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, true);
-  let (nOff, stOff, _) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, false);
-  let (nAway, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 2.0, z: 0.0 }, true);
-  let (nLens, _, _) = heardBeacons(tr, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
-  let (nAbeam, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
+  let world = witnessName(tr0, "beacon-test", "beacon");
+  let tr = { tr0 | farPool: [beaconBuilder(world)] };
+  let (n, st, p) = heardBeacons(tr, world, seed, { x: 0.0, y: 0.0, z: 0.0 }, true);
+  let (nOff, stOff, _) = heardBeacons(tr, world, seed, { x: 0.0, y: 0.0, z: 0.0 }, false);
+  let (nAway, _, _) = heardBeacons(tr, world, seed, { x: 0.0, y: 2.0, z: 0.0 }, true);
+  let (nLens, _, _) = heardBeacons(tr, world, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
+  let (nAbeam, _, _) = heardBeacons(tr, world, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
   let l = beaconListRadiusLy(tr.priorVec);
-  beaconStares(seed) && n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
-    && shares >= 160 && shares <= 240 && evBeaconPrevalence() == 0.1
+  world != "" && beaconStares(seed) && n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
     && l > 100.0 && l < 1000000.0 && evBeaconHearChance((dShipSuite()).receiver, 100.0, stopLookS()) > 0.9999999
 }
 
 test "beaconAimedAtSol: a beacon aimed at Sol is heard there and confirmed; not with beacons off, nor away from a living star, nor off its beam; on the focal line behind the Sun it is" { checkBeaconAimedAtSol(7) }
+
+-- ------------------------------------------------------------------ radio from each world's mind (LL-20 AM3)
+
+-- About one technological world in ten builds a beacon in a universe of ordinary darkness (the
+-- registry's 0.1, Design): counted over 2,000 worlds a thousand years into their technology.
+pure func checkBeaconShare() -> bool {
+  let tr = { newTruth(7, defaultSetup()) | darknessDeltaPpm: 0 };
+  let sig = signalsAt(tr);
+  let n = length(filter(\k. (sig(technologicalLineage("tw-${show(k)}", { x: 1.0, y: 0.0, z: 0.0 }), 0.0 - 999000.0)).beacon, range(0, 2000)));
+  n >= 160 && n <= 240
+}
+
+test "TW-7 beaconShare: 160 to 240 of 2,000 worlds beacon at ordinary darkness" { checkBeaconShare() }
+
+-- In seed 9 a far world's mind built a beacon: the opening look hears it and listening again confirms it.
+pure func checkOpeningBeacon() -> bool {
+  let world = "far:far:1:9:hz";
+  let s0 = newGame(9, defaultSetup());
+  any(\c. c.world == world && c.beacon, s0.radioCands) && (match stepKey(s0, "a") {
+    Ok((s1, _)) => evNarrowbandStatus(filter(\o. o.world == world, s1.radioLedger)) == "confirmed",
+    Err(_) => false
+  })
+}
+
+test "TW-13 openingBeacon: seed 9 hears a beacon at the opening and confirms it by listening again" { checkOpeningBeacon() }
 
 -- The lens look (loop-lab §1.6): at rest at Sol every world on the chart offers one, its card
 -- shows the trip to 604 AU behind the Sun (rays at 1.05 solar radii) and back, the hold its
@@ -2481,7 +2508,7 @@ export pure func lifeTrace(seed: int) -> string {
 pure func isHex64(k: string) -> bool = length(chars(k)) == 64 && all(\c. contains("0123456789abcdef", c), chars(k))
 pure func checkPictureAtArrival(seed: int) -> bool {
   let s0 = start(seed, defaultSetup(), "default");
-  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), s0, ["1py"]);
+  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), s0, [firstStop(seed)]);
   let v = observe(s1.st);
   let before = match (observe(s0.st)).hindsight { None => true, Some(_) => false };
   before && match v.hindsight {
@@ -2585,7 +2612,7 @@ pure func paintedLine(req: string, sha: string) -> string =
   "{\"v\":1,\"type\":\"result\",\"req\":\"${req}\",\"status\":\"ok\",\"kind\":\"world\",\"sha256\":\"${sha}\",\"body\":\"{}\",\"asset\":{\"path\":\"blobs/ab/${sha}.jpg\"},\"meta\":{\"model\":\"m\",\"usd\":0.039}}"
 pure func checkPictureLateAdopt(seed: int) -> bool {
   let s0 = withPictures(start(seed, defaultSetup(), "default"), true);
-  let arrived = feedLine(s0, "1py");
+  let arrived = feedLine(s0, firstStop(seed));
   match wantedPicture(arrived) {
     None => false,
     Some(p) => {
@@ -2595,7 +2622,7 @@ pure func checkPictureLateAdopt(seed: int) -> bool {
       let reqs = pictureRequest(p, 1000002, seed);
       let landed = landedFor(reqs, paintedLine("1000002", sha), p.key);
       let late = match landed { Some(Ok(pt)) => adoptLate(played, { at: 0, key: p.key, sha256: pt.sha256, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }), _ => played };
-      let off = feedLine(feedLine(start(seed, defaultSetup(), "default"), "1py"), "1");
+      let off = feedLine(feedLine(start(seed, defaultSetup(), "default"), firstStop(seed)), "1");
       let replayed = feedLog(withPictures(start(seed, defaultSetup(), "default"), true), lines(keysText(late)));
       let adopted = adoptLate(late, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true });
       match (runText(late), runText(replayed), runText(off), runText(adopted)) {
@@ -2628,7 +2655,7 @@ test "pictureLateAdopt: a paint the player plays past is recorded pending, the k
 -- nothing yet is None; a run's key log gives back the pictures its game wanted, conditions included.
 pure func checkPictureReasons(seed: int) -> bool {
   let old = "<picture {\"key\":\"k\",\"sha256\":\"\",\"via\":\"none\",\"shown\":\"\",\"world\":\"w\"}>";
-  let s1 = feedLine(withPictures(start(seed, defaultSetup(), "default"), true), "1py");
+  let s1 = feedLine(withPictures(start(seed, defaultSetup(), "default"), true), firstStop(seed));
   let wanted = match wantedPicture(s1) { Some(p) => [p], None => [] };
   let keyed = answerPicture(s1, picRec("none", "", "skipped"));
   pictureWhy("skipped", true) == "no_corpus" && pictureWhy("cap", true) == "no_corpus" && pictureWhy("skipped", false) == "skipped" &&
@@ -2882,6 +2909,8 @@ export pure func loopVm(_u: int) -> string {
     ("studyIsARest", checkStudyIsARest(7)),
     ("studyBasks", checkStudyBasks(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
+    ("TW-7 beaconShare", checkBeaconShare()),
+    ("TW-13 openingBeacon", checkOpeningBeacon()),
     ("lensLook", checkLensLook(7)),
     ("setupIds", checkSetupIds()),
     ("solIsDefault", checkSolIsDefault()),
@@ -3142,7 +3171,7 @@ test "mediaWorldSignal: a world sounds the same every time, another world differ
 -- look the lens.
 pure func checkMediaCuesOfSteps(seed: int) -> bool = {
   let s0 = newGame(seed, defaultSetup());
-  match stepKey(s0, "1p") {
+  match stepKey(s0, "${firstRow(seed)}p") {
     Err(_) => false,
     Ok(p1) => {
       let (sp, _) = p1;
@@ -3160,7 +3189,7 @@ pure func checkMediaCuesOfSteps(seed: int) -> bool = {
           let signalCanon = map(\c. c.canonical, filter(\c. c.cue == "world", cuesOf(vp, minds, "commit", evs)));
           let bioTraits = match minds.hindsight { Some(h) => (match h.biosphere { Some(_) => [traitSlot(h)], None => [] }), None => [] };
           let wantCanon = match minds.hindsight { Some(h) => ["cue/1|world|world=${h.world}|traits=${traitSlot(h)}"], None => [] };
-          let lensCues = match stepKey(s0, "1g") { Ok(pl) => { let (sl, le) = pl; map(\c. c.cue, cuesOf(observe(s0), observe(sl), "lens", le)) }, Err(_) => ["refused"] };
+          let lensCues = match stepKey(s0, "${firstRow(seed)}g") { Ok(pl) => { let (sl, le) = pl; map(\c. c.cue, cuesOf(observe(s0), observe(sl), "lens", le)) }, Err(_) => ["refused"] };
           gamma > 1.0 && kinds == ["drive", "arrival"] &&
           (match cs { d :: _ => d.canonical == "cue/1|drive|cents=${show(driveCents(gamma))}|profile=relativistic_push", [] => false }) &&
           withSignal == ["drive", "arrival", "world"] && lensCues == ["lens"] &&
@@ -3178,7 +3207,7 @@ test "mediaCuesOfSteps: a commit plays the drive at the plan's gamma and the arr
 -- transcript, key log and inputs; on, the run file adds only cue lines (the spire first, then the
 -- drive and the arrival); and the key log replays to the same run file with them.
 pure func checkMediaOffSameScreens(seed: int) -> bool = {
-  let play = \on. foldl(\s line. feedAll(s, lineEvents(line, false)), withMedia(start(seed, defaultSetup(), "default"), on), ["1py", "1"]);
+  let play = \on. foldl(\s line. feedAll(s, lineEvents(line, false)), withMedia(start(seed, defaultSetup(), "default"), on), [firstStop(seed), "1"]);
   let off = play(false);
   let on = play(true);
   let replayed = feedLog(withMedia(start(seed, defaultSetup(), "default"), true), lines(keysText(on)));
@@ -3216,7 +3245,7 @@ export pure func baskTable(_u: int) -> string = {
 -- ------------------------------------------------------------------ D-190: studying a living world
 
 -- Seed 7: the first chart's star 1 (Alpha Centauri A, world 2) is sterile on arrival, star 2
--- (Lalande 21185, the HZ world) has complex life. Seed 126: star 1 is Tau Ceti's HZ world, complex.
+-- (Lalande 21185, the HZ world) has complex life. Seed 126: row 2 is Tau Ceti's HZ world, complex.
 pure func studyArrivedAt(seed: int, setup: Setup, k: string) -> GameState = {
   let (s1, _) = driveSettled(newGame(seed, setup), [k, "y", "1"]);
   s1

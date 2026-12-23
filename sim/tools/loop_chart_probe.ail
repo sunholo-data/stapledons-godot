@@ -35,7 +35,7 @@ import std/list (map, find, flatMap, all, foldl, reverse, length, filter, sortBy
 import std/map (member, fromList, size as mapSize)
 import std/option (Some, None)
 import std/math (absFloat)
-import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, longList, farBeaconLayer, beaconSiteAt, beaconListRadiusLy, universeFor)
+import stapledons/sim/loop/truth (Truth, newTruth, newTruthIn, lookTargets, radioOnlyTargets, radioOnlyTargetsWith, scanAtRest, longList, farBeaconLayer, beaconSiteAt, beaconListRadiusLy, universeFor, signalsAt)
 import stapledons/sim/lab_source (mindsPossibleWith, cellCandidatesNearAged, cellTargetsInBallAged, makeAgedCoreSource, queryStopTargets)
 import stapledons/sim/cells (re3RadiusLy, playWindowLoYr, playWindowHiYr)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Microbial, Complex, PreTech, Technological, Transcended)
@@ -50,7 +50,7 @@ import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/session (startIn, frameNow, feedLine)
 import stapledons/sim/loop/tui (frame)
 import std/string (length as slen, startsWith, join, compare, formatFixed)
-import stapledons/sim/evidence (Target, observeAtRest, radioRestReachLy, priorOf, hasBeacon, inSystemLy, QBeacon)
+import stapledons/sim/evidence (Target, observeAtRest, radioRestReachLy, priorOf, inSystemLy, QBeacon)
 import stapledons/sim/data/detect (shipSuite)
 import stapledons/sim/reach (imagingRadiusLy, reachRadiusLy)
 import stapledons/sim/census (observedIndex, observedFor)
@@ -71,11 +71,22 @@ pure func eqStrs(xs: [string], ys: [string]) -> bool = match (xs, ys) {
   _ => false
 }
 
--- The far beacon layer (loop-dish-physics-reach §7, DR-12). A builder in the 3,000 ly sphere that
--- builds a beacon and is technological at some time in the cells' play window: an upper bound on
--- the extra beacon contacts any voyage can gain in its universe.
-pure func farBuilder(t: Target) -> bool = hasBeacon(t) && match t.history.mind {
-  Some(m) => m.techT <= playWindowHiYr() && m.endT > playWindowLoYr(),
+-- The last representable year before end, from a year lo < end.
+pure func lastBefore(lo: float, end: float) -> float = {
+  let mid = (lo + end) / 2.0;
+  if mid <= lo || mid >= end then lo else lastBefore(mid, end)
+}
+
+-- The far beacon layer (loop-dish-physics-reach §7, DR-12). A builder in the 3,000 ly sphere whose
+-- beacon is on at some time in the cells' play window: an upper bound on the extra beacon contacts
+-- any voyage can gain in its universe. A beacon never goes off before its builders end, so the last
+-- technological year in the window decides.
+pure func farBuilder(tr: Truth, t: Target) -> bool = match t.history.mind {
+  Some(m) => m.techT <= playWindowHiYr() && m.endT > playWindowLoYr() && {
+    let from = if m.techT > playWindowLoYr() then m.techT else playWindowLoYr();
+    let last = if m.endT > playWindowHiYr() then playWindowHiYr() else lastBefore(from, m.endT);
+    (signalsAt(tr)(t, last)).beacon
+  },
   None => false
 }
 
@@ -106,7 +117,7 @@ pure func farRow(cat: Catalogue, seed: int, mode: string, radR: float) -> FarRow
     let suite = shipSuite();
     let tr0 = newTruthIn(seed, { canonSetup("standard") | universe: mode }, cat);
     let sphere = cellCandidatesNearAged(seed, tr0.wParams, sol(), re3RadiusLy());
-    let builders = length(filter(farBuilder, sphere));
+    let builders = length(filter(\t. farBuilder(tr0, t), sphere));
     let tr = withSolMemo(tr0, re3RadiusLy(), sphere);
     let rs = scanAtRest(tr, seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], (literature()).predictive, true);
     let layer = farLayerAtSol(tr, seed, radR);
@@ -248,7 +259,7 @@ pure func measure(cat: Catalogue, a: Args) -> string =
       }
       else if a.what == "targets" then "targets n=${show(length(ts))} radio=${show(radR)}"
       else if a.what == "records" then {
-        let r = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts, sol(), 3.6);
+        let r = observeAtRest(signalsAt(tr), suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts, sol(), 3.6);
         "records targets=${show(length(ts))} records=${show(length(r.records))} detected=${show(length(filter(\o. o.detected, r.records)))}"
       }
       else "probe: unknown what=${a.what}"

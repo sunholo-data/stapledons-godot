@@ -8,7 +8,7 @@ import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit
  Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
  cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
  priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText,
- RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus,
+ RadioTruth, RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus,
  LensRate, lensLook, pollutes, lightsUp, technoStatus, QCf4, QCfc11, QNightLights)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
 import ./data/presets (presetOf)
@@ -298,8 +298,10 @@ pure func restReach() -> bool =
  && radarCrossingChance(yearS())>radarCrossingChance(days(30.0)) && radarCrossingChance(yearS())<0.0001
 test "OB-150, OB-129, OB-35: at rest a radar crossing is rare; at S/N 10 it reaches 457 ly, the TV carrier 1.54 ly in 30 days and 2.87 ly in a year" {restReach()}
 
+-- A world that leaks at full power and builds no beacon.
+pure func fullPower() -> (Target,float) -> RadioTruth = \_t _e. {leak:1.0,beacon:false}
 pure func rest(t:Target,lookS:float,n:int,cs:[RadioCand],known:[string]) -> RestLook =
- observeTargetAtRest(suite(),look(),lookS,false,n,cs,known,t,origin(),0.0)
+ observeTargetAtRest(fullPower(),suite(),look(),lookS,false,n,cs,known,t,origin(),0.0)
 pure func radioOf(r:RestLook) -> [Observation] = filter(\o. o.quantity==QLeakage,r.records)
 -- A technological world at 1 ly leaks TV into a 30-day stare (SNR 23.6): a candidate, then seen again:
 -- confirmed, and the belief over both looks puts minds near certainty; the first alone is modest.

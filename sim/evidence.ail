@@ -298,8 +298,8 @@ export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float)
 }
 -- ---------- technosignatures (D-196; sunholo/observe techno) ----------
 -- What a world shows of its makers when the light left (the truth). Which technological worlds
--- pollute and which light their night side are keyed uniforms of their own (in their own domain,
--- like hasBeacon), under the belief model's own chances (observe belief: IndustrialGas 0.40,
+-- pollute and which light their night side are keyed uniforms of their own (in their own
+-- domain), under the belief model's own chances (observe belief: IndustrialGas 0.40,
 -- NightLights 0.50 for a technological world; Design values awaiting review, so the beliefs stay
 -- calibrated against this truth; the pure option is 1, every one like Earth). A polluter makes CF4
 -- at Lin et al.'s rate from the start of its technological era to its end, and the CF4 then
@@ -378,8 +378,8 @@ export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,lr:LensRate,secon
 -- hydrogen line focuses like light, and on the axis the dish collects `gain` times its own area
 -- from the one world behind the lens (signals-and-instruments §4.4: G ~ 4 pi^2 r_s / lambda;
 -- observe lens.darkLensGainAt). Otherwise a radio look at rest, the world known to be there.
-export pure func lensRadio(s:Suite,gain:float,lookS:float,look:int,cands:[RadioCand],t:Target,obs:Vec3,time:float) -> RestLook =
- observeTargetAtRest({s | receiver:{s.receiver | areaM2:s.receiver.areaM2*gain}},0.0,lookS,false,look,cands,[t.world],t,obs,time)
+export pure func lensRadio(sig:(Target,float) -> RadioTruth,s:Suite,gain:float,lookS:float,look:int,cands:[RadioCand],t:Target,obs:Vec3,time:float) -> RestLook =
+ observeTargetAtRest(sig,{s | receiver:{s.receiver | areaM2:s.receiver.areaM2*gain}},0.0,lookS,false,look,cands,[t.world],t,obs,time)
 
 -- At a stop the full passive suite runs on every world given.
 export pure func observeAtStop(s:Suite,lookS:float,ts:[Target],obs:Vec3,time:float) -> [Observation] =
@@ -464,17 +464,25 @@ pure func findCand(world:string,cs:[RadioCand]) -> Option[RadioCand] = match cs 
  []=>None,
  c::rest=>if c.world==world then Some(c) else findCand(world,rest)
 }
+-- What a world's makers send out in one emission year (the truth): leak, the share of an ordinary
+-- leaker's full power (0 to 1), and whether an aimed beacon is on. Callers pass it as a function of the
+-- world and the year its light left; there is no default, so no path can forget it.
+export type RadioTruth = {leak:float,beacon:bool}
 type Heard = {snr:float,flux:float,seconds:float}
 pure func louder(a:Heard,b:Heard) -> Heard = if b.snr>a.snr then b else a
-export pure func radioAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],t:Target,e:Emission,dist:float,base:Observation,known:bool) -> RestLook {
+-- leak scales what is received (S/N and flux) from both classes. A miss at a known world records what an
+-- ordinary leaker would have reached, so it never says that a world has gone quiet (D-68).
+export pure func radioAtRest(leak:float,s:Suite,lookS:float,look:int,cands:[RadioCand],t:Target,e:Emission,dist:float,base:Observation,known:bool) -> RestLook {
  let none={snr:0.0,flux:0.0,seconds:0.0};
  let radarX=radarCrossingSnr(s,dist);
  let tvX=tvLookSnr(s,dist,lookS);
+ let radarY=leak*radarX;
+ let tvY=leak*tvX;
  let thr=narrowbandThreshold();
  let crossed=e.tv && lookDraw(t,look,0)<radarCrossingChance(lookS);
  let hit=\y. y>=snrHint() && lookDraw(t,look,2)<detectionProb(y,thr);
- let viaRadar=if crossed && hit(radarX) then {snr:radarX,flux:fluxWm2(s.radar.eirpW,dist*lightYearM()),seconds:radarOnS()} else none;
- let viaTv=if e.tv && hit(tvX) then {snr:tvX,flux:fluxWm2(s.tv.eirpW,dist*lightYearM()),seconds:lookS} else none;
+ let viaRadar=if crossed && hit(radarY) then {snr:radarY,flux:leak*fluxWm2(s.radar.eirpW,dist*lightYearM()),seconds:radarOnS()} else none;
+ let viaTv=if e.tv && hit(tvY) then {snr:tvY,flux:leak*fluxWm2(s.tv.eirpW,dist*lightYearM()),seconds:lookS} else none;
  let real=louder(viaRadar,viaTv);
  let heardReal=real.snr>0.0;
  let falseSoi={snr:thr,flux:fluxForSnr(s,thr,s.radar.bandwidthHz,lookS),seconds:lookS};
@@ -500,7 +508,7 @@ export pure func radioAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],t:Ta
 -- Everything the suite records of one world in a look at rest. withImaging:
 -- the telescope's look (imagingLookS) runs too; a radio stare leaves it out.
 -- knownWorlds: worlds the ship has seen before (it knows they are there).
-export pure func observeTargetAtRest(s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
+export pure func observeTargetAtRest(sig:(Target,float) -> RadioTruth,s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
  t:Target,obs:Vec3,time:float) -> RestLook {
  let dist=norm(sub(t.pos,obs));
  if dist<inSystemLy() then {records:[],newCands:[]} else {
@@ -516,14 +524,15 @@ export pure func observeTargetAtRest(s:Suite,imagingLookS:float,radioLookS:float
     spectral(imaged,t.hostClass,QRedEdge,e.redEdge)] else [])
    ++ (if tr.seen then [{base | method:Transit,value:tr.value,snr:tr.snr,level:levelOf(tr.snr)}] else []);
   let known=t.catalogued || di.seen || tr.seen || any(\w. w==t.world,knownWorlds);
-  let r=radioAtRest(s,radioLookS,look,cands,t,e,dist,base,known);
+  let leak=if e.tv then (sig(t,tEm)).leak else 0.0;
+  let r=radioAtRest(leak,s,radioLookS,look,cands,t,e,dist,base,known);
   {records:optical++r.records,newCands:r.newCands}
  }
 }
-export pure func observeAtRest(s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
+export pure func observeAtRest(sig:(Target,float) -> RadioTruth,s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
  ts:[Target],obs:Vec3,time:float) -> RestLook =
  foldl(\acc t. {
-  let r=observeTargetAtRest(s,imagingLookS,radioLookS,withImaging,look,cands,knownWorlds,t,obs,time);
+  let r=observeTargetAtRest(sig,s,imagingLookS,radioLookS,withImaging,look,cands,knownWorlds,t,obs,time);
   {records:acc.records++r.records,newCands:acc.newCands++r.newCands}
  },{records:[],newCands:[]},ts)
 
@@ -540,10 +549,9 @@ export pure func observeAtRest(s:Suite,imagingLookS:float,radioLookS:float,withI
 --
 -- The beacon is the registry's (physics/observation.md §7.3, all Design): EIRP 1e17 W, a 1 s
 -- visit in a 1 Hz channel, a 1e-4 rad beam over 1e-4 of its sky, so 160,000 targets each revisited
--- every 1.852 days (sunholo/observe beacon, OB-188, OB-146). It is on while its builders are
--- technological when the light left (ages on: the whole life; persists: no). Which worlds build
--- one is a keyed uniform under beaconPrevalence (Design; the registry's range 0 to 0.1, 0 in its
--- literature scenario; only Mark sets it).
+-- every 1.852 days (sunholo/observe beacon, OB-188, OB-146). It is on when its builders were
+-- technological as the light left and the caller's RadioTruth says so: who builds one, and in which
+-- year, follows from their minds (loop/truth.ail signalsAt). It does not outlive them.
 --
 -- Hearing it: a receiver inside the beam (a ship at the star is; one on the star's focal line,
 -- hundreds of AU behind it, is only if the beam is that wide there, observe beacon.insideBeam)
@@ -554,13 +562,8 @@ export pure func observeAtRest(s:Suite,imagingLookS:float,radioLookS:float,withI
 -- not aimed anywhere else the ship may look from). Only real beacons are recorded here; the
 -- belief still weighs a detection by the measured false-alarm rate (observe seti).
 
--- The share of technological worlds that build a beacon (Design, observation.md §7.3).
-export pure func beaconPrevalence() -> float = 0.1
 -- One visit of the registry's beacon, as a narrowband link.
 export pure func beaconLeak() -> Leak = {eirpW:designBeaconEirpW(),bandwidthHz:designBeaconBandwidthHz(),seconds:designBeaconDwellS()}
--- Whether a world builds a beacon: a keyed uniform of its own, in its own domain.
-export pure func beaconUniform(t:Target) -> float = unit53(keyed(floatToInt(nthOr(t.u,2,0.5)*9007199254740992.0),0x6265636e,0,0))
-export pure func hasBeacon(t:Target) -> bool = beaconUniform(t)<beaconPrevalence()
 -- Where the ship listens for beacons: the star whose lists matter, whether it shows life, and the
 -- list radius (ly).
 export type BeaconSite = {star:Vec3,living:bool,listRadiusLy:float}
@@ -576,15 +579,16 @@ export pure func beaconVisitSnr(r:Receiver,distLy:float) -> float = leakSnr(r,be
 export pure func beaconHearChance(r:Receiver,distLy:float,lookS:float) -> float =
  hearChance(lookS,designBeaconRevisitS(),detectionProb(beaconVisitSnr(r,distLy),narrowbandThreshold()))
 -- Is the builder's beacon aimed at the site's star and on in the light reaching the ship now?
-export pure func beaconAimed(site:BeaconSite,ship:Vec3,t:Target,time:float) -> bool {
+export pure func beaconAimed(sig:(Target,float) -> RadioTruth,site:BeaconSite,ship:Vec3,t:Target,time:float) -> bool {
  let dStar=norm(sub(site.star,t.pos));
  let dShip=norm(sub(ship,t.pos));
- site.living && dStar>=inSystemLy() && dStar<=site.listRadiusLy && hasBeacon(t)
- && stateAt(t.history,seenAt(time,ship,t.pos))==Technological
+ let tEm=seenAt(time,ship,t.pos);
+ site.living && dStar>=inSystemLy() && dStar<=site.listRadiusLy
+ && stateAt(t.history,tEm)==Technological && (sig(t,tEm)).beacon
  && insideBeam(beaconOffAxisLy(ship,t.pos,site.star)*lightYearM(),designBeaconBeamRad(),dShip*lightYearM())
 }
-pure func beaconTarget(s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,t:Target,time:float) -> RestLook =
- if not beaconAimed(site,ship,t,time) then {records:[],newCands:[]} else {
+pure func beaconTarget(sig:(Target,float) -> RadioTruth,s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,t:Target,time:float) -> RestLook =
+ if not beaconAimed(sig,site,ship,t,time) then {records:[],newCands:[]} else {
   let dShip=norm(sub(ship,t.pos));
   let y=beaconVisitSnr(s.receiver,dShip);
   if lookDraw(t,look,3)>=beaconHearChance(s.receiver,dShip,lookS) then {records:[],newCands:[]} else {
@@ -596,10 +600,10 @@ pure func beaconTarget(s:Suite,lookS:float,look:int,cands:[RadioCand],site:Beaco
   }
  }
 -- Every builder's beacon the ship hears in a look of lookS seconds at the site, from ship.
-export pure func beaconsAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,builders:[Target],time:float) -> RestLook =
+export pure func beaconsAtRest(sig:(Target,float) -> RadioTruth,s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,builders:[Target],time:float) -> RestLook =
  if not site.living || lookS<=0.0 then {records:[],newCands:[]}
  else foldl(\acc t. {
-  let r=beaconTarget(s,lookS,look,cands,site,ship,t,time);
+  let r=beaconTarget(sig,s,lookS,look,cands,site,ship,t,time);
   {records:acc.records++r.records,newCands:acc.newCands++r.newCands}
  },{records:[],newCands:[]},builders)
 

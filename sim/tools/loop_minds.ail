@@ -50,9 +50,9 @@ import stapledons/sim/loop/record (setupFor)
 import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin, Phase, Council, Survey, InFlight)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
-import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS, beaconListRadiusLy)
+import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS, beaconListRadiusLy, signalsAt)
 import stapledons/sim/loop/step (stepKey)
-import stapledons/sim/evidence (Observation, narrowbandStatus, quantityName, hasBeacon, technoStatus, pollutes, technoAt)
+import stapledons/sim/evidence (Observation, narrowbandStatus, quantityName, technoStatus, pollutes, technoAt)
 import stapledons/sim/loop/step (legal)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/result (Result, Ok, Err)
@@ -248,7 +248,7 @@ pure func table(setup: Setup, seeds: int) -> string {
 --   aim         technological lineages within L of Sol whose light reaching Sol now left while
 --               they were technological: each would be heard from Sol if it built a beacon
 --               (a 30-day look hears one with chance 1 - 1e-7 within 8,400 ly)
---   bcn         of those, how many build one (the truth's draw, prevalence 0.1, Design)
+--   bcn         of those, how many had one on in that light (the truth, from each world's temperament)
 --   sol         beacon worlds heard in the opening look at Sol; sol10 after a ten-year wait (W)
 --   legs        beacon worlds heard at the first stops (each destination offered from Sol, the
 --               push, a stop's look and 30 days more), summed over destinations
@@ -291,7 +291,9 @@ pure func beaconRowOf(setup: Setup, seed: int) -> BRow {
   let tr = s.truth;
   let l = beaconListRadiusLy(tr.priorVec);
   let census = censusOf(tr, seed);
-  let aim = filter(\t. norm(t.pos) <= l && norm(t.pos) >= 0.1 && isTechAt(t.history, 0.0 - norm(t.pos)), census);
+  let sig = signalsAt(tr);
+  let lightYear = \t. seenAt(0.0, origin(), t.pos);
+  let aim = filter(\t. norm(t.pos) <= l && norm(t.pos) >= 0.1 && isTechAt(t.history, lightYear(t)), census);
   let sol = beaconWorlds(s.radioLedger);
   let sol10 = match stepKey(s, "W") { Ok((s1, _)) => beaconWorlds(s1.radioLedger), Err(_) => sol };
   let legs = flatMap(\o. legBeacons(s, o), s.options);
@@ -310,7 +312,7 @@ pure func beaconRowOf(setup: Setup, seed: int) -> BRow {
   };
   let (lb, la, lsd, led, lkg) = lens;
   let (bs, be, bk) = match best { Some(f) => f, None => (0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0) };
-  { seed: seed, listLy: l, aim: length(aim), bcn: length(filter(hasBeacon, aim)), sol: length(sol), sol10: length(sol10), legs: length(legs), found: length(flights),
+  { seed: seed, listLy: l, aim: length(aim), bcn: length(filter(\t. (sig(t, lightYear(t))).beacon, aim)), sol: length(sol), sol10: length(sol10), legs: length(legs), found: length(flights),
     bestShip: bs, bestEarth: be, bestKg: bk, lensBefore: lb, lensAfter: la, lensShipD: lsd, lensEarthD: led, lensKg: lkg }
 }
 
@@ -329,10 +331,10 @@ pure func bSum(f: BRow -> int, rs: [BRow]) -> int = foldl(\a r. a + f(r), 0, rs)
 pure func beaconTable(setup: Setup, seeds: int) -> string {
   let rs = map(\seed. beaconRowOf(setup, seed), range(1, seeds + 1));
   join("\n", [
-    "beacons and the lens (§1.6), universe ${setup.universe}: seeds 1..${show(seeds)}, beacon prevalence 0.1 (Design)",
+    "beacons and the lens (§1.6), universe ${setup.universe}: seeds 1..${show(seeds)}, beacons from temperament",
     bHeader()
   ] ++ map(bRowLine, rs) ++ [
-    "would be heard from Sol if every one built a beacon: ${show(bSum(\r. r.aim, rs))} (seeds with one: ${show(length(filter(\r. r.aim > 0, rs)))}); building one: ${show(bSum(\r. r.bcn, rs))}",
+    "would be heard from Sol if every one built a beacon: ${show(bSum(\r. r.aim, rs))} (seeds with one: ${show(length(filter(\r. r.aim > 0, rs)))}); with one on: ${show(bSum(\r. r.bcn, rs))}",
     "heard from Sol: opening ${show(bSum(\r. r.sol, rs))} (seeds ${show(length(filter(\r. r.sol > 0, rs)))}), within ten years ${show(bSum(\r. r.sol10, rs))} (seeds ${show(length(filter(\r. r.sol10 > 0, rs)))}); at first stops ${show(bSum(\r. r.legs, rs))} (seeds ${show(length(filter(\r. r.legs > 0, rs)))})",
     "heard and reachable alive: ${show(bSum(\r. r.found, rs))} (seeds ${show(length(filter(\r. r.found > 0, rs)))} of ${show(seeds)})"
   ])
