@@ -109,11 +109,13 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 func _cast_shadows() -> void:
 	var body := CapsuleMesh.new(); body.radius = .2; body.height = 1.; body.radial_segments = 10; body.rings = 3
 	var bodies := MultiMesh.new(); bodies.transform_format = MultiMesh.TRANSFORM_3D; bodies.mesh = body; bodies.instance_count = people.size()
+	var placed: Array[Transform3D] = []
 	for i in people.size():
 		var row: Dictionary = people[i].row
 		var tall := 1.25 if row.activity == "dining" or row.has("seat_height_m") else float(people[i].character.height_m)
-		bodies.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1., tall, 1.)), (people[i].sprite as Sprite3D).position + Vector3.UP * tall * .5))
-	var node := MultiMeshInstance3D.new(); node.name = "ResidentShadows"; node.multimesh = bodies
+		placed.append(Transform3D(Basis.from_scale(Vector3(1., tall, 1.)), (people[i].sprite as Sprite3D).position + Vector3.UP * tall * .5))
+		bodies.set_instance_transform(i, placed[i])
+	var node := MultiMeshInstance3D.new(); node.name = "ResidentShadows"; node.multimesh = bodies; node.set_meta("placed", placed) # the headless renderer keeps no instance data
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(node)
 

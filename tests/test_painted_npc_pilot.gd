@@ -64,7 +64,7 @@ func _run() -> void:
 		check("ordinary resident never gets a crew identity", result.residents.reader.get_meta("entity_id") == "" and result.residents.diner.get_meta("entity_id") == "")
 		check("all characters are painted sprites with no new colliders or 3D model parts", pilot.get_children().all(func(n: Node) -> bool: return (n is Sprite3D or n.name == "ResidentShadows") and n.get_child_count() == 0))
 		var cast: MultiMeshInstance3D = pilot.get_node("ResidentShadows")
-		check("everyone casts a shadow from where they stand, unseen themselves", cast.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and cast.multimesh.instance_count == rows.size() and is_equal_approx(cast.multimesh.get_instance_transform(0).origin.x, 20.0))
+		check("everyone casts a shadow from where they stand, unseen themselves", cast.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and cast.multimesh.instance_count == rows.size() and cast.get_meta("placed")[0].origin.is_equal_approx(result.residents.values()[0].position + Vector3.UP * float(pilot.people[0].character.height_m) * .5))
 		check("standing and seated figures choose appropriate front poses", result.crew.medic.get_meta("pose") == "front" and result.residents.diner.get_meta("pose") == "seated_front")
 		demo.camera.position.x = 100.; pilot.update_view()
 		check("opposite camera selects painted backs including seated rear", result.crew.medic.get_meta("pose") == "back" and result.residents.diner.get_meta("pose") == "seated_back")
