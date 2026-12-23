@@ -382,9 +382,9 @@
           "sha256": "86f4d7b7cfe04afd21b7b0a9882253a100183367854885f7bd72873565ac7ea7"
         },
         {
-          "bytes": 39170.0,
+          "bytes": 41999.0,
           "path": "res://tools/captain_frames.gd",
-          "sha256": "42a1cfb62fd4120694dcce3aaa6bc34b0a38cf4f9cf56e0cff855e4db267b5dd"
+          "sha256": "fbbeb34b3e6fcbe9430fc10f48f2756449fa488de4e6e73e1a977c3f6fa3013f"
         },
         {
           "bytes": 4371.0,
