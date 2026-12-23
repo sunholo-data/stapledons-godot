@@ -19,6 +19,14 @@ func _initialize() -> void:
 	check("a star behind them edges more than one behind the camera", sun.rim_colour.length() > side.rim_colour.length())
 	var under := L.solve(1.27e5, Vector3.ONE, Vector3(0, -0.8, -0.6), spire, cam)
 	check("a star under the deck does not light them", under.light_tint.is_equal_approx(dark.light_tint))
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://interior/resident_life.gdshader")
+	L.apply(m, sun, false)
+	var plain: Vector2 = m.get_shader_parameter("rim_dir")
+	L.apply(m, sun, true)
+	check("a mirrored figure is edged on the same side of the screen", plain == sun.rim_dir and m.get_shader_parameter("rim_dir") == sun.rim_dir * Vector2(-1, 1))
+	var uniforms := m.shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
+	check("every light value has a uniform in the shader", sun.keys().all(func(k: String) -> bool: return k in uniforms))
 	var lowest := 9.0
 	var ok := true
 	for lux: float in [0.0, 1.0, 30.0, 1e3, 1e5, 1e9]:

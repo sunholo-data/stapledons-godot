@@ -166,12 +166,12 @@ func update_view() -> void:
 			life.set_shader_parameter("painting", person.textures[pose])
 			life.set_shader_parameter("head_top", person.tops[pose])
 			life.set_shader_parameter("still_from", person.tops[pose] + (135.0 if seated else 205.0))
-		FigureLight.apply(life, FigureLight.on_ship(host, sprite.position))
 		var now := life_at(person.seed, clock)
 		for key: String in now: life.set_shader_parameter(key, now[key] * (0.5 if seated and key == "sway" else 1.0))
 		var desired_x := forward.dot(host.camera.global_basis.x)
 		var painted_x: int = int(person.character.front_x) if pose in ["front", "seated_front"] else (1 if pose in ["back", "seated_back"] else -1)
 		sprite.flip_h = (desired_x < 0.) != (painted_x < 0.) if absf(desired_x) > .1 else false
+		FigureLight.apply(life, FigureLight.on_ship(host, sprite.position), sprite.flip_h)
 		sprite.set_meta("pose", pose)
 
 ## Raw image hashes and PNG buffers survive export through explicit .bin siblings.

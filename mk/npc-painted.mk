@@ -16,3 +16,9 @@ figure-light-test: ## D-242 VF3: the light on painted figures stays readable and
 	@mkdir -p $(SCRATCH)
 	@$(SCRIPT_GATE) figure-light-test $(SCRATCH)/figure-light.log 60 '^figure-light: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_figure_light.gd
 test: npc-painted-assets-check npc-painted-test figure-light-test
+
+.PHONY: figure-light-golden
+figure-light-golden: ## G-FIG-1 (GPU window): light edges the right side of residents and captain, mirrored or not, and tints them
+	@mkdir -p $(SCRATCH)
+	@$(SCRIPT_GATE) figure-light-golden $(SCRATCH)/figure-light-golden.log 120 '^figure-light-golden: OK$$' -- $(GODOT) $(AUDIO_OFF) --path . --script tools/figure_light_golden.gd
+golden: figure-light-golden
