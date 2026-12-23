@@ -1075,7 +1075,7 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Gates (`ac727035`):** `sound-synth-check` (executor, controller, judge), `sound-levels`, `sound-levels-parity`, `sound-assets-check`, `uid-guard`, `python-guard` pass. No GPU gate applies. Nothing is audible, so no dev-build OK was needed.
 - **`sound-test`:** red in this session on both trees: 0 of 18 target runs passed on the branch, 2 of 9 on the base. The failures are the two S2 mixer checks of row 7z. The diff touches nothing the test uses, and the last three nightlies on main pass it 84/0. Noted on row 7z.
 - **Evaluation:** Sonnet, one round, 96 PASS, nothing blocking. Eight mutants: five killed by the sound gates, one by `make deps`, two survive (row 7cr (a)). Report: `.ailang/state/evaluations/7bq-iter213.md`.
-- **CI:** fast tier success on `ac727035` in 25 min (run 51211748260). Merged as `7869df7b`, same tree as the judged commit; merge run 51220990561: merge CI still running when this was written.
+- **CI:** fast tier success on `ac727035` in 25 min (run 51211748260). Merged as `7869df7b`, same tree as the judged commit; merge run 51220990561: merge CI success in 37 min.
 - **Routing evidence**
 
   base=7869df7b58821b8c1919b91e1725ec562e0ebabc@2026-12-23T01:42:59Z (Gate 4; Gate 1 read `de54b8fb`, and the only commits since are this iteration's). The shared checkout was not touched. Slots: exec-1 build, base-1 baseline, judge-1 judge, record-1 record. Record continues on draft #532.
