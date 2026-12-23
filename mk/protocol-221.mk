@@ -4,14 +4,15 @@
 
 protocol-221-parity: ## W10-3: protocol_civic strict-VM == interpreter parity + full 2.21 NDJSON stdio session parity
 	@mkdir -p $(SCRATCH)/protocol-221
-	@$(AILANG) check sim/protocol_civic.ail
-	@$(AILANG) check sim/protocol_civic_test.ail
+	@$(AILANG) check sim/protocol_civic.ail > $(SCRATCH)/protocol-221/check.log 2>&1 || { cat $(SCRATCH)/protocol-221/check.log; exit 1; }
+	@$(AILANG) check sim/protocol_civic_test.ail >> $(SCRATCH)/protocol-221/check.log 2>&1 || { cat $(SCRATCH)/protocol-221/check.log; exit 1; }
 	@for e in protocolCivicVm protocolCivicProbe; do \
 	  env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/protocol_civic_test.ail > $(SCRATCH)/protocol-221/$$e-vm.txt || { echo "protocol-221-parity: FAIL $$e (strict VM)"; exit 1; }; \
 	  env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/protocol_civic_test.ail > $(SCRATCH)/protocol-221/$$e-interp.txt || { echo "protocol-221-parity: FAIL $$e (interpreter)"; exit 1; }; \
 	  cmp $(SCRATCH)/protocol-221/$$e-vm.txt $(SCRATCH)/protocol-221/$$e-interp.txt || { echo "protocol-221-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
 	done
 	@test "$$(cat $(SCRATCH)/protocol-221/protocolCivicVm-vm.txt)" = protocol-civic-ok || { echo "protocol-221-parity: FAIL protocolCivicVm: $$(cat $(SCRATCH)/protocol-221/protocolCivicVm-vm.txt)"; exit 1; }
+	@cd sim && $(AILANG) test --strict-bytecode protocol_civic_test.ail > ../$(SCRATCH)/protocol-221/civic-test.log 2>&1; rc=$$?; cd ..; test $$rc = 0 || { cat $(SCRATCH)/protocol-221/civic-test.log; exit 1; }
 	@printf '%s\n' \
 	  '{"v":2,"type":"hello","want":{"major":2,"minor":21}}' \
 	  '{"v":2,"type":"new_game","seed":42,"scenario":"sol","diag":false}' \

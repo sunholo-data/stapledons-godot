@@ -6,20 +6,21 @@
 
 town-governance-parity: ## Wave 8 IO1 (AC1, AC2): blueprints & town_governance strict-VM == interpreter bit-identical parity
 	@mkdir -p $(SCRATCH)/town-governance
-	@$(AILANG) check sim/blueprints.ail
-	@$(AILANG) check sim/blueprints_test.ail
-	@$(AILANG) check sim/town_governance.ail
-	@$(AILANG) check sim/town_governance_test.ail
-	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-vm.txt
-	@$(AILANG) run --quiet --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-interp.txt
+	@$(AILANG) check sim/blueprints.ail > $(SCRATCH)/town-governance/check.log 2>&1 || { cat $(SCRATCH)/town-governance/check.log; exit 1; }
+	@$(AILANG) check sim/blueprints_test.ail >> $(SCRATCH)/town-governance/check.log 2>&1 || { cat $(SCRATCH)/town-governance/check.log; exit 1; }
+	@$(AILANG) check sim/town_governance.ail >> $(SCRATCH)/town-governance/check.log 2>&1 || { cat $(SCRATCH)/town-governance/check.log; exit 1; }
+	@$(AILANG) check sim/town_governance_test.ail >> $(SCRATCH)/town-governance/check.log 2>&1 || { cat $(SCRATCH)/town-governance/check.log; exit 1; }
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-vm.txt
+	@env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-interp.txt
 	@cmp $(SCRATCH)/town-governance/blueprintsVm-vm.txt $(SCRATCH)/town-governance/blueprintsVm-interp.txt
 	@test "$$(cat $(SCRATCH)/town-governance/blueprintsVm-vm.txt)" = blueprints-ok || { echo "town-governance-parity: FAIL blueprintsVm: $$(cat $(SCRATCH)/town-governance/blueprintsVm-vm.txt)"; exit 1; }
 	@for e in townGovernanceVm townGovernanceProbe; do \
-	  $(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/town_governance_test.ail > $(SCRATCH)/town-governance/$$e-vm.txt || { echo "town-governance-parity: FAIL $$e (strict VM)"; exit 1; }; \
-	  $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/town_governance_test.ail > $(SCRATCH)/town-governance/$$e-interp.txt || { echo "town-governance-parity: FAIL $$e (interpreter)"; exit 1; }; \
+	  env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/town_governance_test.ail > $(SCRATCH)/town-governance/$$e-vm.txt || { echo "town-governance-parity: FAIL $$e (strict VM)"; exit 1; }; \
+	  env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/town_governance_test.ail > $(SCRATCH)/town-governance/$$e-interp.txt || { echo "town-governance-parity: FAIL $$e (interpreter)"; exit 1; }; \
 	  cmp $(SCRATCH)/town-governance/$$e-vm.txt $(SCRATCH)/town-governance/$$e-interp.txt || { echo "town-governance-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
 	done; \
 	test "$$(cat $(SCRATCH)/town-governance/townGovernanceVm-vm.txt)" = town-governance-ok || { echo "town-governance-parity: FAIL townGovernanceVm: $$(cat $(SCRATCH)/town-governance/townGovernanceVm-vm.txt)"; exit 1; }; \
+	cd sim && $(AILANG) test --strict-bytecode town_governance_test.ail > ../$(SCRATCH)/town-governance/town-governance-test.log 2>&1; rc=$$?; cd ..; test $$rc = 0 || { cat $(SCRATCH)/town-governance/town-governance-test.log; exit 1; }; \
 	echo "town-governance-parity: blueprintsVm blueprints-ok; townGovernanceVm town-governance-ok; townGovernanceProbe $$(wc -c < $(SCRATCH)/town-governance/townGovernanceProbe-vm.txt | tr -d ' ') bytes identical (strict VM = interpreter)"
 
 town-perf-test: ## Wave 8 IO1 (AC4): 30-year skip at 100 vs 1,000 vs 100,000 headcount runs in < 50 ms per skip with O(1) timing parity (median of 3 runs)
@@ -57,3 +58,6 @@ town-governance-test: town-governance-parity town-perf-test ## Wave 8 IO1 full g
 	@cd sim && $(AILANG) test --strict-bytecode blueprints_test.ail > ../$(SCRATCH)/town-governance/blueprints-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/blueprints-test.log; test $$rc = 0
 	@cd sim && $(AILANG) test --strict-bytecode town_governance_test.ail > ../$(SCRATCH)/town-governance/town-governance-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/town-governance-test.log; test $$rc = 0
 	@echo "town-governance-test: PASS"
+
+strict parity: town-governance-parity
+test: town-governance-test

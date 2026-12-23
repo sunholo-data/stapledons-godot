@@ -7114,6 +7114,748 @@
         }
       ],
       "sha256": "5ab77f279432d435e3f6f6bf8ecd1a918d9111a5ebda8cfa4cdddac13e161037"
+    },
+    {
+      "id": "charter_oath_ratification",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "bdac832ebe8769d3866995dbe593c78e2f3e1b37356b1d492c9d27c6a9eef65e",
+      "eyebrow": "COMMONS · CHARTER",
+      "title": "First-Contact Oath Ratification",
+      "summary": "Delegates gather beneath the terrace dome to ratify a binding First-Contact Charter before the vessel enters deeper space. Every guild demands its core safeguard written into the standing covenant.",
+      "ticker_line": "❖ Commons assembly convenes to ratify First-Contact Charter",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "gardeners",
+          "stance": "cautious",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        },
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        }
+      ],
+      "choices": [
+        {
+          "id": "affirm_standing_oath",
+          "label": "Affirm Standing Charter With Public Witness Oath",
+          "stakes_tag": "+Ship Trust · Reinforces institutional continuity across cohorts",
+          "mood_delta": 0.04,
+          "trust_delta": 0.08,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "record_minority_clauses",
+          "label": "Attach Dissenting Guild Safeguard Riders",
+          "stakes_tag": "+Morale · Honors minority guild voices; slows consensus slightly",
+          "mood_delta": 0.07,
+          "trust_delta": 0.04,
+          "follow_up": "open_town"
+        }
+      ]
+    },
+    {
+      "id": "charter_founders_native_petition",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "7e1d7907514b5a8d607d8609ec28f635a0a8f58d7c995affd4c0c8ddd34954e3",
+      "eyebrow": "COMMONS · PETITION",
+      "title": "Founders and Ship-Native Charter Petitions",
+      "summary": "Elder Founders petition to bind the vessel permanently to Sol memory, while young ship-native apprentices call for an autonomous deep-sky charter tailored to life between the stars.",
+      "ticker_line": "❖ Competing generational charter petitions reach council table",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        },
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "navigators",
+          "stance": "cautious",
+          "line": "Whatever doctrine the council ratifies, clarity before departure beats hesitation in orbit."
+        }
+      ],
+      "choices": [
+        {
+          "id": "uphold_founder_covenant",
+          "label": "Uphold Founder Earthward Covenant",
+          "stakes_tag": "+Founder Trust · Steadies elder stewards; disappoints youth rings",
+          "mood_delta": -0.02,
+          "trust_delta": 0.07,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "grant_shipnative_voice",
+          "label": "Seat Ship-Native Youth Delegates on Charter Board",
+          "stakes_tag": "+Youth Morale · Energizes apprentices; unsettles elder traditionalists",
+          "mood_delta": 0.08,
+          "trust_delta": 0.02,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "convene_bicameral_assembly",
+          "label": "Convene Joint Generational Drafting Watch",
+          "stakes_tag": "Balanced Pact · Spends hall hours to bridge both generations",
+          "mood_delta": 0.04,
+          "trust_delta": 0.05,
+          "follow_up": "open_town"
+        }
+      ]
+    },
+    {
+      "id": "charter_curriculum_reform_rift",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "72e9be822ffb524d8b69b1cdf2c9478611650d3bbccf6553d9e57e017b11501c",
+      "eyebrow": "COMMONS · ACADEMY",
+      "title": "Curriculum Reform Backlash in the Terraces",
+      "summary": "Instructors from the displaced academy chair protest a shift in generational teaching hours, warning that decades of guild craft will erode unless seminar time is protected.",
+      "ticker_line": "⚠ Displaced guild instructors protest academy curriculum shift",
+      "badge_kind": "crisis",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "resolute",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "gardeners",
+          "stance": "resolute",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        }
+      ],
+      "choices": [
+        {
+          "id": "protect_evening_fellowships",
+          "label": "Fund Evening Craft Fellowships for Displaced Chairs",
+          "stakes_tag": "+Guild Morale · Preserves minority craft; draws Archive study hours",
+          "mood_delta": 0.06,
+          "trust_delta": 0.05,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "enforce_unified_syllabus",
+          "label": "Enforce Unified Primary Syllabus Without Exception",
+          "stakes_tag": "+Focus · Accelerates primary training; bruises veteran teachers",
+          "mood_delta": -0.05,
+          "trust_delta": 0.03,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_birth_covenant_hearing",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "6c2edd4e7c2c904b3e799387d4e6b06222f9cf2f922ad00371ae94c345d98344",
+      "eyebrow": "COMMONS · DEMOGRAPHICS",
+      "title": "Generational Birth Covenant Hearing",
+      "summary": "Young families in the residential rings challenge the active birth ledger at an open hearing, weighing cradle room and morale against long-horizon water and biomass margins.",
+      "ticker_line": "❖ Residential rings petition over standing birth covenant",
+      "badge_kind": "society",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "gardeners",
+          "stance": "cautious",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        },
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        }
+      ],
+      "choices": [
+        {
+          "id": "publish_hydroponic_ledger",
+          "label": "Publish Open Biomass and Water Margin Audit",
+          "stakes_tag": "+Civic Trust · Grounds demographic policy in transparent ecology",
+          "mood_delta": 0.02,
+          "trust_delta": 0.07,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "expand_nursery_alcoves",
+          "label": "Dedicate Parkland Alcoves to Family Commons",
+          "stakes_tag": "+Family Morale · Warms residential rings; trims quiet park space",
+          "mood_delta": 0.07,
+          "trust_delta": 0.03,
+          "follow_up": "open_town"
+        }
+      ]
+    },
+    {
+      "id": "charter_quarantine_whistleblower",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "241b1d442ed22d5a5f9809d8d991a2246b4169d00133f6ad9e5cd6731ad76c7e",
+      "eyebrow": "CREW · TRANSPARENCY",
+      "title": "Bridge Quarantine Whistleblower Stand-Off",
+      "summary": "A watch analyst threatens to post sealed bridge telemetry to the public terrace boards, arguing that withholding anomalous sky readings breeds darker rumor than plain candor.",
+      "ticker_line": "⚠ Watch analyst threatens to unseal quarantined bridge logs",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "alarmed",
+          "line": "Every sealed partition taxes civic trust; publish a clean summary before rumor invents worse secrets."
+        },
+        {
+          "guild": "navigators",
+          "stance": "alarmed",
+          "line": "Clear bridge authority keeps helm and watch crews steady through high-gamma legs."
+        },
+        {
+          "guild": "engineers",
+          "stance": "alarmed",
+          "line": "Strict transmitter and partition discipline keeps unvetted telemetry from sparking panic or exposing Sol bearings."
+        }
+      ],
+      "choices": [
+        {
+          "id": "release_redacted_briefing",
+          "label": "Publish Verified Summary Digest to Commons Plaza",
+          "stakes_tag": "+Trust · Defuses leak pressure while preserving calm framing",
+          "mood_delta": 0.04,
+          "trust_delta": 0.07,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "enforce_bridge_seal",
+          "label": "Enforce Bridge Quarantine Seal and Relieve Analyst",
+          "stakes_tag": "+Panic Shield · Holds quarantine line; sharpens guild resentment",
+          "mood_delta": -0.06,
+          "trust_delta": -0.04,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_sol_quarantine_mutiny",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "359fb3cbe0a1b2f86e1592a38c675a54c2a955cb3718114132fa3f89cb8e3eb3",
+      "eyebrow": "CREW · SECURITY",
+      "title": "Sol-Quarantine Dish Lock Stand-Off",
+      "summary": "Hardline security wardens demand physical hardware locks on the bow transmitter under the Sol-Quarantine Charter, clashing with linguists who refuse armed oversight on the comms deck.",
+      "ticker_line": "⚠ Comms deck standoff over Sol-Quarantine transmitter locks",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "engineers",
+          "stance": "resolute",
+          "line": "Strict transmitter and partition discipline keeps unvetted telemetry from sparking panic or exposing Sol bearings."
+        },
+        {
+          "guild": "linguists",
+          "stance": "resolute",
+          "line": "Every sealed partition taxes civic trust; publish a clean summary before rumor invents worse secrets."
+        },
+        {
+          "guild": "navigators",
+          "stance": "resolute",
+          "line": "Clear bridge authority keeps helm and watch crews steady through high-gamma legs."
+        }
+      ],
+      "choices": [
+        {
+          "id": "dual_key_charter_interlock",
+          "label": "Install Dual-Key Bridge and Linguist Interlock",
+          "stakes_tag": "+Discipline & Trust · Protects Sol coordinates without humiliating crew",
+          "mood_delta": 0.03,
+          "trust_delta": 0.08,
+          "follow_up": ""
+        },
+        {
+          "id": "grant_engineer_hardlock",
+          "label": "Grant Engineers Exclusive Transmitter Cutout",
+          "stakes_tag": "+Strict Quarantine · Zero leak risk; alienates linguist watch",
+          "mood_delta": -0.06,
+          "trust_delta": 0.03,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_lighthouse_watch_fatigue",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "959c4053e1bb666e0e0b8830ce3e166d0debc443e5eab99a22b9e19bec83d9cf",
+      "eyebrow": "CREW · COMMS WATCH",
+      "title": "Open-Lighthouse Array Anxiety",
+      "summary": "Cautious propulsion engineers petition to throttle the Open-Lighthouse hailing schedule, fearing that continuous beacon primers broadcast our trajectory across quiet sectors.",
+      "ticker_line": "❖ Engineers question continuous Open-Lighthouse beacon watch",
+      "badge_kind": "society",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Continuous hailing draws array power and announces our vector; keep thermal and security margins in view."
+        },
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "An open beacon primer honors our mission to listen and answer clearly across the dark."
+        }
+      ],
+      "choices": [
+        {
+          "id": "keep_full_lighthouse_cadence",
+          "label": "Maintain Full Open-Lighthouse Hailing Cadence",
+          "stakes_tag": "+Emissary Morale · Honors Lighthouse charter; engineers stay tense",
+          "mood_delta": 0.05,
+          "trust_delta": 0.04,
+          "follow_up": ""
+        },
+        {
+          "id": "narrow_primer_beamwidth",
+          "label": "Focus Primers Strictly Along Surveyed Target Cones",
+          "stakes_tag": "+Engineer Calm · Cuts off-axis spill; narrows serendipitous reach",
+          "mood_delta": 0.03,
+          "trust_delta": 0.06,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_reversal_guild_walkout",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "9b97cee3e75f0eedd0fd41a8f3bd4e0de7424cc2962758274522c9eb1553ffe1",
+      "eyebrow": "CREW · DOCTRINE",
+      "title": "Guild Walkout Over Charter Precedent",
+      "summary": "Senior stewards cite years of settled shipboard precedent to resist any sudden policy pivot, threatening a quiet watch slowdown unless the bridge affirms institutional continuity.",
+      "ticker_line": "⚠ Senior stewards warn against abrupt charter reversal",
+      "badge_kind": "crisis",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "gardeners",
+          "stance": "resolute",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        },
+        {
+          "guild": "engineers",
+          "stance": "resolute",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        }
+      ],
+      "choices": [
+        {
+          "id": "pledge_charter_continuity",
+          "label": "Pledge Multi-Year Continuity on Standing Charter",
+          "stakes_tag": "+Ship Trust · Calms veteran stewards; binds future flexibility",
+          "mood_delta": 0.04,
+          "trust_delta": 0.08,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "assert_bridge_prerogative",
+          "label": "Assert Captaincy Amendment Prerogative",
+          "stakes_tag": "+Command Flexibility · Preserves pivot room; costs guild warmth",
+          "mood_delta": -0.05,
+          "trust_delta": -0.02,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_witness_dying_biosphere",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "4a5002ae24c20507c2dc8b07b4a0aa3b968390d6e647f4925661e38634f95828",
+      "eyebrow": "COSMIC · WITNESS DOCTRINE",
+      "title": "Silent Witness Temptation Above Fading World",
+      "summary": "Long-baseline spectroscopy reveals an aging biosphere struggling under stellar flare erosion. Linguists plead for a brief sky-primer exception, while stewards invoke the Silent Witness oath.",
+      "ticker_line": "❖ Fading biosphere tests Silent Witness non-interference oath",
+      "badge_kind": "cosmic",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "gardeners",
+          "stance": "solemn",
+          "line": "Quiet stewardship means observing living worlds with humility instead of rewriting skies we barely comprehend."
+        },
+        {
+          "guild": "linguists",
+          "stance": "solemn",
+          "line": "Restraint carries moral weight, yet recording every nuance ensures nothing precious goes unremembered."
+        },
+        {
+          "guild": "navigators",
+          "stance": "solemn",
+          "line": "Holding passive orbit gives our sensors pristine baselines without perturbing the system below."
+        }
+      ],
+      "choices": [
+        {
+          "id": "keep_silent_witness_vigil",
+          "label": "Honor Silent Witness Oath and Archive Complete Biosphere Record",
+          "stakes_tag": "+Charter Kept Trust · Preserves sacred non-interference; heavy hearts",
+          "mood_delta": -0.02,
+          "trust_delta": 0.09,
+          "follow_up": ""
+        },
+        {
+          "id": "convene_mercy_exception_vote",
+          "label": "Table Formal Charter Amendment Debate Before Any Hail",
+          "stakes_tag": "+Deliberative Candor · Respects law while opening moral debate",
+          "mood_delta": 0.04,
+          "trust_delta": 0.05,
+          "follow_up": "open_town"
+        }
+      ]
+    },
+    {
+      "id": "charter_lighthouse_beacon_echo",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "11dddb50afa905df5e0bd8c1a89fcd3dfdfcb3ce73d1be30e1a8d1e86906cc40",
+      "eyebrow": "COSMIC · LIGHTHOUSE",
+      "title": "Ambiguous Carrier Echo Along Lighthouse Cone",
+      "summary": "An off-axis radio reflection answers our Open-Lighthouse primer band with faint structured cadence. Navigators urge immediate Lincos lock while engineers counsel passive triangulation first.",
+      "ticker_line": "◈ Structured carrier echo answers Open-Lighthouse primer band",
+      "badge_kind": "cosmic",
+      "is_modal": true,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "An open beacon primer honors our mission to listen and answer clearly across the dark."
+        },
+        {
+          "guild": "navigators",
+          "stance": "cautious",
+          "line": "Structured carrier echoes give us crisp astrometric bearings along the forward cone."
+        },
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Continuous hailing draws array power and announces our vector; keep thermal and security margins in view."
+        }
+      ],
+      "choices": [
+        {
+          "id": "answer_with_lincos_handshake",
+          "label": "Transmit Calibrated Lincos Handshake Frame",
+          "stakes_tag": "+Discovery Morale · Honors Open Lighthouse; raises external exposure",
+          "mood_delta": 0.08,
+          "trust_delta": 0.05,
+          "follow_up": ""
+        },
+        {
+          "id": "triangulate_passively_first",
+          "label": "Hold Reply for Passive Baseline Triangulation",
+          "stakes_tag": "+Astrometric Rigor · Rules out reflection ghosts before speaking",
+          "mood_delta": 0.02,
+          "trust_delta": 0.07,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_sol_ephemeris_embargo",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "40a61521621451c11a255fcebfec58670d46c802bea85e1bf4efc351203b8da3",
+      "eyebrow": "COSMIC · QUARANTINE",
+      "title": "Sol Ephemeris Scrubbing Audit",
+      "summary": "Routine outbound packet inspection catches subtle astrometric pulsar residuals that could triangulate back toward Sol. Scrubbing the headers delays deep-sky science synthesis.",
+      "ticker_line": "❖ Outbound packet audit flags Sol ephemeris residuals",
+      "badge_kind": "cosmic",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        },
+        {
+          "guild": "navigators",
+          "stance": "cautious",
+          "line": "Whatever doctrine the council ratifies, clarity before departure beats hesitation in orbit."
+        }
+      ],
+      "choices": [
+        {
+          "id": "scrub_all_pulsar_headers",
+          "label": "Scrub Every Pulsar Residual Under Sol Quarantine",
+          "stakes_tag": "+Quarantine Trust · Guarantees zero Sol vector leak; slows archive sync",
+          "mood_delta": 0.02,
+          "trust_delta": 0.08,
+          "follow_up": ""
+        },
+        {
+          "id": "log_internal_only_archive",
+          "label": "Seal Raw Astrometry Strictly Inside Local Vault",
+          "stakes_tag": "+Science Fidelity · Preserves precision locally with zero outbound beam",
+          "mood_delta": 0.05,
+          "trust_delta": 0.05,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_open_commons_shockwave",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "3426e31a8e21df47fa34325d636e7d19658a09f2d87868fc5bde1aa10d14f66d",
+      "eyebrow": "COSMIC · OPEN COMMONS",
+      "title": "Midnight Terrace Debate Over Raw Sky Feeds",
+      "summary": "Under Open Commons transparency, raw deep-sky spectrograms stream live onto plaza screens, sparking fervent philosophical vigils that keep night-shift tenders awake past dawn.",
+      "ticker_line": "❖ Live plaza sky feeds spark all-night Commons vigils",
+      "badge_kind": "society",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "gardeners",
+          "stance": "cautious",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        }
+      ],
+      "choices": [
+        {
+          "id": "host_guided_analyst_salon",
+          "label": "Pair Live Sky Feeds With Evening Analyst Commentary",
+          "stakes_tag": "+Civic Trust & Wonder · Channels awe without censoring feeds",
+          "mood_delta": 0.06,
+          "trust_delta": 0.07,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "dim_plaza_screens_at_curfew",
+          "label": "Keep Raw Feeds Accessible on Terminals While Dimming Plaza",
+          "stakes_tag": "+Rested Shifts · Protects sleep schedules while honoring open access",
+          "mood_delta": 0.03,
+          "trust_delta": 0.05,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_spire_quarantine_audit",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "2ab6f1d7047a53201d943491c41da944179042cf1a3319a6d3de3df510179aa1",
+      "eyebrow": "SPIRE · QUARANTINE",
+      "title": "Sealed Archive Partition Audit",
+      "summary": "Bridge Quarantine partitions inside the Archive ledger accumulate unspoken annotations along the basalt Spire bus. Civic auditors request a redacted digest to calm terrace suspicion.",
+      "ticker_line": "◈ Civic auditors request digest of quarantined Archive partitions",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "Every sealed partition taxes civic trust; publish a clean summary before rumor invents worse secrets."
+        },
+        {
+          "guild": "navigators",
+          "stance": "cautious",
+          "line": "Clear bridge authority keeps helm and watch crews steady through high-gamma legs."
+        }
+      ],
+      "choices": [
+        {
+          "id": "grant_witnessed_checksum_audit",
+          "label": "Allow Guild Stewards to Verify Partition Checksums",
+          "stakes_tag": "+Civic Trust · Proves ledger integrity without exposing raw shock data",
+          "mood_delta": 0.03,
+          "trust_delta": 0.08,
+          "follow_up": ""
+        },
+        {
+          "id": "keep_spire_partition_dark",
+          "label": "Maintain Unbroken Bridge Seal Over Spire Partitions",
+          "stakes_tag": "+Containment · Zero psychic spill; deepens quiet skepticism",
+          "mood_delta": 0.01,
+          "trust_delta": -0.04,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_spire_witness_vigil",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "1ade3280d346798901a50a6d908a5c4df43e55a2cfb0d53c9539ee73d9c7cf44",
+      "eyebrow": "SPIRE · SILENT VIGIL",
+      "title": "Basalt Spire Hum During Radio Silence",
+      "summary": "With every exterior dish held dark under Silent Witness discipline, ultra-clean internal receivers detect a steady crystalline harmonic rising from the central Spire mount.",
+      "ticker_line": "◈ Silent radio watch reveals faint harmonic on Spire mount",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Passive receivers keep our hull quiet, our power budget clean, and our charter unbroken."
+        },
+        {
+          "guild": "gardeners",
+          "stance": "cautious",
+          "line": "Quiet stewardship means observing living worlds with humility instead of rewriting skies we barely comprehend."
+        }
+      ],
+      "choices": [
+        {
+          "id": "record_quiet_harmonic_baseline",
+          "label": "Record Full Acoustic Baseline During Quiet Watch",
+          "stakes_tag": "+Spire Insight · Uses radio silence for pristine sensor calibration",
+          "mood_delta": 0.04,
+          "trust_delta": 0.07,
+          "follow_up": ""
+        },
+        {
+          "id": "invite_terrace_listening_watch",
+          "label": "Share Acoustic Trace at Light-Watch Gathering",
+          "stakes_tag": "+Morale · Turns silent discipline into shared contemplative ritual",
+          "mood_delta": 0.07,
+          "trust_delta": 0.05,
+          "follow_up": "open_town"
+        }
+      ]
+    },
+    {
+      "id": "charter_spire_heritage_canon",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "b602a58791ff430bde098d0e109061ce67e457e0e1fde32a5a0db1a46426a45e",
+      "eyebrow": "SPIRE · LEXICON",
+      "title": "Earth Heritage Canon and Living Ship Speech",
+      "summary": "Archivists note that ship-born idioms are drifting away from classical Sol phrasing in official logs. Preserving strict Earth canon aids homeward legibility while curbing local voice.",
+      "ticker_line": "◈ Archivists debate classical Sol canon versus ship-born lexicon",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "cautious",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "engineers",
+          "stance": "cautious",
+          "line": "Predictable rules let workshop crews plan maintenance and power budgets years ahead."
+        }
+      ],
+      "choices": [
+        {
+          "id": "keep_bilingual_parallel_gloss",
+          "label": "Maintain Parallel Sol Canon and Ship-Born Glosses",
+          "stakes_tag": "+Legibility & Pride · Honors both homeward beam and living town voice",
+          "mood_delta": 0.05,
+          "trust_delta": 0.07,
+          "follow_up": ""
+        },
+        {
+          "id": "mandate_classical_sol_register",
+          "label": "Mandate Classical Sol Register in Official Dispatches",
+          "stakes_tag": "+Earth Alignment · Keeps Sol packets crisp; stiffens youth debate",
+          "mood_delta": -0.03,
+          "trust_delta": 0.06,
+          "follow_up": ""
+        }
+      ]
+    },
+    {
+      "id": "charter_spire_deep_precedent",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-charter-w16",
+      "prompt_version": "v1",
+      "sha256": "e7dbc472b61de34b4154643d65779aae735a33b1be5bf03e147264aac6a01891",
+      "eyebrow": "SPIRE · PRECEDENT",
+      "title": "Archive Cites Deep Charter Precedent",
+      "summary": "Drawing on years of unbroken doctrine, the Archive surfaces a cross-indexed digest showing how consistent shipboard custom steadies cohort trust across relativistic legs.",
+      "ticker_line": "◈ Archive surfaces multi-year digest on charter continuity",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {
+          "guild": "linguists",
+          "stance": "hopeful",
+          "line": "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle."
+        },
+        {
+          "guild": "gardeners",
+          "stance": "hopeful",
+          "line": "A durable ship charter grows like terrace soil: steady custom builds trust across generations."
+        }
+      ],
+      "choices": [
+        {
+          "id": "commend_constitutional_digest",
+          "label": "Publish Archive Precedent Digest to Council Chambers",
+          "stakes_tag": "+Entrenched Trust · Rewards steady governance across cohorts",
+          "mood_delta": 0.05,
+          "trust_delta": 0.08,
+          "follow_up": "open_town"
+        },
+        {
+          "id": "commission_edge_case_review",
+          "label": "Ask Archive to Flag Future Doctrine Blind Spots",
+          "stakes_tag": "+Foresight · Prepares calm contingencies without breaking custom",
+          "mood_delta": 0.03,
+          "trust_delta": 0.06,
+          "follow_up": ""
+        }
+      ]
     }
   ]
 }

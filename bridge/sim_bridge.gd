@@ -800,6 +800,12 @@ static func civic_curriculum_intent(primary: String, minor: String = "") -> Dict
 static func civic_birth_policy_intent(policy: String) -> Dictionary:
 	return {"k": "civic_birth_policy", "policy": policy}
 
+static func civic_policy_intent(axis: String, value: String, minor: String = "") -> Dictionary:
+	var intent := {"k": "civic_policy", "axis": axis, "value": value}
+	if minor != "":
+		intent["minor"] = minor
+	return intent
+
 static func civic_beds_intent(food: int, oxygen: int, medicine: int, memorial: int) -> Dictionary:
 	return {"k": "civic_beds", "food": food, "oxygen": oxygen, "medicine": medicine, "memorial": memorial}
 
@@ -824,6 +830,9 @@ func civic_curriculum(primary: String, minor: String = "", dtau: float = 0.0) ->
 
 func civic_birth_policy(policy: String, dtau: float = 0.0) -> bool:
 	return send([civic_birth_policy_intent(policy)], dtau)
+
+func civic_policy(axis: String, value: String, minor: String = "", dtau: float = 0.0) -> bool:
+	return send([civic_policy_intent(axis, value, minor)], dtau)
 
 func civic_beds(food: int, oxygen: int, medicine: int, memorial: int, dtau: float = 0.0) -> bool:
 	return send([civic_beds_intent(food, oxygen, medicine, memorial)], dtau)

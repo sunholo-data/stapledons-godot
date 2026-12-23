@@ -167,6 +167,23 @@ func _run() -> void:
 		and str(sim.last_refused[1].get("reason", "")) == "stale_plan"
 		and str(sim.world["civic"]["town"]["primary_curriculum"]) == "earth_heritage")
 
+	# 8. W16-4 (D-230 C): Ship Policy Charters (`civic_policy`), entrenchment, reversal previews, and charter-kept check.
+	var pol_fc_ok := sim.civic_policy("first_contact", "open_lighthouse")
+	var pol_tr_ok := sim.civic_policy("transparency", "bridge_quarantine")
+	var town8: Dictionary = sim.world["civic"]["town"]
+	var entr8: Dictionary = town8.get("entrenchment", {})
+	var prev8: Dictionary = town8.get("reversal_previews", {})
+	var kept_ticks_ok := sim.send([], 6.0)
+	var kept_tx_ok := sim.civic_contact_action("tau_ceti", "stance", "share_map")
+	check("W16-4: civic_policy updates charter axes, exposes entrenchment & reversal_previews, and records charter_kept",
+		pol_fc_ok and pol_tr_ok and kept_ticks_ok and kept_tx_ok and sim.last_refused.is_empty()
+		and str(town8.get("first_contact_policy", "")) == "open_lighthouse"
+		and str(town8.get("info_transparency_policy", "")) == "bridge_quarantine"
+		and is_equal_approx(float(entr8.get("first_contact", -1.0)), 0.0)
+		and int(entr8.get("transition_friction_years", 0)) >= 1
+		and prev8.has("charter_breach_trust_hit_pct")
+		and str(sim.world["civic"]["contact"].get("last_charter_status", "")) == "charter_kept")
+
 	sim.stop()
 	print("protocol-221: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)

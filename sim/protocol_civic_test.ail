@@ -5,7 +5,7 @@ module stapledons/sim/protocol_civic_test
 
 import ./protocol_civic (
   CivicSession, CivicIntent, CivicStepOutcome,
-  ICivicCurriculum, ICivicBirthPolicy, ICivicBeds, ICivicFestival,
+  ICivicCurriculum, ICivicBirthPolicy, ICivicPolicy, ICivicBeds, ICivicFestival,
   ICivicFabricate, ICivicBeamEarth, ICivicContactAction, ICivicEventChoice,
   isCivicIntentJson, decodeCivicIntent, initialCivicSession,
   stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
@@ -15,6 +15,8 @@ import ./blueprints (isFabricated, screenUnlocksOf)
 import ./town_governance (
   CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
   BirthEncourage, BirthHold, BirthRestrict,
+  FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoOpenCommons, InfoBridgeQuarantine,
   totalHeadcount, cohortBucketsValid
 )
 import ./contact_network (earthSalvationReadiness)
@@ -217,6 +219,53 @@ test "decodeCivicIntent rejects malformed payloads with bad_intent" {
   assert bad3 == Err("bad_intent")
 }
 
+pure func checkW16CharterProtocol() -> bool {
+  let w0 = testWorld(19);
+  let cs0 = initialCivicSession(w0);
+  let initOk =
+    contains(cs0.lastCivicJson, "\"first_contact_policy\":\"silent_witness\"") &&
+    contains(cs0.lastCivicJson, "\"info_transparency_policy\":\"open_commons\"") &&
+    contains(cs0.lastCivicJson, "\"reversal_previews\":");
+
+  -- Step 5 proper years so FcSilentWitness becomes entrenched (0.15 + 0.50 = 0.65 >= 0.50)
+  let (cs5, w5) = advanceYearsLoop(cs0, w0, 5);
+  -- Restrained witness stance honors entrenched FcSilentWitness (+6% Charter Kept dividend)
+  let outKept = stepCivicWithIntents(cs5, w5, w5, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "witness" }))
+  ]);
+  let keptOk =
+    listLen(outKept.refused) == 0 &&
+    outKept.session.lastCharterStatus == "charter_honored_dividend";
+
+  -- Unamended sky-primer reveal breaches FcSilentWitness
+  let outBreach = stepCivicWithIntents(outKept.session, w5, w5, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "reveal" }))
+  ]);
+  let breachOk =
+    listLen(outBreach.refused) == 0 &&
+    outBreach.session.lastCharterStatus == "charter_breached" &&
+    outBreach.session.town.dissentWarningActive;
+
+  -- Amend charter via raw NDJSON civic_policy sub-intents ("contact_policy", "transparency") + verify refusal on bad value
+  let rawLine = "{\"v\":2,\"type\":\"input\",\"tick\":9,\"dtau\":0,\"intents\":[{\"k\":\"civic_policy\",\"axis\":\"contact_policy\",\"value\":\"sol_quarantine\"},{\"k\":\"civic_policy\",\"axis\":\"transparency\",\"value\":\"bridge_quarantine\"},{\"k\":\"civic_policy\",\"axis\":\"contact_policy\",\"value\":\"bogus_doctrine\"}]}";
+  let outAmend = stepCivicSession(outBreach.session, w5, w5, 0.0, rawLine);
+  let amendOk =
+    listLen(outAmend.refused) == 1 &&
+    (match outAmend.refused { [r] => r.i == 2 && r.reason == "civic:unknown_contact_policy", _ => false }) &&
+    outAmend.session.town.firstContactPolicy == FcSolQuarantine &&
+    outAmend.session.town.infoTransparencyPolicy == InfoBridgeQuarantine &&
+    outAmend.session.town.entrenchment.firstContactEntrenchment == 0.0 &&
+    outAmend.session.town.entrenchment.transparencyEntrenchment == 0.0 &&
+    all(cohortBucketsValid, outAmend.session.town.cohorts) &&
+    civicContactCleanD68(outAmend.session);
+
+  initOk && keptOk && breachOk && amendOk
+}
+
+test "W16-4 civic_policy updates charter doctrines, exposes entrenchment & reversal previews, and tracks charter breach/kept" {
+  assert checkW16CharterProtocol()
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoints
 
 export pure func protocolCivicVm(dummy: int) -> string {
@@ -246,7 +295,8 @@ export pure func protocolCivicVm(dummy: int) -> string {
       listLen(outEv.refused) == 0 && all(cohortBucketsValid, outEv.session.town.cohorts)
     }
   };
-  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk
+  let charterOk = checkW16CharterProtocol();
+  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk && charterOk
   then "protocol-civic-ok"
   else "protocol-civic-fail"
 }

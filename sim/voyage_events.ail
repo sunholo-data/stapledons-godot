@@ -26,6 +26,9 @@ import ./town_governance (
   FeaturedVoice, CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
   Generation, GenFounders, GenShipBorn, GenShipNative,
   TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  BirthPolicy, BirthEncourage, BirthHold, BirthRestrict,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
   VoiceStatus, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
   initialVoices, guildId, curriculumId
 )
@@ -107,6 +110,10 @@ export type PacingContext = {
   shipYear: float,
   beat: Beat,
   primaryCurriculum: TownCurriculum,
+  firstContactPolicy: FirstContactPolicy,
+  infoTransparencyPolicy: InfoTransparencyPolicy,
+  birthPolicy: BirthPolicy,
+  charterEntrenchment: float,
   inEarthBeam: bool,
   cruiseGamma: float,
   gardenMarginPct: int,
@@ -237,6 +244,10 @@ export pure func calmPacingContext(shipYear: float) -> PacingContext = {
   shipYear: shipYear,
   beat: Quiet,
   primaryCurriculum: CurrEarthHeritage,
+  firstContactPolicy: FcSilentWitness,
+  infoTransparencyPolicy: InfoOpenCommons,
+  birthPolicy: BirthHold,
+  charterEntrenchment: 0.15,
   inEarthBeam: true,
   cruiseGamma: 4.0,
   gardenMarginPct: 86,
@@ -508,6 +519,35 @@ pure func reactionLineFor(v: FeaturedVoice, topic: string, curr: TownCurriculum,
       GuildNavigators => "Pointing the bow finder along that bearing costs only one calibration shift and settles the question with light instead of guesswork.",
       GuildGardeners => "Keep the findings on the bridge until we know whether it is an instrument ghost or a real sun."
     }
+  else if startsWith(topic, "charter_") then
+    if contains(topic, "quarantine") then
+      match v.guild {
+        GuildEngineers => "Strict transmitter and partition discipline keeps unvetted telemetry from sparking panic or exposing Sol bearings.",
+        GuildLinguists => "Every sealed partition taxes civic trust; publish a clean summary before rumor invents worse secrets.",
+        GuildNavigators => "Clear bridge authority keeps helm and watch crews steady through high-gamma legs.",
+        GuildGardeners => "Neighbors in the terrace beds accept caution when the bridge explains what we are protecting."
+      }
+    else if contains(topic, "lighthouse") then
+      match v.guild {
+        GuildLinguists => "An open beacon primer honors our mission to listen and answer clearly across the dark.",
+        GuildNavigators => "Structured carrier echoes give us crisp astrometric bearings along the forward cone.",
+        GuildEngineers => "Continuous hailing draws array power and announces our vector; keep thermal and security margins in view.",
+        GuildGardeners => "Hope lifts the Commons whenever the dish reaches outward, provided the home ring stays safe."
+      }
+    else if contains(topic, "witness") then
+      match v.guild {
+        GuildGardeners => "Quiet stewardship means observing living worlds with humility instead of rewriting skies we barely comprehend.",
+        GuildLinguists => "Restraint carries moral weight, yet recording every nuance ensures nothing precious goes unremembered.",
+        GuildEngineers => "Passive receivers keep our hull quiet, our power budget clean, and our charter unbroken.",
+        GuildNavigators => "Holding passive orbit gives our sensors pristine baselines without perturbing the system below."
+      }
+    else
+      match v.guild {
+        GuildGardeners => "A durable ship charter grows like terrace soil: steady custom builds trust across generations.",
+        GuildEngineers => "Predictable rules let workshop crews plan maintenance and power budgets years ahead.",
+        GuildLinguists => "Living covenants need honest debate so Founders and ship-native youth read from one shared chronicle.",
+        GuildNavigators => "Whatever doctrine the council ratifies, clarity before departure beats hesitation in orbit."
+      }
   else
     match v.guild {
       GuildEngineers => "The bridge lamp beside the basalt Spire shifted phase by a fraction of a second with no helm command on the bus.",
@@ -1622,6 +1662,619 @@ export pure func pacedEventLibrary() -> [PacedTemplate] = [
       }
     ]
   }
+] ++ policyEventTemplates()
+
+-- --------------------------------------------------------------------------- W16-4: 16 Authored Policy-Driven Event Dilemmas
+
+export pure func policyEventTemplates() -> [PacedTemplate] = [
+  -- === Policy Commons & Town Dilemmas (4 events) ===
+  {
+    id: "charter_oath_ratification",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · CHARTER",
+    title: "First-Contact Oath Ratification",
+    summary: "Delegates gather beneath the terrace dome to ratify a binding First-Contact Charter before the vessel enters deeper space. Every guild demands its core safeguard written into the standing covenant.",
+    tickerLine: "❖ Commons assembly convenes to ratify First-Contact Charter",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 14.0,
+    minShipYear: 0.4,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildLinguists, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.20,
+    choices: [
+      {
+        id: "affirm_standing_oath",
+        label: "Affirm Standing Charter With Public Witness Oath",
+        stakesTag: "+Ship Trust · Reinforces institutional continuity across cohorts",
+        moodDelta: 4,
+        trustDelta: 8,
+        resourceNote: "Dedicates one assembly watch to public ratification",
+        followUpAction: "open_town"
+      },
+      {
+        id: "record_minority_clauses",
+        label: "Attach Dissenting Guild Safeguard Riders",
+        stakesTag: "+Morale · Honors minority guild voices; slows consensus slightly",
+        moodDelta: 7,
+        trustDelta: 4,
+        resourceNote: "Logs guild riders in the Archive covenant",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "charter_founders_native_petition",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · PETITION",
+    title: "Founders and Ship-Native Charter Petitions",
+    summary: "Elder Founders petition to bind the vessel permanently to Sol memory, while young ship-native apprentices call for an autonomous deep-sky charter tailored to life between the stars.",
+    tickerLine: "❖ Competing generational charter petitions reach council table",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 12.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildLinguists, GuildNavigators],
+    emotionHint: "curious",
+    baseWeight: 1.15,
+    choices: [
+      {
+        id: "uphold_founder_covenant",
+        label: "Uphold Founder Earthward Covenant",
+        stakesTag: "+Founder Trust · Steadies elder stewards; disappoints youth rings",
+        moodDelta: -2,
+        trustDelta: 7,
+        resourceNote: "Prioritizes Sol heritage clauses",
+        followUpAction: "open_town"
+      },
+      {
+        id: "grant_shipnative_voice",
+        label: "Seat Ship-Native Youth Delegates on Charter Board",
+        stakesTag: "+Youth Morale · Energizes apprentices; unsettles elder traditionalists",
+        moodDelta: 8,
+        trustDelta: 2,
+        resourceNote: "Opens council seats to ship-native guilds",
+        followUpAction: "open_town"
+      },
+      {
+        id: "convene_bicameral_assembly",
+        label: "Convene Joint Generational Drafting Watch",
+        stakesTag: "Balanced Pact · Spends hall hours to bridge both generations",
+        moodDelta: 4,
+        trustDelta: 5,
+        resourceNote: "Spends civic watch hours on mediation",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "charter_curriculum_reform_rift",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · ACADEMY",
+    title: "Curriculum Reform Backlash in the Terraces",
+    summary: "Instructors from the displaced academy chair protest a shift in generational teaching hours, warning that decades of guild craft will erode unless seminar time is protected.",
+    tickerLine: "⚠ Displaced guild instructors protest academy curriculum shift",
+    badgeKind: "crisis",
+    isModal: false,
+    cooldownYears: 11.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildGardeners],
+    emotionHint: "angry",
+    baseWeight: 1.10,
+    choices: [
+      {
+        id: "protect_evening_fellowships",
+        label: "Fund Evening Craft Fellowships for Displaced Chairs",
+        stakesTag: "+Guild Morale · Preserves minority craft; draws Archive study hours",
+        moodDelta: 6,
+        trustDelta: 5,
+        resourceNote: "Reserves evening study alcoves",
+        followUpAction: "open_town"
+      },
+      {
+        id: "enforce_unified_syllabus",
+        label: "Enforce Unified Primary Syllabus Without Exception",
+        stakesTag: "+Focus · Accelerates primary training; bruises veteran teachers",
+        moodDelta: -5,
+        trustDelta: 3,
+        resourceNote: "Concentrates all apprentice hours on primary chair",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_birth_covenant_hearing",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · DEMOGRAPHICS",
+    title: "Generational Birth Covenant Hearing",
+    summary: "Young families in the residential rings challenge the active birth ledger at an open hearing, weighing cradle room and morale against long-horizon water and biomass margins.",
+    tickerLine: "❖ Residential rings petition over standing birth covenant",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 12.0,
+    minShipYear: 1.8,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.10,
+    choices: [
+      {
+        id: "publish_hydroponic_ledger",
+        label: "Publish Open Biomass and Water Margin Audit",
+        stakesTag: "+Civic Trust · Grounds demographic policy in transparent ecology",
+        moodDelta: 2,
+        trustDelta: 7,
+        resourceNote: "Audits terrace water recovery margins",
+        followUpAction: "open_town"
+      },
+      {
+        id: "expand_nursery_alcoves",
+        label: "Dedicate Parkland Alcoves to Family Commons",
+        stakesTag: "+Family Morale · Warms residential rings; trims quiet park space",
+        moodDelta: 7,
+        trustDelta: 3,
+        resourceNote: "Converts terrace corner into family alcove",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+
+  -- === Policy Crew & Faction Dilemmas (4 events) ===
+  {
+    id: "charter_quarantine_whistleblower",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · TRANSPARENCY",
+    title: "Bridge Quarantine Whistleblower Stand-Off",
+    summary: "A watch analyst threatens to post sealed bridge telemetry to the public terrace boards, arguing that withholding anomalous sky readings breeds darker rumor than plain candor.",
+    tickerLine: "⚠ Watch analyst threatens to unseal quarantined bridge logs",
+    badgeKind: "crisis",
+    isModal: true,
+    cooldownYears: 11.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildNavigators, GuildEngineers],
+    emotionHint: "fearful",
+    baseWeight: 1.35,
+    choices: [
+      {
+        id: "release_redacted_briefing",
+        label: "Publish Verified Summary Digest to Commons Plaza",
+        stakesTag: "+Trust · Defuses leak pressure while preserving calm framing",
+        moodDelta: 4,
+        trustDelta: 7,
+        resourceNote: "Spends analyst shift preparing public digest",
+        followUpAction: "open_town"
+      },
+      {
+        id: "enforce_bridge_seal",
+        label: "Enforce Bridge Quarantine Seal and Relieve Analyst",
+        stakesTag: "+Panic Shield · Holds quarantine line; sharpens guild resentment",
+        moodDelta: -6,
+        trustDelta: -4,
+        resourceNote: "Maintains strict bridge buffer seal",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_sol_quarantine_mutiny",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · SECURITY",
+    title: "Sol-Quarantine Dish Lock Stand-Off",
+    summary: "Hardline security wardens demand physical hardware locks on the bow transmitter under the Sol-Quarantine Charter, clashing with linguists who refuse armed oversight on the comms deck.",
+    tickerLine: "⚠ Comms deck standoff over Sol-Quarantine transmitter locks",
+    badgeKind: "crisis",
+    isModal: true,
+    cooldownYears: 13.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildLinguists, GuildNavigators],
+    emotionHint: "angry",
+    baseWeight: 1.35,
+    choices: [
+      {
+        id: "dual_key_charter_interlock",
+        label: "Install Dual-Key Bridge and Linguist Interlock",
+        stakesTag: "+Discipline & Trust · Protects Sol coordinates without humiliating crew",
+        moodDelta: 3,
+        trustDelta: 8,
+        resourceNote: "Fabricates dual-key cryptographic interlock",
+        followUpAction: ""
+      },
+      {
+        id: "grant_engineer_hardlock",
+        label: "Grant Engineers Exclusive Transmitter Cutout",
+        stakesTag: "+Strict Quarantine · Zero leak risk; alienates linguist watch",
+        moodDelta: -6,
+        trustDelta: 3,
+        resourceNote: "Locks bow dish behind engineering key",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_lighthouse_watch_fatigue",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · COMMS WATCH",
+    title: "Open-Lighthouse Array Anxiety",
+    summary: "Cautious propulsion engineers petition to throttle the Open-Lighthouse hailing schedule, fearing that continuous beacon primers broadcast our trajectory across quiet sectors.",
+    tickerLine: "❖ Engineers question continuous Open-Lighthouse beacon watch",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 11.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildLinguists],
+    emotionHint: "curious",
+    baseWeight: 1.25,
+    choices: [
+      {
+        id: "keep_full_lighthouse_cadence",
+        label: "Maintain Full Open-Lighthouse Hailing Cadence",
+        stakesTag: "+Emissary Morale · Honors Lighthouse charter; engineers stay tense",
+        moodDelta: 5,
+        trustDelta: 4,
+        resourceNote: "Keeps primer array at full duty cycle",
+        followUpAction: ""
+      },
+      {
+        id: "narrow_primer_beamwidth",
+        label: "Focus Primers Strictly Along Surveyed Target Cones",
+        stakesTag: "+Engineer Calm · Cuts off-axis spill; narrows serendipitous reach",
+        moodDelta: 3,
+        trustDelta: 6,
+        resourceNote: "Tightens phased-array sidelobe mask",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_reversal_guild_walkout",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · DOCTRINE",
+    title: "Guild Walkout Over Charter Precedent",
+    summary: "Senior stewards cite years of settled shipboard precedent to resist any sudden policy pivot, threatening a quiet watch slowdown unless the bridge affirms institutional continuity.",
+    tickerLine: "⚠ Senior stewards warn against abrupt charter reversal",
+    badgeKind: "crisis",
+    isModal: false,
+    cooldownYears: 13.0,
+    minShipYear: 3.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildEngineers],
+    emotionHint: "angry",
+    baseWeight: 1.20,
+    choices: [
+      {
+        id: "pledge_charter_continuity",
+        label: "Pledge Multi-Year Continuity on Standing Charter",
+        stakesTag: "+Ship Trust · Calms veteran stewards; binds future flexibility",
+        moodDelta: 4,
+        trustDelta: 8,
+        resourceNote: "Logs formal continuity pledge in council ledger",
+        followUpAction: "open_town"
+      },
+      {
+        id: "assert_bridge_prerogative",
+        label: "Assert Captaincy Amendment Prerogative",
+        stakesTag: "+Command Flexibility · Preserves pivot room; costs guild warmth",
+        moodDelta: -5,
+        trustDelta: -2,
+        resourceNote: "Keeps emergency charter revision authority",
+        followUpAction: ""
+      }
+    ]
+  },
+
+  -- === Policy Cosmic & Orbital Dilemmas (4 events) ===
+  {
+    id: "charter_witness_dying_biosphere",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · WITNESS DOCTRINE",
+    title: "Silent Witness Temptation Above Fading World",
+    summary: "Long-baseline spectroscopy reveals an aging biosphere struggling under stellar flare erosion. Linguists plead for a brief sky-primer exception, while stewards invoke the Silent Witness oath.",
+    tickerLine: "❖ Fading biosphere tests Silent Witness non-interference oath",
+    badgeKind: "cosmic",
+    isModal: true,
+    cooldownYears: 14.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildLinguists, GuildNavigators],
+    emotionHint: "sad",
+    baseWeight: 1.30,
+    choices: [
+      {
+        id: "keep_silent_witness_vigil",
+        label: "Honor Silent Witness Oath and Archive Complete Biosphere Record",
+        stakesTag: "+Charter Kept Trust · Preserves sacred non-interference; heavy hearts",
+        moodDelta: -2,
+        trustDelta: 9,
+        resourceNote: "Records high-resolution passive memorial spectrum",
+        followUpAction: ""
+      },
+      {
+        id: "convene_mercy_exception_vote",
+        label: "Table Formal Charter Amendment Debate Before Any Hail",
+        stakesTag: "+Deliberative Candor · Respects law while opening moral debate",
+        moodDelta: 4,
+        trustDelta: 5,
+        resourceNote: "Schedules Commons charter review session",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "charter_lighthouse_beacon_echo",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · LIGHTHOUSE",
+    title: "Ambiguous Carrier Echo Along Lighthouse Cone",
+    summary: "An off-axis radio reflection answers our Open-Lighthouse primer band with faint structured cadence. Navigators urge immediate Lincos lock while engineers counsel passive triangulation first.",
+    tickerLine: "◈ Structured carrier echo answers Open-Lighthouse primer band",
+    badgeKind: "cosmic",
+    isModal: true,
+    cooldownYears: 13.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildNavigators, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.30,
+    choices: [
+      {
+        id: "answer_with_lincos_handshake",
+        label: "Transmit Calibrated Lincos Handshake Frame",
+        stakesTag: "+Discovery Morale · Honors Open Lighthouse; raises external exposure",
+        moodDelta: 8,
+        trustDelta: 5,
+        resourceNote: "Dedicates main dish to Lincos framing",
+        followUpAction: ""
+      },
+      {
+        id: "triangulate_passively_first",
+        label: "Hold Reply for Passive Baseline Triangulation",
+        stakesTag: "+Astrometric Rigor · Rules out reflection ghosts before speaking",
+        moodDelta: 2,
+        trustDelta: 7,
+        resourceNote: "Runs passive interferometry pass",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_sol_ephemeris_embargo",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · QUARANTINE",
+    title: "Sol Ephemeris Scrubbing Audit",
+    summary: "Routine outbound packet inspection catches subtle astrometric pulsar residuals that could triangulate back toward Sol. Scrubbing the headers delays deep-sky science synthesis.",
+    tickerLine: "❖ Outbound packet audit flags Sol ephemeris residuals",
+    badgeKind: "cosmic",
+    isModal: false,
+    cooldownYears: 12.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildNavigators],
+    emotionHint: "curious",
+    baseWeight: 1.25,
+    choices: [
+      {
+        id: "scrub_all_pulsar_headers",
+        label: "Scrub Every Pulsar Residual Under Sol Quarantine",
+        stakesTag: "+Quarantine Trust · Guarantees zero Sol vector leak; slows archive sync",
+        moodDelta: 2,
+        trustDelta: 8,
+        resourceNote: "Re-encodes astrometric reference frames",
+        followUpAction: ""
+      },
+      {
+        id: "log_internal_only_archive",
+        label: "Seal Raw Astrometry Strictly Inside Local Vault",
+        stakesTag: "+Science Fidelity · Preserves precision locally with zero outbound beam",
+        moodDelta: 5,
+        trustDelta: 5,
+        resourceNote: "Stores unredacted ephemeris offline",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_open_commons_shockwave",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · OPEN COMMONS",
+    title: "Midnight Terrace Debate Over Raw Sky Feeds",
+    summary: "Under Open Commons transparency, raw deep-sky spectrograms stream live onto plaza screens, sparking fervent philosophical vigils that keep night-shift tenders awake past dawn.",
+    tickerLine: "❖ Live plaza sky feeds spark all-night Commons vigils",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 11.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildGardeners],
+    emotionHint: "curious",
+    baseWeight: 1.20,
+    choices: [
+      {
+        id: "host_guided_analyst_salon",
+        label: "Pair Live Sky Feeds With Evening Analyst Commentary",
+        stakesTag: "+Civic Trust & Wonder · Channels awe without censoring feeds",
+        moodDelta: 6,
+        trustDelta: 7,
+        resourceNote: "Assigns linguist docent to evening plaza",
+        followUpAction: "open_town"
+      },
+      {
+        id: "dim_plaza_screens_at_curfew",
+        label: "Keep Raw Feeds Accessible on Terminals While Dimming Plaza",
+        stakesTag: "+Rested Shifts · Protects sleep schedules while honoring open access",
+        moodDelta: 3,
+        trustDelta: 5,
+        resourceNote: "Restores quiet night lighting on terrace ring",
+        followUpAction: ""
+      }
+    ]
+  },
+
+  -- === Policy Spire & Archive Dilemmas (4 events) ===
+  {
+    id: "charter_spire_quarantine_audit",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · QUARANTINE",
+    title: "Sealed Archive Partition Audit",
+    summary: "Bridge Quarantine partitions inside the Archive ledger accumulate unspoken annotations along the basalt Spire bus. Civic auditors request a redacted digest to calm terrace suspicion.",
+    tickerLine: "◈ Civic auditors request digest of quarantined Archive partitions",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 12.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.10,
+    preferredGuilds: [GuildLinguists, GuildNavigators],
+    emotionHint: "curious",
+    baseWeight: 1.30,
+    choices: [
+      {
+        id: "grant_witnessed_checksum_audit",
+        label: "Allow Guild Stewards to Verify Partition Checksums",
+        stakesTag: "+Civic Trust · Proves ledger integrity without exposing raw shock data",
+        moodDelta: 3,
+        trustDelta: 8,
+        resourceNote: "Verifies cryptographic ledger continuity",
+        followUpAction: ""
+      },
+      {
+        id: "keep_spire_partition_dark",
+        label: "Maintain Unbroken Bridge Seal Over Spire Partitions",
+        stakesTag: "+Containment · Zero psychic spill; deepens quiet skepticism",
+        moodDelta: 1,
+        trustDelta: -4,
+        resourceNote: "Preserves total quarantine isolation",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_spire_witness_vigil",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · SILENT VIGIL",
+    title: "Basalt Spire Hum During Radio Silence",
+    summary: "With every exterior dish held dark under Silent Witness discipline, ultra-clean internal receivers detect a steady crystalline harmonic rising from the central Spire mount.",
+    tickerLine: "◈ Silent radio watch reveals faint harmonic on Spire mount",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 12.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.10,
+    preferredGuilds: [GuildEngineers, GuildGardeners],
+    emotionHint: "curious",
+    baseWeight: 1.25,
+    choices: [
+      {
+        id: "record_quiet_harmonic_baseline",
+        label: "Record Full Acoustic Baseline During Quiet Watch",
+        stakesTag: "+Spire Insight · Uses radio silence for pristine sensor calibration",
+        moodDelta: 4,
+        trustDelta: 7,
+        resourceNote: "Logs basalt mount harmonic spectrum",
+        followUpAction: ""
+      },
+      {
+        id: "invite_terrace_listening_watch",
+        label: "Share Acoustic Trace at Light-Watch Gathering",
+        stakesTag: "+Morale · Turns silent discipline into shared contemplative ritual",
+        moodDelta: 7,
+        trustDelta: 5,
+        resourceNote: "Integrates Spire tone into evening vigil",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "charter_spire_heritage_canon",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · LEXICON",
+    title: "Earth Heritage Canon and Living Ship Speech",
+    summary: "Archivists note that ship-born idioms are drifting away from classical Sol phrasing in official logs. Preserving strict Earth canon aids homeward legibility while curbing local voice.",
+    tickerLine: "◈ Archivists debate classical Sol canon versus ship-born lexicon",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 13.0,
+    minShipYear: 2.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.05,
+    preferredGuilds: [GuildLinguists, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.15,
+    choices: [
+      {
+        id: "keep_bilingual_parallel_gloss",
+        label: "Maintain Parallel Sol Canon and Ship-Born Glosses",
+        stakesTag: "+Legibility & Pride · Honors both homeward beam and living town voice",
+        moodDelta: 5,
+        trustDelta: 7,
+        resourceNote: "Uses Archive lexicon indexing slice",
+        followUpAction: ""
+      },
+      {
+        id: "mandate_classical_sol_register",
+        label: "Mandate Classical Sol Register in Official Dispatches",
+        stakesTag: "+Earth Alignment · Keeps Sol packets crisp; stiffens youth debate",
+        moodDelta: -3,
+        trustDelta: 6,
+        resourceNote: "Standardizes official chronicle grammar",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "charter_spire_deep_precedent",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · PRECEDENT",
+    title: "Archive Cites Deep Charter Precedent",
+    summary: "Drawing on years of unbroken doctrine, the Archive surfaces a cross-indexed digest showing how consistent shipboard custom steadies cohort trust across relativistic legs.",
+    tickerLine: "◈ Archive surfaces multi-year digest on charter continuity",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 14.0,
+    minShipYear: 3.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.05,
+    preferredGuilds: [GuildLinguists, GuildGardeners],
+    emotionHint: "happy",
+    baseWeight: 1.25,
+    choices: [
+      {
+        id: "commend_constitutional_digest",
+        label: "Publish Archive Precedent Digest to Council Chambers",
+        stakesTag: "+Entrenched Trust · Rewards steady governance across cohorts",
+        moodDelta: 5,
+        trustDelta: 8,
+        resourceNote: "Archives constitutional digest for future chairs",
+        followUpAction: "open_town"
+      },
+      {
+        id: "commission_edge_case_review",
+        label: "Ask Archive to Flag Future Doctrine Blind Spots",
+        stakesTag: "+Foresight · Prepares calm contingencies without breaking custom",
+        moodDelta: 3,
+        trustDelta: 6,
+        resourceNote: "Runs Archive counterfactual risk index",
+        followUpAction: ""
+      }
+    ]
+  }
 ]
 
 -- --------------------------------------------------------------------------- Beat-Coupled Pacing & Seeded Selection
@@ -1645,10 +2298,42 @@ pure func setCooldown(cds: [EventCooldown], tplId: string, readyYear: float, now
   { templateId: tplId, readyShipYear: readyYear } :: kept
 }
 
+pure func policyTemplateEligible(tplId: string, ctx: PacingContext) -> bool =
+  if tplId == "charter_quarantine_whistleblower" || tplId == "charter_spire_quarantine_audit" then
+    ctx.infoTransparencyPolicy == InfoBridgeQuarantine
+  else if tplId == "charter_open_commons_shockwave" then
+    ctx.infoTransparencyPolicy == InfoOpenCommons
+  else if tplId == "charter_sol_quarantine_mutiny" || tplId == "charter_sol_ephemeris_embargo" then
+    ctx.firstContactPolicy == FcSolQuarantine
+  else if tplId == "charter_lighthouse_watch_fatigue" || tplId == "charter_lighthouse_beacon_echo" then
+    ctx.firstContactPolicy == FcOpenLighthouse
+  else if tplId == "charter_witness_dying_biosphere" || tplId == "charter_spire_witness_vigil" then
+    ctx.firstContactPolicy == FcSilentWitness
+  else if tplId == "charter_reversal_guild_walkout" || tplId == "charter_spire_deep_precedent" then
+    ctx.charterEntrenchment >= 0.45
+  else true
+
+pure func policyTemplateBoost(tplId: string, ctx: PacingContext) -> float =
+  if !startsWith(tplId, "charter_") then 1.0
+  else if (tplId == "charter_quarantine_whistleblower" || tplId == "charter_spire_quarantine_audit") && ctx.infoTransparencyPolicy == InfoBridgeQuarantine then
+    1.35 + 0.40 * clamp01(ctx.charterEntrenchment)
+  else if (tplId == "charter_sol_quarantine_mutiny" || tplId == "charter_sol_ephemeris_embargo") && ctx.firstContactPolicy == FcSolQuarantine then
+    1.35 + 0.40 * clamp01(ctx.charterEntrenchment)
+  else if (tplId == "charter_lighthouse_watch_fatigue" || tplId == "charter_lighthouse_beacon_echo") && ctx.firstContactPolicy == FcOpenLighthouse then
+    1.35 + 0.40 * clamp01(ctx.charterEntrenchment)
+  else if (tplId == "charter_witness_dying_biosphere" || tplId == "charter_spire_witness_vigil") && ctx.firstContactPolicy == FcSilentWitness then
+    1.25 + 0.35 * clamp01(ctx.charterEntrenchment)
+  else if tplId == "charter_birth_covenant_hearing" && ctx.birthPolicy != BirthHold then
+    1.40
+  else if tplId == "charter_spire_heritage_canon" && (ctx.primaryCurriculum == CurrEarthHeritage || ctx.primaryCurriculum == CurrXenolinguisticsPhilosophy) then
+    1.30
+  else 1.0 + 0.25 * clamp01(ctx.charterEntrenchment)
+
 pure func templateEligible(tpl: PacedTemplate, ctx: PacingContext, state: VoyageEventState) -> bool =
   ctx.shipYear >= tpl.minShipYear &&
   ctx.cruiseGamma >= tpl.minGamma &&
   ctx.spireResonance >= tpl.minSpireResonance &&
+  policyTemplateEligible(tpl.id, ctx) &&
   isOffCooldown(state.cooldowns, tpl.id, ctx.shipYear)
 
 pure func beatCategoryWeight(beat: Beat, cat: VoyageEventCategory) -> float =
@@ -1682,7 +2367,8 @@ pure func templateWeight(tpl: PacedTemplate, ctx: PacingContext, state: VoyageEv
   let repeatFactor = if memberStr(tpl.id, state.recentIds) then 0.25 else 1.0;
   let crisisBoost = if tpl.badgeKind == "crisis" && (ctx.moodPct < 60 || ctx.gardenMarginPct < 60) then 1.45 else 1.0;
   let spireBoost = if tpl.category == EvCatSpireArchive then 0.8 + ctx.spireResonance * 1.4 else 1.0;
-  let w = tpl.baseWeight * beatCategoryWeight(ctx.beat, tpl.category) * repeatFactor * crisisBoost * spireBoost;
+  let polBoost = policyTemplateBoost(tpl.id, ctx);
+  let w = tpl.baseWeight * beatCategoryWeight(ctx.beat, tpl.category) * repeatFactor * crisisBoost * spireBoost * polBoost;
   if w < 0.05 then 0.05 else w
 }
 
@@ -1750,7 +2436,7 @@ export pure func stepPacedEvents(seed: int, ctx: PacingContext, state: VoyageEve
         let lib = pacedEventLibrary();
         let strict = filter(\t. templateEligible(t, ctx, state), lib);
         let pool = if listLen(strict) > 0 then strict
-          else filter(\t. ctx.shipYear >= t.minShipYear, lib);
+          else filter(\t. ctx.shipYear >= t.minShipYear && policyTemplateEligible(t.id, ctx), lib);
         let fallback = nthOr(lib, 0, {
           id: "commons_red_edge_harvest", category: EvCatCommonsTown, eyebrow: "COMMONS · HARVEST",
           title: "Bumper Red-Edge Harvest", summary: "Surplus terrace yield ready for allocation.",

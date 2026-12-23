@@ -36,6 +36,7 @@ import ./town_governance (
   GuildLinguists, VoiceAlive,
   LeakPreTechManifesto, LeakEarthCoordsAndDrive, LeakDespairToSol, LeakHostileChallenge,
   initialTownState, setCurriculum, setBirthPolicy, setCommonsBeds, setBlueprintRegistry,
+  enactCharterPolicy, applyCharterContactCheck,
   holdCivicRitual, townCapabilities, stepTownYears,
   totalHeadcount, aggregateMood, aggregateTrust,
   curriculumOf, encodeTownStateJson
@@ -78,6 +79,7 @@ import std/string (concat, startsWith, toLower, trim)
 export type CivicIntent =
   | ICivicCurriculum({ primary: string, minor: Option[string] })
   | ICivicBirthPolicy({ policy: string })
+  | ICivicPolicy({ axis: string, value: string, minor: Option[string] })
   | ICivicBeds({ food: int, oxygen: int, medicine: int, memorial: int })
   | ICivicFestival({ ritual: string })
   | ICivicFabricate({ blueprintId: string })
@@ -101,6 +103,7 @@ export type CivicSession = {
   activeHostId: string,
   decoding: Option[DecodingState],
   lastContactOutcome: string,
+  lastCharterStatus: string,
   contactSuppressed: bool,
   alienPhilosophyShock: float,
   lastArrivedStarId: string,
@@ -230,6 +233,10 @@ pure func pacingContextFor(cs: CivicSession, w: World, inBeam: bool) -> PacingCo
     shipYear: w.ship.motion.tau,
     beat: beatFor(cs, w),
     primaryCurriculum: cs.town.primaryCurriculum,
+    firstContactPolicy: cs.town.firstContactPolicy,
+    infoTransparencyPolicy: cs.town.infoTransparencyPolicy,
+    birthPolicy: cs.town.birthPolicy,
+    charterEntrenchment: cs.town.entrenchment.firstContactEntrenchment,
     inEarthBeam: inBeam,
     cruiseGamma: gammaOf(w.ship.motion.phi),
     gardenMarginPct: gardenPct,
@@ -272,6 +279,45 @@ export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
           Some(p) => Ok(ICivicBirthPolicy({ policy: p })),
           None => Err("bad_intent")
         }
+      else if k == "civic_policy" || k == "civic_charter" then {
+        let minorOpt: Result[Option[string], string] =
+          if !has(j, "minor") then Ok(None)
+          else match getString(j, "minor") {
+            Some(m) => Ok(if m == "" then None else Some(m)),
+            None => match get(j, "minor") {
+              Some(v) => if encode(v) == "null" then Ok(None) else Err("bad_intent"),
+              None => Ok(None)
+            }
+          };
+        let axisAndVal: Option[(string, string)] =
+          match getString(j, "axis") {
+            Some(ax) =>
+              match getString(j, "value") {
+                Some(v) => Some((ax, v)),
+                None => match getString(j, "policy") {
+                  Some(p) => Some((ax, p)),
+                  None => None
+                }
+              },
+            None =>
+              match getString(j, "contact_policy") {
+                Some(cp) => Some(("contact_policy", cp)),
+                None => match getString(j, "charter") {
+                  Some(ch) => Some(("charter", ch)),
+                  None => match getString(j, "transparency") {
+                    Some(tr) => Some(("transparency", tr)),
+                    None => None
+                  }
+                }
+              }
+          };
+        match (axisAndVal, minorOpt) {
+          (Some((ax, val)), Ok(mOpt)) =>
+            if trim(ax) == "" || trim(val) == "" then Err("bad_intent")
+            else Ok(ICivicPolicy({ axis: ax, value: val, minor: mOpt })),
+          _ => Err("bad_intent")
+        }
+      }
       else if k == "civic_beds" then
         match (intFieldAlt(j, "food", "staple_pct"), intFieldAlt(j, "oxygen", "water_membrane_pct"),
                intFieldAlt(j, "medicine", "xeno_trial_pct"), intFieldAlt(j, "memorial", "civic_park_pct")) {
@@ -360,6 +406,7 @@ export pure func initialCivicSession(w: World) -> CivicSession {
     activeHostId: "",
     decoding: None,
     lastContactOutcome: "",
+    lastCharterStatus: "",
     contactSuppressed: false,
     alienPhilosophyShock: 0.0,
     lastArrivedStarId: "",
@@ -554,6 +601,12 @@ pure func applyOneCivicIntent(
         Some(pol) => ({ cs | town: setBirthPolicy(pol, cs.town) }, None)
       },
 
+    ICivicPolicy(req) =>
+      match enactCharterPolicy(req.axis, req.value, req.minor, cs.town) {
+        Ok(nextTown) => ({ cs | town: nextTown }, None),
+        Err(why) => (cs, Some({ i: idx, reason: concat(["civic:", why]) }))
+      },
+
     ICivicBeds(req) => {
       let beds: CommonsBeds = {
         staplePct: req.food,
@@ -608,36 +661,40 @@ pure func applyOneCivicIntent(
           None => initialDecoding(req.hostId, intact)
         };
         let nextDec = advanceDecoding(caps.decodingMultiplier, caps.archiveComputeSlots, decodeDaysForArg(req.arg), baseDec);
-        ({ cs | activeHostId: req.hostId, decoding: Some(nextDec), contactSuppressed: false }, None)
-      } else if act == "stance" then {
+        ({ cs | activeHostId: req.hostId, decoding: Some(nextDec), contactSuppressed: false, lastCharterStatus: "charter_permitted" }, None)
+      } else if act == "stance" || act == "transmit" then {
+        let chk = applyCharterContactCheck(argLow, cs.town);
+        let townChecked = chk.town;
+        let harmonyChecked = townHarmony(townChecked);
+        let capsChecked = townCapabilities(townChecked);
         if argLow == "silent" || argLow == "suppress" then
-          ({ cs | activeHostId: req.hostId, contactSuppressed: true, lastContactOutcome: "radio_silence" }, None)
+          ({ cs | town: townChecked, activeHostId: req.hostId, contactSuppressed: true, lastContactOutcome: "radio_silence", lastCharterStatus: chk.status }, None)
         else if argLow == "witness" then {
           let res = resolvePreTechVisit(req.hostId, WitnessQuietly);
-          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, WitnessQuietly, harmony);
-          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
-          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "witnessed_quietly" }, None)
+          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, WitnessQuietly, harmonyChecked);
+          let nextTown = { townChecked | meaningCrisis: clamp01(townChecked.meaningCrisis - res.townMeaningRestored) };
+          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "witnessed_quietly", lastCharterStatus: chk.status }, None)
         } else if argLow == "reveal" then {
           let res = resolvePreTechVisit(req.hostId, RevealSkyPrimer);
-          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, RevealSkyPrimer, harmony);
-          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
-          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "sky_primer_revealed" }, None)
+          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, RevealSkyPrimer, harmonyChecked);
+          let nextTown = { townChecked | meaningCrisis: clamp01(townChecked.meaningCrisis - res.townMeaningRestored) };
+          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "sky_primer_revealed", lastCharterStatus: chk.status }, None)
         } else if argLow == "biosphere" || argLow == "study_biosphere" then {
-          let bio = studyBiosphere(cs.seed, req.hostId, Complex, caps.biodomeResilience, 45.0);
+          let bio = studyBiosphere(cs.seed, req.hostId, Complex, capsChecked.biodomeResilience, 45.0);
           let nextReg =
-            if bio.blueprintId == "" then cs.town.blueprints
-            else match discoverBlueprint(cs.town.blueprints, bio.blueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
-          let nextTown = { setBlueprintRegistry(nextReg, cs.town) | meaningCrisis: clamp01(cs.town.meaningCrisis - bio.wonderGain * 0.25) };
-          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "biosphere_studied" }, None)
+            if bio.blueprintId == "" then townChecked.blueprints
+            else match discoverBlueprint(townChecked.blueprints, bio.blueprintId) { Ok(r) => r, Err(_) => townChecked.blueprints };
+          let nextTown = { setBlueprintRegistry(nextReg, townChecked) | meaningCrisis: clamp01(townChecked.meaningCrisis - bio.wonderGain * 0.25) };
+          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "biosphere_studied", lastCharterStatus: chk.status }, None)
         } else if argLow == "excavate" || argLow == "salvage" then {
-          let rem = excavateRemnant(cs.seed, req.hostId, Remnant, caps.archiveComputeSlots, caps.decodingMultiplier, 45.0);
+          let rem = excavateRemnant(cs.seed, req.hostId, Remnant, capsChecked.archiveComputeSlots, capsChecked.decodingMultiplier, 45.0);
           let nextReg =
-            if rem.salvageBlueprintId == "" then cs.town.blueprints
-            else match discoverBlueprint(cs.town.blueprints, rem.salvageBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
-          let nextTown = setBlueprintRegistry(nextReg, cs.town);
+            if rem.salvageBlueprintId == "" then townChecked.blueprints
+            else match discoverBlueprint(townChecked.blueprints, rem.salvageBlueprintId) { Ok(r) => r, Err(_) => townChecked.blueprints };
+          let nextTown = setBlueprintRegistry(nextReg, townChecked);
           ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false,
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + rem.griefStrain),
-                  lastContactOutcome: "beacon_excavated" }, None)
+                  lastContactOutcome: "beacon_excavated", lastCharterStatus: chk.status }, None)
         } else {
           let prof = seedAlienValueProfile(cs.seed, req.hostId);
           let conf = match cs.decoding {
@@ -645,9 +702,9 @@ pure func applyOneCivicIntent(
             None => 8.0
           };
           let voice: SpeakerVoice = {
-            speakerTone: speakerToneFromCaps(caps.dominantOutboundTone),
-            isHedged: caps.dominantOutboundTone == "hedged_factional" || cs.town.mutinyDeposed,
-            isUnauthorizedRogue: cs.town.mutinyDeposed
+            speakerTone: speakerToneFromCaps(capsChecked.dominantOutboundTone),
+            isHedged: capsChecked.dominantOutboundTone == "hedged_factional" || townChecked.mutinyDeposed,
+            isUnauthorizedRogue: townChecked.mutinyDeposed
           };
           let nbId = neighborHostIdFor(req.hostId);
           let nbPos = neighborPosFrom(shipPos);
@@ -658,22 +715,22 @@ pure func applyOneCivicIntent(
             else if argLow == "hostile" then PayPhilosophy("hostile_challenge")
             else if argLow == "cautious" || argLow == "philosophy" then PayPhilosophy("consensus_ethic")
             else PayBlueprint;
-          let reply = appraiseAndReply(cs.seed, req.hostId, shipPos, shipPos, tGalaxy, prof, conf, payload, voice, harmony);
-          let net1 = registerTechContact(cs.network, req.hostId, shipPos, tGalaxy, prof, reply, harmony);
+          let reply = appraiseAndReply(cs.seed, req.hostId, shipPos, shipPos, tGalaxy, prof, conf, payload, voice, harmonyChecked);
+          let net1 = registerTechContact(cs.network, req.hostId, shipPos, tGalaxy, prof, reply, harmonyChecked);
           let net2 =
             if argLow == "share_map" || argLow == "introduce"
             then seedStarMapIntroduction(net1, req.hostId, shipPos, nbId, nbPos, tGalaxy, false, voice.isUnauthorizedRogue)
             else net1;
           let nextReg =
-            if reply.unlockedBlueprintId == "" then cs.town.blueprints
-            else match discoverBlueprint(cs.town.blueprints, reply.unlockedBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
+            if reply.unlockedBlueprintId == "" then townChecked.blueprints
+            else match discoverBlueprint(townChecked.blueprints, reply.unlockedBlueprintId) { Ok(r) => r, Err(_) => townChecked.blueprints };
           let shockAdd =
             if reply.outcome == OutcomeHostileExpansion || reply.outcome == OutcomeInterstellarConflict || reply.outcome == OutcomeInducedEcocide
             then 0.12 else 0.03;
-          let nextTown = setBlueprintRegistry(nextReg, cs.town);
+          let nextTown = setBlueprintRegistry(nextReg, townChecked);
           ({ cs | town: nextTown, network: net2, activeHostId: req.hostId, contactSuppressed: false,
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
-                  lastContactOutcome: safeOutcomeName(reply.outcome) }, None)
+                  lastContactOutcome: safeOutcomeName(reply.outcome), lastCharterStatus: chk.status }, None)
         }
       } else (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
     },
@@ -985,6 +1042,7 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
     kv("contact_suppressed", jb(cs.contactSuppressed)),
     kv("active_target_decoding", activeDecJ),
     kv("last_contact_outcome", js(cs.lastContactOutcome)),
+    kv("last_charter_status", js(cs.lastCharterStatus)),
     kv("known_hosts", ja(map(knownHostJson, net.nodes))),
     kv("network_summary", jo([
       kv("league_count", jint(net.leagueCount)),

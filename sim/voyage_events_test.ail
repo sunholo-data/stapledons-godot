@@ -9,7 +9,7 @@ import ./voyage_events (
   VoyageEventCategory, EvCatDiscovery, EvCatCommonsTown, EvCatCrewFactions, EvCatCosmicTransit, EvCatSpireArchive,
   DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
   CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
-  initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
+  initialEventState, calmPacingContext, pacedEventLibrary, policyEventTemplates, livingVoices,
   triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
@@ -18,6 +18,9 @@ import ./voyage_events (
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import ./town_governance (
   FeaturedVoice, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  BirthHold, BirthRestrict,
   initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy
 )
 import std/option (Option, Some, None)
@@ -249,6 +252,84 @@ pure func checkAiLibraryValidatorAndMerger() -> bool {
   validOk && isErr(badJson) && isErr(badSpoiler) && isErr(badStakes) && isErr(badDelta) && isErr(badDiscId) && isErr(badSingleGuild) && mergeOk && promptOk
 }
 
+pure func noDigitsIn(s: string) -> bool =
+  !contains(s, "0") && !contains(s, "1") && !contains(s, "2") && !contains(s, "3") && !contains(s, "4") &&
+  !contains(s, "5") && !contains(s, "6") && !contains(s, "7") && !contains(s, "8") && !contains(s, "9")
+
+pure func checkPolicyDilemmasAndConditioning() -> bool {
+  let polTpls = policyEventTemplates();
+  let allLib = pacedEventLibrary();
+  let ctx = { calmPacingContext(6.0) | charterEntrenchment: 0.70 };
+  let polEvents = filter(\ev. contains(ev.id, "charter_"), canonicalPacedEvents(ctx));
+
+  let digitsAndVoiceClean = allTrue(map(\ev.
+    noDigitsIn(ev.id) &&
+    noDigitsIn(ev.eyebrow) &&
+    noDigitsIn(ev.title) &&
+    noDigitsIn(ev.summary) &&
+    noDigitsIn(ev.tickerLine) &&
+    allTrue(map(\r. noDigitsIn(r.line), ev.reactions)) &&
+    allTrue(map(\c. noDigitsIn(c.label) && noDigitsIn(c.stakesTag), ev.choices)) &&
+    allChoicesHaveStakes(ev) &&
+    inWorldCleanEvent(ev)
+  , polEvents));
+
+  -- Policy conditioning: stepping under Bridge Quarantine + Sol Quarantine surfaces quarantine dilemmas,
+  -- while Open Lighthouse + Open Commons surfaces lighthouse/open-commons dilemmas without firing quarantine-only ones.
+  let ctxQuar = {
+    calmPacingContext(8.0) |
+    beat: Crisis,
+    firstContactPolicy: FcSolQuarantine,
+    infoTransparencyPolicy: InfoBridgeQuarantine,
+    birthPolicy: BirthRestrict,
+    charterEntrenchment: 0.80,
+    spireResonance: 0.45
+  };
+  let ctxOpen = {
+    calmPacingContext(8.0) |
+    beat: Rising,
+    firstContactPolicy: FcOpenLighthouse,
+    infoTransparencyPolicy: InfoOpenCommons,
+    primaryCurriculum: CurrXenolinguisticsPhilosophy,
+    charterEntrenchment: 0.80,
+    spireResonance: 0.45
+  };
+
+  -- Put non-policy events on cooldown so policy-conditioned templates compete directly
+  let baseNonPolCds = map(\t. { templateId: t.id, readyShipYear: 999.0 }, filter(\t. !contains(t.id, "charter_"), allLib));
+  let stSeeded = { initialEventState() | cooldowns: baseNonPolCds };
+  let rQuar = stepPacedEvents(901, ctxQuar, stSeeded);
+  let rOpen = stepPacedEvents(901, ctxOpen, stSeeded);
+  let quarPickOk = match rQuar.triggered {
+    Some(ev) =>
+      contains(ev.templateId, "charter_") &&
+      ev.templateId != "charter_lighthouse_watch_fatigue" &&
+      ev.templateId != "charter_lighthouse_beacon_echo" &&
+      ev.templateId != "charter_open_commons_shockwave",
+    None => false
+  };
+  let openPickOk = match rOpen.triggered {
+    Some(ev) =>
+      contains(ev.templateId, "charter_") &&
+      ev.templateId != "charter_quarantine_whistleblower" &&
+      ev.templateId != "charter_sol_quarantine_mutiny" &&
+      ev.templateId != "charter_sol_ephemeris_embargo" &&
+      ev.templateId != "charter_spire_quarantine_audit",
+    None => false
+  };
+
+  listLen(polTpls) >= 16 &&
+  listLen(allLib) >= 34 &&
+  listLen(polEvents) >= 16 &&
+  hasCategory(polTpls, EvCatCommonsTown) &&
+  hasCategory(polTpls, EvCatCrewFactions) &&
+  hasCategory(polTpls, EvCatCosmicTransit) &&
+  hasCategory(polTpls, EvCatSpireArchive) &&
+  digitsAndVoiceClean &&
+  quarPickOk &&
+  openPickOk
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoint
 
 export pure func voyageEventsVm(_u: int) -> string {
@@ -257,7 +338,8 @@ export pure func voyageEventsVm(_u: int) -> string {
     checkDiscoveryTriggersAndChoices() &&
     checkLivingOnlyCrewReactions() &&
     checkBeatCoupledPacing() &&
-    checkAiLibraryValidatorAndMerger();
+    checkAiLibraryValidatorAndMerger() &&
+    checkPolicyDilemmasAndConditioning();
   let run = runPacingTicks(777, 0, 12, initialEventState(), []);
   let digest = join(",", run.fired);
   if ok then concat(["voyage-events-ok:", digest]) else "voyage-events-BAD"
@@ -287,4 +369,8 @@ test "W9-5 AI-growable library validator accepts clean schema JSON and rejects m
 
 test "W9-5 strict VM parity digest succeeds" {
   contains(voyageEventsVm(0), "voyage-events-ok:")
+}
+
+test "W16-4 AC9: 16+ policy-driven event dilemmas pass zero-digit D-67/D-68/D-21 checks and policy conditioning" {
+  checkPolicyDilemmasAndConditioning()
 }
