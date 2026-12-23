@@ -5,6 +5,9 @@ var failed := 0
 class ReviewDemo extends Node:
 	var geometry := Node3D.new()
 	var camera := Camera3D.new()
+class Captain extends Node:
+	var camera: Camera3D
+	var avatar_pos := Vector3.ZERO
 class MotionOff extends Node:
 	var camera: Camera3D
 	var camera_motion := "reduced"
@@ -59,7 +62,9 @@ func _run() -> void:
 		check("crowd count is preserved and both crew appear exactly once", result.residents.size() == rows.size() and result.crew.size() == 2 and result.crew.has("medic") and result.crew.has("engineer"))
 		check("crew figures keep console portrait identity", result.crew.medic.get_meta("portrait") == "res://data/crew/portraits/medic_neutral.png" and result.crew.engineer.get_meta("entity_id") == "engineer")
 		check("ordinary resident never gets a crew identity", result.residents.reader.get_meta("entity_id") == "" and result.residents.diner.get_meta("entity_id") == "")
-		check("all characters are painted sprites with no new colliders or 3D model parts", pilot.get_children().all(func(n: Node) -> bool: return n is Sprite3D and n.get_child_count() == 0))
+		check("all characters are painted sprites with no new colliders or 3D model parts", pilot.get_children().all(func(n: Node) -> bool: return (n is Sprite3D or n.name == "ResidentShadows") and n.get_child_count() == 0))
+		var cast: MultiMeshInstance3D = pilot.get_node("ResidentShadows")
+		check("everyone casts a shadow from where they stand, unseen themselves", cast.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and cast.multimesh.instance_count == rows.size() and is_equal_approx(cast.multimesh.get_instance_transform(0).origin.x, 20.0))
 		check("standing and seated figures choose appropriate front poses", result.crew.medic.get_meta("pose") == "front" and result.residents.diner.get_meta("pose") == "seated_front")
 		demo.camera.position.x = 100.; pilot.update_view()
 		check("opposite camera selects painted backs including seated rear", result.crew.medic.get_meta("pose") == "back" and result.residents.diner.get_meta("pose") == "seated_back")
@@ -85,6 +90,21 @@ func _run() -> void:
 		var other: Dictionary = painter.install(demo, rows)
 		check("civilian identity assignment is reproducible", other.ok and other.residents.reader.get_meta("character_id") == result.residents.reader.get_meta("character_id"))
 		if other.ok: other.node.free()
+		var watch := [{"name": "w1", "crew": "engineer", "ship_m": [30, 4, 57.025], "activity": "conversation", "facing": 0}, {"name": "w2", "crew": "medic", "ship_m": [34, 4, 57.025], "activity": "conversation", "facing": 0}]
+		var kept: Dictionary = painter.install(demo, rows, ["medic", "engineer"], painter.CATALOG, watch)
+		check("a bridge watch moves the crew to their stations and keeps the Commons full", kept.ok and kept.residents.size() == rows.size() and kept.crew.size() == 2 and kept.crew.medic.position.is_equal_approx(Vector3(34, 57.025, -4)) and kept.residents.court_conversation_a.get_meta("entity_id") == "")
+		if kept.ok:
+			var aboard := Captain.new(); aboard.camera = demo.camera; kept.node.host = aboard
+			var medic: Dictionary = kept.node.people.filter(func(p: Dictionary) -> bool: return p.row.name == "w2")[0]
+			var up := 0
+			aboard.avatar_pos = Vector3(44, 57.025, -4) # 10 m to starboard
+			for k in 640: up += int(not is_zero_approx(kept.node.facing_at(medic, k * 0.1)))
+			check("on watch they mostly work and glance up now and then (%d%% of the time)" % (up / 6.4), up > 30 and up < 190)
+			aboard.avatar_pos = Vector3(36, 57.025, -4)
+			check("they turn to the captain when she comes near", is_equal_approx(kept.node.facing_at(medic, 0.0), -90.0) and is_equal_approx(kept.node.facing_at(medic, 9.0), -90.0))
+			aboard.free(); kept.node.free()
+		var short_watch: Dictionary = painter.install(demo, rows, ["medic", "engineer"], painter.CATALOG, watch.slice(0, 1))
+		check("a watch missing one of the crew is refused", not short_watch.ok)
 		pilot.free()
 	for fault: String in ["unknown_crew", "duplicate_crew", "floating", "no_crew_slots"]:
 		var invalid: Array = rows.duplicate(true); var crew: Array = ["medic", "engineer"]

@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 
+#include "res://interior/figure_light.gdshaderinc"
+
 uniform sampler2D painting : source_color, filter_linear_mipmap;
 uniform float head_top = 27.0;   // the figure's top row
 uniform float still_from = 230.0; // the row from which nothing sways: the ankles, or the seat
@@ -30,7 +32,8 @@ void fragment() {
 	float over_feet = 1.0 - smoothstep(waist, still_from, y);
 	float head = 1.0 - smoothstep(head_top, head_top + 34.0, y);
 	vec2 moved = vec2(sway * SWAY_PX * over_feet + nod * NOD_PX * head, -breath * RISE_PX * ribs);
-	vec4 c = texture(painting, UV - moved / vec2(192.0, 288.0));
-	ALBEDO = c.rgb;
+	vec2 at = UV - moved / vec2(192.0, 288.0);
+	vec4 c = texture(painting, at);
+	ALBEDO = lit_figure(painting, at, c);
 	ALPHA = c.a;
 }

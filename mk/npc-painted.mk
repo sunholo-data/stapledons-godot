@@ -11,4 +11,8 @@ npc-painted-test: ## Opt-in crowd installation, portrait identity, camera poses 
 npc-painted-capture: ## Opt-in lineup, pose sheet and unchanged actual Commons Bow/Astern cameras
 	@mkdir -p $(SCRATCH)
 	@$(GODOT) $(AUDIO_OFF) --path . --log-file $(SCRATCH)/npc-capture-engine.log --script tools/npc_painted_capture.gd > $(SCRATCH)/npc-capture.log 2>&1; rc=$$?; grep -E '^(FAIL|npc-capture|painted-npc-capture)' $(SCRATCH)/npc-capture.log; test $$rc = 0 && ! grep -q 'SCRIPT ERROR:' $(SCRATCH)/npc-capture.log && grep -q '^painted-npc-capture: 8 frames, 0 failures$$' $(SCRATCH)/npc-capture.log
-test: npc-painted-assets-check npc-painted-test
+.PHONY: figure-light-test
+figure-light-test: ## D-242 VF3: the light on painted figures stays readable and comes from the right side
+	@mkdir -p $(SCRATCH)
+	@$(SCRIPT_GATE) figure-light-test $(SCRATCH)/figure-light.log 60 '^figure-light: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_figure_light.gd
+test: npc-painted-assets-check npc-painted-test figure-light-test

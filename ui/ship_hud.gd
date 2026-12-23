@@ -39,6 +39,10 @@ const UI_SCALE_STEP := 0.125
 const PRIORITY := ["arrival", "identify", "medium_here", "refusal", "gravity", "notice", "medium_notice", "transit", "tour", "interlude", "unlock"]
 ## The transit card's compact rows (M4.3a JourneyHud.ROWS by field); the full set is in Tab.
 const TRANSIT_COMPACT := ["ship.phase", "consequence.gap_years", "consequence.distance_remaining", "consequence.earth_years_remaining", "consequence.load_suns", "ship.ism.glow_w_m2", "client.warp"]
+## D-242 VF4: cards that arrive as a small tab the player may open. The sky, the clocks and the bridge monitors
+## tell the flight; its figures are one click away (and always in Tab). The choice holds for the session.
+const FOLDED := ["transit"]
+var opened := {} # id -> true once the player opens a folded card
 const WALK_TO := [["navigation", "Navigation station"], ["voyage", "Voyage console"], ["archive", "Archive terminal"], ["comms", "Comms station"], ["chair", "Captain's chair · all systems"]]
 
 var now_s := 0.0
@@ -621,6 +625,11 @@ func show_card(id: String, title: String, ttl := 0.0) -> VBoxContainer:
 	t.text = title
 	t.add_theme_font_size_override("font_size", 13)
 	t.theme_type_variation = "HUDCardTitle"
+	if id in FOLDED:
+		t.mouse_filter = Control.MOUSE_FILTER_STOP
+		t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		t.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: toggle_card(id))
 	box.add_child(t)
 	var body := VBoxContainer.new()
 	body.set_meta("themed", themed)
@@ -688,6 +697,16 @@ func has_card(id: String) -> bool:
 	return cards.has(id) and not cards[id].leaving
 
 
+## Open or fold a card that arrives as a tab.
+func toggle_card(id: String) -> void:
+	opened[id] = not opened.get(id, false)
+	_order()
+
+
+func folded(id: String) -> bool:
+	return id in FOLDED and not opened.get(id, false)
+
+
 ## Cards by priority (leaving ones last); the first MAX_EXPANDED show their bodies.
 func ordered() -> Array:
 	var ids: Array = cards.keys()
@@ -706,10 +725,16 @@ func expanded() -> Array:
 
 func _order() -> void:
 	var n := 0
+	var shown := 0
 	for id: String in ordered():
 		var c: Dictionary = cards[id]
 		column.move_child(c.panel, n)
-		c.body.visible = not c.leaving and n < MAX_EXPANDED
+		if id in FOLDED: # a tab is only as wide as its title, and takes no expanded card's place
+			c.panel.custom_minimum_size.x = 0.0 if folded(id) else card_width()
+			c.panel.size_flags_horizontal = Control.SIZE_SHRINK_END if folded(id) else Control.SIZE_FILL
+			c.title.text = c.title.text.trim_suffix(" +").trim_suffix(" –") + (" +" if folded(id) else " –")
+		c.body.visible = not c.leaving and not folded(id) and shown < MAX_EXPANDED
+		shown += int(not folded(id))
 		n += 1
 
 

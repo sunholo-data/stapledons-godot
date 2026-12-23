@@ -411,6 +411,13 @@ func test_strip_and_cards() -> void:
 	demo._process(0.016)
 	strip_ok(demo, "boost")
 	check("AC3 transit card appears on commit", hud.has_card("transit"))
+	check("VF4 the flight's figures arrive folded", not hud.card_body("transit").visible and hud.cards.transit.panel.get_combined_minimum_size().x < 0.6 * hud.card_width())
+	var click := InputEventMouseButton.new(); click.button_index = MOUSE_BUTTON_LEFT; click.pressed = true
+	hud.cards.transit.title.gui_input.emit(click)
+	check("VF4 a click opens them", hud.card_body("transit").visible)
+	hud.cards.transit.title.gui_input.emit(click)
+	hud.advance(0.1)
+	check("VF4 a second click folds them", not hud.card_body("transit").visible)
 	var transit_fields: Array = hud.card_body("transit").find_children("*", "DisplayBinding", true, false).map(func(b): return b.field)
 	check("AC3 transit card: compact JourneyHud rows %s" % [transit_fields], transit_fields.has("ship.phase") and transit_fields.has("consequence.gap_years") and transit_fields.has("client.warp") and transit_fields.filter(func(f): return f in ShipHud.TRANSIT_COMPACT).size() == ShipHud.TRANSIT_COMPACT.size())
 	check("AC17 real protocol-2.8 world populates transit medium rows", demo.journey_sim.hello_reply.proto.minor == SimBridge.SESSION_MINOR and demo.journey_sim.world.ship.ism.model == "lism-1" and transit_fields.has("ship.ism.medium") and transit_fields.has("ship.ism.n_h_cm3"))

@@ -18,12 +18,14 @@ Mark: "the NPCs are one thing, but its the general feel of the game we are also 
 
 | Id | What feels wrong | Evidence | Change | State |
 |---|---|---|---|---|
-| VF1 | People are frozen | 42 Commons residents drawn from 5 paintings, all still, including the 9 marked as walking | They breathe and shift their weight (`interior/resident_life.gdshader`, no new files). Then rigged walks for the walkers, then more faces | breathing built; look not yet seen in the game |
-| VF2 | The captain is alone on the bridge | no resident is placed there; the medic and the engineer stand in the Commons | two or three crew at their stations, working and glancing up | needs Mark: who, and how busy |
-| VF3 | People are pasted on | painted figures ignore the light: she is the same grey facing the star as in the dark | room and star light tint figures and give them a bright edge, in both light settings | needs Mark: today figures keep a fixed level on purpose (R3-TRUE-PROCESSED, eval B2) |
-| VF4 | Flight is a spreadsheet | the Transit card opens by itself on every voyage (`_update_cards`), ten or so rows over about a fifth of the screen | closed by default, one small icon to open it; the sky, the clocks and the monitors carry the flight | ready |
+| VF1 | People are frozen | 42 Commons residents drawn from 5 paintings, all still, including the 9 marked as walking | They breathe and shift their weight (`interior/resident_life.gdshader`, no new files). Then rigged walks for the walkers, then more faces | breathing built |
+| VF2 | The captain is alone on the bridge | no resident is placed there; the medic and the engineer stand in the Commons | two or three crew at their stations, working and glancing up | built: medic and chief engineer (Mark, 2026-12-23) |
+| VF3 | People are pasted on | painted figures ignore the light: she is the same grey facing the star as in the dark | room and star light tint figures and give them a bright edge, in both light settings | built: a gentle display-referred tint with a floor, and a lit edge (Mark, 2026-12-23) |
+| VF4 | Flight is a spreadsheet | the Transit card opens by itself on every voyage (`_update_cards`), ten or so rows over about a fifth of the screen | closed by default, one small icon to open it; the sky, the clocks and the monitors carry the flight | built |
 | VF5 | Nothing marks the big moments | departure, light-speed cruise and arrival use the same still frame | light sweeps the deck, crew look up, the camera eases in, sound swells | after VF2 and VF3 |
 | VF6 | Rough finish | speckled shadow edges on the deck; the near star is a flat white disc | smoother shadows; a star with an edge and a glow | measure frame time first (V3) |
+| VF7 | The Commons is nearly black | photo tour, 23 December: deck and slabs close to black while the star fills the sky; the spire's bare wall fills half of the whole-level view, and one spot puts the camera inside a wall | the ship's own lamps light the Commons so faces and gardens read; views that a wall blocks are moved | next |
+| VF8 | Heavy | same tour: 3.0 million triangles and 2,964 draws a frame in the Commons | V3, before more is added there | next |
 
 Order: VF1, VF4, VF2, VF3 make the first "feel" build; VF5 and VF6 follow.
 
