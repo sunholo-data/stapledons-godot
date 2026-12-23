@@ -1,6 +1,6 @@
 # Captain painted rig, pilot v3 (profile walk, elder walk and idle)
 
-Status: Mark accepted the side view, v3 (attended, 2026-12-22: "these are good to continue with"). The back, front and diagonal views are next. Not installed in the game.
+Status: Mark accepted the side view, v3 (attended, 2026-12-22: "these are good to continue with"). All five views are installed in the game (see the installed section below); Mark accepted them on a dev build (D-248, 2026-12-23).
 
 The accepted paintings are cut into layers and moved on a Blender skeleton, instead of painting every frame (D-102 stands: painted captain, no mannequin).
 
@@ -14,7 +14,7 @@ The accepted paintings are cut into layers and moved on a Blender skeleton, inst
 - **Idle v3:** 48 frames at 12 fps (4 s), on the painting's own legs. Only a ribs bone moves: shoulders rise 10.3 canvas px (about 1.3 px on screen at 1440p), the head 0.2 px.
 - **Rendering:** Cycles on the CPU, no GPU.
 
-Known limits: sitting and turning need their own art; the game walks at 2.2 m/s (`WALK_SPEED_MPS`), which would play this cycle at about 216 steps a minute; the review plays it at 1.2 m/s, about 118, and the elder walk at 0.9 m/s, about 101, so installing it goes with a slower click-to-walk pace.
+Known limits: sitting and turning need their own art. The game walks at 1.6 m/s (`WALK_SPEED_MPS`, D-243; it was 2.2). The pilot review played this cycle at 1.2 m/s, about 118 steps a minute, and the elder walk at 0.9 m/s, about 101.
 
 
 ## Back, front and diagonal views (2026-12-22, accepted by Mark: "yeah thats great")

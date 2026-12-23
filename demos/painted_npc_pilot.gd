@@ -2,10 +2,12 @@ extends Node3D
 ## D-139 visual pilot only. Static painted residents, with explicit portrait-derived crew slots.
 ## The real game does not install this helper until the appearance review is accepted.
 const CATALOG := "res://assets/characters/npcs/manifest.json"
+const LIFE := preload("res://interior/resident_life.gdshader")
 const POSES := ["front", "back", "profile", "seated_front", "seated_back"]
 var host: Node
 var people: Array[Dictionary] = []
 var catalog: Dictionary = {}
+var clock := 0.0 ## seconds of life shown; stands still under reduced motion
 static func _png(path: String) -> Image:
 	if not FileAccess.file_exists(_raw_file(path)): return null
 	var image := Image.new()
@@ -33,7 +35,7 @@ static func read_catalog(path: String = CATALOG) -> Dictionary:
 		ids[row.id] = true
 	return value
 
-static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "engineer"], path: String = CATALOG) -> Dictionary:
+static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "engineer"], path: String = CATALOG, bridge: Array = []) -> Dictionary:
 	var result := {"ok": false, "node": null, "errors": [], "residents": {}, "crew": {}}
 	var source := read_catalog(path)
 	if source.is_empty(): result.errors.append("painted NPC catalog or identity/hash closure invalid"); return result
@@ -54,9 +56,15 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 	for row: Dictionary in rows:
 		if slots.size() >= crew_entities.size(): break
 		if row.activity == "conversation" and not row.has("seat_height_m") and not row.name in slots: slots.append(row.name)
-	if slots.size() < crew_entities.size(): result.errors.append("not enough standing conversation slots for crew"); return result
+	if slots.size() < crew_entities.size() and bridge.is_empty(): result.errors.append("not enough standing conversation slots for crew"); return result
+	# D-242 VF2: with a bridge watch, the named crew stand their stations and civilians fill the Commons slots.
+	if not bridge.is_empty():
+		var bridge_errors: PackedStringArray = preload("res://demos/commons_life_pilot.gd").validate(bridge)
+		var posted := bridge.map(func(r: Variant) -> String: return str(r.get("crew", "")) if r is Dictionary else "")
+		if posted.size() != crew_entities.size() or not crew_entities.all(func(id: Variant) -> bool: return id in posted): bridge_errors.append("each crew identity needs one bridge station")
+		if not bridge_errors.is_empty(): result.errors.append_array(bridge_errors); return result
 	var space: PhysicsDirectSpaceState3D = demo.camera.get_world_3d().direct_space_state
-	for row: Dictionary in rows:
+	for row: Dictionary in rows + bridge:
 		var foot := ShipFrame.gltf_from_structure(row.ship_m)
 		var ray := PhysicsRayQueryParameters3D.create(foot + Vector3.UP * .1, foot - Vector3.UP * .15); ray.hit_back_faces = true
 		var hit := space.intersect_ray(ray)
@@ -64,18 +72,20 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 	var pilot = load("res://demos/painted_npc_pilot.gd").new()
 	pilot.name = "PaintedNPCPilot"; pilot.host = demo; pilot.catalog = source
 	pilot.set_meta("preview_only", true)
-	var textures := {}
+	var textures := {}; var tops := {}
 	for character: Dictionary in source.characters:
-		textures[character.id] = {}
+		textures[character.id] = {}; tops[character.id] = {}
 		for pose: String in POSES:
 			var image := _png(path.get_base_dir().path_join(character.poses[pose].file))
 			if image == null or image.get_size() != Vector2i(192, 288):
 				pilot.free(); result.errors.append("invalid painted pose image"); return result
+			tops[character.id][pose] = float(image.get_used_rect().position.y)
 			image.generate_mipmaps(); textures[character.id][pose] = ImageTexture.create_from_image(image)
-	for row: Dictionary in rows:
+	for row: Dictionary in rows + bridge:
 		var character: Dictionary = backgrounds[_stable_seed(row.name) % backgrounds.size()]
 		var slot := slots.find(row.name)
-		if slot >= 0 and slot < crew_entities.size(): character = named[crew_entities[slot]]
+		if row.has("crew"): character = named[row.crew]
+		elif bridge.is_empty() and slot >= 0 and slot < crew_entities.size(): character = named[crew_entities[slot]]
 		var sprite := Sprite3D.new(); sprite.name = row.name
 		sprite.position = ShipFrame.gltf_from_structure(row.ship_m)
 		sprite.centered = false; sprite.offset = Vector2(-96, -16); sprite.pixel_size = 1. / 144.
@@ -83,35 +93,85 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var life := ShaderMaterial.new(); life.shader = LIFE; sprite.material_override = life
 		sprite.set_meta("character_id", character.id); sprite.set_meta("entity_id", character.entity_id)
 		sprite.set_meta("portrait", character.portrait); sprite.set_meta("activity", row.activity)
 		pilot.add_child(sprite)
-		pilot.people.append({"sprite": sprite, "row": row.duplicate(true), "character": character, "textures": textures[character.id]})
-		result.residents[row.name] = sprite
+		pilot.people.append({"sprite": sprite, "row": row.duplicate(true), "character": character, "textures": textures[character.id], "tops": tops[character.id], "life": life, "seed": _stable_seed(row.name)})
+		if not row.has("crew"): result.residents[row.name] = sprite
 		if not str(character.entity_id).is_empty(): result.crew[character.entity_id] = sprite
+	pilot._cast_shadows()
 	demo.geometry.add_child(pilot); pilot.update_view()
 	result.ok = true; result.node = pilot
 	return result
+
+## Everyone's shadow, from one unseen body shape each (as the captain's GroundedShadow), all in one draw.
+func _cast_shadows() -> void:
+	var body := CapsuleMesh.new(); body.radius = .2; body.height = 1.; body.radial_segments = 10; body.rings = 3
+	var bodies := MultiMesh.new(); bodies.transform_format = MultiMesh.TRANSFORM_3D; bodies.mesh = body; bodies.instance_count = people.size()
+	var placed: Array[Transform3D] = []
+	for i in people.size():
+		var row: Dictionary = people[i].row
+		var tall := 1.25 if row.activity == "dining" or row.has("seat_height_m") else float(people[i].character.height_m)
+		placed.append(Transform3D(Basis.from_scale(Vector3(1., tall, 1.)), (people[i].sprite as Sprite3D).position + Vector3.UP * tall * .5))
+		bodies.set_instance_transform(i, placed[i])
+	var node := MultiMeshInstance3D.new(); node.name = "ResidentShadows"; node.multimesh = bodies; node.set_meta("placed", placed) # the headless renderer keeps no instance data
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(node)
 
 static func _stable_seed(value: String) -> int:
 	var seed := 17
 	for byte: int in value.to_utf8_buffer(): seed = (seed * 131 + byte) % 2147483647
 	return seed
 
-func _process(_delta: float) -> void: update_view()
+func _process(delta: float) -> void:
+	if is_instance_valid(host) and host.get("camera_motion") != "reduced": clock += delta
+	update_view()
+
+## Where one person is in their breath and their weight shift at time t. Everyone keeps their own slow
+## rhythm (from their name), so a crowd never moves in step.
+static func life_at(seed: int, t: float) -> Dictionary:
+	var breath_s := 3.8 + float(seed % 97) / 97.0 * 1.4
+	var sway_s := 9.0 + float(seed % 89) / 89.0 * 6.0
+	var b := fposmod(t / breath_s + float(seed % 83) / 83.0, 1.0)
+	var s := TAU * (t / sway_s + float(seed % 79) / 79.0)
+	return {"breath": smoothstep(0.0, 0.40, b) * (1.0 - smoothstep(0.46, 1.0, b)),
+		"sway": sin(s + 0.6 * sin(s)), "nod": sin(s * 1.7 + 1.0)}
+
+const NEAR_M := 3.5 ## the captain this close gets their attention
+## A crew member on watch faces the station, looks up at the captain now and then, and turns when she comes near.
+func facing_at(person: Dictionary, t: float) -> float:
+	var row: Dictionary = person.row
+	var at: Variant = host.get("avatar_pos")
+	if not row.has("crew") or not at is Vector3: return float(row.facing)
+	var to: Vector3 = (at as Vector3) - (person.sprite as Sprite3D).position
+	if absf(to.y) > 2.0 or Vector2(to.x, to.z).length() < 0.3: return float(row.facing)
+	var every := 20.0 + float(int(person.seed) % 71) / 71.0 * 12.0
+	var glancing := fposmod(t + float(int(person.seed) % 61), every) < 4.0
+	return rad_to_deg(atan2(-to.x, -to.z)) if glancing or Vector2(to.x, to.z).length() < NEAR_M else float(row.facing)
+
 func update_view() -> void:
 	if not is_instance_valid(host): return
 	for person: Dictionary in people:
 		var sprite: Sprite3D = person.sprite
+		var facing := facing_at(person, clock)
 		var toward: Vector3 = host.camera.global_position - sprite.global_position; toward.y = 0.
-		var forward := Basis(Vector3.UP, deg_to_rad(float(person.row.facing))) * Vector3.FORWARD
+		var forward := Basis(Vector3.UP, deg_to_rad(facing)) * Vector3.FORWARD
 		var front := forward.dot(toward.normalized())
 		var seated: bool = person.row.activity == "dining" or person.row.has("seat_height_m")
 		var pose := ("seated_front" if front >= 0. else "seated_back") if seated else ("front" if front > .35 else ("back" if front < -.35 else "profile"))
 		sprite.texture = person.textures[pose]
+		var life: ShaderMaterial = person.life
+		if sprite.get_meta("pose", "") != pose:
+			life.set_shader_parameter("painting", person.textures[pose])
+			life.set_shader_parameter("head_top", person.tops[pose])
+			life.set_shader_parameter("still_from", person.tops[pose] + (135.0 if seated else 205.0))
+		var now := life_at(person.seed, clock)
+		for key: String in now: life.set_shader_parameter(key, now[key] * (0.5 if seated and key == "sway" else 1.0))
 		var desired_x := forward.dot(host.camera.global_basis.x)
 		var painted_x: int = int(person.character.front_x) if pose in ["front", "seated_front"] else (1 if pose in ["back", "seated_back"] else -1)
 		sprite.flip_h = (desired_x < 0.) != (painted_x < 0.) if absf(desired_x) > .1 else false
+		FigureLight.apply(life, FigureLight.on_ship(host, sprite.position), sprite.flip_h)
 		sprite.set_meta("pose", pose)
 
 ## Raw image hashes and PNG buffers survive export through explicit .bin siblings.

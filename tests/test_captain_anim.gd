@@ -391,7 +391,7 @@ func _canvas_budget(av: CaptainAvatar) -> void:
 							first = av.texture.get_image().get_data()
 						else:
 							check("a frame dropped from the GPU comes back identical", av.texture.get_image().get_data() == first)
-	check("at most %d captain frames alive at any moment, held or shown (%d)" % [CaptainAvatar.CANVAS_MAX, most], most <= CaptainAvatar.CANVAS_MAX and most > 40)
+	check("at most %d captain frames alive after any frame is shown, held or on show (%d)" % [CaptainAvatar.CANVAS_MAX, most], most <= CaptainAvatar.CANVAS_MAX and most > 40)
 
 
 ## CA2: stepping back from a station plays the reach reversed (leave_<height>, LEAVE_S); a start or stop

@@ -265,6 +265,12 @@ func _canvas_tex(e: Dictionary, flip: bool, s: float) -> Texture2D:
 		_canvas[key] = hit
 	return _canvas[key]
 
+## D-242 VF3: the room's and the star's light on her (interior/figure_light.gd).
+func set_light(light: Dictionary) -> void:
+	if _fx != null:
+		FigureLight.apply(_fx, light)
+
+
 func _image(file: String) -> Image:
 	if not _images.has(file):
 		var tex := make_texture(anim_dir.path_join(file))

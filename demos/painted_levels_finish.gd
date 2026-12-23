@@ -3,6 +3,10 @@ extends RefCounted
 const Bridge:=preload("res://demos/bridge_painted_finish.gd")
 const Commons:=preload("res://demos/commons_painted_finish.gd")
 const ROOT:="res://assets/levels/painted/"
+## D-242 VF2 (Mark, 2026-12-23): the medic and the chief engineer keep watch either side of the helm.
+const WATCH:=[
+ {"name":"watch_engineer","crew":"engineer","activity":"conversation","facing":0.,"ship_m":[-4.6,14.6,82.]},
+ {"name":"watch_medic","crew":"medic","activity":"conversation","facing":0.,"ship_m":[4.6,14.6,82.]}]
 static func install(demo:Node,npc_catalog:String="res://assets/characters/npcs/manifest.json")->Dictionary:
  var out:={"ok":false,"errors":[],"bridge":{},"commons":{},"people":{}}
  if demo.geometry.has_meta("painted_levels_finish"):
@@ -12,7 +16,7 @@ static func install(demo:Node,npc_catalog:String="res://assets/characters/npcs/m
  var commons:=Commons.install(demo,ROOT+"commons/manifest.json")
  if not commons.ok:Bridge.remove(bridge);out.errors.append_array(commons.errors);return out
  var doc:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(str(demo.civic_art.source_config)))
- var people:Dictionary=preload("res://demos/painted_npc_pilot.gd").install(demo,doc.residents,["medic","engineer"],npc_catalog)
+ var people:Dictionary=preload("res://demos/painted_npc_pilot.gd").install(demo,doc.residents,["medic","engineer"],npc_catalog,WATCH)
  if not people.ok:
   Commons.remove(commons);Bridge.remove(bridge);out.errors.append_array(people.errors);return out
  var proxies:Node3D=demo.civic_art.node.find_child("CommonsLifePilot",true,false)

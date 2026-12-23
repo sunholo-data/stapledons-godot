@@ -679,6 +679,7 @@ func _process(delta: float) -> void:
 	sky.finish_exposure_frame(delta)
 	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.apply_sky_guards()
 	star_light.update(lighting,sky,delta)
+	avatar.set_light(FigureLight.on_ship(self,avatar_pos))
 	var view_name: String="external pullback review — not captain eye" if camera.external and camera_mode=="player" else camera_mode
 	if free_camera_on():view_name="FREE CAMERA · developer"
 	elif not director.overridden and camera_mode=="player" and director.walk_active():view_name="%s view · fixed, slides with the captain" % level_name()
