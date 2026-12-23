@@ -114,9 +114,11 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 		pilot.add_child(sprite)
 		pilot.people.append({"sprite": sprite, "row": row.duplicate(true), "character": character, "textures": textures[character.id], "tops": tops[character.id], "life": life, "seed": _stable_seed(row.name)})
 		if row.activity == "walk" and character.has("walk"):
-			var others := (rows + bridge).filter(func(r: Dictionary) -> bool: return r.name != row.name).map(func(r: Dictionary) -> Vector3: return ShipFrame.gltf_from_structure(r.ship_m))
+			var others := (rows + bridge).filter(func(r: Dictionary) -> bool: return r.name != row.name).map(func(r: Dictionary) -> AABB: return AABB(ShipFrame.gltf_from_structure(r.ship_m), Vector3.ZERO))
+			for before: Dictionary in pilot.people:
+				if before.has("stroll"): others.append(AABB(before.home + Vector3(before.stroll.from, 0, 0), Vector3(before.stroll.length, 0, 0)))
 			var stroll := ResidentStroll.plan(ResidentStroll.clear_span(space, sprite.position, others), float(character.walk.cycle_m), _stable_seed(row.name))
-			if not stroll.is_empty(): pilot.people[-1].merge({"stroll": stroll, "home": sprite.position, "walked": 0.0, "index": pilot.people.size() - 1})
+			if not stroll.is_empty(): pilot.people[-1].merge({"stroll": stroll, "home": sprite.position, "walked": 0.0, "now": ResidentStroll.at(stroll, 0.0), "index": pilot.people.size() - 1})
 		if not row.has("crew"): result.residents[row.name] = sprite
 		if not str(character.entity_id).is_empty(): result.crew[character.entity_id] = sprite
 	pilot._cast_shadows()
@@ -148,7 +150,11 @@ func _process(delta: float) -> void:
 	if is_instance_valid(host) and host.get("camera_motion") != "reduced":
 		clock += delta
 		for person: Dictionary in people:
-			if person.has("stroll") and not waits(person): person.walked += delta
+			if not person.has("stroll"): continue
+			var left := minf(delta, 1.0) # a long hitch neither jumps them ahead nor carries them through the captain
+			while left > 0.0 and not waits(person):
+				person.walked += minf(left, 0.1); left -= 0.1
+				person.now = ResidentStroll.at(person.stroll, person.walked)
 	update_view()
 
 ## Where one person is in their breath and their weight shift at time t. Everyone keeps their own slow
@@ -178,19 +184,20 @@ const GIVE_WAY_M := 1.1
 func waits(person: Dictionary) -> bool:
 	var captain: Variant = host.get("avatar_pos")
 	if not captain is Vector3 or absf(captain.y - person.home.y) > 1.0: return false
-	var now := ResidentStroll.at(person.stroll, person.walked)
+	var now: Dictionary = person.now
 	var to: Vector3 = captain - (person.home + Vector3(now.x, 0, 0))
 	return now.way != 0 and absf(to.z) < 0.5 and to.x * now.way > -0.2 and to.x * now.way < GIVE_WAY_M
 
 ## Move a stroller and say how they stand: their facing, and the walk's picture while they are under way.
 func _stroll(person: Dictionary) -> Dictionary:
-	var now := ResidentStroll.at(person.stroll, person.walked)
+	var now: Dictionary = person.now
 	var sprite: Sprite3D = person.sprite
 	sprite.position = person.home + Vector3(now.x, 0, 0)
 	var held: bool = waits(person) or host.get("camera_motion") == "reduced"
-	var placed: Array = _shadows.get_meta("placed")
-	placed[person.index].origin = Vector3(sprite.position.x, placed[person.index].origin.y, sprite.position.z)
-	_shadows.multimesh.set_instance_transform(person.index, placed[person.index]); _shadows.set_meta("placed", placed)
+	var placed: Array = _shadows.get_meta("placed") # the same array each time, changed in place
+	if placed[person.index].origin.x != sprite.position.x:
+		placed[person.index].origin.x = sprite.position.x
+		_shadows.multimesh.set_instance_transform(person.index, placed[person.index])
 	if now.way == 0: return {"facing": ResidentStroll.standing_facing(now, float(person.row.facing)), "pace": 0.0}
 	return {"facing": -90.0 * now.way, "pace": 0.0 if held else now.pace, "step": -1 if held else int(now.cycle * person.textures.walk.size()) % person.textures.walk.size()}
 

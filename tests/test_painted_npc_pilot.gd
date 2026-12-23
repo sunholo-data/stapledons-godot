@@ -124,8 +124,12 @@ func _run() -> void:
 func _strolls(painter: GDScript, demo: ReviewDemo) -> void:
 	var wall := MeshInstance3D.new(); var slab := BoxMesh.new(); slab.size = Vector3(.2, 1.2, 4)
 	wall.mesh = slab; wall.position = Vector3(5, 57.6, 0); demo.geometry.add_child(wall); wall.create_trimesh_collision()
+	var pole := MeshInstance3D.new(); var thin := BoxMesh.new(); thin.size = Vector3(.04, .06, .04)
+	pole.mesh = thin; pole.position = Vector3(-24, 57.45, 29.85); demo.geometry.add_child(pole); pole.create_trimesh_collision()
 	await physics_frame; await physics_frame
+	check("even a small thing at shin height stops a stroll", ResidentStroll.clear_span(demo.camera.get_world_3d().direct_space_state, Vector3(-22, 57.025, 30), []).x > -1.8)
 	var rows: Array = [{"name": "promenade_walker_0", "ship_m": [0, 0, 57.025], "activity": "walk", "facing": 5}, {"name": "sitter", "ship_m": [-7, 0, 57.025], "activity": "reading", "facing": 0},
+		{"name": "court_walker", "ship_m": [-13, 0.5, 57.025], "activity": "walk", "facing": 5}, {"name": "promenade_walker_3", "ship_m": [-22, 0.2, 57.025], "activity": "walk", "facing": 5},
 		{"name": "promenade_walker_1", "ship_m": [0, 20, 57.025], "activity": "walk", "facing": 5}]
 	demo.camera.position = Vector3(0, 60, 9); demo.camera.rotation = Vector3.ZERO
 	var watch := [{"name": "w1", "crew": "engineer", "ship_m": [30, 4, 57.025], "activity": "conversation", "facing": 0}, {"name": "w2", "crew": "medic", "ship_m": [34, 4, 57.025], "activity": "conversation", "facing": 0}]
@@ -133,7 +137,7 @@ func _strolls(painter: GDScript, demo: ReviewDemo) -> void:
 	check("strolling residents install", made.ok)
 	if not made.ok: return
 	var pilot: Node3D = made.node; pilot.set_process(false)
-	var who: Dictionary = pilot.people[0]; var still: Dictionary = pilot.people[2]
+	var who: Dictionary = pilot.people[0]; var still: Dictionary = pilot.people[4]; var pair: Array = [pilot.people[2], pilot.people[3]]; var nearest := INF
 	check("a resident with a rigged walk strolls; one without stays put", who.has("stroll") and not still.has("stroll"))
 	var aboard := Captain.new(); aboard.camera = demo.camera; aboard.avatar_pos = Vector3(0, 82, 0); pilot.host = aboard
 	var least := INF; var most := -INF; var slip := 0.0; var pictures := {}; var wrong := 0; var fastest := 0.0
@@ -141,6 +145,7 @@ func _strolls(painter: GDScript, demo: ReviewDemo) -> void:
 	for k in 60 * 40:
 		var was: float = who.sprite.position.x
 		pilot._process(1. / 60.)
+		if pair.all(func(q: Dictionary) -> bool: return q.has("stroll")): nearest = minf(nearest, pair[0].sprite.position.distance_to(pair[1].sprite.position))
 		var now := ResidentStroll.at(who.stroll, who.walked); var x: float = who.sprite.position.x
 		least = minf(least, x); most = maxf(most, x); fastest = maxf(fastest, absf(x - was) * 60.)
 		apart = maxf(apart, absf(cast.get_meta("placed")[0].origin.x - x))
@@ -151,17 +156,21 @@ func _strolls(painter: GDScript, demo: ReviewDemo) -> void:
 	check("the stroll covers clear deck only, short of the wall and the sitter (%.1f to %.1f m)" % [least, most], least > -6.3 and most < 4.6 and most - least >= ResidentStroll.LEAST)
 	check("every walking picture is used and follows the ground covered (%d pictures, %.4f of a cycle adrift)" % [pictures.size(), slip], pictures.size() == 24 and slip < .001)
 	check("they face the way they walk and keep to an easy pace (%.2f m/s)" % fastest, wrong == 0 and fastest <= ResidentStroll.SPEED + .01)
+	check("two strollers on one line never meet (%.2f m at the nearest)" % nearest, nearest >= .8 and is_finite(nearest))
 	check("the shadow walks with them", apart < .001)
 	while ResidentStroll.at(who.stroll, who.walked).way == 0 or ResidentStroll.at(who.stroll, who.walked).pace < 1.: pilot._process(.05)
 	var going := ResidentStroll.at(who.stroll, who.walked); var here: Vector3 = who.sprite.position
 	aboard.avatar_pos = here + Vector3(going.way * .8, 0, 0)
 	for k in 60: pilot._process(1. / 60.)
 	check("a stroller stands and waits when the captain is in the way", who.sprite.position.is_equal_approx(here) and who.sprite.texture == who.textures.profile)
-	aboard.avatar_pos = Vector3(0, 82, 0); pilot._process(.5)
+	aboard.avatar_pos = here + Vector3(going.way * 1.6, 0, 0); pilot._process(5.)
+	var gap: float = (aboard.avatar_pos.x - who.sprite.position.x) * going.way
+	check("a long stutter does not carry them through her (%.2f m short)" % gap, gap > .8 and gap < 1.6)
+	aboard.avatar_pos = Vector3(0, 82, 0); here = who.sprite.position; pilot._process(.5)
 	check("and goes on once she has passed", not who.sprite.position.is_equal_approx(here))
 	var quiet := MotionOff.new(); quiet.camera = demo.camera; pilot.host = quiet; here = who.sprite.position
 	pilot._process(3.); check("reduced motion stands a stroller still", who.sprite.position.is_equal_approx(here) and not who.sprite.texture in who.textures.walk)
-	pilot.free(); quiet.free(); aboard.free(); wall.queue_free(); await physics_frame
+	pilot.free(); quiet.free(); aboard.free(); wall.queue_free(); pole.queue_free(); await physics_frame
 func _write(path: String, value: Dictionary) -> void:
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(value))
 func _finish() -> void:

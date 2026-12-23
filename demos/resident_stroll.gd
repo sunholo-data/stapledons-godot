@@ -13,27 +13,27 @@ const LEGS_TOGETHER := 0.29 ## the part of the cycle nearest to standing: stroll
 
 
 ## How far across the deck there is clear, level floor: [least x, greatest x] either side of `foot`, in metres.
+## `others` are the spots people stand on and the lines they walk, as flat boxes.
 static func clear_span(space: PhysicsDirectSpaceState3D, foot: Vector3, others: Array) -> Vector2:
 	var out := [0.0, 0.0]
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.0 * ROOM, 1.35, 0.5)
+	var body := PhysicsShapeQueryParameters3D.new()
+	body.shape = shape
 	for side in 2:
 		var way := Vector3(-1.0 if side == 0 else 1.0, 0, 0)
 		var last := 0.0
 		while last + STEP <= REACH:
-			var here := foot + way * last
 			var next := foot + way * (last + STEP)
 			var down := PhysicsRayQueryParameters3D.create(next + Vector3.UP * 0.1, next + Vector3.DOWN * 0.15)
 			down.hit_back_faces = true
 			var floor_hit := space.intersect_ray(down)
 			if floor_hit.is_empty() or absf(floor_hit.position.y - foot.y) > 0.035 or floor_hit.normal.y < 0.9:
 				break
-			var blocked := others.any(func(o: Vector3) -> bool: return Vector2(o.x - next.x, o.z - next.z).length() < 0.8)
-			for h: float in [0.25, 0.6, 1.0, 1.5]: # a rail, a bench, a planter, a canopy's post
-				for z: float in [-0.25, 0.0, 0.25]:
-					var at := Vector3(0, h, z)
-					var ray := PhysicsRayQueryParameters3D.create(here + at, next + way * ROOM + at)
-					ray.hit_back_faces = true
-					ray.hit_from_inside = true
-					blocked = blocked or not space.intersect_ray(ray).is_empty()
+			var blocked := others.any(func(o: AABB) -> bool: # a stander's spot, or the whole line another stroller walks
+				return absf(o.position.z - next.z) < 0.8 and next.x > o.position.x - 0.8 and next.x < o.end.x + 0.8)
+			body.transform = Transform3D(Basis.IDENTITY, next + Vector3.UP * 0.875) # a rail, a bench, a planter, a canopy's post
+			blocked = blocked or not space.intersect_shape(body, 1).is_empty()
 			if blocked:
 				break
 			last += STEP
