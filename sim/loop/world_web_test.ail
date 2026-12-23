@@ -36,6 +36,7 @@ import stapledons/sim/loop/world_web (
   evaluateBubblePolicy,
   enqueueWebMessage, deliverAccount, advanceWebTo
 )
+import stapledons/sim/loop/mind_truth (worldMindTruthOf)
 import pkg/sunholo/celestial/kepler (Vec3)
 import std/list (length, map, foldl, all, range)
 import std/option (Option, Some, None)
@@ -113,6 +114,18 @@ pure func checkEdgesAndCaps() -> bool =
     && length(ws52.nodes) == 52
     && ws52.stats.fallbackCount == 4 in
   noEdgeBefore && edgeOk && cap8Ok && cap48Ok
+
+-- TW-18: a world added past the cap falls back to one faction with its mind in this universe's darkness.
+pure func checkFallbackInTheDark() -> bool =
+  let origin = v3(0.0, 0.0, 0.0) in
+  let one = mkSoc(7, "tw-4", 500000) in
+  let full = foldl(\w i. addWebNode(w, 7, 0, origin, { one | worldId: "s_${show(i)}" }, 0), emptyWebState(), range(0, 48)) in
+  let mindAt = \d. (worldMindTruthOf(7, "tw-4", d)).effectiveBase in
+  length(full.nodes) == maxSocietiesPerRun() && mindAt(0 - 272320) != mindAt(0)
+    && (match findWebNode(addWebNode(full, 7, 0 - 272320, origin, one, 0), "tw-4") {
+      Some(n) => map(\f. f.traits, n.society.factions) == [mindAt(0 - 272320)],
+      None => false
+    })
 
 -- ------------------------------------------------------------------ 2. Blocs, 0.6/0.4 hysteresis, SD-12 & SD-13 (D-208 M10)
 
@@ -279,6 +292,7 @@ pure func checkWebQueueCapsAndDeterminism() -> bool =
 -- ------------------------------------------------------------------ named test blocks & VM entry
 
 test "WM5 edges, delivery, 8-edge and 48-society caps" { assert(checkEdgesAndCaps()) }
+test "TW-18 a fallback past the cap takes the universe's darkness" { assert(checkFallbackInTheDark()) }
 test "WM5 blocs, 0.6/0.4 hysteresis, SD-12 and SD-13 council" { assert(checkBlocsHysteresisAndCouncil()) }
 test "WM5 rivals and arms races with pure option" { assert(checkRivalsAndArmsRaces()) }
 test "WM5 gift multipliers through ruling faction and pure option" { assert(checkGiftMultipliers()) }
@@ -291,6 +305,7 @@ pure func line(name: string, ok: bool) -> string =
 export pure func worldWebVm(arg: int) -> string =
   let checks = [
     ("edgesAndCaps", checkEdgesAndCaps()),
+    ("TW-18 fallbackInTheDark", checkFallbackInTheDark()),
     ("blocsHysteresisAndCouncil", checkBlocsHysteresisAndCouncil()),
     ("rivalsAndArmsRaces", checkRivalsAndArmsRaces()),
     ("giftMultipliers", checkGiftMultipliers()),

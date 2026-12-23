@@ -66,7 +66,7 @@ import stapledons/sim/loop/society (
 )
 import pkg/sunholo/celestial/kepler (Vec3)
 import pkg/sunholo/social_dynamics/influence (coupled, settle, step, weighted, withSources, scale)
-import std/list (length, map, foldl, all, zip, range)
+import std/list (length, map, foldl, all, zip, range, find)
 import std/result (Result, Ok, Err)
 import stapledons/sim/loop/mind_truth (seedAlienBase, mindBaseWithDarkness, worldMindTruthOf)
 import std/string (join)
@@ -464,6 +464,21 @@ pure func checkOneMindPerWorld() -> bool =
   let raw = seedAlienBase(7, "tw-7") in
   let dark = (worldMindTruthOf(7, "tw-7", 0 - 272320)).effectiveBase in
   traitsAt(0) == [raw] && traitsAt(0 - 272320) == [dark] && dark.strangerTrust < raw.strangerTrust
+
+-- TW-17: every way a society is seeded takes the universe's darkness. tw-4 in seed 7: no faction's
+-- trust meets a clamp, so each falls by just what the world's mind loses. The last touch is past the cap.
+pure func checkSeededInTheDark() -> bool =
+  let mindAt = \d. (worldMindTruthOf(7, "tw-4", d)).effectiveBase in
+  let lost = (mindAt(0)).strangerTrust - (mindAt(0 - 272320)).strangerTrust in
+  let trusts = \fs. map(\f. f.traits.strangerTrust, fs) in
+  let seeded = \d hist. match seedFactionSociety(7, d, "tw-4", 500000, 0, hist) { Some(s) => trusts(s.factions), None => [] } in
+  let falls = \hist. length(seeded(0, hist)) >= 2 && seeded(0 - 272320, hist) == map(\t. t - lost, seeded(0, hist)) in
+  let full = foldl(\r i. touchSociety(r, 7, 0, "cap_${show(i)}", 500000, 0, HTranscended), emptySocietyRegistry(), range(0, 48)) in
+  let touched = \reg. match find(\s. s.worldId == "tw-4", (touchSociety(reg, 7, 0 - 272320, "tw-4", 500000, 0, HTech)).societies) { Some(s) => s.factions, None => [] } in
+  lost == 272320 && falls(HTech) && falls(HPreTech)
+    && (match seedFactionSociety(7, 0 - 272320, "tw-4", 500000, 0, HTranscended) { Some(s) => map(\f. f.traits, s.factions) == [mindAt(0 - 272320)], None => false })
+    && trusts(touched(emptySocietyRegistry())) == seeded(0 - 272320, HTech)
+    && length(full.societies) == maxSocieties() && map(\f. f.traits, touched(full)) == [mindAt(0 - 272320)]
 
 -- WM2.2: multi-faction seeding (2-5), history gating, pre-tech myth classes, and 48-society cap.
 pure func checkFactionSeedingAndCap() -> bool =
@@ -931,6 +946,7 @@ test "emission-time beaming, answering, latch, and validation" { assert(checkEmi
 test "lazy view continuity and monthly FJ argument rounds" { assert(checkLazyContinuityAndRounds()) }
 test "WM2 mind base and Earth factions" { assert(checkMindBaseAndEarth()) }
 test "TW-15 one mind per world: society and radio share it, darkness included" { assert(checkOneMindPerWorld()) }
+test "TW-17 every seeding of a society takes the universe's darkness, past the cap too" { assert(checkSeededInTheDark()) }
 test "WM2 faction seeding, gating, myth, and 48-cap" { assert(checkFactionSeedingAndCap()) }
 test "WM2 virtual agent decay and scaling settleBase" { assert(checkVirtualDecayAndSettleBase()) }
 test "WM2 ActEvidence v2, visibility, and witness chances" { assert(checkEvidenceAndWitness()) }
@@ -965,6 +981,7 @@ export pure func societyVm(arg: int) -> string =
     ("lazyContinuityAndRounds", checkLazyContinuityAndRounds()),
     ("mindBaseAndEarth", checkMindBaseAndEarth()),
     ("TW-15 oneMindPerWorld", checkOneMindPerWorld()),
+    ("TW-17 seededInTheDark", checkSeededInTheDark()),
     ("factionSeedingAndCap", checkFactionSeedingAndCap()),
     ("virtualDecayAndSettleBase", checkVirtualDecayAndSettleBase()),
     ("evidenceAndWitness", checkEvidenceAndWitness()),

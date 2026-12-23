@@ -301,11 +301,16 @@ for f in sim/loop/*.ail; do
   r10 "$f" || fail=1
 done
 # R16 beyond the clients: only the truth modules may know why a world is loud or quiet.
-for f in sim/loop/*.ail; do
-  case "$f" in sim/loop/truth.ail|sim/loop/mind_truth.ail|sim/loop/temper_exposure.ail|sim/loop/harm.ail|sim/loop/society.ail|sim/loop/world_web.ail|*_test.ail) continue ;; esac
-  r16 "$f" || fail=1
-done
-r16_import sim/evidence.ail || fail=1
+r16_sweep() {
+  rc=0; swept="${swept:-}$1 "
+  for f in "$1"/sim/loop/*.ail; do
+    case "${f##*/}" in truth.ail|mind_truth.ail|temper_exposure.ail|harm.ail|society.ail|world_web.ail|*_test.ail) continue ;; esac
+    r16 "$f" || rc=1
+  done
+  r16_import "$1/sim/evidence.ail" || rc=1
+  return $rc
+}
+r16_sweep . || fail=1
 for f in sim/loop/*.ail; do
   case "$f" in sim/loop/truth.ail|sim/loop/society.ail) continue ;; esac
   hits=$(code "$f" | grep -E "$re_history") && { echo "$f: reads world histories outside truth.ail and society.ail: $hits"; fail=1; }
@@ -489,6 +494,17 @@ control "view.ail calling signalsAt (R16)" r16 "$scratch/firewall-view-signals.a
 control "actions.ail calling witnessName (R16)" r16 "$scratch/firewall-actions-witness.ail"
 { cat sim/evidence.ail; printf '%s\n' 'import stapledons/sim/loop/mind_truth (worldMindTruthOf)'; } > "$scratch/firewall-evidence-mindt.ail"
 control "evidence.ail importing mind_truth (R16)" r16_import "$scratch/firewall-evidence-mindt.ail"
+# The sweep itself, on a small tree: a leak in a module that is no client, and one in evidence.ail.
+tree="$scratch/firewall-tree"
+mkdir -p "$tree/sim/loop"
+cp sim/loop/step.ail "$tree/sim/loop/step.ail"; cp sim/evidence.ail "$tree/sim/evidence.ail"
+r16_sweep "$tree" || { echo "loop-firewall: FAIL the clean R16 tree is refused"; exit 1; }
+printf '%s\n' '  let r = signalsAt(w)(t, 0.0)' >> "$tree/sim/loop/step.ail"
+control "the sweep over a step.ail calling signalsAt (R16)" r16_sweep "$tree"
+cp sim/loop/step.ail "$tree/sim/loop/step.ail"
+cp "$scratch/firewall-evidence-mindt.ail" "$tree/sim/evidence.ail"
+control "the sweep over an evidence.ail importing mind_truth (R16)" r16_sweep "$tree"
+case "$swept" in ". "*) ;; *) echo "loop-firewall: FAIL the R16 sweep did not run on this tree"; exit 1 ;; esac
 control "absolute temper_exposure import (R17)" r17 "$(c texp-abs 'import stapledons/sim/loop/temper_exposure (WorldListener)')"
 control "relative ./temper_exposure import (R17)" r17 "$(c texp-rel 'import ./temper_exposure (geometricExposure)')"
 { cat "$reading"; printf '%s\n' 'import ./mind_truth (seedAlienBase)'; } > "$scratch/firewall-reading-mindt.ail"

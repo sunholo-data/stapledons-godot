@@ -1941,13 +1941,31 @@ pure func checkResidualDetected(tr: Truth) -> bool {
 
 test "TW-5b residualDetected: a detected residual is recorded as measured and tells the twins apart" { checkResidualDetected(newTruth(7, defaultSetup())) }
 
--- D-68: the universe's darkness reaches no View.
-pure func checkDarknessHidden(s: GameState) -> bool {
-  let viewAt = \d. encodeView(observe({ s | truth: { s.truth | darknessDeltaPpm: d } }));
-  viewAt(272320) == viewAt(0 - 272320)
+-- D-68: the universe's darkness reaches no View and no event, before a step or after a listening one.
+-- In seed 7 no world the opening dish hears changes with darkness. In seed 9 one does (its beacon is
+-- built only in the brighter universe), and there the ship may hear the difference.
+pure func checkDarknessHidden(s: GameState, heard: GameState) -> bool {
+  let inDark = \g d. { g | truth: { g.truth | darknessDeltaPpm: d } };
+  let viewAt = \d. encodeView(observe(inDark(s, d)));
+  let stepped = \g d. match stepKey(inDark(g, d), "a") {
+    Ok((s1, evs)) => join("\n", encodeView(observe(s1)) :: map(\e. encode(eventJson(e)), evs)),
+    Err(_) => ""
+  };
+  viewAt(272320) == viewAt(0 - 272320) && stepped(s, 272320) != ""
+    && stepped(s, 272320) == stepped(s, 0 - 272320) && stepped(heard, 272320) != stepped(heard, 0 - 272320)
 }
 
-test "TW-6 darknessHidden: two games that differ only in darkness give byte-identical Views" { checkDarknessHidden(newGame(7, defaultSetup())) }
+test "TW-6 darknessHidden: two games that differ only in darkness give byte-identical Views and events" { checkDarknessHidden(newGame(7, defaultSetup()), newGame(9, defaultSetup())) }
+
+-- The other half: seed 7's darkness decides what its worlds send. A thousand years into their
+-- technology tw-10 beacons and tw-11 leaks in full at ordinary darkness; in seed 7's they do not.
+pure func checkDarknessFelt(tr: Truth) -> bool {
+  let old = \d w. { let r = signalsAt({ tr | darknessDeltaPpm: d })(technologicalLineage(w, { x: 1.0, y: 0.0, z: 0.0 }), 0.0 - 999000.0); (r.leak, r.beacon) };
+  map(\w. old(0, w), ["tw-10", "tw-11"]) == [(1.0, true), (1.0, false)]
+    && map(\w. old(tr.darknessDeltaPpm, w), ["tw-10", "tw-11"]) == [(1.0, false), (0.003136, false)]
+}
+
+test "TW-16 darknessFelt: a dark universe silences a beacon and hushes a leaker" { checkDarknessFelt(newTruth(7, defaultSetup())) }
 
 -- 100 ly away, technological from year -200: the light of year t left at age t + 100.
 pure func checkBeaconInItsLight(tr: Truth) -> bool {
@@ -3038,7 +3056,8 @@ export pure func loopVm(_u: int) -> string {
     ("TW-13 openingBeacon", checkOpeningBeacon()),
     ("TW-5 quietTwins", checkQuietTwins(s7.truth)),
     ("TW-5b residualDetected", checkResidualDetected(s7.truth)),
-    ("TW-6 darknessHidden", checkDarknessHidden(s7)),
+    ("TW-6 darknessHidden", checkDarknessHidden(s7, newGame(9, defaultSetup()))),
+    ("TW-16 darknessFelt", checkDarknessFelt(s7.truth)),
     ("TW-8 beaconInItsLight", checkBeaconInItsLight(s7.truth)),
     ("TW-10 darknessDrawn", checkDarknessDrawn()),
     ("TW-11 radioAge", checkRadioAge()),

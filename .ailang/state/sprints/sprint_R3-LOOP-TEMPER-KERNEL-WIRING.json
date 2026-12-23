@@ -226,7 +226,43 @@
         ],
         "notes": [
           "The base firewall has 106 controls, not 105, so the new count is 109."
-        ]
+        ],
+        "after_review": {
+          "why": "The judge passed AM3 (82) with five surviving mutations. Tests and firewall only; no kernel file changed.",
+          "checks": [
+            "TW-16 darknessFelt (loop_test)",
+            "TW-17 seededInTheDark (society_test)",
+            "TW-18 fallbackInTheDark (world_web_test)",
+            "TW-19 hushStillOnItsWay (evidence_test)",
+            "TW-6 now also takes one step (key a) and compares Views and events",
+            "R16 sweep is a function, run on a planted tree: 111 controls"
+          ],
+          "gates": [
+            "play-quick (132 checks): rc 0 in 505.4 s",
+            "evidence-test: rc 0 in 7.5 s",
+            "loop-society-test: rc 0 in 1.5 s",
+            "loop-mind-test: rc 0 in 10.1 s",
+            "loop-firewall (111 controls): rc 0 in 12.1 s",
+            "loop-rules-bump: rc 0 in 0.3 s",
+            "uid-guard: rc 0 in 0.2 s",
+            "script-gate-lint: rc 0 in 3.7 s"
+          ],
+          "drills": [
+            "signalsAt at darkness 0 -> TW-16",
+            "leak aged at reception (time for tEm) -> TW-19 (TW-4 stays ok)",
+            "seedFactionSociety HTech, HPreTech, HTranscended at darkness 0, one at a time -> TW-17",
+            "touchSociety past the cap, and under it, at darkness 0 -> TW-17",
+            "addWebNode fallback at darkness 0 -> TW-18",
+            "darkness in a step's event text; darkness in a step's ship clock -> TW-6",
+            "r16 call in the module loop removed -> firewall control 98",
+            "r16_import of evidence.ail removed -> firewall control 99",
+            "r16_sweep . removed -> firewall fails"
+          ],
+          "notes": [
+            "Darkness changes only strangerTrust, so darkness 0 in the half-life mind alone (HTranscended and both fallbacks) changes nothing.",
+            "TW-6: in seed 7 the step is identical at +272,320 and -272,320. In seed 9 it differs, because the beacon at far:far:1:9:hz is heard again only in the brighter universe; the check asserts that too."
+          ]
+        }
       }
     },
     {

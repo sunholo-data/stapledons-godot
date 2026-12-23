@@ -395,6 +395,16 @@ pure func hushBetweenLooks() -> bool {
  && narrowbandStatus(a.records++b.records)=="not seen again"
 }
 test "TW-4 a candidate that hushes before the next look is not seen again" {hushBetweenLooks()}
+-- 10 ly away, onset at year -45: the light at t = 0 left at age 35, before the hush, though the world
+-- is 45 by then. It is heard at full power; the same world 15 years older is not heard.
+pure func hushStillOnItsWay() -> bool {
+ let look=\sig tech. lookAt(sig,twin("tw-7",10.0,civilisation(-5000.0,tech,1000000.0,2000000.0),quiet()),millennium(),1,[],["tw-7"],0.0);
+ let a=look(seed7(),-45.0);
+ length(a.newCands)==1 && all(\o. o.detected && close(o.snr,26.0934349305787),a.records)
+ && ledgerText(a.records)==ledgerText((look(fullPower(),-45.0)).records)
+ && length((look(seed7(),-60.0)).newCands)==0
+}
+test "TW-19 a distant world is heard as it was when the light left, not as it is on arrival" {hushStillOnItsWay()}
 -- 200 unknown worlds, 1,000 years into their technology as the light left, at 1 and 100 ly in 30 days
 -- and 1,000 years: with the same draws, whatever is heard is also heard at full power, and some is not.
 pure func hushOnlyLoses() -> bool {
@@ -466,7 +476,8 @@ pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",below
  ("restReach",restReach()),("tvConfirms",tvConfirms()),("falseFallsBack",falseFallsBack()),("restSilentLeak",restSilentLeak()),
  ("lensTechno",lensTechno()),("technoConfirms",technoConfirms()),
  ("TW-1 leakerUnchanged",leakerUnchanged()),("TW-2 hushedMiss",hushedMiss()),("TW-3 residualHeard",residualHeard()),
- ("TW-4 hushBetweenLooks",hushBetweenLooks()),("TW-9 hushOnlyLoses",hushOnlyLoses())]
+ ("TW-4 hushBetweenLooks",hushBetweenLooks()),("TW-9 hushOnlyLoses",hushOnlyLoses()),
+ ("TW-19 hushStillOnItsWay",hushStillOnItsWay())]
 export pure func evidenceVm() -> string = match filter(\c. match c {(_,ok)=>not ok},checks()) {
  []=>"evidence-ok",
  bad=>"EVIDENCE-FAIL: ${join(",",map(\c. match c {(name,_)=>name},bad))}"

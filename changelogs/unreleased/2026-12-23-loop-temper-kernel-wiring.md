@@ -17,7 +17,7 @@ R3-LOOP-TEMPER-KERNEL-WIRING (LL-20 AM3, D-68, D-220, D-221, D-224;
 
 ### Added
 
-- Checks TW-1 to TW-15, a wider D-68 firewall rule R16 with three new controls, and
+- Checks TW-1 to TW-19, a wider D-68 firewall rule R16 with five new controls, and
   `make loop-temper-test`. That target and `loop-mind-test` now run in `ci-loop`.
 
 ### Fixed
