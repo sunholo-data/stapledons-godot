@@ -205,7 +205,7 @@ Witnesses found for seed 7 selected: beacon `tw-340` (built at 78.174 y), leak `
 - **`CONTRACT.md` will state: [Q214]** "A radio miss at a known world carries the S/N an ordinary leaker would have reached. It does not say whether the world is empty or has gone quiet. Faint leakage that the dish does detect is recorded as measured. The View never carries why a world is loud or quiet."
 - **Firewall R16** (`tools/loop_firewall.sh`) grows: its name list gains `signalsAt`, `RadioTruth` and `witnessName`. The rule now also covers every `sim/loop/*.ail` except `truth`, `mind_truth`, `temper_exposure`, `harm`, `*_test` and **[Q214]** `society` and `world_web` (already truth by R12); today only the client list is held to it. All other modules already pass (V4). `sim/evidence.ail` is held to the import half.
 - **New controls:** `view.ail` calling `signalsAt`; `actions.ail` calling `witnessName`; `evidence.ail` importing `mind_truth`.
-- **Twin truths. [Q214]** TW-5: at 1 ly on 30-day looks, where the residual is below detection, a known hushed world and the same world without a mind give byte-identical radio records, false alarms included. TW-5b: on a 1,000-year look they differ, as they should. TW-6: two games that differ only in `darknessDeltaPpm`, with no affected world in range, give byte-identical Views.
+- **Twin truths. [Q214]** TW-5: at 1 ly on 30-day looks with no radar crossing, where the residual is below detection **[Q214b]** (a crossing is heard even after a hush, V16), a known hushed world and the same world without a mind give byte-identical radio records, false alarms included. TW-5b: on a 1,000-year look they differ, as they should. TW-6: two games that differ only in `darknessDeltaPpm`, with no affected world in range, give byte-identical Views.
 
 ### 8. Cost
 
@@ -247,7 +247,7 @@ Look: the ship at Sol, 30 days unless stated, `shipSuite()`. Ages are at emissio
 | TW-2 | Known hushed `tw-7` at 1 ly, long after its hush | one miss, S/N 23.648128047370722, value 0, no candidate; unknown to the ship: no record | exact | §4; scratch |
 | TW-3 | The same world, 1,000-year look: residual heard | S/N 33.56137600771; flux 7.501586830573e-30 W/m² = 0.012862 × 5.832364197304e-28 | 1e-9 relative | AT-14's formula; scratch |
 | TW-4 | `tw-7` at 1 ly with onset at year −30: look at t = 0 (age 29), then t = 12 (age 41), candidate held | heard at 23.648 and a candidate; then a miss at 23.648, status "not seen again" | 1e-9 relative | hush age 40.245 y; scratch |
-| TW-5 **[Q214]** | Twin worlds at 1 ly, both known: hushed `tw-7`, and the same target with no mind. 30-day looks 1..50 and 7,776, every emission age after the 40.245 y hush. The residual's S/N is 0.3042, under the hint threshold of 5, so it cannot be a hit | records and new candidates byte-identical: a miss at S/N 23.648128047370722 on looks 1..50; on look 7,776 the same false alarm, S/N 10, flux 7.799160665130e-28 W/m², one candidate. Then look 7,777 with that candidate held: identical again | exact | D-68; V15 |
+| TW-5 **[Q214]** | Twin worlds at 1 ly, both known: hushed `tw-7`, and the same target with no mind. 30-day looks 1..50 and 7,776, every emission age after the 40.245 y hush. **[Q214b]** The TV residual's S/N is 0.3042; below 5 a hit has chance exactly 0. The radar residual would be heard at 1 ly (S/N 26,867), but no crossing falls on these looks: the first is look 195,204 | records and new candidates byte-identical: a miss at S/N 23.648128047370722 on looks 1..50; on look 7,776 the same false alarm, S/N 10, flux 7.799160665130e-28 W/m², one candidate. Then look 7,777 with that candidate held: identical again | exact | D-68; V15 |
 | TW-5b **[Q214]** | The same twins, a 1,000-year look (look 1) | hushed: TW-3's detection. Silent: a miss, value 0, S/N 2,609.343493057871, no candidate | 1e-9 relative | the boundary of D-68; V15 |
 | TW-6 | Twin games, seed 7: darkness −272,320 and +272,320 set on the same state | `encodeView` byte-identical | exact | D-68 |
 | TW-7 | Beacons among 2,000 ids at seed 7, darkness 0, age 1,000 y, through `signalsAt` | 160 to 240 | range | the ruled 0.1 (AT-15 holds the tight bound) |
@@ -353,10 +353,29 @@ Run on `06358b04`, AILANG v1.0.0 (`32083c8`), strict bytecode VM unless stated. 
 | V12 | Prior averages in OQ-TW1 | trapezoid over the parent's §3.5 table: hush 0.148, beacon 0.109 |
 | V13 **[Q214]** | `society.seedWorldBase` against `worldMindTruthOf`, seeds 1, 7, 9, 34 × 1,006 ids, five traits | raw: 0 differences in 4,024 pairs. Effective at −272,320: `strangerTrust` differs in 4,023, the rest in 0. `mindBaseWithDarkness` type-checks as society's `MindBase` and equals `seedWorldBase` at 0 |
 | V14 **[Q214]** | `revealAtEnd`, `statisticsOf` and `stapledon3000LyReachKnots` read; volume shares measured: radar 0.1293 (1 h) and 1.0 (30 days), beacon 1.0, heat on | a closed form with no per-world test, so hushed worlds are counted. The table in "until AM5" is hand arithmetic from these shares and the parent's §6.1 columns |
-| V15 **[Q214]** | The silent twin (`tw-7` with no mind, known, 1 ly) on the unmodified kernel | miss at 23.648 (30 days, look 1) and 2,609.343 (1,000 years); false alarms among looks 1..20,000 at 7,776, 11,108 and 18,220. The hushed side's misses and detection are V5's; its false-alarm look and looks 2..50 follow from the code and are **not yet run** |
+| V15 **[Q214]** | The silent twin (`tw-7` with no mind, known, 1 ly) on the unmodified kernel | miss at 23.648 (30 days, look 1) and 2,609.343 (1,000 years); false alarms among looks 1..20,000 at 7,776, 11,108 and 18,220. **[Q214b]** The hushed side has now been run on every TW-5 and TW-5b look: V16 |
+| V16 **[Q214b]** | Both twins on one scratch build with the rule wired (strict VM, seed 7, darkness −272,320; known, 1 ly; the hushed twin's age starts at 41.5 y, factor 0.012862). Probe, raw output and rerun: `~/.ailang/state/stapledon-iter214/v16/` (`bash run.sh`, about 35 s) | **Every undetected case is identical.** Details below |
+
+**V16 in detail [Q214b]**
+
+| Case | Records and new candidates, byte for byte |
+|---|---|
+| 30-day looks 1..50 | 50 of 50 the same: a miss at S/N 23.648128047370722 |
+| Look 7,776 | the same: a false alarm at S/N 10, one candidate |
+| Look 7,777, that candidate held | the same: a miss at S/N 10 |
+| 1,000-year look (TW-5b) | differ, as designed: hushed detected at S/N 33.561376, one candidate; silent a miss at S/N 2,609.343 |
+| Mutation: hushed worlds skip the false-alarm draw | fails on looks 7,776 and 7,777. Restored (`evidence.ail` equal to the base file): passes |
+| Mutation: a miss writes the scaled S/N | fails on all 50 of looks 1..50. Restored: passes |
+
+- **View and events.** Playing key `a` with each twin planted, at looks 1, 2, 50, 7,776 and 7,777 (candidate held), gives identical `encodeView` bytes and identical event bytes. Each play added one `tw-7` record. Not produced: View bytes for the other looks, or for the 1,000-year look.
+- **Why the paths are the same** (`sim/evidence.ail` at `06358b04`; the rule changes only the S/N given to `hit` and the detection's S/N and flux). Only `:474`, `:476` and `:477` read whether the world is technological, and they feed only `real` (`:478`). If nothing real is heard, both twins take the same branch: `:487` or the held-candidate miss with a candidate held, else `:494` then `:495`. Those lines read the look number, the world's own uniform `u[2]` (`lookDraw`, `:461`), the look length, the distance, `known` and the held candidate. All are equal for the twins.
+- **The floor.** `hit` is `y>=snrHint() && …` (`:475`), and `snrHint()` is 5.0 (`sunholo/observe` 0.12.0 `constants.ail:53`). Below 5 the test is false before any draw, so the chance is exactly 0.
+- **The radar exception.** The floor rules out the TV residual, not the radar's. At 1 ly a radar crossing of the hushed twin is heard at S/N 26,867. It happens at looks 195,204 and 467,169 in the first million; look 195,204 was run, and the twins differ there. That is a detected residual, so Goal 4 and §7 hold.
+- **The false-alarm rate.** 1 in 2,769 is right (`seti.ail:165`). Over looks 1..300,000 the silent twin gave 109 false alarms, against 108.3 expected. The first 20,000 looks hold 3, against 7.2 expected: a low stretch, about a 7 % chance.
 
 ## Quorum log [Q214]
 
 | Round | Result | Objection | Answer |
 |---|---|---|---|
 | 1 | **Blocked**, 3 of 3 present: `oc-kimi-k3-1-pro`, `codex:gpt-6.3-astra`, `oc-glm-5-4`. `gemini-4-neon` absent (unreachable) | One, shared: Goal 4 and §7 promised identical records for hushed and empty worlds, while TW-3 lets the residual be heard | The behaviour stays; the invariant is restated (Goal 4, §4, §7), TW-5 is scoped and TW-5b added. `oc-glm-5-4`'s two checks were run: V13 found a real difference, now folded in (§3.1); V14 corrected the end-screen attribution |
+| 2 **[Q214b]** | **Rejected**, one shared, narrow point from all three reviewers | The hushed half of TW-5 had never been run | Run on one build with both twins (V16): identical wherever the residual is undetected, and both mutations fail as they should. The run also corrected TW-5's reason: a radar crossing can be heard at 1 ly, but none falls on its looks |
