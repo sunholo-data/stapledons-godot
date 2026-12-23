@@ -1,14 +1,14 @@
 # Mission dashboard — Stapledon
 
-Updated 2026-12-22 · iteration 212 · [bookkeeping #574](https://github.com/sunholo-data/stapledons-godot/issues/574)
+Updated 2026-12-23 · iteration 213 · [bookkeeping #574](https://github.com/sunholo-data/stapledons-godot/issues/574)
 
-**The "one press decides nothing" test works again ([#584](https://github.com/sunholo-data/stapledons-godot/pull/584), merged).** It had been testing the opening escape by accident. It now also tests the opening on purpose, and found that one press of M ends it (D-246).
+**The offline sound tool compiles again ([#585](https://github.com/sunholo-data/stapledons-godot/pull/585), merged).** It uses sunholo/audio 0.6.2, and all 44 sounds come out byte for byte the same. Nothing in the game changes.
 
 ## Where work stands
 
 - R1 clauses 1–3 met, 4 open, 5 ongoing. AC12 waits on Mark seeing the late-reply change in a dev build (#511).
-- Main's nightly: 10 red checks in the last report (`cf9523eb`), which has #576 but not #577, #579 or #584. The display checks wait on D-241. #583 clears `captain-command-parity-test` when it merges. `no-twitch-test` stays red until #582 merges and D-246 is answered.
-- Next: 7bq (publish audio 0.6.2). Then LL-20 (alien temperament) and LL-22.
+- Main's nightly: 9 red checks in the last report (`de54b8fb`). #585 clears `sound-synth-check`. The display checks wait on D-241. #583 clears `captain-command-parity-test` when it merges. `no-twitch-test` stays red until #582 merges and D-246 is answered.
+- Next: LL-20 (alien temperament), first slice AM0. Then LL-22 (saving Earth).
 - Known bugs, not fixed: a chart window minimised in the captain's chair cannot be restored (row 7cp). The commit dialog is too tall for the chair's screen (row 7co). Hold marks on the Crew console vanish on the next crew update (row 7cn). The Star Chart's banner calls a dormant black hole an artificial signal (row 7ck). Begin guided voyage is refused during the intro, and the intro is cancelled anyway (row 7ch).
 
 ## Waiting on Mark

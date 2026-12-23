@@ -1063,3 +1063,34 @@ Append-only. One entry per iteration, newest at the bottom.
   No shared skill edit.
 - **Record:** STATUS 212 added; 209 archived. Row 7cm updated, new row 7cq, D-246 filed. Dashboard and index updated. Evaluation report filed.
 - **Next:** 7bq (D-183 A), then LL-20. If D-244 or D-245 is answered A, merge #582 or #583 first; D-246 A or B unblocks 7cm (c).
+
+## 213 — 2026-12-23 — 7bq LANDED on main (#585, D-183 A): the sound tool moves to sunholo/audio 0.6.2 and `sound-synth-check` is green, every sound byte-identical; 0.6.2 was already published. Sonnet 96 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 met, 4 unmet, 5 ongoing. R1 goal unmoved. Definition-of-done gate 1 (main's nightly): `sound-synth-check` goes from red to green.
+- **Pick:** 7bq, iteration 212's Next. No routable row moves clause 4 (AC12 waits on Mark, #511).
+- **Preflight / observation:** armed, billing CLEAN, GitHub account `sunholo-voight-kampff`, fire `stapledon-1797984190-64511` attempt 1. No directive on #574. Main `de54b8fb`, fast tier success (`checks=1`). Its nightly had 9 red targets. The two crash notices on #547 are already in this log. All 14 skill files match ailang `origin/dev`. The controller's first command again printed the `MISSION_` and `AILANG_` driver variables with their values, against the names-only rule; no credential was among them.
+- **Premise change at pick:** the row said 0.6.2 was not in the registry. It is: published 2026-12-15, four days before D-183 was answered. Its files equal ailang-packages `origin/main` except LICENSE, README and the lock, which are not packed. The publish half of the ruling was already done; the loop published nothing.
+- **Baseline, controller, `de54b8fb`:** `make sound-synth-check` rc 2, TC_MATCH_002 at audio 0.6.0's `recipe.ail:237:14`, no `JInt` arm, in three files.
+- **Build:** `ac727035`, four files: the pin, the lock (made by v1.0.0), `data/audio/assets_synth.json` (generator version and hash on 44 rows, nothing else) and a changelog fragment.
+- **Gates (`ac727035`):** `sound-synth-check` (executor, controller, judge), `sound-levels`, `sound-levels-parity`, `sound-assets-check`, `uid-guard`, `python-guard` pass. No GPU gate applies. Nothing is audible, so no dev-build OK was needed.
+- **`sound-test`:** red in this session on both trees: 0 of 18 target runs passed on the branch, 2 of 9 on the base. The failures are the two S2 mixer checks of row 7z. The diff touches nothing the test uses, and the last three nightlies on main pass it 84/0. Noted on row 7z.
+- **Evaluation:** Sonnet, one round, 96 PASS, nothing blocking. Eight mutants: five killed by the sound gates, one by `make deps`, two survive (row 7cr (a)). Report: `.ailang/state/evaluations/7bq-iter213.md`.
+- **CI:** fast tier success on `ac727035` in 25 min (run 51211748260). Merged as `7869df7b`, same tree as the judged commit; merge run 51220990561: merge CI still running when this was written.
+- **Routing evidence**
+
+  base=7869df7b58821b8c1919b91e1725ec562e0ebabc@2026-12-23T01:42:59Z (Gate 4; Gate 1 read `de54b8fb`, and the only commits since are this iteration's). The shared checkout was not touched. Slots: exec-1 build, base-1 baseline, judge-1 judge, record-1 record. Record continues on draft #532.
+
+  - Controller `claude:claude-opus-5-6` (tok: not reported).
+  - Designer and planner: not spawned. A pin and a lock, briefed directly, as in iterations 210 to 212.
+  - Executor `agent-tool opus declared:alias-pin`: 77,838 tok. The `agy:gemini-4-neon-high` lane was unusable at the start (probe rc 75) and the driver handed the role to opus.
+  - Evaluator `agent-tool sonnet declared:alias-pin`: 103,519 tok. **judge-independence: same vendor, different model** (Opus generated, Sonnet judged).
+  - No role failed to spawn. Metered tally $0 of $5.
+- **Upstream (clause 5):** nothing new.
+- **Ruled out:** publishing again (0.6.2 is live and equal to the source). This change as the cause of the `sound-test` failures.
+- **Leftovers:** row 7cr.
+- **Retro:**
+  1. The row's "not found in registry" was two weeks old and wrong by the time it was picked. One `ailang pkg versions` call settled it; ask the registry before planning a publish.
+  2. `sound-test` in the loop's own session is not a usable gate. Quote the nightly's reading for it.
+  No shared skill edit.
+- **Record:** STATUS 213 added; 210 archived. Rows 7bq and 7z updated, new row 7cr. No new decision. Dashboard and index updated. Evaluation report filed.
+- **Next:** LL-20 (AM0, the oracle and its check values, on `play/loop-lab`), then LL-22. If D-244 or D-245 is answered A, merge #582 or #583 first; D-246 A or B unblocks 7cm (c).

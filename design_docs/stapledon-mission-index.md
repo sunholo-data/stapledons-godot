@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 213 | 2026-12-23 | 7bq LANDED on main (#585, D-183 A): the sound tool moves to sunholo/audio 0.6.2 and `sound-synth-check` is green, every sound byte-identical; 0.6.2... |
 | 212 | 2026-12-22 | 7cm (a) and (b) LANDED on main (#584): the no-twitch test starts aboard and sweeps the opening too, 10 failures to 4; what one press of M may do in... |
 | 211 | 2026-12-22 | 7bs BUILT, not merged (#583, D-184 C): the commit dialog's reason card survives the captain's chair; one visible effect the ruling did not expect w... |
 | 210 | 2026-12-22 | 7bt BUILT, not merged (#582, D-228 A): Assign at the Crew console asks for a confirm; waits on Mark's dev-build OK (D-244). Sonnet 93 PASS in round... |
