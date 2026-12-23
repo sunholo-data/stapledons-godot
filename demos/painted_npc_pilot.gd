@@ -2,10 +2,12 @@ extends Node3D
 ## D-139 visual pilot only. Static painted residents, with explicit portrait-derived crew slots.
 ## The real game does not install this helper until the appearance review is accepted.
 const CATALOG := "res://assets/characters/npcs/manifest.json"
+const LIFE := preload("res://interior/resident_life.gdshader")
 const POSES := ["front", "back", "profile", "seated_front", "seated_back"]
 var host: Node
 var people: Array[Dictionary] = []
 var catalog: Dictionary = {}
+var clock := 0.0 ## seconds of life shown; stands still under reduced motion
 static func _png(path: String) -> Image:
 	if not FileAccess.file_exists(_raw_file(path)): return null
 	var image := Image.new()
@@ -64,13 +66,14 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 	var pilot = load("res://demos/painted_npc_pilot.gd").new()
 	pilot.name = "PaintedNPCPilot"; pilot.host = demo; pilot.catalog = source
 	pilot.set_meta("preview_only", true)
-	var textures := {}
+	var textures := {}; var tops := {}
 	for character: Dictionary in source.characters:
-		textures[character.id] = {}
+		textures[character.id] = {}; tops[character.id] = {}
 		for pose: String in POSES:
 			var image := _png(path.get_base_dir().path_join(character.poses[pose].file))
 			if image == null or image.get_size() != Vector2i(192, 288):
 				pilot.free(); result.errors.append("invalid painted pose image"); return result
+			tops[character.id][pose] = float(image.get_used_rect().position.y)
 			image.generate_mipmaps(); textures[character.id][pose] = ImageTexture.create_from_image(image)
 	for row: Dictionary in rows:
 		var character: Dictionary = backgrounds[_stable_seed(row.name) % backgrounds.size()]
@@ -83,10 +86,11 @@ static func install(demo: Node, rows: Array, crew_entities: Array = ["medic", "e
 		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var life := ShaderMaterial.new(); life.shader = LIFE; sprite.material_override = life
 		sprite.set_meta("character_id", character.id); sprite.set_meta("entity_id", character.entity_id)
 		sprite.set_meta("portrait", character.portrait); sprite.set_meta("activity", row.activity)
 		pilot.add_child(sprite)
-		pilot.people.append({"sprite": sprite, "row": row.duplicate(true), "character": character, "textures": textures[character.id]})
+		pilot.people.append({"sprite": sprite, "row": row.duplicate(true), "character": character, "textures": textures[character.id], "tops": tops[character.id], "life": life, "seed": _stable_seed(row.name)})
 		result.residents[row.name] = sprite
 		if not str(character.entity_id).is_empty(): result.crew[character.entity_id] = sprite
 	demo.geometry.add_child(pilot); pilot.update_view()
@@ -98,7 +102,20 @@ static func _stable_seed(value: String) -> int:
 	for byte: int in value.to_utf8_buffer(): seed = (seed * 131 + byte) % 2147483647
 	return seed
 
-func _process(_delta: float) -> void: update_view()
+func _process(delta: float) -> void:
+	if is_instance_valid(host) and host.get("camera_motion") != "reduced": clock += delta
+	update_view()
+
+## Where one person is in their breath and their weight shift at time t. Everyone keeps their own slow
+## rhythm (from their name), so a crowd never moves in step.
+static func life_at(seed: int, t: float) -> Dictionary:
+	var breath_s := 3.8 + float(seed % 97) / 97.0 * 1.4
+	var sway_s := 9.0 + float(seed % 89) / 89.0 * 6.0
+	var b := fposmod(t / breath_s + float(seed % 83) / 83.0, 1.0)
+	var s := TAU * (t / sway_s + float(seed % 79) / 79.0)
+	return {"breath": smoothstep(0.0, 0.40, b) * (1.0 - smoothstep(0.46, 1.0, b)),
+		"sway": sin(s + 0.6 * sin(s)), "nod": sin(s * 1.7 + 1.0)}
+
 func update_view() -> void:
 	if not is_instance_valid(host): return
 	for person: Dictionary in people:
@@ -109,6 +126,13 @@ func update_view() -> void:
 		var seated: bool = person.row.activity == "dining" or person.row.has("seat_height_m")
 		var pose := ("seated_front" if front >= 0. else "seated_back") if seated else ("front" if front > .35 else ("back" if front < -.35 else "profile"))
 		sprite.texture = person.textures[pose]
+		var life: ShaderMaterial = person.life
+		if sprite.get_meta("pose", "") != pose:
+			life.set_shader_parameter("painting", person.textures[pose])
+			life.set_shader_parameter("head_top", person.tops[pose])
+			life.set_shader_parameter("still_from", person.tops[pose] + (135.0 if seated else 205.0))
+		var now := life_at(person.seed, clock)
+		for key: String in now: life.set_shader_parameter(key, now[key] * (0.5 if seated and key == "sway" else 1.0))
 		var desired_x := forward.dot(host.camera.global_basis.x)
 		var painted_x: int = int(person.character.front_x) if pose in ["front", "seated_front"] else (1 if pose in ["back", "seated_back"] else -1)
 		sprite.flip_h = (desired_x < 0.) != (painted_x < 0.) if absf(desired_x) > .1 else false

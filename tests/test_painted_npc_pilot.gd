@@ -5,6 +5,9 @@ var failed := 0
 class ReviewDemo extends Node:
 	var geometry := Node3D.new()
 	var camera := Camera3D.new()
+class MotionOff extends Node:
+	var camera: Camera3D
+	var camera_motion := "reduced"
 func _initialize() -> void: _run.call_deferred()
 func check(label: String, ok: bool) -> void:
 	if ok: passed += 1
@@ -63,6 +66,21 @@ func _run() -> void:
 		var foot: Vector3 = result.crew.medic.position
 		pilot._process(100.)
 		check("unanimated figures never slide and retain existing floor anchors", result.crew.medic.position == foot and foot.is_equal_approx(Vector3(20, 57.025, -4)))
+		var life: ShaderMaterial = result.crew.medic.material_override
+		var breaths := {}; var least := 9.0; var most := -9.0
+		for k in 60:
+			pilot._process(0.1)
+			var b: float = life.get_shader_parameter("breath")
+			least = minf(least, b); most = maxf(most, b)
+		for person: Dictionary in pilot.people: breaths[person.life.get_shader_parameter("breath")] = true
+		check("a resident breathes right in and out within 6 s", least < 0.05 and most > 0.95)
+		check("no two residents breathe in step", breaths.size() == rows.size())
+		check("the moving picture is the pose on show", life.get_shader_parameter("painting") == result.crew.medic.texture)
+		check("the same moment always looks the same", painter.life_at(77, 12.5) == painter.life_at(77, 12.5))
+		pilot.host = MotionOff.new(); pilot.host.camera = demo.camera
+		var held: float = pilot.clock; pilot._process(1.0)
+		check("reduced motion holds them still", pilot.clock == held)
+		pilot.host.free(); pilot.host = demo
 		check("preview status is explicit", pilot.get_meta("preview_only") == true)
 		var other: Dictionary = painter.install(demo, rows)
 		check("civilian identity assignment is reproducible", other.ok and other.residents.reader.get_meta("character_id") == result.residents.reader.get_meta("character_id"))
