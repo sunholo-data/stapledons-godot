@@ -38,13 +38,14 @@ static func install(meshes: Array, parent: Node3D) -> Dictionary:
 		bays.append_array(bays_for(box))
 	for e: Array in EDGES:
 		bays.append_array(bays_round(e))
-	slabs.append_array(meshes.filter(func(n: Node) -> bool: return str(n.name) in ROUGH))
 	var props: Array[Node3D] = []
-	for s: Array in SWAPS:
+	var missing := SWAPS.filter(func(s: Array) -> bool: return parent.find_child(s[0], true, false) == null)
+	if missing.is_empty():
+		slabs.append_array(meshes.filter(func(n: Node) -> bool: return str(n.name) in ROUGH))
+	else: # never hide a rough piece with nothing to stand in its place
+		push_error("commons landing: no painted %s; the rough pieces stay" % ", ".join(missing.map(func(s: Array) -> String: return s[0])))
+	for s: Array in SWAPS if missing.is_empty() else []:
 		var from := parent.find_child(s[0], true, false) as Node3D
-		if from == null:
-			push_error("commons landing: no painted " + str(s[0]))
-			continue
 		var copy := from.duplicate() as Node3D
 		for body: Node in copy.find_children("*", "StaticBody3D", true, false):
 			body.free()
