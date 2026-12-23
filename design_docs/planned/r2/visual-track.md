@@ -24,7 +24,7 @@ Mark: "the NPCs are one thing, but its the general feel of the game we are also 
 | VF4 | Flight is a spreadsheet | the Transit card opens by itself on every voyage (`_update_cards`), ten or so rows over about a fifth of the screen | closed by default, one small icon to open it; the sky, the clocks and the monitors carry the flight | built |
 | VF5 | Nothing marks the big moments | departure, light-speed cruise and arrival use the same still frame | light sweeps the deck, crew look up, the camera eases in, sound swells | after VF2 and VF3 |
 | VF6 | Rough finish | speckled shadow edges on the deck; the near star is a flat white disc | smoother shadows; a star with an edge and a glow | measure frame time first (V3) |
-| VF7 | The Commons is nearly black | photo tour, 23 December: deck and slabs close to black while the star fills the sky; the spire's bare wall fills half of the whole-level view, and one spot puts the camera inside a wall | the ship's own lamps light the Commons so faces and gardens read; views that a wall blocks are moved | next |
+| VF7 | The Commons is nearly black | photo tour, 23 December: deck and slabs close to black while the star fills the sky; the spire's bare wall fills half of the whole-level view, and one spot puts the camera inside a wall | the ship's own lamps light the Commons so faces and gardens read; views that a wall blocks are moved | built: a sage deck instead of brighter lamps, a camera that comes closer or rises, two shadow zones |
 | VF8 | Heavy | same tour: 3.0 million triangles and 2,964 draws a frame in the Commons | V3, before more is added there | next |
 
 Order: VF1, VF4, VF2, VF3 make the first "feel" build; VF5 and VF6 follow.

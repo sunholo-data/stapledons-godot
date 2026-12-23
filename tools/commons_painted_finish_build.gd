@@ -24,7 +24,7 @@ func _run()->void:
  paint=_material(tex);paint.take_over_path(COUT+"/crafted_paint.res");ResourceSaver.save(paint,paint.resource_path,ResourceSaver.FLAG_COMPRESS)
  ground_paint=paint.duplicate() as ShaderMaterial;ground_paint.next_pass=paint.next_pass.duplicate() as ShaderMaterial;ground_paint.next_pass.set_shader_parameter("width",0.)
  ground_paint.take_over_path(COUT+"/ground_paint.res");ResourceSaver.save(ground_paint,ground_paint.resource_path,ResourceSaver.FLAG_COMPRESS)
- var floor_image:=Image.load_from_file(COUT+"/commons-floor-albedo.png");floor_image.convert(Image.FORMAT_RGBA8);floor_image.generate_mipmaps()
+ var floor_image:=Image.load_from_file(COUT+"/commons-floor-sage.png");floor_image.convert(Image.FORMAT_RGBA8);floor_image.generate_mipmaps()
  var floor_tex:=ImageTexture.create_from_image(floor_image);floor_tex.take_over_path(COUT+"/floor_atlas.res");ResourceSaver.save(floor_tex,floor_tex.resource_path,ResourceSaver.FLAG_COMPRESS)
  floor_paint=_material(floor_tex);floor_paint.next_pass=ground_paint.next_pass;floor_paint.take_over_path(COUT+"/floor_paint.res");ResourceSaver.save(floor_paint,floor_paint.resource_path,ResourceSaver.FLAG_COMPRESS)
  var rows:Array=[];var families:Dictionary={};var triangles:=0;var vertices:=0

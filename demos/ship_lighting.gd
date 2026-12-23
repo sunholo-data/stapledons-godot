@@ -17,6 +17,9 @@ static func install(host:Node3D)->Dictionary:
 	var key:=DirectionalLight3D.new();key.name="InternalBroadKey"
 	key.rotation_degrees=Vector3(-45,-25,0)
 	key.directional_shadow_max_distance=100.
+	# D-242 VF7: two zones split at 40 m, not four. With the star on the horizon the small near zones lost far
+	# casters, so long shadows stopped along a straight line across the deck; two are also drawn fewer times.
+	key.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS;key.directional_shadow_split_1=.4
 	key.shadow_bias=.04;key.shadow_normal_bias=.3
 	host.add_child(key)
 	var fill:=DirectionalLight3D.new();fill.name="InternalCoolFill"

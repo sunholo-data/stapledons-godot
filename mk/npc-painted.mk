@@ -22,3 +22,9 @@ figure-light-golden: ## G-FIG-1 (GPU window): light edges the right side of resi
 	@mkdir -p $(SCRATCH)
 	@$(SCRIPT_GATE) figure-light-golden $(SCRATCH)/figure-light-golden.log 120 '^figure-light-golden: OK$$' -- $(GODOT) $(AUDIO_OFF) --path . --script tools/figure_light_golden.gd
 golden: figure-light-golden
+
+.PHONY: commons-sight-test
+commons-sight-test: import ## D-242 VF7: the Commons camera keeps the captain in sight, and the deck is light enough to read
+	@mkdir -p $(SCRATCH)
+	@$(SCRIPT_GATE) commons-sight-test $(SCRATCH)/commons-sight.log 180 '^commons-sight: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_commons_sight.gd
+test: commons-sight-test
