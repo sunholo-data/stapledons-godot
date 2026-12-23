@@ -244,5 +244,38 @@ func _run() -> void:
 	var only_surveyed := map.finder_overlay.drawn_marks.all(func(m: Dictionary) -> bool: return surveyed_hosts.has(str(m.host)))
 	check("RT5b: unsurveyed stars carry no map mark", only_surveyed)
 
+	# 8. D-181: the discovery banner's name, distance and SNR are view fields; the words are unchanged.
+	var banner := map.discovery_spotlight_label
+	check("D-181: banner label look and hidden start are unchanged",
+		banner.name == "DiscoverySpotlightLabel" and banner.theme_type_variation == "HUDAccent" and banner.get_theme_font_size("font_size") == 12)
+	for spec: Array in [
+		["bio, caution by hint", {"id": "p", "name": "Proxima Centauri b", "kind": "bio", "distance_ly": 0.24, "snr": 8775.04, "belief": {"sure": "hint"}},
+			"★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at Proxima Centauri b (0.2 ly · SNR 8775.0) · caution: red-dwarf abiotic O2 ambiguity"],
+		["bio, caution by host class", {"id": "p", "name": "Wolf 1061 c", "kind": "bio", "distance_ly": 14.05, "snr_66mo": 9.25, "host_class": "Red dwarf"},
+			"★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at Wolf 1061 c (%s ly · SNR %s) · caution: red-dwarf abiotic O2 ambiguity" % ["%.1f" % 14.05, "%.1f" % 9.25]],
+		["bio, no caution", {"id": "p", "host": "CNS5:1", "signals": ["o2"], "distance_ly": 12, "belief": {"snr": 5.0, "sure": "firm"}},
+			"★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at CNS5:1 (12.0 ly · SNR 5.0)"],
+		["artificial", {"id": "GJ 9", "kind": "tech", "distance_ly": 101.55, "snr": 6.0},
+			"◈ POSSIBLE TECHNOLOGY — GJ 9 (%s ly · SNR 6.0)" % ["%.1f" % 101.55]],
+		["nameless, no distance", {"kind": "tech", "snr": 7.0}, "◈ POSSIBLE TECHNOLOGY — Unknown (0.0 ly · SNR 7.0)"],
+		["dark mass", {"name": "Gaia BH3", "kind": "dormant_bh", "snr": 40.0, "distance_ly": 1926.0},
+			"◉ DARK MASS DETECTED — Gaia BH3 (1926.0 ly · SNR 40.0)"],
+	]:
+		map._last_view = {"evidence": {"candidates": [{"id": "faint", "kind": "bio", "snr": 4.99}, spec[1]]}}
+		map._refresh_discovery_spotlight()
+		check("D-181: banner %s: exact literal text (got %s)" % [spec[0], JSON.stringify(banner.text)],
+			map.discovery_spotlight.visible and banner.text == spec[2])
+		var fields: Array = []
+		var copy_digit := false
+		for part: Variant in (banner.get("parts") if banner is ComposedBinding else []):
+			if part is Array: fields.append(part[0])
+			elif RegEx.create_from_string("[0-9]").search(str(part).replace("O2", "")) != null: copy_digit = true
+		check("D-181: banner %s: numbers are fields and its row audits clean %s" % [spec[0], fields],
+			DisplayBinding.audit(banner.get_parent()).is_empty() and not copy_digit
+			and fields == ["client.map.spotlight.name", "client.map.spotlight.distance_ly", "client.map.spotlight.snr"])
+	map._last_view = {"evidence": {"candidates": [{"id": "faint", "kind": "bio", "snr": 4.99}]}}
+	map._refresh_discovery_spotlight()
+	check("D-181: banner hides below SNR 5", not map.discovery_spotlight.visible)
+
 	print("finder-ui: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures > 0 else 0)

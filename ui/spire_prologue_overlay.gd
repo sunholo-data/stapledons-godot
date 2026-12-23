@@ -73,15 +73,15 @@ var compass_skip_button := Button.new()
 # Layer 2: Diegetic Spire & Archive Emergence Card (Stages 1-5).
 var card_panel := PanelContainer.new()
 var presence_view: ArchivePresenceView = null
-var card_eyebrow := Label.new()
+var card_eyebrow := ComposedBinding.new()
 var card_title := Label.new()
 var card_speaker := Label.new()
 var flight_status_label := Label.new()
 var quote_panel := PanelContainer.new()
 var quote_speaker := Label.new()
 var quote_body := Label.new()
-var card_body := Label.new()
-var card_situation := Label.new()
+var card_body := ComposedBinding.new()
+var card_situation := ComposedBinding.new()
 var hold_orbit_button := Button.new()
 var next_flyby_button := Button.new()
 var ack_button := Button.new()
@@ -106,11 +106,22 @@ func _init(host: Node = null) -> void:
 func _label(text: String, size_px: int, kind := "HUDLabel", wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
+	return _styled(l, size_px, kind, wrap)
+
+
+func _styled(l: Label, size_px: int, kind: String, wrap := false) -> Label:
 	l.add_theme_font_size_override("font_size", size_px)
 	l.theme_type_variation = kind
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
+
+
+## D-181: a card label's numbers and authored words are client.prologue.* fields.
+func _bind_card(l: ComposedBinding, parts: Array, fields: Dictionary) -> void:
+	l.record_context = true
+	l.compose(parts)
+	l.update_from({"client": {"prologue": fields}})
 
 
 func _build_compass() -> void:
@@ -225,7 +236,8 @@ func _build_card() -> void:
 	titles.add_theme_constant_override("separation", 2)
 	header.add_child(titles)
 
-	card_eyebrow = _label("SPIRE RESONANCE · STEP 1 OF 5", 10, "HUDCaption")
+	_styled(card_eyebrow, 10, "HUDCaption")
+	_bind_card(card_eyebrow, ["SPIRE RESONANCE · STEP ", ["client.prologue.step", "%d"], " OF ", ["client.prologue.steps", "%d"]], {"step": 1, "steps": 5})
 	card_eyebrow.name = "EmergenceEyebrow"
 	titles.add_child(card_eyebrow)
 
@@ -261,7 +273,8 @@ func _build_card() -> void:
 	qbox.add_child(quote_body)
 
 	# Atmospheric in-world narrative & situation ribbon
-	card_body = _label("", 12, "HUDLabel", true)
+	_styled(card_body, 12, "HUDLabel", true)
+	_bind_card(card_body, [["client.prologue.empty", "text"]], {"empty": ""})
 	card_body.name = "EmergenceNarrative"
 	card_body.mouse_filter = Control.MOUSE_FILTER_PASS
 	card_body.gui_input.connect(func(ev: InputEvent) -> void:
@@ -269,7 +282,8 @@ func _build_card() -> void:
 			complete_body_stream())
 	vbox.add_child(card_body)
 
-	card_situation = _label("", 11, "HUDHint", true)
+	_styled(card_situation, 11, "HUDHint", true)
+	_bind_card(card_situation, [["client.prologue.empty", "text"]], {"empty": ""})
 	card_situation.name = "EmergenceSituation"
 	vbox.add_child(card_situation)
 
@@ -1119,7 +1133,14 @@ func _refresh_view() -> void:
 	if presence_view != null:
 		presence_view.set_presence_state(spire_state, 86.0 if spire_state != "unsure" else 68.0, 52.0 if spire_state == "unsure" else 84.0, _phase)
 
-	card_eyebrow.text = "SPIRE GUIDANCE · STEP %d OF %d" % [int(v.get("stage_number", 1)), int(v.get("prologue_total_steps", 5))]
+	var card_fields := {
+		"step": int(v.get("stage_number", 1)),
+		"steps": total_steps,
+		"body": str(v.get("body", "")),
+		"situation": str(v.get("situation_note", "")),
+		"empty": "",
+	}
+	_bind_card(card_eyebrow, ["SPIRE GUIDANCE · STEP ", ["client.prologue.step", "%d"], " OF ", ["client.prologue.steps", "%d"]], card_fields)
 	var ev_title := str(escape_view.get("card_title", ""))
 	var ev_body := str(escape_view.get("card_body", ""))
 	var ev_sit := str(escape_view.get("card_situation", ""))
@@ -1135,14 +1156,16 @@ func _refresh_view() -> void:
 	quote_panel.visible = not q.is_empty()
 	quote_speaker.text = str(v.get("secondary_speaker", ""))
 	quote_body.text = q
-	var next_body := ev_body if not ev_body.is_empty() else str(v.get("body", ""))
-	card_body.text = next_body
+	# The stage's authored words are one field each; a live escape view's own words are copy, so the
+	# display audit refuses any digit in them.
+	_bind_card(card_body, [["client.prologue.body", "text"]] if ev_body.is_empty() else [ev_body, ["client.prologue.empty", "text"]], card_fields)
+	var next_body := card_body.text
 	if next_body != _last_card_body_text:
 		_last_card_body_text = next_body
 		_body_stream_total = next_body.length()
 		_body_stream_chars = 0.0
 		card_body.visible_characters = 0 if _body_stream_total > 0 else -1
-	card_situation.text = ev_sit if not ev_sit.is_empty() else str(v.get("situation_note", ""))
+	_bind_card(card_situation, [["client.prologue.situation", "text"]] if ev_sit.is_empty() else [ev_sit, ["client.prologue.empty", "text"]], card_fields)
 
 	hold_orbit_button.visible = can_hold
 	if can_hold:

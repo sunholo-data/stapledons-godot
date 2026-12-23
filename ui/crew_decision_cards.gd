@@ -6,7 +6,12 @@ extends VBoxContainer
 ##
 ## Styled strictly with StapledonTheme type variations (zero StyleBoxFlat.new(),
 ## zero add_theme_color_override, zero add_theme_stylebox_override).
+##
+## A press on Assign or Reassign decides nothing here (D-56, D-228 A): it is reported as
+## assign_pressed, and CrewConsole, which alone holds the armed decision, arms on the first press and
+## calls assign_member on the second. show_armed() draws what the console says is armed.
 
+signal assign_pressed(member_id: String, situation_id: String, approach_tag: String)
 signal assign_requested(member_id: String, situation_id: String, approach_tag: String)
 signal member_inspected(member_id: String)
 signal resource_impact_changed(net_deltas: Dictionary)
@@ -203,6 +208,7 @@ var net_deltas: Dictionary = {}
 var summary_bar: PanelContainer = null
 var situation_cards: Array = []
 var assign_buttons: Dictionary = {} # "situation_id:member_id" -> Button
+var shown_armed := "" # the assign_buttons key drawn as armed; CrewConsole.armed decides it
 var hold_buttons: Dictionary = {} # situation_id -> Button
 var status_labels: Dictionary = {} # situation_id -> Label
 
@@ -264,6 +270,32 @@ func show_situations(crew_section: Dictionary, assigned_map: Dictionary = {}) ->
 			held_situations.erase(sid)
 	net_deltas = _compute_net_deltas()
 	_rebuild_ui()
+
+
+## The assign_buttons key of one candidate for one situation.
+static func assign_key(situation_id: String, member_id: String) -> String:
+	return "%s:%s" % [situation_id, member_id]
+
+
+## Draw this Assign button as armed ("" for none), in place: the cards and their Hold marks stay.
+func show_armed(key: String) -> void:
+	shown_armed = key
+	for k: String in assign_buttons:
+		_dress_assign(k)
+
+
+## Whether the deck still offers this assignment (its button is there and can be pressed).
+func offers(key: String) -> bool:
+	return assign_buttons.has(key) and not (assign_buttons[key] as Button).disabled
+
+
+func _dress_assign(key: String) -> void:
+	var btn := assign_buttons[key] as Button
+	if btn.disabled:
+		return # already assigned: nothing to confirm
+	var is_armed := key == shown_armed
+	btn.text = ("Confirm: " if is_armed else "") + str(btn.get_meta("label"))
+	btn.theme_type_variation = "HUDSelected" if is_armed else "HUDButton"
 
 
 func get_situations() -> Array:
@@ -974,17 +1006,12 @@ func _build_situation_card(sit: Dictionary) -> PanelContainer:
 			btn.text = "✓ %s Assigned — In Progress" % first_name
 			btn.theme_type_variation = "HUDSelected"
 			btn.disabled = true
-		elif busy_elsewhere:
-			btn.text = "Reassign %s" % first_name
-			btn.theme_type_variation = "HUDButton"
-			btn.disabled = false
-			btn.pressed.connect(func() -> void: assign_member(sid, mid, approach))
 		else:
-			btn.text = "Assign %s" % first_name
-			btn.theme_type_variation = "HUDButton"
-			btn.disabled = false
-			btn.pressed.connect(func() -> void: assign_member(sid, mid, approach))
+			btn.set_meta("label", ("Reassign %s" if busy_elsewhere else "Assign %s") % first_name)
+			btn.pressed.connect(func() -> void: assign_pressed.emit(mid, sid, approach))
 		c_col.add_child(btn)
-		assign_buttons["%s:%s" % [sid, mid]] = btn
+		var key := assign_key(sid, mid)
+		assign_buttons[key] = btn
+		_dress_assign(key)
 
 	return card

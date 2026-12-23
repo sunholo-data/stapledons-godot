@@ -42,6 +42,7 @@ func _initialize() -> void:
 	test_w13_alert_beacon_and_spectacle_suppression()
 	test_w13_live_typewriter_streaming()
 	test_w13_collapsible_dispatch_pill()
+	test_d181_dispatch_bindings()
 	_cleanup_temp_dir()
 	print("voyage-events: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
@@ -703,3 +704,78 @@ func test_order_recovery() -> void:
 	var row := deck.find_child("TickerRow_0", true, false) as Button
 	check("A deferred order survives nine newer reports", row != null and row.text.contains("Repair the relay"))
 	deck.free()
+
+
+# ------------------------------------------------------------------ D-181: the dispatch numbers are view fields
+
+## One converted label in one state: the exact old words and look, a clean display audit of its row,
+## the numbers read as fields, and no digit left in the copy ("CHOOSE 1 OF" is fixed wording).
+func _check_dispatch_label(l: Label, state: String, text: String, variation: String, want: Dictionary) -> void:
+	check("D-181 %s: text %s, look %s" % [state, JSON.stringify(text), variation],
+		l != null and l.text == text and l.theme_type_variation == variation and l.get_theme_font_size("font_size") == 11)
+	var bad := DisplayBinding.audit(l.get_parent()).map(func(n: Node) -> String: return str(n.name))
+	check("D-181 %s: display audit of its row is clean %s" % [state, bad], bad.is_empty())
+	var fields := {}
+	var digit := RegEx.create_from_string("[0-9]")
+	var copy_ok := l is ComposedBinding
+	for part: Variant in (l.get("parts") if l is ComposedBinding else []):
+		if part is Array: fields[str(part[0])] = GalaxyMap.field_value(l._last_view, str(part[0]))
+		elif digit.search(str(part).replace("CHOOSE 1 OF", "").replace("[F6]", "")) != null: copy_ok = false
+	check("D-181 %s: numbers are fields %s" % [state, fields], copy_ok and fields == want)
+
+
+func test_d181_dispatch_bindings() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+	var title := deck.find_child("TickerTitle", true, false) as Label
+	var badge := deck.find_child("TickerUnreadBadge", true, false) as Label
+	var empty := {"client.dispatch.empty": ""}
+	_check_dispatch_label(title, "empty log title", "◈ Dispatches (0)", "HUDCaption", {"client.dispatch.total": 0})
+	_check_dispatch_label(badge, "empty log badge", "Quiet watch", "HUDHint", empty)
+	deck.reload_event_libraries() # refreshes the empty ticker: its early return keeps the words
+	_check_dispatch_label(badge, "empty log refreshed", "Quiet watch", "HUDHint", empty)
+	deck.set_ticker_expanded(true)
+	_check_dispatch_label(badge, "empty log expanded", "Quiet watch", "HUDHint", empty)
+	check("D-181 the quiet badge shows only expanded", badge.visible)
+	deck.set_ticker_expanded(false)
+	check("D-181 the quiet badge hides collapsed", not badge.visible)
+
+	deck.push_event_dict({"id": "n1", "title": "Note one"})
+	_check_dispatch_label(title, "one note title", "◈ Dispatches (1)", "HUDCaption", {"client.dispatch.total": 1})
+	_check_dispatch_label(badge, "one new, collapsed", "1 new", "HUDWarn", {"client.dispatch.unread": 1})
+	deck.push_event_dict({"id": "n2", "title": "Note two"})
+	_check_dispatch_label(badge, "two new, collapsed", "2 new", "HUDWarn", {"client.dispatch.unread": 2})
+	deck.set_ticker_expanded(true)
+	_check_dispatch_label(badge, "two unread, expanded", "2 unread", "HUDWarn", {"client.dispatch.unread": 2})
+	for id: String in ["n1", "n2"]:
+		deck.open_dispatch(id)
+		deck.dismiss_card()
+	_check_dispatch_label(badge, "all reviewed, expanded", "All reviewed", "HUDOk", empty)
+	check("D-181 the reviewed badge shows only expanded", badge.visible)
+	deck.set_ticker_expanded(false)
+	_check_dispatch_label(badge, "all reviewed, collapsed", "All reviewed", "HUDOk", empty)
+	check("D-181 the reviewed badge hides collapsed", not badge.visible)
+
+	var opts := [{"id": "a", "label": "Go"}, {"id": "b", "label": "Stay"}, {"id": "c", "label": "Ask"}]
+	deck.push_event_dict({"id": "d1", "title": "Choice one", "choices": opts.slice(0, 2)})
+	_check_dispatch_label(badge, "one decision, collapsed", "⚡ 1 to decide", "HUDWarn", {"client.dispatch.pending": 1})
+	deck.set_ticker_expanded(true)
+	_check_dispatch_label(badge, "one decision, expanded", "⚡ 1 decision pending", "HUDWarn", {"client.dispatch.pending": 1})
+	deck.push_event_dict({"id": "d2", "title": "Choice two", "choices": opts})
+	_check_dispatch_label(badge, "two decisions, expanded", "⚡ 2 decisions pending", "HUDWarn", {"client.dispatch.pending": 2})
+	deck.set_ticker_expanded(false)
+	_check_dispatch_label(badge, "two decisions, collapsed", "⚡ 2 to decide", "HUDWarn", {"client.dispatch.pending": 2})
+	_check_dispatch_label(title, "orders waiting title", "Dispatches [F6]", "HUDCaption", empty)
+
+	deck.open_dispatch("d1")
+	_check_dispatch_label(deck.find_child("EventChoicesHeading", true, false) as Label, "two options",
+		"⚡ DECISION REQUIRED · CHOOSE 1 OF 2 OPTIONS", "HUDWarn", {"client.dispatch.choices": 2})
+	deck.open_dispatch("d2")
+	_check_dispatch_label(deck.find_child("EventChoicesHeading", true, false) as Label, "three options",
+		"⚡ DECISION REQUIRED · CHOOSE 1 OF 3 OPTIONS", "HUDWarn", {"client.dispatch.choices": 3})
+	deck.select_choice("b")
+	_check_dispatch_label(badge, "one decision left", "⚡ 1 to decide", "HUDWarn", {"client.dispatch.pending": 1})
+	deck.open_dispatch("d2")
+	_check_dispatch_label(deck.find_child("EventChoicesHeading", true, false) as Label, "resolved",
+		"✓ DECISION RECORDED", "HUDOk", empty)
+	deck.queue_free()

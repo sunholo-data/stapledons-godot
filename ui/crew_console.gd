@@ -33,6 +33,7 @@ const FACE_ROW := 56.0
 const PORTRAIT := 240.0
 const CALL_W := 430.0
 const DECIDE_W := 470.0
+const ASSIGN := "assign:"    ## an armed Assign on the situations view: ASSIGN + CrewDecisionCards.assign_key
 const SHORT_PRESET := {"off": "Off", "critical_only": "Critical only", "hands_on": "Hands on"}
 
 var crew: Dictionary = {}
@@ -52,7 +53,11 @@ var work_effects_override: Dictionary = {} ## R2-CREW-WORK W4: explicit readout 
 var completed_work_log: Array = []
 var last_stay_summary := ""
 var opened_by := ""          ## "select" or "incoming"
-var armed := ""              ## the decision awaiting its confirming press
+var armed := "":             ## the decision awaiting its confirming press; the only one in the console
+	set(action):
+		armed = action
+		if decision_cards != null: # the situations deck shows it in place (a rebuild would drop its Hold marks)
+			decision_cards.show_armed(_armed_assign())
 var sending: Dictionary = {} ## member id -> true while an intent about them is queued
 var how: Dictionary = {}     ## member id -> "consent" | "orders" (the inline Ask or Order; ship default when absent)
 var pulse: Dictionary = {}   ## member id -> true: something came in while a call or a confirm was open
@@ -65,6 +70,7 @@ static var _serial := 0      ## ids count across every console in the process (a
 var _states: Dictionary = {}
 var _title := ""
 var _pending_arch_armed := ""
+var _armed_member := ""      ## whom an armed Assign is about (read only while one is armed)
 
 
 func _init() -> void:
@@ -81,6 +87,8 @@ func show_crew(section: Dictionary) -> void:
 	if section == crew and get_child_count() > 0:
 		return # the same crew view (a heartbeat tick): nothing to rebuild
 	var before := _states.duplicate()
+	if armed.begins_with(ASSIGN) and _assign_basis(crew, _armed_member) != _assign_basis(section, _armed_member):
+		armed = "" # the confirming press would send another decision than the one shown
 	crew = section
 	_states = {}
 	var incoming := []
@@ -1159,12 +1167,16 @@ func _decisions_view() -> void:
 	bar.add_child(soc)
 	add_child(bar)
 	decision_cards = CrewDecisionCards.new()
+	decision_cards.assign_pressed.connect(_on_assign_pressed)
 	decision_cards.assign_requested.connect(_on_decision_assigned)
 	decision_cards.resource_impact_changed.connect(_on_decision_resource_impact_changed)
 	decision_cards.assignment_held.connect(_on_decision_held)
 	if not ship_baselines.is_empty():
 		decision_cards.set_ship_baselines(ship_baselines)
 	decision_cards.show_situations(crew, _decision_assignments)
+	if armed.begins_with(ASSIGN) and not decision_cards.offers(_armed_assign()):
+		armed = "" # that situation or candidate is gone
+	decision_cards.show_armed(_armed_assign())
 	add_child(decision_cards)
 
 
@@ -1173,7 +1185,34 @@ func _on_decision_resource_impact_changed(net_deltas: Dictionary) -> void:
 	resource_impact_changed.emit(last_decision_deltas)
 
 
+## The deck's key for the armed Assign, or "" when none is armed.
+func _armed_assign() -> String:
+	return armed.trim_prefix(ASSIGN) if armed.begins_with(ASSIGN) else ""
+
+
+## What decides the intent an Assign sends for a member (see _on_decision_assigned): their state and
+## the concern, hold or agreed work it would answer.
+static func _assign_basis(section: Dictionary, id: String) -> Array:
+	var m := CrewConsoleModel.member(section, id)
+	var work: Dictionary = m["work"] if m.get("work") is Dictionary else {}
+	return [str(m.get("work_state", "")), str(m.get("stand_down", "")),
+		str(CrewConsoleModel.concern_of(section, id).get("issue", "")), str(CrewConsoleModel.hold_of(section, id).get("id", "")),
+		str(work.get("task", "")) if str(m.get("work_state", "")) == "agreed" else ""]
+
+
+## Assign or Reassign pressed on the situations view: the first press arms, the second assigns (D-228 A).
+func _on_assign_pressed(member_id: String, situation_id: String, approach_tag: String) -> void:
+	var action := ASSIGN + CrewDecisionCards.assign_key(situation_id, member_id)
+	if armed != action:
+		_armed_member = member_id
+		armed = action
+		return
+	armed = ""
+	decision_cards.assign_member(situation_id, member_id, approach_tag)
+
+
 func _on_decision_held(situation_id: String, _prev_member_id: String) -> void:
+	armed = ""
 	_decision_assignments.erase(situation_id)
 
 
@@ -1788,7 +1827,9 @@ func key(event: InputEvent) -> bool:
 		"legend":
 			press("help:legend")
 		"back":
-			if armed != "":
+			if armed.begins_with(ASSIGN):
+				armed = ""
+			elif armed != "":
 				armed = ""
 				_build()
 			elif call_id != "":
