@@ -752,7 +752,7 @@ pure func checkRecordsCanonicalOnly() -> bool {
 
 test "recordsCanonicalOnly (OR-17): only canonical setups can be recorded; quiet replay stays available" { checkRecordsCanonicalOnly() }
 
--- LL-21 OR-1–5: the two played probes and the versioned wire identity.
+-- LL-21 OR-1–5: the played probes and the versioned wire identity.
 pure func playedDigest(r: Replayed) -> string =
   join("\n", [encodeView(observe(r.state))] ++ map(\e. encode(eventJson(e)), r.events) ++ map(\x. "refused ${x.key}: ${x.reason}", r.refusals))
 
@@ -762,14 +762,23 @@ pure func solProbe(setup: Setup) -> string =
 pure func canonProbe() -> string =
   playedDigest(replay(7, canonSetup("standard"), map(input, ["1c", "1p", "1s", "y", "2", "hs", "y"])))
 
-pure func probeDigest() -> string = join("\n", [solProbe(defaultSetup()), canonProbe()])
+-- Seed 9 hears and confirms a beacon, so a change to who builds one moves the fingerprint.
+pure func beaconProbe() -> string = playedDigest(replay(9, defaultSetup(), [input("a")]))
+
+pure func probeDigest() -> string = join("\n", [solProbe(defaultSetup()), canonProbe(), beaconProbe()])
 
 pure func probeHash() -> string = substring(sha256Hex(probeDigest()), 0, 16)
 
 pure func rulesChanged(hash: string) -> string =
   "rules changed: the probe now hashes to ${hash}; raise kernelVersion() and set rulesFingerprint() to it (D-224)"
 
-test "rulesPinned (OR-1): the two probes hash to the committed fingerprint" { probeHash() == rulesFingerprint() }
+test "rulesPinned (OR-1): the three probes hash to the committed fingerprint" { probeHash() == rulesFingerprint() }
+
+-- Not in loopVm: it plays the probes a second time.
+test "rulesProbes (OR-1, LL-20 AM3): the digest is the Sol, canon and beacon probes in order, and the third hears its beacon" {
+  probeDigest() == "${solProbe(defaultSetup())}\n${canonProbe()}\n${playedDigest(replay(9, defaultSetup(), [input("a")]))}"
+    && checkOpeningBeacon()
+}
 
 pure func checkFingerprintIgnoresRefactor() -> bool {
   let sol = solProbe(defaultSetup());
@@ -793,7 +802,8 @@ pure func rejectsIdentity(text: string, kernel: string, rules: string) -> bool =
 pure func checkRefusesOtherKernel() -> bool {
   let old = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"sol\"}";
   let foreign = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"foreign\",\"rules\":\"${rulesFingerprint()}\",\"setup\":\"sol\",\"universe\":\"select\",\"stars\":\"embedded\"}";
-  rejectsIdentity(old, "loop-kernel-0.1.0", "none") && rejectsIdentity(foreign, "foreign", rulesFingerprint())
+  let coinFlip = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.3.0\",\"rules\":\"a043fdc7059280cf\",\"setup\":\"sol\",\"universe\":\"select\",\"stars\":\"embedded\"}";
+  rejectsIdentity(old, "loop-kernel-0.1.0", "none") && rejectsIdentity(coinFlip, "loop-kernel-0.3.0", "a043fdc7059280cf") && rejectsIdentity(foreign, "foreign", rulesFingerprint())
     && rejectsIdentity("${foreign}\nnot JSON", "foreign", rulesFingerprint())
 }
 
