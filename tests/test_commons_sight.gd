@@ -98,6 +98,35 @@ func _whole_deck() -> void:
 	print("index: %.1f ms, %.1f MB static memory" % [(Time.get_ticks_usec() - t0) / 1000.0, (OS.get_static_memory_usage() - mem) / 1048576.0], " ", again.checks)
 	var slowest := 0
 	check("the painted finish gives the camera its sight lines", painted.ok and sight != null)
+	var landing: Dictionary = painted.landing
+	var bays: Array = landing.node.get_meta("bays")
+	var lift_slabs: Array = landing.slabs.filter(CommonsLanding.is_slab)
+	check("the lift's six slabs and seven rough pieces are unseen but still solid", lift_slabs.size() == 6 and landing.slabs.size() == 6 + CommonsLanding.ROUGH.size() and landing.slabs.all(func(n: MeshInstance3D) -> bool: return not n.visible and not n.find_children("*", "StaticBody3D", true, false).is_empty()))
+	var fits: bool = lift_slabs.all(func(n: MeshInstance3D) -> bool:
+		var box := (n.global_transform * n.get_aabb()).grow(0.02)
+		var along := int(box.size.z > box.size.x) * 2
+		var on := bays.filter(func(b: Transform3D) -> bool: return box.has_point(b * Vector3(CommonsLanding.BAY / 2.0, 0.1, 0)))
+		var ends := on.map(func(b: Transform3D) -> Vector2: return Vector2(b.origin[along], (b * Vector3(CommonsLanding.BAY, 0, 0))[along]))
+		ends.sort()
+		var reach := box.position[along] + 0.02
+		for e: Vector2 in ends:
+			if absf(e.x - reach) > 0.01:
+				return false
+			reach = e.y
+		return absf(reach - (box.end[along] - 0.02)) < 0.01)
+	var rail: MultiMeshInstance3D = landing.node
+	check("the railing is drawn: in the scene, visible, painted, one instance a bay", rail.is_inside_tree() and rail.visible and rail.get_parent() == demo.geometry and rail.material_override != null and rail.multimesh.instance_count == bays.size())
+	check("a railing runs unbroken from end to end of every slab (%d bays in all)" % bays.size(), fits)
+	var space: PhysicsDirectSpaceState3D = demo.camera.get_world_3d().direct_space_state
+	var afloat := bays.filter(func(b: Transform3D) -> bool: # its middle, nudged to either side of the edge
+		var mid: Vector3 = b * Vector3(CommonsLanding.BAY / 2.0, 0.3, 0)
+		return [-0.4, 0.4].all(func(d: float) -> bool:
+			var from := mid + b.basis.z.normalized() * d
+			return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.7)).is_empty()))
+	check("every bay stands on a deck, walkway, balcony or terrace (%d afloat)" % afloat.size(), afloat.is_empty())
+	check("five painted pieces take the rough ones' places, without new collision", landing.props.size() == CommonsLanding.SWAPS.size() and landing.props.all(func(p: Node) -> bool: return p.find_children("*", "StaticBody3D", true, false).is_empty()))
+	var bay: ArrayMesh = landing.node.multimesh.mesh
+	check("a bay is light and no higher than its slab (%d triangles, %.2f m)" % [bay.get_faces().size() / 3, bay.get_aabb().end.y], bay.get_faces().size() / 3 < 1500 and bay.get_aabb().end.y <= 1.3)
 	var court: Dictionary = demo.director.stage_at("commons", Vector3(25, 57, -5))
 	var views := 0
 	var blocked := 0
@@ -119,5 +148,5 @@ func _whole_deck() -> void:
 	check("across the deck: %d of %d views were blocked, %d are now" % [blocked, views, still], views > 800 and blocked > 60 and still <= 25) # 25: nearly all inside a building's own footprint
 	print("slowest check %.1f ms" % (slowest / 1000.0))
 	levels.remove(painted)
-	check("removing the finish removes the sight lines", demo.director.commons_sight == null)
+	check("removing the finish removes the sight lines and brings the slabs back", demo.director.commons_sight == null and landing.slabs.all(func(n: MeshInstance3D) -> bool: return n.visible))
 	demo.free()
