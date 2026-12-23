@@ -1,6 +1,6 @@
 class_name FigureLight
 extends RefCounted
-## D-242 VF3 (Mark, 2026-12-23): light falls on the painted people. The figures stay display-referred
+## D-242 VF3, D-248 (Mark, 2026-12-23): light falls on the painted people. The figures stay display-referred
 ## (R3-TRUE-PROCESSED, eval B2): this is presentation, not photometry, and it is the same in True and
 ## Processed. The star's seen illuminance sets how much of its colour and edge light they take; with no
 ## star near they take the spire's warmth. The tint never falls below FLOOR, so they always read.
@@ -37,6 +37,7 @@ static func on_ship(demo: Node, at: Vector3) -> Dictionary:
 	return solve(float(star.target.get("seen_lux", 0.0)) if star.energy > 0.0 else 0.0, star.colour, star.interior_dir, spire, demo.camera.global_basis)
 
 
-static func apply(material: ShaderMaterial, light: Dictionary) -> void:
+## `mirrored`: the sprite is drawn with flip_h, so its picture's u runs right to left on screen.
+static func apply(material: ShaderMaterial, light: Dictionary, mirrored := false) -> void:
 	for key: String in light:
-		material.set_shader_parameter(key, light[key])
+		material.set_shader_parameter(key, light[key] * Vector2(-1, 1) if key == "rim_dir" and mirrored else light[key])
