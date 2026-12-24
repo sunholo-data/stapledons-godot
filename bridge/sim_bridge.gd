@@ -227,7 +227,11 @@ func start() -> bool:
 		if _record == null:
 			push_error("cannot record to %s" % record_path)
 	var budget := bootstrap_budget_ms(OS.has_feature("template"), not launch_override.is_empty(), launch.get("cold", false))
-	return hello(started + budget)
+	if not hello(started + budget):
+		return false
+	if launch.has("started_marker"):
+		mark_started(launch["started_marker"])
+	return true
 
 
 ## The loading jump (ui/loading_jump.gd) starts the sim a title route will ask for on a
@@ -295,6 +299,20 @@ static func bootstrap_budget_ms(exported: bool, overridden: bool, cold := false)
 	if overridden:
 		return 5000
 	return 75000 if exported and cold else 30000
+
+
+## Whether an unpacked runtime may have to compile before its first hello: it has
+## not answered one in the last 7 days. The app keeps this mark itself. Where
+## AILANG keeps its compile cache depends on the version (in the project up to
+## v1.6.2, then per user), and later versions drop what is unused for 14 days.
+static func is_cold(marker: String) -> bool:
+	return Time.get_unix_time_from_system() - FileAccess.get_modified_time(marker) > 7 * 86400
+
+
+static func mark_started(marker: String) -> void:
+	var f := FileAccess.open(marker, FileAccess.WRITE)
+	if f != null: # without the mark the next launch only gets the longer budget
+		f.store_string("1")
 
 
 ## Send `hello` and accept only an integer protocol major of 2.
@@ -657,7 +675,8 @@ func _launch_plan() -> Dictionary:
 		return {}
 	var args := PackedStringArray(["HOME=" + root.path_join("home")])
 	args.append_array(_run_args(root.path_join("runtime/bin/ailang"), root.path_join("sim")))
-	return {"bin": "/usr/bin/env", "args": args, "cold": not DirAccess.dir_exists_absolute(root.path_join("sim/.ailang/cache"))}
+	var marker := root.path_join(".sim-started")
+	return {"bin": "/usr/bin/env", "args": args, "cold": is_cold(marker), "started_marker": marker}
 
 
 ## Runtime cache identity includes simulation source and dependency pins. A new
