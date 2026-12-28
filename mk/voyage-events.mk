@@ -18,4 +18,5 @@ voyage-events-ui-test: import ## W9-5 headless Godot UI test for VoyageEventDeck
 	@$(SCRIPT_GATE) voyage-events-ui-test $(SCRATCH)/voyage-events-ui-test.log 120 '^voyage-events: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_voyage_events.gd
 
 voyage-events-test: voyage-events-sim-test voyage-events-ui-test ## W9-5 full targeted gate (AILANG strict-bytecode + parity + headless Godot UI)
+strict parity: voyage-events-sim-test
 test: voyage-events-test

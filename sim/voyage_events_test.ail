@@ -9,7 +9,7 @@ import ./voyage_events (
   VoyageEventCategory, EvCatDiscovery, EvCatCommonsTown, EvCatCrewFactions, EvCatCosmicTransit, EvCatSpireArchive,
   DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
   CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
-  initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
+  initialEventState, calmPacingContext, pacedEventLibrary, policyEventLibrary, policyEventsForContext, livingVoices,
   triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
@@ -18,7 +18,9 @@ import ./voyage_events (
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import ./town_governance (
   FeaturedVoice, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
-  initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy
+  initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy,
+  FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoOpenCommons, InfoBridgeQuarantine
 )
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -249,6 +251,40 @@ pure func checkAiLibraryValidatorAndMerger() -> bool {
   validOk && isErr(badJson) && isErr(badSpoiler) && isErr(badStakes) && isErr(badDelta) && isErr(badDiscId) && isErr(badSingleGuild) && mergeOk && promptOk
 }
 
+pure func checkPolicyDilemmaLibrary() -> bool {
+  let polLib = policyEventLibrary();
+  let ctxSilent = { calmPacingContext(8.0) | firstContactPolicy: FcSilentWitness, infoTransparencyPolicy: InfoOpenCommons, charterEntrenchment: 0.75 };
+  let ctxQuar = { calmPacingContext(8.0) | firstContactPolicy: FcSolQuarantine, infoTransparencyPolicy: InfoBridgeQuarantine, charterEntrenchment: 0.80 };
+  let ctxLight = { calmPacingContext(8.0) | firstContactPolicy: FcOpenLighthouse, infoTransparencyPolicy: InfoOpenCommons, charterEntrenchment: 0.65 };
+
+  let evSilent = policyEventsForContext(ctxSilent);
+  let evQuar = policyEventsForContext(ctxQuar);
+  let evLight = policyEventsForContext(ctxLight);
+
+  let allClean = \evs. allTrue(map(\ev.
+    listLen(ev.reactions) >= 2 &&
+    listLen(ev.reactions) <= 3 &&
+    allChoicesHaveStakes(ev) &&
+    inWorldCleanEvent(ev)
+  , evs));
+
+  let hasId = \id evs. anyTrue(map(\ev. ev.templateId == id, evs));
+
+  listLen(polLib) >= 16 &&
+  listLen(evSilent) >= 5 &&
+  listLen(evQuar) >= 5 &&
+  listLen(evLight) >= 4 &&
+  hasId("pol_silent_mercy_temptation", evSilent) &&
+  !hasId("pol_silent_mercy_temptation", evLight) &&
+  hasId("pol_quarantine_whistleblower", evQuar) &&
+  !hasId("pol_quarantine_whistleblower", evSilent) &&
+  hasId("pol_sol_quarantine_mutiny", evQuar) &&
+  hasId("pol_lighthouse_echo_anxiety", evLight) &&
+  allClean(evSilent) &&
+  allClean(evQuar) &&
+  allClean(evLight)
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoint
 
 export pure func voyageEventsVm(_u: int) -> string {
@@ -257,13 +293,18 @@ export pure func voyageEventsVm(_u: int) -> string {
     checkDiscoveryTriggersAndChoices() &&
     checkLivingOnlyCrewReactions() &&
     checkBeatCoupledPacing() &&
-    checkAiLibraryValidatorAndMerger();
+    checkAiLibraryValidatorAndMerger() &&
+    checkPolicyDilemmaLibrary();
   let run = runPacingTicks(777, 0, 12, initialEventState(), []);
   let digest = join(",", run.fired);
   if ok then concat(["voyage-events-ok:", digest]) else "voyage-events-BAD"
 }
 
 -- --------------------------------------------------------------------------- Unit Tests
+
+test "W16-4 policy event library has >= 16 policy-conditioned dilemmas passing stakes & D-67/D-68 checks" {
+  checkPolicyDilemmaLibrary()
+}
 
 test "W9-5 paced event library has >= 16 authored events across all 4 categories with stakes and clean in-world copy" {
   checkPacedLibraryCoverage()

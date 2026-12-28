@@ -13,6 +13,13 @@ import ./town_governance (
   CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
   TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
   BirthPolicy, BirthEncourage, BirthHold, BirthRestrict,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  PolicyAxis, AxisCurriculum, AxisBirthPolicy, AxisFirstContact, AxisTransparency,
+  PolicyEntrenchment, PolicyReversalPreview,
+  ContactCharterAction, ContactActionWitness, ContactActionSkyPrimer, ContactActionApproachHail,
+  ContactActionUnsolicitedTransmit, ContactActionShareStarMap, ContactActionEarthWarning,
+  ContactActionRelaySolAid, ContactActionMeasuredReply, CharterCheckOutcome,
   CivicRitual, RitualFoundingDay, RitualGardenRenewal, RitualLightWatch,
   VoiceStatus, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
   UnauthorizedTier, Tier1CivicDefiance, Tier2RogueBroadcast, Tier3SabotageOrMurder, Tier4MutinyCoup,
@@ -22,6 +29,8 @@ import ./town_governance (
   initialTownState, initialTownStateWithHeadcount, defaultCommonsBeds, calmExternalPressures,
   cohortBucketsValid, totalHeadcount, aggregateMood, aggregateTrust, aliveVoiceCount, murderedVoiceCount,
   setCurriculum, setBirthPolicy, setCommonsBeds, setBlueprintRegistry, holdCivicRitual,
+  previewPolicyReversal, enactFirstContactPolicy, enactTransparencyPolicy,
+  isContactActionProhibited, applyCharterContactCheck,
   townCapabilities, stepTownYears, townStateJson
 )
 import std/list (length, map, filter, foldl, any, nthOr)
@@ -328,10 +337,229 @@ pure func tJsonEncoderCoversRequiredFields() -> bool {
   contains(jsText, "\"cohorts\"") &&
   contains(jsText, "\"voices\"") &&
   contains(jsText, "\"unauthorized_events\"") &&
-  contains(jsText, "\"signal_discipline\":false")
+  contains(jsText, "\"signal_discipline\":false") &&
+  contains(jsText, "\"first_contact_policy\":") &&
+  contains(jsText, "\"info_transparency_policy\":") &&
+  contains(jsText, "\"entrenchment\":") &&
+  contains(jsText, "\"reversal_previews\":")
 }
 
-test "encodeTownStateJson includes town, cohorts, voices, capabilities, blueprints, and events" { tJsonEncoderCoversRequiredFields() }
+test "encodeTownStateJson includes town, cohorts, voices, capabilities, blueprints, charter, and events" { tJsonEncoderCoversRequiredFields() }
+
+-- --------------------------------------------------------------------------- W16-4: Ship Policy Charters, Entrenchment, Reversal & Breach Tests
+
+pure func tCharterInitialAndEntrenchmentGrowth() -> bool {
+  let s0 = initialTownState();
+  let s5 = stepTownYears(31, 5, calmExternalPressures(), s0);
+  let s12 = stepTownYears(31, 7, calmExternalPressures(), s5);
+  allCohortsValid(s0) &&
+  allCohortsValid(s5) &&
+  allCohortsValid(s12) &&
+  s0.firstContactPolicy == FcSilentWitness &&
+  s0.infoTransparencyPolicy == InfoOpenCommons &&
+  s0.entrenchment.curriculumEntrenchment == 0.15 &&
+  s0.entrenchment.birthEntrenchment == 0.15 &&
+  s0.entrenchment.firstContactEntrenchment == 0.15 &&
+  s0.entrenchment.transparencyEntrenchment == 0.15 &&
+  s0.entrenchment.transitionFrictionYears == 0 &&
+  s5.entrenchment.firstContactEntrenchment > 0.64 &&
+  s5.entrenchment.firstContactEntrenchment < 0.66 &&
+  s12.entrenchment.firstContactEntrenchment == 1.0 &&
+  s12.entrenchment.transparencyEntrenchment == 1.0 &&
+  s12.entrenchment.curriculumEntrenchment == 1.0 &&
+  s12.entrenchment.birthEntrenchment == 1.0
+}
+
+test "W16-4: Charter initializes at 0.15 entrenchment and grows +0.10/ship-yr capped at 1.0" { tCharterInitialAndEntrenchmentGrowth() }
+
+pure func tPolicyReversalCostScalesWithEntrenchment() -> bool {
+  let s0 = initialTownState();
+  -- Re-selecting active policy is a zero-cost no-op
+  let sameFc = enactFirstContactPolicy(FcSilentWitness, s0);
+  let sameTr = enactTransparencyPolicy(InfoOpenCommons, s0);
+  let sameOk = sameFc == s0 && sameTr == s0;
+
+  -- Early Turn-1 preview (E = 0.15): cheap friction
+  let pEarly = previewPolicyReversal(AxisFirstContact, s0);
+  let sEarlyFlip = enactFirstContactPolicy(FcOpenLighthouse, s0);
+
+  -- Late reversal after 10 ship-years (E = 1.0): serious political weight (22% trust, 26% champion guild mood, 3 yrs friction)
+  let sEntrenched = stepTownYears(44, 10, calmExternalPressures(), s0);
+  let tBefore = aggregateTrust(sEntrenched.cohorts);
+  let pLate = previewPolicyReversal(AxisFirstContact, sEntrenched);
+  let sLateFlip = enactFirstContactPolicy(FcOpenLighthouse, sEntrenched);
+  let tAfter = aggregateTrust(sLateFlip.cohorts);
+  -- Other axes keep their entrenchment when only first-contact flips
+  let otherKept = sLateFlip.entrenchment.transparencyEntrenchment == 1.0 &&
+    sLateFlip.entrenchment.curriculumEntrenchment == 1.0;
+
+  -- Transition friction decrements over years and reaches 0 after 3 years
+  let sAfter3 = stepTownYears(44, 3, calmExternalPressures(), sLateFlip);
+
+  sameOk &&
+  allCohortsValid(sEarlyFlip) &&
+  allCohortsValid(sLateFlip) &&
+  allCohortsValid(sAfter3) &&
+  pEarly.trustPenaltyPct == 7 &&
+  pEarly.guildMoodPenaltyPct == 9 &&
+  pEarly.transitionFrictionYears == 1 &&
+  sEarlyFlip.entrenchment.firstContactEntrenchment == 0.0 &&
+  sEarlyFlip.firstContactPolicy == FcOpenLighthouse &&
+  pLate.trustPenaltyPct == 22 &&
+  pLate.guildMoodPenaltyPct == 26 &&
+  pLate.transitionFrictionYears == 3 &&
+  pLate.championGuild == GuildGardeners &&
+  sLateFlip.entrenchment.firstContactEntrenchment == 0.0 &&
+  sLateFlip.entrenchment.transitionFrictionYears == 3 &&
+  otherKept &&
+  tAfter.aligned < tBefore.aligned &&
+  (tAfter.cautious + tAfter.skeptical + tAfter.hostile) > (tBefore.cautious + tBefore.skeptical + tBefore.hostile) &&
+  sAfter3.entrenchment.transitionFrictionYears == 0
+}
+
+test "W16-4: Policy reversal scales with entrenchment, resets axis, sets transition friction, conserves cohorts" { tPolicyReversalCostScalesWithEntrenchment() }
+
+pure func tCharterBreachVsCharterKept() -> bool {
+  -- Entrenched Silent Witness (E = 0.65 after 5 yrs)
+  let sWit = stepTownYears(51, 5, calmExternalPressures(), initialTownState());
+  let tBeforeBreach = aggregateTrust(sWit.cohorts);
+  let breachRes = applyCharterContactCheck(ContactActionSkyPrimer, "tau_ceti", sWit);
+  let tAfterBreach = aggregateTrust(breachRes.state.cohorts);
+
+  -- Honoring entrenched Silent Witness awards +6% Charter Kept trust dividend
+  let stressedWit = stepTownYears(51, 3, { calmExternalPressures() | inEarthBeam: false }, sWit);
+  let tBeforeHonor = aggregateTrust(stressedWit.cohorts);
+  let honorRes = applyCharterContactCheck(ContactActionWitness, "tau_ceti", stressedWit);
+  let tAfterHonor = aggregateTrust(honorRes.state.cohorts);
+
+  -- Sol Quarantine forbids star_map / earth_warning / relay_sol_aid but allows measured reply
+  let sQuar0 = enactFirstContactPolicy(FcSolQuarantine, initialTownState());
+  let sQuar = stepTownYears(51, 6, calmExternalPressures(), sQuar0);
+  let quarBreach = applyCharterContactCheck(ContactActionShareStarMap, "epsilon_eridani", sQuar);
+  let quarHonor = applyCharterContactCheck(ContactActionMeasuredReply, "epsilon_eridani", sQuar);
+
+  -- Open Lighthouse forbids nothing
+  let openClean = !isContactActionProhibited(FcOpenLighthouse, ContactActionSkyPrimer) &&
+    !isContactActionProhibited(FcOpenLighthouse, ContactActionShareStarMap) &&
+    !isContactActionProhibited(FcOpenLighthouse, ContactActionUnsolicitedTransmit);
+
+  allCohortsValid(breachRes.state) &&
+  allCohortsValid(honorRes.state) &&
+  allCohortsValid(quarBreach.state) &&
+  allCohortsValid(quarHonor.state) &&
+  isContactActionProhibited(FcSilentWitness, ContactActionSkyPrimer) &&
+  isContactActionProhibited(FcSilentWitness, ContactActionApproachHail) &&
+  isContactActionProhibited(FcSilentWitness, ContactActionUnsolicitedTransmit) &&
+  isContactActionProhibited(FcSolQuarantine, ContactActionShareStarMap) &&
+  isContactActionProhibited(FcSolQuarantine, ContactActionEarthWarning) &&
+  isContactActionProhibited(FcSolQuarantine, ContactActionRelaySolAid) &&
+  openClean &&
+  breachRes.breached &&
+  !breachRes.honored &&
+  breachRes.trustDeltaPct <= -25 &&
+  breachRes.trustDeltaPct >= -30 &&
+  breachRes.state.dissentWarningActive &&
+  breachRes.state.totalDefianceActs == sWit.totalDefianceActs + 1 &&
+  (match breachRes.loggedEvent { Some(_) => true, None => false }) &&
+  tAfterBreach.aligned < tBeforeBreach.aligned &&
+  !honorRes.breached &&
+  honorRes.honored &&
+  honorRes.trustDeltaPct == 6 &&
+  tAfterHonor.aligned >= tBeforeHonor.aligned &&
+  quarBreach.breached &&
+  !quarHonor.breached &&
+  quarHonor.honored
+}
+
+test "W16-4: Charter Breach applies 1.8x hypocrisy hit and logs grievance; honoring awards +6% trust dividend" { tCharterBreachVsCharterKept() }
+
+pure func tCommitmentDividendsAndBridgeQuarantine() -> bool {
+  let s0 = initialTownState();
+  -- Compare entrenched Open Lighthouse vs Silent Witness decoding speed
+  let sWit = stepTownYears(61, 10, calmExternalPressures(), s0);
+  let sLight0 = enactFirstContactPolicy(FcOpenLighthouse, s0);
+  let sLight = stepTownYears(61, 10, calmExternalPressures(), sLight0);
+  let capWit = townCapabilities(sWit);
+  let capLight = townCapabilities(sLight);
+
+  -- During transition friction (immediately after late flip), Lighthouse decoding dividend is suspended
+  let sLateLight = enactFirstContactPolicy(FcOpenLighthouse, sWit);
+  let capDuringFriction = townCapabilities(sLateLight);
+
+  -- Bridge Quarantine damps alienPhilosophyShock (0.40x) vs Open Commons (1.0x)
+  let sOpen0 = stepTownYears(61, 6, calmExternalPressures(), s0);
+  let sBq0 = stepTownYears(61, 6, calmExternalPressures(), enactTransparencyPolicy(InfoBridgeQuarantine, s0));
+  let shockP = { calmExternalPressures() | alienPhilosophyShock: 0.80, cruiseGamma: 30.0 };
+  let sOpenShock = stepTownYears(61, 8, shockP, sOpen0);
+  let sBqShock = stepTownYears(61, 8, shockP, sBq0);
+  let mOpen = aggregateMood(sOpenShock.cohorts);
+  let mBq = aggregateMood(sBqShock.cohorts);
+  let openDamage = mOpen.uneasy + mOpen.strained * 2 + mOpen.breaking * 3;
+  let bqDamage = mBq.uneasy + mBq.strained * 2 + mBq.breaking * 3;
+
+  allCohortsValid(sLight) &&
+  allCohortsValid(sBqShock) &&
+  capLight.decodingMultiplier > capWit.decodingMultiplier + 0.18 &&
+  capDuringFriction.decodingMultiplier < capLight.decodingMultiplier &&
+  bqDamage < openDamage
+}
+
+test "W16-4: Entrenched Lighthouse boosts decoding (+25%), friction suspends dividends, Bridge Quarantine damps shock" { tCommitmentDividendsAndBridgeQuarantine() }
+
+pure func tGate7ThreePolicyArchetypesNonDominant() -> bool {
+  -- Archetype 1: Steward Witness (FcSilentWitness + InfoOpenCommons + CurrClosedLoopEcology)
+  let a1Start = match setCurriculum(CurrClosedLoopEcology, None, initialTownState()) {
+    Ok(s) => s,
+    Err(_) => initialTownState()
+  };
+  -- Archetype 2: Open Emissary (FcOpenLighthouse + InfoOpenCommons + CurrXenolinguisticsPhilosophy)
+  let a2Start = match setCurriculum(CurrXenolinguisticsPhilosophy, None, enactFirstContactPolicy(FcOpenLighthouse, initialTownState())) {
+    Ok(s) => s,
+    Err(_) => initialTownState()
+  };
+  -- Archetype 3: Quarantine Pragmatist (FcSolQuarantine + InfoBridgeQuarantine + CurrRelativisticSpireScience)
+  let a3Start = match setCurriculum(CurrRelativisticSpireScience, None,
+    enactTransparencyPolicy(InfoBridgeQuarantine, enactFirstContactPolicy(FcSolQuarantine, initialTownState()))) {
+    Ok(s) => s,
+    Err(_) => initialTownState()
+  };
+
+  let a1Calm = stepPeacefulWithRituals(73, 2, a1Start);
+  let a2Calm = stepPeacefulWithRituals(73, 2, a2Start);
+  let a3Calm = stepPeacefulWithRituals(73, 2, a3Start);
+
+  let cap1 = townCapabilities(a1Calm);
+  let cap2 = townCapabilities(a2Calm);
+  let cap3 = townCapabilities(a3Calm);
+
+  -- High-shock + high-gamma transit probe
+  let crisisP = { calmExternalPressures() | alienPhilosophyShock: 0.75, cruiseGamma: 32.0 };
+  let a1Crisis = stepTownYears(73, 8, crisisP, a1Calm);
+  let a2Crisis = stepTownYears(73, 8, crisisP, a2Calm);
+  let a3Crisis = stepTownYears(73, 8, crisisP, a3Calm);
+
+  let m2C = aggregateMood(a2Crisis.cohorts);
+  let m3C = aggregateMood(a3Crisis.cohorts);
+  let dmg2 = m2C.uneasy + m2C.strained * 2 + m2C.breaking * 3;
+  let dmg3 = m3C.uneasy + m3C.strained * 2 + m3C.breaking * 3;
+
+  -- Every archetype survives cleanly with exact cohort conservation and leads strictly on its signature axis
+  allCohortsValid(a1Calm) && allCohortsValid(a2Calm) && allCohortsValid(a3Calm) &&
+  allCohortsValid(a1Crisis) && allCohortsValid(a2Crisis) && allCohortsValid(a3Crisis) &&
+  !a1Crisis.mutinyDeposed && !a2Crisis.mutinyDeposed && !a3Crisis.mutinyDeposed &&
+  -- Open Emissary strictly leads on Lincos decoding speed
+  cap2.decodingMultiplier > cap1.decodingMultiplier &&
+  cap2.decodingMultiplier > cap3.decodingMultiplier &&
+  -- Steward Witness strictly leads on biodome resilience
+  cap1.biodomeResilience > cap2.biodomeResilience &&
+  cap1.biodomeResilience > cap3.biodomeResilience &&
+  -- Quarantine Pragmatist strictly leads on high-gamma strain & alien philosophy shock survival
+  cap3.highGammaStrainFactor < cap1.highGammaStrainFactor &&
+  cap3.highGammaStrainFactor < cap2.highGammaStrainFactor &&
+  dmg3 < dmg2
+}
+
+test "W16-4 Gate 7: Three Captain policy archetypes are viable and Pareto non-dominant" { tGate7ThreePolicyArchetypesNonDominant() }
 
 -- --------------------------------------------------------------------------- Strict-VM == Interpreter & AC4 Perf Entry Points
 
@@ -346,7 +574,12 @@ export pure func townGovernanceVm(_n: int) -> string {
     ("fractured_escalation", tFracturedTownFullEscalationLadder()),
     ("scaling_100_100k", tHeadcountScalingExactAcross100To100000()),
     ("curriculum_tradeoffs", tEarthBeamLossAndAlienShockTradeoffs()),
-    ("json_encoding", tJsonEncoderCoversRequiredFields())
+    ("json_encoding", tJsonEncoderCoversRequiredFields()),
+    ("charter_entrenchment", tCharterInitialAndEntrenchmentGrowth()),
+    ("charter_reversal_cost", tPolicyReversalCostScalesWithEntrenchment()),
+    ("charter_breach_vs_kept", tCharterBreachVsCharterKept()),
+    ("charter_dividends", tCommitmentDividendsAndBridgeQuarantine()),
+    ("gate7_non_dominant", tGate7ThreePolicyArchetypesNonDominant())
   ];
   let bad = map(\c. match c { (name, _) => name }, filter(\c. match c { (_, ok) => !ok }, checks));
   match bad {
