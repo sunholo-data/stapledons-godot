@@ -7114,6 +7114,249 @@
         }
       ],
       "sha256": "5ab77f279432d435e3f6f6bf8ecd1a918d9111a5ebda8cfa4cdddac13e161037"
+    },
+    {
+      "id": "pol_silent_mercy_temptation", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SILENT WITNESS", "title": "Mercy Temptation Above a Failing Biosphere",
+      "summary": "Orbital spectrometry shows a pre-industrial world losing its upper ozone layer to a violent stellar flare cycle. Ecologists plead to drop a high-altitude reflective aerosol warning, while Charter stewards insist Silent Witness forbids any intervention.",
+      "ticker_line": "❖ Silent Witness tested above a flare-stressed world", "badge_kind": "society", "is_modal": true,
+      "reactions": [
+        {"guild": "ecology", "stance": "grieving", "line": "We can watch an atmosphere shear away in silence, Captain, or give them a fighting chance. Even an oath should weigh a living sky."},
+        {"guild": "civic", "stance": "cautious", "line": "Our Silent Witness covenant was forged to keep us from playing providence over fragile worlds. Breaking it unilaterally fractures the hall."}
+      ],
+      "choices": [
+        {"id": "honor_silent_restraint", "label": "Honor Silent Witness and Record Only", "stakes_tag": "+Charter Trust · Preserves oath; weighs heavily on Gardeners", "mood_delta": -0.04, "trust_delta": 0.08, "follow_up": "open_town"},
+        {"id": "authorize_mercy_beacon", "label": "Transmit Coded Atmospheric Warning Anyway", "stakes_tag": "Breaches Oath · Lifts conscience; provokes Charter stewards", "mood_delta": 0.06, "trust_delta": -0.1, "follow_up": "open_contact"},
+        {"id": "convene_emergency_charter_vote", "label": "Convene Commons Hearing Before Acting", "stakes_tag": "Shared Legitimacy · Delays orbit schedule; softens division", "mood_delta": 0.02, "trust_delta": 0.06, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_silent_oath_vigil", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SILENT WITNESS", "title": "Vigil of the Quiet Dish",
+      "summary": "Senior stewards propose a ship-wide candle vigil marking years of unbroken listening discipline under Silent Witness. Younger linguists worry the ritual cements caution into dogma.",
+      "ticker_line": "❖ Stewards propose Vigil of the Quiet Dish", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "ecology", "stance": "hopeful", "line": "A quiet candle watch reminds every terrace that patience is a discipline, not cowardice."},
+        {"guild": "civic", "stance": "curious", "line": "Pair the vigil with an open floor so linguists can voice their questions without sounding disloyal."}
+      ],
+      "choices": [
+        {"id": "host_quiet_vigil", "label": "Endorse the Quiet Dish Vigil", "stakes_tag": "+Steward Trust · Deepens calm cohesion; cools Linguist eagerness", "mood_delta": 0.04, "trust_delta": 0.07, "follow_up": "open_town"},
+        {"id": "open_floor_to_dissent", "label": "Pair Vigil With Open Charter Debate", "stakes_tag": "Balanced Civic Air · Keeps Linguists heard; slows consensus", "mood_delta": 0.05, "trust_delta": 0.04, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_silent_drift_probe", "category": "cosmic_transit", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SILENT WITNESS", "title": "Passive Ping on a Drifting Relay",
+      "summary": "Wide-band receivers logged a faint repeating timing pulse from a dark asteroid belt ahead. Navigators want to bounce an active radar chime to measure its range, which Silent Witness strictly bars.",
+      "ticker_line": "❖ Active radar chime requested against Silent Witness", "badge_kind": "telemetry", "is_modal": false,
+      "reactions": [
+        {"guild": "science", "stance": "curious", "line": "One millisecond radar chime fixes its distance cleanly; passive parallax takes a full watch."},
+        {"guild": "engineering", "stance": "cautious", "line": "Keep the transmitter cold and let parallax do the work. Silence is cheaper than explaining a ping."}
+      ],
+      "choices": [
+        {"id": "passive_parallax_only", "label": "Measure Range by Passive Parallax Alone", "stakes_tag": "+Discipline · Zero emissions; takes extra watch hours", "mood_delta": 0.01, "trust_delta": 0.06, "follow_up": ""},
+        {"id": "single_low_power_chime", "label": "Permit One Low-Power Range Chime", "stakes_tag": "+Navigation Precision · Strains strict Silent Witness backers", "mood_delta": 0.03, "trust_delta": -0.05, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_lighthouse_echo_anxiety", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · OPEN LIGHTHOUSE", "title": "Night-Watch Anxiety Over Active Hails",
+      "summary": "After months of Open Lighthouse carrier sweeps, engineering and garden shifts petition the Bridge: broadcasting our trajectory into deep dark leaves every child on deck exposed to unknown listeners.",
+      "ticker_line": "⚠ Preserver guilds petition against Open Lighthouse hails", "badge_kind": "crisis", "is_modal": true,
+      "reactions": [
+        {"guild": "engineering", "stance": "alarmed", "line": "Every active hail announces our velocity vector across dozens of light-years. Show the decks the real exposure math."},
+        {"guild": "civic", "stance": "eager", "line": "Without active Lincos sweeps we arrive mute at every horizon. Openness is why we built the dish."}
+      ],
+      "choices": [
+        {"id": "publish_risk_ledger", "label": "Publish Full Link-Budget Exposure Ledger", "stakes_tag": "+Honest Debate · Reassures engineers with hard bounds; slows hails", "mood_delta": 0.04, "trust_delta": 0.08, "follow_up": "open_town"},
+        {"id": "stand_firm_on_lighthouse", "label": "Reaffirm Open Lighthouse Without Pause", "stakes_tag": "+Decode Momentum · Keeps Linguists rallied; heightens Engineer worry", "mood_delta": -0.03, "trust_delta": -0.04, "follow_up": "open_contact"},
+        {"id": "narrow_beam_aperture", "label": "Restrict Hails to Narrow Point-to-Point Beams", "stakes_tag": "Compromise Posture · Cuts spill-over exposure; modest decode dip", "mood_delta": 0.05, "trust_delta": 0.06, "follow_up": "open_contact"}
+      ]
+    },
+    {
+      "id": "pol_lighthouse_primer_draft", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · OPEN LIGHTHOUSE", "title": "Drafting the Commons Greeting Primer",
+      "summary": "Under Open Lighthouse, Linguists invite schoolchildren and artisans to contribute musical intervals and botanical diagrams to the ship's standard greeting packet. Founders argue only vetted mathematical proofs belong on the carrier.",
+      "ticker_line": "❖ Debate over art vs. pure math in greeting primer", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "civic", "stance": "hopeful", "line": "Prime numbers tell strangers we can count; harmonic scales and leaf geometry tell them we are alive."},
+        {"guild": "engineering", "stance": "cautious", "line": "Keep the first carrier lean and unambiguous. Cultural metaphors mis-translate far more easily than geometry."}
+      ],
+      "choices": [
+        {"id": "include_commons_music", "label": "Include Commons Music and Seed Diagrams", "stakes_tag": "+Town Warmth · Unites ship-born cohorts; worries strict realists", "mood_delta": 0.08, "trust_delta": 0.04, "follow_up": "open_contact"},
+        {"id": "keep_math_primer_minimal", "label": "Keep Outbound Packet Strictly Mathematical", "stakes_tag": "+Clarity · Minimizes cultural misreading; disappoints artisans", "mood_delta": -0.02, "trust_delta": 0.07, "follow_up": "open_contact"}
+      ]
+    },
+    {
+      "id": "pol_lighthouse_carrier_debate", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · OPEN LIGHTHOUSE", "title": "Power Budget for the Forward Beacon",
+      "summary": "Maintaining an active Lighthouse hail draws steady thermal load from the secondary radiator bus. Engineers ask to cycle the hail down during high-drag dust crossings.",
+      "ticker_line": "❖ Engineers request thermal duty-cycle for Lighthouse beam", "badge_kind": "telemetry", "is_modal": false,
+      "reactions": [
+        {"guild": "engineering", "stance": "cautious", "line": "Radiator fins already glow hot in dense interstellar gas. Cycling the carrier buys us safe thermal margin."},
+        {"guild": "science", "stance": "eager", "line": "Interrupting the carrier breaks phase continuity for distant listening arrays."}
+      ],
+      "choices": [
+        {"id": "duty_cycle_in_dust", "label": "Throttle Hail During Dense Dust Crossings", "stakes_tag": "+Thermal Margin · Protects radiators; brief pause in hails", "mood_delta": 0.03, "trust_delta": 0.06, "follow_up": ""},
+        {"id": "hold_continuous_carrier", "label": "Hold Continuous Carrier Through Transit", "stakes_tag": "+Signal Continuity · Keeps lock steady; taxes radiator crew", "mood_delta": -0.03, "trust_delta": 0.02, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_sol_quarantine_mutiny", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SOL QUARANTINE", "title": "Sol-Quarantine Mutiny Threat",
+      "summary": "Ship-native linguists and young navigators gathered outside the communications bulkhead, threatening a watch strike unless Sol Quarantine is lifted so they can exchange star charts with an alien civilization.",
+      "ticker_line": "⚠ Strike threat at comms bulkhead over Sol Quarantine", "badge_kind": "crisis", "is_modal": true,
+      "reactions": [
+        {"guild": "civic", "stance": "alarmed", "line": "They feel trapped under a rule drafted before they were born. Ignore them and the watch shift walks."},
+        {"guild": "engineering", "stance": "cautious", "line": "Once Sol's coordinates leave the dish we can never pull them back from the light cone. Hold the seal."}
+      ],
+      "choices": [
+        {"id": "uphold_sol_shield_with_dialogue", "label": "Hold Sol Quarantine and Address the Bulkhead Personally", "stakes_tag": "+Founder Trust · Protects Earth coordinates; angers strike leaders", "mood_delta": -0.06, "trust_delta": 0.07, "follow_up": "open_town"},
+        {"id": "allow_anonymized_science_swap", "label": "Permit Anonymized Physics Exchange Without Coordinates", "stakes_tag": "De-escalation · Cools strike without revealing Sol; slows review", "mood_delta": 0.06, "trust_delta": 0.05, "follow_up": "open_contact"},
+        {"id": "schedule_charter_referendum", "label": "Schedule Formal Charter Amendment Hearing", "stakes_tag": "Constitutional Path · Restores watch discipline; puts doctrine to vote", "mood_delta": 0.04, "trust_delta": 0.08, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_sol_shield_audit", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SOL QUARANTINE", "title": "Pulsar-Epoch Scrubbing Audit",
+      "summary": "Archive cryptographers warned that routine timestamp headers could let a patient alien astronomer triangulate Sol's neighborhood. Scrubbing every outbound frame adds latency to translation exchanges.",
+      "ticker_line": "❖ Cryptographers flag timestamp triangulation risk", "badge_kind": "telemetry", "is_modal": false,
+      "reactions": [
+        {"guild": "engineering", "stance": "cautious", "line": "A pulsar clock is a map if you know enough sky. Strip every frame clean before it hits the modulator."},
+        {"guild": "science", "stance": "reflective", "line": "Full header scrubbing slows our handshake rounds, yet partial scrubbing invites subtle metadata leaks."}
+      ],
+      "choices": [
+        {"id": "scrub_all_headers", "label": "Scrub All Outbound Pulsar Timestamps", "stakes_tag": "+Sol Security · Tightens Quarantine seal; slows diplomatic reply", "mood_delta": 0.01, "trust_delta": 0.08, "follow_up": ""},
+        {"id": "scrub_only_unknown_worlds", "label": "Apply Scrubbing Only to First-Contact Channels", "stakes_tag": "Pragmatic Speed · Keeps science cadence brisk; slight leak worry", "mood_delta": 0.04, "trust_delta": 0.02, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_sol_aid_petition", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · SOL QUARANTINE", "title": "Petition to Request Earth-Salvation Relay",
+      "summary": "Founders who still remember Earth's skies tearfully beg the Bridge to suspend Sol Quarantine long enough to ask a mature alien network for gravity-deflection blueprints.",
+      "ticker_line": "❖ Founders petition for Earth-aid exception to Quarantine", "badge_kind": "society", "is_modal": true,
+      "reactions": [
+        {"guild": "ecology", "stance": "grieving", "line": "Half the elders on Terrace Three still dream of coastal rain. Asking for help feels worth the risk to them."},
+        {"guild": "engineering", "stance": "cautious", "line": "We can phrase an abstract orbital-mechanics question without handing strangers Earth's exact bearing."}
+      ],
+      "choices": [
+        {"id": "hold_sol_quarantine_seal", "label": "Hold Sol Quarantine to Keep Earth Hidden", "stakes_tag": "+Security Discipline · Protects Sol from hostile notice; grieves Founders", "mood_delta": -0.05, "trust_delta": 0.06, "follow_up": "open_town"},
+        {"id": "draft_blind_theoretical_query", "label": "Send Blind Theoretical Gravity Query Only", "stakes_tag": "Careful Hope · Honors Quarantine letter while seeking physics clues", "mood_delta": 0.06, "trust_delta": 0.05, "follow_up": "open_contact"}
+      ]
+    },
+    {
+      "id": "pol_quarantine_whistleblower", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · BRIDGE QUARANTINE", "title": "Bridge Quarantine Whistleblower Stand-Off",
+      "summary": "A junior Archive clerk copied sealed alien philosophy transcripts onto a Commons notice terminal, insisting citizens have the right to know what lies beyond the hull before committing another decade of their lives.",
+      "ticker_line": "⚠ Whistleblower leaks sealed transcripts in the Commons", "badge_kind": "crisis", "is_modal": true,
+      "reactions": [
+        {"guild": "civic", "stance": "alarmed", "line": "Half the deck has already read the copied paragraphs. Crushing the clerk now turns a leak into a martyr."},
+        {"guild": "science", "stance": "cautious", "line": "We quarantined those texts to prevent raw panic during high-gamma burn. An oversight panel is safer than secrecy."}
+      ],
+      "choices": [
+        {"id": "declassify_with_briefing", "label": "Declassify the Transcripts With Contextual Briefing", "stakes_tag": "+Civic Trust · Calms anger; exposes town to raw alien philosophy", "mood_delta": 0.04, "trust_delta": 0.09, "follow_up": "open_town"},
+        {"id": "enforce_quarantine_sanction", "label": "Enforce Bridge Quarantine and Reassign Clerk", "stakes_tag": "+Order · Keeps shock damped; deepens skepticism toward Bridge", "mood_delta": -0.06, "trust_delta": -0.07, "follow_up": "open_town"},
+        {"id": "create_guild_oversight_panel", "label": "Form Four-Guild Oversight Panel Over Sealed Files", "stakes_tag": "Institutional Bridge · Keeps raw shock buffered with shared trust", "mood_delta": 0.03, "trust_delta": 0.07, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_quarantine_rumor_mill", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · BRIDGE QUARANTINE", "title": "Whispered Rumors Around Redacted Logs",
+      "summary": "With external telemetry filtered through Bridge Quarantine, wild rumors of ghostly hull echoes and vanished stars have begun circulating in the hydro-terrace dormitories.",
+      "ticker_line": "❖ Rumors swell around redacted bridge sensor summaries", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "ecology", "stance": "cautious", "line": "Blank lines on a sensor board scare people far worse than dry facts. Give the terraces a plain weekly summary."},
+        {"guild": "engineering", "stance": "reflective", "line": "A curated digest lets us calm the dorms without opening every raw diagnostic feed."}
+      ],
+      "choices": [
+        {"id": "post_plain_weekly_digest", "label": "Post Plain-Language Weekly Sensor Digest", "stakes_tag": "+Calm · Dispels rumor without dumping raw crisis telemetry", "mood_delta": 0.06, "trust_delta": 0.06, "follow_up": "open_town"},
+        {"id": "maintain_strict_need_to_know", "label": "Hold Strict Need-to-Know Discipline", "stakes_tag": "+Buffer · Prevents sudden panic; skepticism keeps ticking upward", "mood_delta": -0.03, "trust_delta": -0.04, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_quarantine_archive_leak", "category": "spire_archive", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · BRIDGE QUARANTINE", "title": "Spire Terminal Query Audit",
+      "summary": "The Archive flagged repeated unauthorized queries from Commons maintenance terminals trying to read quarantined star-system dossiers. Locking down the local bus will disrupt agricultural climate diagnostics.",
+      "ticker_line": "◈ Archive flags unauthorized Commons queries on sealed dossiers", "badge_kind": "spire", "is_modal": false,
+      "reactions": [
+        {"guild": "archive", "stance": "cautious", "line": "Maintenance accounts probed sealed dossiers three times this watch. Either air-gap the bus or open a supervised reading room."},
+        {"guild": "ecology", "stance": "alarmed", "line": "Air-gapping the bus delays irrigation telemetry across two beds. Give scholars a supervised desk instead."}
+      ],
+      "choices": [
+        {"id": "airgap_bridge_archive", "label": "Air-Gap Sealed Dossiers From Commons Bus", "stakes_tag": "+Seal Integrity · Stops leaks; slows terrace climate updates", "mood_delta": -0.02, "trust_delta": 0.03, "follow_up": ""},
+        {"id": "grant_scholar_reading_room", "label": "Open Supervised Reading Room for Guild Scholars", "stakes_tag": "+Trust · Channels curiosity safely; modest shock spillover", "mood_delta": 0.05, "trust_delta": 0.07, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_open_commons_assembly", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · OPEN COMMONS", "title": "Commons Hall Debates Unfiltered Star Telemetry",
+      "summary": "Because Open Commons streams live bridge observations to every terrace wall, hundreds of citizens watched a distant supernova remnant resolve in real time and packed the square with competing interpretations.",
+      "ticker_line": "❖ Live star telemetry draws packed Commons hall assembly", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "science", "stance": "hopeful", "line": "Send two watch officers down to walk through the emission lines. Curiosity turns into confidence when taught well."},
+        {"guild": "civic", "stance": "eager", "line": "Seeing raw skies together makes the whole town feel like partners in the voyage."}
+      ],
+      "choices": [
+        {"id": "send_officers_to_teach", "label": "Send Bridge Officers to Walk Citizens Through the Spectra", "stakes_tag": "+Deep Trust · Turns spectacle into shared literacy; spends watch time", "mood_delta": 0.07, "trust_delta": 0.08, "follow_up": "open_town"},
+        {"id": "let_guilds_self_organize", "label": "Let Guilds Host Their Own Evening Seminars", "stakes_tag": "+Autonomy · Builds grass-roots resilience; slight factional drift", "mood_delta": 0.05, "trust_delta": 0.04, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_open_shock_debrief", "category": "spire_archive", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · OPEN COMMONS", "title": "Late-Night Anxiety Over Alien Axioms",
+      "summary": "Under Open Commons, freshly decoded philosophical fragments circulated unedited across the dormitories. Several cohorts report sleeplessness over how alien minds frame mortality and memory.",
+      "ticker_line": "◈ Unedited alien fragments stir sleeplessness in Commons", "badge_kind": "spire", "is_modal": false,
+      "reactions": [
+        {"guild": "archive", "stance": "reflective", "line": "Alien logic unsettles human intuition most when read alone at midnight. A shared roundtable helps."},
+        {"guild": "ecology", "stance": "cautious", "line": "Keep Open Commons intact, Captain, yet give raw philosophical dispatches a calm evening forum."}
+      ],
+      "choices": [
+        {"id": "host_humanist_roundtable", "label": "Host Inter-Generational Roundtable With Archive Notes", "stakes_tag": "+Resilience · Processes alien philosophy openly without censorship", "mood_delta": 0.06, "trust_delta": 0.07, "follow_up": "open_town"},
+        {"id": "add_cooling_delay_tag", "label": "Add Voluntary Advisory Headers to Raw Translations", "stakes_tag": "+Stability · Preserves Open Commons while softening sudden shock", "mood_delta": 0.04, "trust_delta": 0.05, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_founders_native_petition", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · GENERATIONAL PETITION", "title": "Founders vs. Ship-Native Charter Petition",
+      "summary": "A standing Ship Charter written in Sol orbit now governs youths who have never seen Earth's blue sky. Ship-native delegates delivered a signed scroll asking for a generational review clause, while Founders warn against loosening founding vows.",
+      "ticker_line": "❖ Ship-native scroll seeks generational Charter review", "badge_kind": "society", "is_modal": true,
+      "reactions": [
+        {"guild": "civic", "stance": "eager", "line": "The ship-native generation keeps our decks running. Seating them on the Charter council earns their lasting oath."},
+        {"guild": "engineering", "stance": "cautious", "line": "Founding vows kept us disciplined across light-years. Pair elders with delegates rather than tearing up the compact."}
+      ],
+      "choices": [
+        {"id": "ratify_generational_seat", "label": "Seat Ship-Native Stewards on the Charter Council", "stakes_tag": "+Youth Trust · Bridges generations; unsettles conservative Founders", "mood_delta": 0.06, "trust_delta": 0.08, "follow_up": "open_town"},
+        {"id": "affirm_founding_covenant", "label": "Affirm the Founding Charter Without Alteration", "stakes_tag": "+Continuity · Pleases Founders; deepens ship-native restiveness", "mood_delta": -0.03, "trust_delta": 0.03, "follow_up": "open_town"},
+        {"id": "pair_mentors_and_delegates", "label": "Pair Each Founder Elder With a Ship-Native Co-Signatory", "stakes_tag": "+Cohesion · Slows policy turnover; heals generational rift", "mood_delta": 0.05, "trust_delta": 0.07, "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "pol_curriculum_reform_backlash", "category": "commons_town", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · CURRICULUM", "title": "Apprentice Guilds Protest Curriculum Pivot",
+      "summary": "Master instructors from displaced workshops argue that shifting shipboard schooling leaves half-trained apprentices stranded between disciplines and erodes hard-won craft standards.",
+      "ticker_line": "❖ Workshop masters protest pace of curriculum shift", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "engineering", "stance": "alarmed", "line": "Do not cut apprentices loose mid-term. Grandfather their exams so craft knowledge does not evaporate."},
+        {"guild": "ecology", "stance": "cautious", "line": "A smooth handoff takes one extra term, yet saves years of quiet resentment in the workshops."}
+      ],
+      "choices": [
+        {"id": "fund_transition_apprenticeships", "label": "Grandfather Current Apprentices Through Final Exams", "stakes_tag": "+Guild Trust · Smooths curriculum friction; modest shift cost", "mood_delta": 0.06, "trust_delta": 0.08, "follow_up": "open_town"},
+        {"id": "hold_new_syllabus_schedule", "label": "Enforce the New Syllabus Immediately", "stakes_tag": "+Fast Alignment · Accelerates pivot; leaves veteran instructors sore", "mood_delta": -0.04, "trust_delta": -0.03, "follow_up": ""}
+      ]
+    },
+    {
+      "id": "pol_contact_oath_ratification", "category": "crew_factions", "origin": "authored", "model": "authored-charter-w16", "prompt_version": "v1",
+      "eyebrow": "CHARTER · RATIFICATION", "title": "Solemn Renewal of the First-Contact Oath",
+      "summary": "With our First-Contact doctrine deeply rooted across the decks, guild representatives propose inscribing the standing Charter onto the bronze bulkhead beside the airlock so every watch remembers what we pledged.",
+      "ticker_line": "❖ Guilds propose inscribing First-Contact Oath on bulkhead", "badge_kind": "society", "is_modal": false,
+      "reactions": [
+        {"guild": "ecology", "stance": "hopeful", "line": "Bronze endures across generations. Seeing our pledge beside the airlock steadies every watch."},
+        {"guild": "science", "stance": "reflective", "line": "Remember that bronze makes future amendments harder if the galaxy surprises us. Parchment keeps humility alive."}
+      ],
+      "choices": [
+        {"id": "inscribe_bronze_charter", "label": "Inscribe the Standing Oath on the Bulkhead", "stakes_tag": "+Deep Legitimacy · Cements unity; raises moral stakes of any future breach", "mood_delta": 0.07, "trust_delta": 0.09, "follow_up": "open_town"},
+        {"id": "keep_charter_living_scroll", "label": "Keep the Charter on Editable Parchment in the Hall", "stakes_tag": "+Flexibility · Reminds crew doctrines may evolve with hard evidence", "mood_delta": 0.04, "trust_delta": 0.05, "follow_up": "open_town"}
+      ]
     }
   ]
 }
