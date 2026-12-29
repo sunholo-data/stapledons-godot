@@ -49,7 +49,7 @@ chmod +x "$T/bin/gh" "$T/bin/git" "$T/bin/make"
 # Two independent red targets around a green one. gamma fails through a nested make (a make[1] line too) after 40
 # FAIL lines, so the old tail -30 of the nightly would drop alpha entirely.
 printf '%s\n' 'AILANG_RELEASE ?= v0.54.14' 'test: alpha-check beta-ok gamma-check' \
-  'alpha-check: ; @echo "alpha: FAIL one"; exit 1' 'beta-ok: ; @echo "beta: 3 passed, 0 failures"' \
+  'alpha-check: ; @echo "alpha: FAIL one"; echo "script-gate: negative ok: rejected (rc 1, no SCRIPT ERROR, 1 s of 60 s)"; echo "display-audit: samples=10 checks=20 failures=3"; echo "FAIL 10 failures"; exit 1' 'beta-ok: ; @echo "beta: 3 passed, 0 failures"' \
   'gamma-check: ; @$(MAKE) --no-print-directory gamma-sub' 'gamma-sub: ; @i=0; while [ $$i -lt 40 ]; do i=$$((i + 1)); echo "gamma: FAIL $$i"; done; exit 1' > "$T/two.mk"
 printf '%s\n' 'AILANG_RELEASE ?= v0.54.14' 'test: alpha-ok beta-ok' 'alpha-ok beta-ok: ; @echo "$@: 1 passed, 0 failures"' > "$T/green.mk"
 { echo 'AILANG_RELEASE ?= v0.54.14'; printf 'test:'; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf ' a-rather-long-failing-target-%s' "$i"; done; echo
@@ -127,6 +127,8 @@ for REAL_MAKE in $makes; do
   test "$r" = "make test failed (rc 2; bound 9000s); 2 red: $(printf %s "$ln" | cut -c1-74)... +1 more" || why="$why; reason [$r]"
   grep -qx "rig-check: failed targets (2): $ln b-red" "$T/out" || why="$why; stdout list"
   if [ -z "$why" ]; then ok longname-red; else no longname-red "$why"; fi
+  # Nightly #392: success messages about script errors must not displace real failures.
+  # Check numbered excerpts separately from the verbatim log tail.
   # nightly-two-red: the issue body names both targets and carries both top-level error lines.
   nightly two; why=
   test -f "$STUB_BODY" || why="no issue body"
@@ -134,6 +136,9 @@ for REAL_MAKE in $makes; do
   grep -qx 'Failing targets (2): alpha-check gamma-check' "$STUB_BODY" 2>/dev/null || why="$why; no Failing targets line"
   test "$(grep -cE '^[0-9]+:make: \*\*\* \[|^[0-9]+:g?make: \*\*\* \[' "$STUB_BODY" 2>/dev/null)" = 2 || why="$why; top-level error lines"
   grep -q '^[0-9]*:alpha: FAIL one$' "$STUB_BODY" 2>/dev/null && grep -q '^[0-9]*:gamma: FAIL 40$' "$STUB_BODY" 2>/dev/null || why="$why; failing lines"
+  grep -q '^[0-9]*:display-audit: .* failures=3$' "$STUB_BODY" || why="$why; missing audit totals"
+  grep -q '^[0-9]*:FAIL 10 failures$' "$STUB_BODY" || why="$why; lost double-digit failure"
+  if grep -q '^[0-9]*:script-gate: negative ok:' "$STUB_BODY"; then why="$why; successful negative control"; fi
   if [ -z "$why" ]; then ok nightly-two-red; else no nightly-two-red "$why"; fi
   # nightly-green: rc 0, no issue body (positive: the green log line is there).
   nightly green; why=
