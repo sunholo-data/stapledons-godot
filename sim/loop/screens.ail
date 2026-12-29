@@ -85,8 +85,12 @@ pure func profileShort(kind: string) -> string = match kind {
   "Conserve Mass" => "conserve", "Standard Cruise" => "cruise", "Relativistic Push" => "push", _ => kind
 }
 
-pure func kindGlyph(kind: string) -> Span = match kind {
-  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), _ => sp(Dim, "·")
+-- The old light can contain a biosignature even when life now is ruled out.
+-- Keep the observation on the reason card, but use a neutral marker in that case.
+pure func showsLife(c: CandidateView) -> bool = c.kind == "bio" && c.livingNow > 0.0
+
+pure func kindGlyph(c: CandidateView) -> Span = match c.kind {
+  "techno" => sp(Warn, "◆"), "bio" => if showsLife(c) then sp(Good, "●") else sp(Dim, "·"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), _ => sp(Dim, "·")
 }
 
 pure func kindWord(kind: string) -> string = match kind {
@@ -422,7 +426,7 @@ pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
 -- yellow where the light shows minds (a technosignature, or a chance of minds), green where it
 -- shows life, plain where it shows only a world in the habitable zone. Home is in the list only.
 pure func pointTone(c: CandidateView) -> Tone =
-  if c.kind == "techno" || c.techNow >= 0.05 then Warn else if c.kind == "bio" then Good else Plain
+  if c.kind == "techno" || c.techNow >= 0.05 then Warn else if showsLife(c) then Good else Plain
 
 pure func chartPoints(v: View, selected: int) -> [Point] =
   map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, v.candidates)
@@ -437,7 +441,7 @@ pure func lifeCell(c: CandidateView) -> [Span] =
 
 pure func candidateRow(p: Profile, live: bool, c: CandidateView, selected: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 24)),
+  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 24)),
    sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5))] ++
   (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 7))] else []) ++ lifeCell(c)
 }
@@ -503,7 +507,7 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
   }
 
 pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
-  [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
+  [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
 
 pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
@@ -762,7 +766,7 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 
 -- One destination on the Plans list with the standard cruise's costs (the card shows all three).
 pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
-  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 27))]
+  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c), tx(" "), tx(padText(c.name, 27))]
   match find(\pr. pr.kind == "standard_cruise", c.profiles) {
     None => head,
     Some(pr) => {
