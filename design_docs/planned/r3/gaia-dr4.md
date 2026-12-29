@@ -226,11 +226,76 @@ plus 1,321 DR4-only hosts) and from 3,785 to about 11,700 within 3,000 ly (plus 
 
 ### 2. Precision and how far the measured tier can go
 
-⟨PRECISION⟩
+Measured on the same stars: 307,617 GCNS stars matched to a clean DR4 source (position within 0.5″ after
+moving GCNS's J2016.0 position to J2017.5 with its proper motion). Errors are DR4's formal errors against
+GCNS's (EDR3) ones; σμ is the total proper-motion error.
+
+| G | stars | σϖ DR3, mas | σϖ DR4, mas | DR4/DR3 | σμ DR3, mas/yr | σμ DR4, mas/yr |
+|---|---|---|---|---|---|---|
+| 8–10 | 18,769 | 0.018 | 0.0094 | 0.51 | 0.025 | 0.0071 |
+| 10–12 | 27,746 | 0.019 | 0.0085 | 0.46 | 0.025 | 0.0062 |
+| 12–14 | 49,449 | 0.018 | 0.0099 | 0.55 | 0.025 | 0.0072 |
+| 14–16 | 86,739 | 0.031 | 0.020 | 0.65 | 0.043 | 0.015 |
+| 16–17 | 38,541 | 0.058 | 0.038 | 0.66 | 0.081 | 0.028 |
+| 17–18 | 28,367 | 0.10 | 0.065 | 0.64 | 0.14 | 0.047 |
+| 18–19 | 20,974 | 0.18 | 0.12 | 0.64 | 0.26 | 0.086 |
+| 19–20 | 17,179 | 0.36 | 0.23 | 0.64 | 0.51 | 0.17 |
+| 20–21 | 10,579 | 0.76 | 0.49 | 0.64 | 1.11 | 0.35 |
+| all | 307,617 | 0.042 (median) | 0.025 | 0.61 | | |
+
+Parallaxes are 1.5–2× better, proper motions about 3× better (66 months of data against 34; proper-motion
+error falls as t^−1.5).
+
+**How far the measured tier can honestly go at the same cut (ϖ/σ ≥ 10).** The distance out to which a star
+of absolute magnitude M_G still has ϖ/σ ≥ 10, from the median errors above at its apparent G:
+
+| Star (M_G) | DR3 reach | DR4 reach |
+|---|---|---|
+| Sun-like (4.7) | 2,170 pc | 2,540 pc |
+| K7 / M0 (8) | 960 pc | 1,120 pc |
+| M2 (10) | 540 pc | 630 pc |
+| M4 (12) | 315 pc | 395 pc |
+| M6–M7 (14) | 180 pc | 195 pc |
+| M9 / L, cool white dwarfs (16) | 95 pc | 100 pc |
+
+The census is limited by the faintest objects, not by precision: an M_G 16 object reaches G ≈ 21, Gaia's
+limit, at 100 pc in both releases. So **a census complete for every kind of star stays at 100 pc**. DR4
+moves the edge for "every star down to M6" from about 180 to about 195 pc, and for everything brighter than
+M4 from 315 to 395 pc. Sampled counts of ϖ/σ ≥ 10 stars inside 150, 200 and 300 pc are in the comparison
+table above. The recommendation (OQ4) is to keep tier A at 100 pc and add a second measured shell, not to
+stretch tier A.
 
 ### 3. Astrophysical parameters (Teff, radius, luminosity, mass, age, metallicity)
 
-⟨AP⟩
+DR4 has two sets: `ap_xp` (about 10⁹ stars, from the low-resolution BP/RP spectra: GSP-Phot Teff, log g,
+[M/H], radius, mass, age; FLAME radius, luminosity, mass, age and evolutionary stage; ESP-UCD for ultracool
+dwarfs) and `ap_rvs` / `ap_chem` (3.6 × 10⁷ stars with RVS spectra: GSP-Spec parameters, FLAME from
+spectroscopy, 21 abundances). Coverage of the 297,892 clean stars with corrected ϖ ≥ 10 mas and ϖ/σ ≥ 10:
+
+| Parameter | Stars inside 100 pc | Share |
+|---|---|---|
+| any `ap_xp` row | 288,342 | 97 % |
+| GSP-Phot Teff, log g, [M/H], radius, age | 278,866 | 94 % |
+| FLAME radius and luminosity | 264,966 | 89 % |
+| FLAME mass | 228,730 | 77 % |
+| FLAME age (with evolutionary stage) | 228,695 | 77 % |
+| ESP-UCD Teff (ultracool dwarfs) | 44,161 | 15 % |
+| ESP-ELS spectral class | 252,229 | 85 % |
+
+Of the 940 NASA planet hosts inside 100 pc that carry a DR4 id, 925 are in the clean set, 766 have a FLAME
+radius and 754 a FLAME age.
+
+**The ages are not ready to replace the literature.** FLAME ages from XP are wide (median 16–84 % range
+74 % of the age) and pile up old (median 9.1 Gyr); for M dwarfs they are meaningless (Ross 128: 11.9 Gyr;
+Ross 154, a young flare star: 11.7 Gyr), and for named stars they disagree with the literature (ε Eri, about
+0.4–0.8 Gyr in the literature, is 6.8 Gyr here; δ Pav 5.3 Gyr). GSP-Phot also fails on some bright stars
+(61 Cyg A, a K5 dwarf near 4,400 K, gets 6,011 K). What DR4 does give reliably for the worlds model: radius
+and luminosity for 89 % of stars inside 100 pc, which set the habitable zone directly, and Teff/[M/H] for
+94 %.
+
+**For D-193.** Keep literature ages first (as on `play/loop-lab`); use FLAME-RVS ages for FGK stars with
+clean flags where the literature has none; never use XP ages for M dwarfs (they keep the thin-disc prior).
+Each age names its source in the Archive (OQ6).
 
 ### 4. Binaries (non-single stars)
 
@@ -403,7 +468,7 @@ withdrawn four days after release).
 | OQ3 | **Completion of synthesised stars** uses the DR3 selection function (Cantat-Gaudin et al. 2023). | Keep tier B (its measured sample, when RE2c builds it, and the completion) on DR3 and its selection function until a DR4 selection function is published, so the sample and the completion agree; mixing a DR4 sample with DR3's function would keep synthesised stars where DR4 has measured real ones. Tier A (100 pc, complete without completion) moves to DR4. |
 | OQ4 | **Extend the measured tier beyond 100 pc?** | ⟨OQ4⟩ |
 | OQ5 | **Which DR4 exoplanet candidates enter the game?** | All that DR4 does not mark REJECTED, SPURIOUS or SB2, each labelled "candidate" with its probability and mass range; the worlds model treats a candidate with probability > 0.5 as present when it places synthesised planets. Confirmed archive planets win where both exist. |
-| OQ6 | **Ages for D-193 from DR4.** | Literature first (as on `play/loop-lab`), then FLAME from RVS spectra, then FLAME from XP, for FGK stars with clean flags only; M dwarfs and young stars keep the thin-disc prior. Each age names its source in the Archive. |
+| OQ6 | **Ages for D-193 from DR4.** | Literature first (as on `play/loop-lab`), then FLAME from RVS spectra for FGK stars with clean flags. Not the XP ages: they put ε Eri at 6.8 Gyr and young M dwarfs at 12 Gyr. M dwarfs keep the thin-disc prior. Take DR4's radius and luminosity (89 % coverage) for the habitable zone. Each age names its source in the Archive. |
 | OQ7 | **Black holes on the chart.** | The 9 confirmed ones within 3,000 ly appear as dark chart objects at their DR4 positions with their visible companions; the two level-2 candidates only in the Archive; BH27 nowhere until it is re-submitted. |
 | OQ8 | **Old voyages.** Keep the DR3 tiers and textures in the bucket? | Yes, indefinitely (a few hundred MB): D-41 means a voyage started on DR3 must still load its sky. |
 | OQ9 | **Archive date line.** "Data as of Gaia DR4 (released 2 December 2026)" on every entry that cites star data, plus one entry on what changed from DR3 (the BH21 discovery, BH27's withdrawal)? | Yes. |

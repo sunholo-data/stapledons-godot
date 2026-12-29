@@ -1,60 +1,56 @@
-# label<TAB>ADQL. Run: COUNTS=1 tools/gaia_dr4_fetch.sh OUTDIR > counts.jsonl.
-# Labels ending _s1pct count a 1 % random subsample (random_index below 1 % of the table's rows): multiply by 100 (Poisson error about 1/sqrt(n)).
-# A full COUNT over these ranges exceeds the anonymous 60 s limit. DR3 exact shells are in data/reach/gaia_counts.json; DR4 within 100 pc is counted from gaia_source_8mas.csv.gz.
-gaiadr3_shell_1000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_1000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_1000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_1000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_1000ly_poe5_g17_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 17 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_3000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_3000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_3000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_shell_3000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_150pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 6.666666667 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_200pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 5 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_300pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.333333333 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_all_g6	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE phot_g_mean_mag < 6 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_all_g6_plx	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE phot_g_mean_mag < 6 AND parallax IS NOT NULL AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_all_g3	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE phot_g_mean_mag < 3 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.261563777 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g17_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 17 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 1.087187926 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_150pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 6.666666667 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_200pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 5 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_300pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 3.333333333 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_all_g6	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE phot_g_mean_mag < 6 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_all_g6_plx	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE phot_g_mean_mag < 6 AND parallax IS NOT NULL AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_all_g3	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE phot_g_mean_mag < 3 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_shell_1000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 3.261563777 AND (parallax - tentative_parallax_bias) < 10 AND parallax_over_error >= 5 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_shell_3000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 1.087187926 AND (parallax - tentative_parallax_bias) < 10 AND parallax_over_error >= 5 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_100pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_150pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 6.666666667 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_200pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 5 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_clean_corr_300pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 3.333333333 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_100pc_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND parallax >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_100pc_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_nss_two_body	SELECT COUNT(*) AS n FROM gaiadr3.nss_two_body_orbit
-gaiadr4_nss_two_body	SELECT COUNT(*) AS n FROM gaiadr4.nss_two_body_orbit
-gaiadr4_rv_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND radial_velocity IS NOT NULL AND source_id BETWEEN @LO@ AND @HI@
-gaiadr3_rv_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND radial_velocity IS NOT NULL AND source_id BETWEEN @LO@ AND @HI@
-# Exact DR4 counts with the same ADQL as data/reach/gaia_counts.json (DR3); each fits the 60 s limit over the whole table, else it runs in source_id ranges.
-gaiadr4_shell_1000ly_any	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g14	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g15	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 15 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g16	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 16 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_1000ly_poe5_g17	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 17 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_any	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 1.087187926 AND parallax < 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_poe5	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_shell_3000ly_poe5_g14	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_control_100pc_poe5	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE parallax >= 10 AND parallax_over_error >= 5 AND source_id BETWEEN @LO@ AND @HI@
-# Quality mix inside 100 pc (sampled)
-gaiadr4_corr_100pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10 AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_corr_100pc_poe10_env_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10 AND astrometry_origin = 'gaia_source_environment' AND source_id BETWEEN @LO@ AND @HI@
-gaiadr4_corr_100pc_poe10_unreliable_s1pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 20000333 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10 AND unreliable_astrometry = 'True' AND source_id BETWEEN @LO@ AND @HI@
+# label<TAB>ADQL, run by COUNTS=1 tools/gaia_dr4_fetch.sh OUTDIR >> counts.jsonl (anonymous jobs stop at 60 s).
+# _s01pct labels count a 0.1 % random sample of gaiadr4.gaia_source (random_index < 2,000,033 of 2,000,033,276 rows): multiply by 1,000; Poisson error 1/sqrt(n).
+# _s1pct DR3 labels (random_index < 18,117,098 of 1,811,709,771) validate the sampling against the exact DR3 counts in data/reach/gaia_counts.json (they agree within 0.5 %).
+# DR4 counts inside 100 pc are exact, from gaia_source_8mas.csv.gz.
+gaiadr3_shell_1000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10
+gaiadr4_shell_1000ly_any_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10
+gaiadr3_shell_1000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5
+gaiadr4_shell_1000ly_poe5_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5
+gaiadr3_shell_1000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 10
+gaiadr4_shell_1000ly_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 10
+gaiadr3_shell_1000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14
+gaiadr4_shell_1000ly_poe5_g14_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14
+gaiadr3_shell_1000ly_poe5_g17_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 17
+gaiadr4_shell_1000ly_poe5_g17_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 17
+gaiadr3_shell_3000ly_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10
+gaiadr4_shell_3000ly_any_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 1.087187926 AND parallax < 10
+gaiadr3_shell_3000ly_poe5_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5
+gaiadr4_shell_3000ly_poe5_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5
+gaiadr3_shell_3000ly_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 10
+gaiadr4_shell_3000ly_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 10
+gaiadr3_shell_3000ly_poe5_g14_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14
+gaiadr4_shell_3000ly_poe5_g14_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 1.087187926 AND parallax < 10 AND parallax_over_error >= 5 AND phot_g_mean_mag < 14
+gaiadr3_150pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 6.666666667 AND parallax_over_error >= 10
+gaiadr4_150pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 6.666666667 AND parallax_over_error >= 10
+gaiadr3_200pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 5 AND parallax_over_error >= 10
+gaiadr4_200pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 5 AND parallax_over_error >= 10
+gaiadr3_300pc_poe10_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND parallax >= 3.333333333 AND parallax_over_error >= 10
+gaiadr4_300pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.333333333 AND parallax_over_error >= 10
+gaiadr3_rv_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND radial_velocity IS NOT NULL
+gaiadr4_rv_any_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND radial_velocity IS NOT NULL
+gaiadr3_all_any_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.gaia_source WHERE random_index < 18117098 AND source_id >= 0
+gaiadr4_all_any_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND source_id >= 0
+gaiadr4_clean_corr_150pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 6.666666667 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment'
+gaiadr4_corr_150pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 6.666666667 AND parallax_over_error >= 10
+gaiadr4_clean_corr_200pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 5 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment'
+gaiadr4_corr_200pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 5 AND parallax_over_error >= 10
+gaiadr4_clean_corr_300pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 3.333333333 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment'
+gaiadr4_corr_300pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 3.333333333 AND parallax_over_error >= 10
+gaiadr4_clean_corr_100pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment'
+gaiadr4_corr_100pc_poe10_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND (parallax - tentative_parallax_bias) >= 10 AND parallax_over_error >= 10
+gaiadr4_shell_1000ly_poe5_clean_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE random_index < 2000033 AND parallax >= 3.261563777 AND parallax < 10 AND parallax_over_error >= 5 AND (unreliable_astrometry = 'False' OR unreliable_astrometry IS NULL) AND astrometry_origin <> 'gaia_source_environment'
+gaiadr4_ap_xp_any_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.ap_xp AS x JOIN gaiadr4.gaia_source AS g ON g.source_id = x.source_id WHERE g.random_index < 2000033
+gaiadr4_ap_xp_age_flame_s01pct	SELECT COUNT(*) AS n FROM gaiadr4.ap_xp AS x JOIN gaiadr4.gaia_source AS g ON g.source_id = x.source_id WHERE g.random_index < 2000033 AND x.age_flame IS NOT NULL
+gaiadr3_ap_age_flame_s1pct	SELECT COUNT(*) AS n FROM gaiadr3.astrophysical_parameters AS x JOIN gaiadr3.gaia_source AS g ON g.source_id = x.source_id WHERE g.random_index < 18117098 AND x.age_flame IS NOT NULL
+# exact, small tables
+exact_gaiadr3_nss_two_body_orbit	SELECT COUNT(*) AS n FROM gaiadr3.nss_two_body_orbit
+exact_gaiadr4_nss_two_body_orbit	SELECT COUNT(*) AS n FROM gaiadr4.nss_two_body_orbit
+exact_gaiadr3_nss_acceleration_astro	SELECT COUNT(*) AS n FROM gaiadr3.nss_acceleration_astro
+exact_gaiadr4_nss_acceleration_astro	SELECT COUNT(*) AS n FROM gaiadr4.nss_acceleration_astro
+exact_gaiadr4_nss_masses	SELECT COUNT(*) AS n FROM gaiadr4.nss_masses
+exact_gaiadr4_ap_rvs	SELECT COUNT(*) AS n FROM gaiadr4.ap_rvs
+# completeness checks for the downloads (equal to the rows in PROVENANCE.tsv)
+check_nss_two_body_8mas	SELECT COUNT(*) AS n FROM gaiadr4.nss_two_body_orbit AS o WHERE o.parallax >= 8
+check_nss_masses_8mas	SELECT COUNT(*) AS n FROM gaiadr4.nss_masses AS m JOIN gaiadr4.nss_two_body_orbit AS o ON o.source_id = m.source_id WHERE o.parallax >= 8
+check_exoplanet_orbits	SELECT COUNT(*) AS n FROM gaiadr4.gaia_exoplanet_candidates AS e JOIN gaiadr4.nss_two_body_orbit AS o ON o.source_id = e.source_id
+check_exoplanet_masses	SELECT COUNT(*) AS n FROM gaiadr4.gaia_exoplanet_candidates AS e JOIN gaiadr4.nss_masses AS m ON m.source_id = e.source_id

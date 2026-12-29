@@ -34,7 +34,10 @@ G4=gaiadr4.gaia_source
 # DPAC's own rejection (DR4 known issues and the unreliable_astrometry definition): drop
 # solutions flagged unreliable and the source-environment secondaries, whose errors are
 # underestimated. NSS-origin astrometry (flag null) is kept. Counts of what this drops
-# are in tools/gaia_dr4_counts.tsv.
+# are in tools/gaia_dr4_counts.tsv. CLEAN is not a census cut: 81 of the 359 stars of
+# nearest_stars_dynamics (10 pc) fail it (34 unreliable, 12 source-environment
+# companions, 30 with their parallax only in the NSS tables), so gaia_source_8mas_flagged
+# keeps the rest of the ϖ ≥ 8 mas, ϖ/σ ≥ 5 sources for the census to judge.
 CLEAN="(g.unreliable_astrometry = 'False' OR g.unreliable_astrometry IS NULL) AND g.astrometry_origin <> 'gaia_source_environment'"
 query_for() {
   case "$1" in
@@ -43,6 +46,7 @@ query_for() {
     bh_gaia_source) echo "SELECT b.source_id, g.l, g.b, g.ref_epoch, g.radial_velocity, g.radial_velocity_error, g.ruwe, g.teff, g.phot_g_mean_mag, g.astrometry_origin FROM gaiadr4.bh_two_body_orbit AS b JOIN $G4 AS g ON g.source_id = b.source_id" ;;
     nearest_stars_dynamics) echo "SELECT * FROM gaiadr4.nearest_stars_dynamics" ;;
     gaia_source_8mas) echo "SELECT source_id, ref_epoch, ra, dec, ra_error, dec_error, l, b, parallax, parallax_error, parallax_over_error, tentative_parallax_bias, pmra, pmra_error, pmdec, pmdec_error, radial_velocity, radial_velocity_error, phot_g_mean_mag, phot_bp_mean_mag, phot_rp_mean_mag, bp_rp, ruwe, astrometric_excess_noise, astrometric_params, unreliable_astrometry, unreliable_g_photometry, astrometry_origin, teff, logg, mh, ap_origin, ag, distance_gspphot, phot_variable_flag FROM $G4 AS g WHERE g.parallax >= 8 AND $CLEAN AND g.source_id BETWEEN @LO@ AND @HI@" ;;
+    gaia_source_8mas_flagged) echo "SELECT source_id, ref_epoch, ra, dec, ra_error, dec_error, l, b, parallax, parallax_error, parallax_over_error, tentative_parallax_bias, pmra, pmra_error, pmdec, pmdec_error, radial_velocity, radial_velocity_error, phot_g_mean_mag, phot_bp_mean_mag, phot_rp_mean_mag, bp_rp, ruwe, astrometric_excess_noise, astrometric_params, unreliable_astrometry, unreliable_g_photometry, astrometry_origin, teff, logg, mh, ap_origin, ag, distance_gspphot, phot_variable_flag FROM $G4 AS g WHERE g.parallax >= 8 AND g.parallax_over_error >= 5 AND NOT ($CLEAN) AND g.source_id BETWEEN @LO@ AND @HI@" ;;
     nss_no_gaia_source_8mas) echo "SELECT o.source_id, o.solution_type, o.ra, o.dec, o.parallax, o.parallax_error, o.pmra, o.pmdec, o.period, o.eccentricity, o.semi_major_axis, o.inclination, o.significance FROM gaiadr4.nss_two_body_orbit AS o LEFT OUTER JOIN $G4 AS g ON g.source_id = o.source_id WHERE o.parallax >= 8 AND g.parallax IS NULL AND o.source_id BETWEEN @LO@ AND @HI@" ;;
     nss_accel_no_gaia_source_8mas) echo "SELECT a.source_id, a.solution_type, a.ra, a.dec, a.parallax, a.parallax_error, a.pmra, a.pmdec, a.significance FROM gaiadr4.nss_acceleration_astro AS a LEFT OUTER JOIN $G4 AS g ON g.source_id = a.source_id WHERE a.parallax >= 8 AND g.parallax IS NULL AND a.source_id BETWEEN @LO@ AND @HI@" ;;
     dr3_neighbourhood_8mas) echo "SELECT n.source_id, n.dr3_source_id, n.angular_distance, n.magnitude_difference, n.proper_motion_propagation, n.probable_match FROM $G4 AS g JOIN gaiadr4.dr3_neighbourhood AS n ON n.source_id = g.source_id WHERE g.parallax >= 8 AND $CLEAN AND g.source_id BETWEEN @LO@ AND @HI@" ;;
@@ -57,7 +61,7 @@ query_for() {
     *) return 1 ;;
   esac
 }
-ORDER=(bh_two_body_orbit bh_xmatch bh_gaia_source nearest_stars_dynamics gaia_source_8mas nss_no_gaia_source_8mas nss_accel_no_gaia_source_8mas dr3_neighbourhood_8mas ap_8mas ap_rvs_8mas nss_two_body_8mas nss_masses_8mas exoplanet_candidates exoplanet_orbits exoplanet_masses exoplanet_multiple_orbits)
+ORDER=(bh_two_body_orbit bh_xmatch bh_gaia_source nearest_stars_dynamics gaia_source_8mas gaia_source_8mas_flagged nss_no_gaia_source_8mas nss_accel_no_gaia_source_8mas dr3_neighbourhood_8mas ap_8mas ap_rvs_8mas nss_two_body_8mas nss_masses_8mas exoplanet_candidates exoplanet_orbits exoplanet_masses exoplanet_multiple_orbits)
 
 # --- async TAP job ---------------------------------------------------------------
 # Anonymous jobs on the ESA archive are aborted after 60 s (measured 2026-12-15:
@@ -65,12 +69,15 @@ ORDER=(bh_two_body_orbit bh_xmatch bh_gaia_source nearest_stars_dynamics gaia_so
 # @HI@ runs in source_id ranges. A Gaia source_id carries its HEALPix level-12 index
 # in bits 35 and up, so the range [k*2^57, (k+1)*2^57) is HEALPix level-1 pixel k
 # (48 pixels; GAIA_LEVEL picks the starting level). A range that times out is split into
-# its four children, down to level 8. Rows are sorted by their first column (source_id) so the bytes do not
+# its four children, down to GAIA_MAX_LEVEL (10). Rows are sorted by their first column (source_id) so the bytes do not
 # depend on the archive's row order or on the split.
 # Anonymous results are also capped at 50,000 rows (measured the same day: chunks
 # came back with exactly 50,000), so a range that returns the cap is split as well.
 P="${GAIA_PARALLEL:-4}"
 CAP="${GAIA_ROW_CAP:-50000}"
+MAXLVL="${GAIA_MAX_LEVEL:-10}"   # deepest split (level 10: 4^9 ranges per level-1 pixel)
+# GAIA_RESUME=1 keeps the chunks of an interrupted run: a range whose CSV exists is not
+# fetched again, and a range whose children exist is expanded into them.
 run_job() {  # $1 = ADQL, $2 = output CSV; returns 1 on error
   local loc phase
   loc=$(curl -sS -A "$UA" -o /dev/null -w '%{redirect_url}' "$TAP/async" \
@@ -88,6 +95,15 @@ run_job() {  # $1 = ADQL, $2 = output CSV; returns 1 on error
   curl -sS -A "$UA" -L --fail -o "$2" "$loc/results/result"
 }
 
+# expand KEY LO STEP DEPTH DIR: print the ranges still to fetch under KEY (resume)
+expand() {
+  local key="$1" lo="$2" step="$3" depth="$4" dir="$5" i
+  if [ -f "$dir/$key.csv" ]; then return 0; fi
+  if ls "$dir/$key".*.csv >/dev/null 2>&1; then
+    for i in 0 1 2 3; do expand "$key.$i" $(( lo + i * step / 4 )) $(( step / 4 )) $(( depth + 1 )) "$dir"; done
+  else echo "$key:$lo:$step:$depth"; fi
+}
+
 # run_chunked TEMPLATE DIR: one CSV per range in DIR (names sort in sky order)
 run_chunked() {
   local tpl="$1" dir="$2" todo=() next=() item key lo step depth i n
@@ -95,7 +111,12 @@ run_chunked() {
   # start at HEALPix level GAIA_LEVEL (0: 12 ranges, 1: 48, 2: 192, 3: 768)
   local lvl="${GAIA_LEVEL:-1}" w=576460752303423488 np=12 j
   for j in $(seq 1 "$lvl"); do w=$(( w / 4 )); np=$(( np * 4 )); done
-  for i in $(seq 0 $(( np - 1 ))); do todo+=("$(printf '%02d' "$i"):$(( i * w )):$w:$lvl"); done
+  for i in $(seq 0 $(( np - 1 ))); do
+    if [ "${GAIA_RESUME:-0}" = 1 ]; then
+      while IFS= read -r item; do todo+=("$item"); done < <(expand "$(printf '%02d' "$i")" $(( i * w )) "$w" "$lvl" "$dir")
+    else todo+=("$(printf '%02d' "$i"):$(( i * w )):$w:$lvl"); fi
+  done
+  echo "  $(ls "$dir" | grep -c 'csv$') ranges kept, ${#todo[@]} to fetch" >&2
   while [ ${#todo[@]} -gt 0 ]; do
     next=(); n=0
     for item in "${todo[@]}"; do
@@ -110,7 +131,7 @@ run_chunked() {
       IFS=: read -r key lo step depth <<< "$item"
       if [ -f "$dir/$key.fail" ]; then
         rm -f "$dir/$key.fail"
-        [ "$depth" -lt 8 ] || { echo "range $key still fails at level 8" >&2; return 1; }
+        [ "$depth" -lt "$MAXLVL" ] || { echo "range $key still fails at level $MAXLVL" >&2; return 1; }
         echo "  split $key (level $depth timed out or hit the row cap)" >&2
         for i in 0 1 2 3; do next+=("$key.$i:$(( lo + i * step / 4 )):$(( step / 4 )):$(( depth + 1 ))"); done
       fi
@@ -149,9 +170,11 @@ fi
 if [ $# -gt 0 ]; then names=("$@"); else names=("${ORDER[@]}"); fi
 for name in "${names[@]}"; do
   adql=$(query_for "$name") || { echo "unknown query $name" >&2; exit 2; }
-  tmp="$OUT/.$name.csv"; d="$OUT/.$name.d"; rm -rf "$d"
+  tmp="$OUT/.$name.csv"; d="$OUT/.$name.d"; [ "${GAIA_RESUME:-0}" = 1 ] || rm -rf "$d"
   echo "fetch $name ..." >&2
-  if [[ "$adql" == *@LO@* ]]; then run_chunked "$adql" "$d"; merge_chunks "$d" "$tmp"; rm -rf "$d"
+  if [[ "$adql" == *@LO@* ]]; then
+    run_chunked "$adql" "$d" || { echo "  $name incomplete; rerun with GAIA_RESUME=1" >&2; exit 1; }
+    merge_chunks "$d" "$tmp"; rm -rf "$d"
   else run_job "$adql" "$tmp" || { echo "  $name failed (timeout?)" >&2; exit 1; }; fi
   rows=$(( $(wc -l < "$tmp") - 1 ))
   gzip -n -9 -c "$tmp" > "$OUT/$name.csv.gz"; rm -f "$tmp"
