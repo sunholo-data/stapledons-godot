@@ -574,7 +574,11 @@ func _out_dir(dir: String) -> String:
 	return out
 
 
-static func _user_args() -> Dictionary:
+func _user_args() -> Dictionary:
+	return launch_args()
+
+
+static func launch_args() -> Dictionary:
 	var out := {}
 	for a in OS.get_cmdline_user_args():
 		if a == "--voyage-trace" or a == "--voyage-control":

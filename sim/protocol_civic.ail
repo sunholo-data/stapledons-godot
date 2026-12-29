@@ -64,7 +64,7 @@ import ./contact_network (
 import ./voyage_events (
   VoyageEvent, VoyageEventState, PacingContext, DiscoveryKind,
   DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
-  initialEventState, triggerDiscoveryEvent, stepPacedRecorded, resolveEventChoice, echoCandidates, echoKey,
+  initialEventState, triggerDiscoveryEvent, stepPacedRecorded, stepPacedBefore223, resolveEventChoice, echoCandidates, echoKey,
   eventToJson
 )
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
@@ -795,7 +795,9 @@ pure func applyOneCivicIntent(
             let res = resolveEventChoice(req.choiceId, ev, cs.events);
             match res.appliedChoice {
               None => (cs, Some({ i: idx, reason: "civic:unknown_choice" })),
-              Some(ch) => {
+              Some(ch) => if cs.transmissionSeq == 0 then
+                ({ cs | town: applyEventChoiceToTown(cs.town, ch.moodDelta, ch.trustDelta), events: { res.state | echo: None } }, None)
+              else {
                 let nextTown = applyEventChoiceToTown(cs.town, ch.moodDelta, ch.trustDelta);
                 let receipt = orderReceipt(ev.id, ch.id, afterWorld.ship.motion.tau, cs.town, nextTown);
                 -- Deferral can span years. Start the next watch at commitment.
@@ -1047,7 +1049,8 @@ export pure func stepCivicWithSurvey(
 
     -- 7d. Beat-paced shipboard society/faction/cosmic/Spire event
     let ev4 =
-      if dtauYr > 0.0 then (stepPacedRecorded(csPreEv.seed, pCtx, ev3, afterWorld.ai.lines)).state
+      if dtauYr > 0.0 && cs.transmissionSeq == 0 then (stepPacedBefore223(csPreEv.seed, pCtx, ev3)).state
+      else if dtauYr > 0.0 then (stepPacedRecorded(csPreEv.seed, pCtx, ev3, afterWorld.ai.lines)).state
       else ev3;
 
     let csNext: CivicSession = { csPreEv | events: ev4, lastArrivedStarId: nextArrivedId };
@@ -1202,17 +1205,20 @@ pure func encodeCivicEventsJson(cs: CivicSession) -> Json {
     None => jn(),
     Some(ev) => eventToJson(ev)
   };
-  jo([
-    kv("active_modal", modalJ),
-    kv("count", jint(listLen(evState.eventLog))),
-    kv("mood_adjust_total", jint(evState.moodAdjustTotal)),
-    kv("trust_adjust_total", jint(evState.trustAdjustTotal)),
+  let orders = if cs.transmissionSeq == 0 then [] else [
     kv("last_order", match cs.lastOrder { None => jn(), Some(r) => receiptJson(r) }),
     kv("order_summary", match cs.lastOrder { None => js(""), Some(r) => js(r.summary) }),
     kv("watch_candidates", match cs.lastOrder { None => ja([]), Some(r) => ja(map(js, r.candidates)) }),
     kv("watch_key", match evState.echo { None => js(""), Some(order) => js(echoKey(order)) }),
     kv("pending", ja(map(\ev. jo([kv("event", eventToJson(ev)), kv("effects", ja(orderPreviews(cs.town, ev)))]),
-      filter(\ev. ev.resolvedChoiceId == "" && listLen(ev.choices) > 0, evState.eventLog)))),
+      filter(\ev. ev.resolvedChoiceId == "" && listLen(ev.choices) > 0, evState.eventLog))))
+  ];
+  jo([
+    kv("active_modal", modalJ),
+    kv("count", jint(listLen(evState.eventLog))),
+    kv("mood_adjust_total", jint(evState.moodAdjustTotal)),
+    kv("trust_adjust_total", jint(evState.trustAdjustTotal))
+  ] ++ orders ++ [
     kv("recent", ja(map(eventToJson, takeN(evState.eventLog, 8))))
   ])
 }

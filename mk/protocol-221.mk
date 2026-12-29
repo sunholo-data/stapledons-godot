@@ -63,3 +63,15 @@ protocol-221-test: protocol-221-parity ## W10-3 full gate: strict-bytecode unit 
 
 strict parity: protocol-221-parity
 test: protocol-221-test
+
+# Recorded with main's simulation at b96de298, before 2.23 changed the Spire card. The captain takes
+# the old third choice (joint_archive_review) and flies on. One SHA-256 per reply line; a failure names the line.
+.PHONY: protocol-221-frozen
+ci-fast test protocol-221-test: protocol-221-frozen
+protocol-221-frozen: ## A recorded 2.21 voyage still replays to the same bytes, line by line
+	@mkdir -p $(SCRATCH)/protocol-221
+	@grep -q '"joint_archive_review"' tests/fixtures/protocol_221_spire.input.ndjson
+	@env -u AI_LIVE $(AILANG) run $(SIMFLAGS) --bytecode --strict-bytecode $(SIM) < tests/fixtures/protocol_221_spire.input.ndjson > $(SCRATCH)/protocol-221/spire.ndjson
+	@while IFS= read -r l; do printf '%s\n' "$$l" | shasum -a 256 | cut -d' ' -f1; done < $(SCRATCH)/protocol-221/spire.ndjson > $(SCRATCH)/protocol-221/spire.sha256
+	@diff tests/fixtures/protocol_221_spire.sha256 $(SCRATCH)/protocol-221/spire.sha256 > $(SCRATCH)/protocol-221/spire.diff || { echo "protocol-221-frozen: FAIL, first changed reply line:"; head -1 $(SCRATCH)/protocol-221/spire.diff; exit 1; }
+	@echo "protocol-221-frozen: $$(wc -l < tests/fixtures/protocol_221_spire.sha256 | tr -d ' ') replies byte-identical to the recording"

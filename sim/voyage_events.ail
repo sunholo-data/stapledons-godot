@@ -1630,6 +1630,59 @@ export pure func pacedEventLibrary() -> [PacedTemplate] = [
 
 -- --------------------------------------------------------------------------- Beat-Coupled Pacing & Seeded Selection
 
+-- Protocol 2.22 and older recorded the Spire card with three choices and no follow-up watch.
+-- Their voyages must keep replaying to the same bytes, so that card stays as it was sent.
+pure func crosstalkBefore223() -> PacedTemplate =
+  {
+    id: "spire_archive_crosstalk",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · ARCHIVE BUS",
+    title: "Archive Memory Cross-Talk on Basalt Bus",
+    summary: "Engineers caught a brief parity echo along the basalt Spire bus where the Archive cross-referenced a watch entry before any diagnostic sensor fired. You can damp the conduit or leave diagnostics open to inspect the pattern.",
+    tickerLine: "◇ Archive bus cross-talk · basalt conduit parity echo",
+    badgeKind: "spire",
+    isModal: true,
+    cooldownYears: 11.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.15,
+    preferredGuilds: [GuildEngineers, GuildLinguists, GuildNavigators],
+    emotionHint: "fearful",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "damp_basalt_conduit",
+        label: "Engage Basalt Conduit Damping",
+        stakesTag: "Steady Instruments · Reassures skeptical Engineers; quiets Spire bus",
+        moodDelta: 4,
+        trustDelta: 6,
+        resourceNote: "Applies conservative bus damping",
+        followUpAction: ""
+      },
+      {
+        id: "leave_diagnostics_open",
+        label: "Leave Diagnostics Open & Observe",
+        stakesTag: "Deep Inquiry · Gathers rare Archive telemetry; unnerves watch",
+        moodDelta: -4,
+        trustDelta: -2,
+        resourceNote: "Captures full Spire bus trace",
+        followUpAction: ""
+      },
+      {
+        id: "joint_archive_review",
+        label: "Convene Joint Engineer-Linguist Audit",
+        stakesTag: "+Mutual Trust · Transparent review; spends 1 Archive compute shift",
+        moodDelta: 4,
+        trustDelta: 8,
+        resourceNote: "Aligns guild confidence in Archive",
+        followUpAction: ""
+      }
+    ]
+  }
+
+export pure func eventLibraryBefore223() -> [PacedTemplate] =
+  map(\t. if t.id == "spire_archive_crosstalk" then crosstalkBefore223() else t, pacedEventLibrary())
+
 export pure func minSpacingForBeat(beat: Beat) -> float =
   match beat {
     Quiet => 2.2,
@@ -1813,17 +1866,19 @@ export pure func stepPacedRecorded(seed: int, ctx: PacingContext, state: VoyageE
     (None, Some(order)) =>
       if ctx.shipYear - order.year < minSpacingForBeat(ctx.beat) then { state: state, triggered: None }
       else echoFollowUp(order, ctx, state, echoPick(order, echoCandidates(order, ctx), lines, seed)),
-    _ => stepRegularEvents(seed, ctx, state)
+    _ => stepRegularEvents(seed, ctx, state, pacedEventLibrary())
   }
 
-pure func stepRegularEvents(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult {
+export pure func stepPacedBefore223(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult =
+  stepRegularEvents(seed, ctx, state, eventLibraryBefore223())
+
+pure func stepRegularEvents(seed: int, ctx: PacingContext, state: VoyageEventState, lib: [PacedTemplate]) -> EventStepResult {
   match state.activeModal {
     Some(_) => { state: state, triggered: None },
     None => {
       let minGap = minSpacingForBeat(ctx.beat);
       if ctx.shipYear - state.lastEventShipYear < minGap then { state: state, triggered: None }
       else {
-        let lib = pacedEventLibrary();
         let strict = filter(\t. templateEligible(t, ctx, state), lib);
         let pool = if listLen(strict) > 0 then strict
           else filter(\t. ctx.shipYear >= t.minShipYear, lib);

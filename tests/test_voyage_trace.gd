@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	check("trace alone keeps the title route", Main.launch_route(Main._user_args()) == "title")
+	check("trace alone keeps the title route", Main.launch_route(Main.launch_args()) == "title")
 	var times := [33.3, 50.0, 100.0, 100.1, 21.0, 51.0]
 	var hitches := Trace.hitches(times)
 	check("strict 33.3 ms cutoff", hitches["33.3"].count == 4 and hitches["33.3"].runs == 2 and hitches["33.3"].longest == 3)
