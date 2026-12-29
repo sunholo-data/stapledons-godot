@@ -196,7 +196,7 @@ func test_3d_click_and_ambient_glide() -> void:
 	var mid_dist: float = demo.avatar_pos.distance_to(c.stations[target_id].use)
 	check("ambient glide moves Captain toward station without closing panel (%.1f m -> %.1f m)" % [start_dist, mid_dist], mid_dist < start_dist - 1.0 and c.focused == target_id and c.panel.visible)
 	# Run until arrival and confirm panel STILL stays open!
-	for i in 400:
+	for i in ceili(44.0 / ShipConsoles.WALK_SPEED_MPS / 0.05): # 44 m of deck, whatever her pace
 		if not c.is_ambient_gliding():
 			break
 		demo._process(0.05)
