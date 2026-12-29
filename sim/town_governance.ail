@@ -161,7 +161,30 @@ export type UnauthorizedEvent = {
   mutinyDeposed: bool
 } deriving (Eq)
 
+-- W16-4 (D-230). These fields stay out of the legacy town JSON.
+export type FirstContactPolicy = FcSilentWitness | FcOpenLighthouse | FcSolQuarantine deriving (Eq)
+export type InfoTransparencyPolicy = InfoOpenCommons | InfoBridgeQuarantine deriving (Eq)
+export type CharterChange = ChangeContact(FirstContactPolicy) | ChangeTransparency(InfoTransparencyPolicy)
+
+export type PolicyEntrenchment = {
+  curriculumEntrenchment: float,
+  birthEntrenchment: float,
+  firstContactEntrenchment: float,
+  transparencyEntrenchment: float,
+  transitionFrictionYears: int
+} deriving (Eq)
+
+export type ReversalPreview = {
+  trustPct: int,
+  moodPct: int,
+  frictionYears: int,
+  champion: CivicGuild
+}
+
 export type TownState = {
+  firstContactPolicy: FirstContactPolicy,
+  infoTransparencyPolicy: InfoTransparencyPolicy,
+  entrenchment: PolicyEntrenchment,
   yearTau: int,
   cohorts: [TownCohort],
   voices: [FeaturedVoice],
@@ -546,6 +569,13 @@ export pure func initialTownStateWithHeadcount(totalPop: int) -> TownState {
     primaryCurriculum: CurrEarthHeritage,
     minorCurriculum: None,
     birthPolicy: BirthHold,
+    firstContactPolicy: FcSilentWitness,
+    infoTransparencyPolicy: InfoOpenCommons,
+    entrenchment: {
+      curriculumEntrenchment: 0.15, birthEntrenchment: 0.15,
+      firstContactEntrenchment: 0.15, transparencyEntrenchment: 0.15,
+      transitionFrictionYears: 0
+    },
     beds: defaultCommonsBeds(),
     blueprints: emptyBlueprintRegistry(),
     lastRitualYear: 0,
@@ -571,25 +601,99 @@ export pure func initialTownState() -> TownState =
 
 -- --------------------------------------------------------------------------- Policy Levers
 
+-- Keep proper-year increments on integer percentage points so repeated
+-- steps never drift across a rounding or friction boundary.
+pure func points(e: float) -> int = floatToInt(clamp01(e) * 100.0 + 0.5)
+
+pure func deepen(e: float) -> float = intToFloat(minInt(100, points(e) + 10)) / 100.0
+
+pure func advanceEntrenchment(e: PolicyEntrenchment) -> PolicyEntrenchment = {
+  curriculumEntrenchment: deepen(e.curriculumEntrenchment),
+  birthEntrenchment: deepen(e.birthEntrenchment),
+  firstContactEntrenchment: deepen(e.firstContactEntrenchment),
+  transparencyEntrenchment: deepen(e.transparencyEntrenchment),
+  transitionFrictionYears: maxInt(0, e.transitionFrictionYears - 1)
+}
+
+-- The guild defending the outgoing doctrine bears the mood loss.
+pure func contactChampion(policy: FirstContactPolicy) -> CivicGuild =
+  match policy {
+    FcSilentWitness => GuildGardeners,
+    FcOpenLighthouse => GuildNavigators,
+    FcSolQuarantine => GuildEngineers
+  }
+
+pure func reversalCost(same: bool, e: float, guild: CivicGuild) -> ReversalPreview {
+  let p = points(e);
+  if same then { trustPct: 0, moodPct: 0, frictionYears: 0, champion: guild }
+  else {
+    trustPct: 4 + (18 * p + 50) / 100,
+    moodPct: 6 + (20 * p + 50) / 100,
+    frictionYears: (3 * p + 99) / 100,
+    champion: guild
+  }
+}
+
+export pure func previewPolicyReversal(change: CharterChange, state: TownState) -> ReversalPreview =
+  match change {
+    ChangeContact(next) => reversalCost(next == state.firstContactPolicy,
+      state.entrenchment.firstContactEntrenchment, contactChampion(state.firstContactPolicy)),
+    ChangeTransparency(next) => reversalCost(next == state.infoTransparencyPolicy,
+      state.entrenchment.transparencyEntrenchment,
+      if state.infoTransparencyPolicy == InfoOpenCommons then GuildLinguists else GuildEngineers)
+  }
+
+pure func chargeReversal(c: TownCohort, cost: ReversalPreview) -> TownCohort =
+  { c |
+    trust: shiftTrustWorse(c.trust, intToFloat(cost.trustPct) / 100.0),
+    mood: if c.guild == cost.champion
+      then shiftMoodWorse(c.mood, intToFloat(cost.moodPct) / 100.0)
+      else c.mood
+  }
+
+export pure func enactCharterPolicy(change: CharterChange, state: TownState) -> TownState {
+  let cost = previewPolicyReversal(change, state);
+  if cost.trustPct == 0 then state
+  else {
+    let paid = { state | cohorts: map(\c. chargeReversal(c, cost), state.cohorts) };
+    -- A second amendment cannot shorten an outstanding transition.
+    let old = state.entrenchment;
+    let e = { old | transitionFrictionYears: maxInt(old.transitionFrictionYears, cost.frictionYears) };
+    match change {
+      ChangeContact(next) => { paid | firstContactPolicy: next,
+        entrenchment: { e | firstContactEntrenchment: 0.0 } },
+      ChangeTransparency(next) => { paid | infoTransparencyPolicy: next,
+        entrenchment: { e | transparencyEntrenchment: 0.0 } }
+    }
+  }
+}
+
 export pure func setCurriculum(
   primary: TownCurriculum,
   minor: Option[TownCurriculum],
   state: TownState
 ) -> Result[TownState, string] {
   let unlocks = screenUnlocksOf(state.blueprints);
+  let e = state.entrenchment;
+  let updated = if primary == state.primaryCurriculum && minor == state.minorCurriculum
+    then e else { e | curriculumEntrenchment: 0.0 };
   match minor {
-    None => Ok({ state | primaryCurriculum: primary, minorCurriculum: None }),
+    None => Ok({ state | primaryCurriculum: primary, entrenchment: updated, minorCurriculum: None }),
     Some(m) =>
       if !unlocks.minorCurriculumUnlocked
       then Err("70/30 minor curriculum requires bp_quantum_lattice_slot3")
       else if m == primary
       then Err("minor curriculum must differ from primary curriculum")
-      else Ok({ state | primaryCurriculum: primary, minorCurriculum: Some(m) })
+      else Ok({ state | primaryCurriculum: primary, entrenchment: updated, minorCurriculum: Some(m) })
   }
 }
 
 export pure func setBirthPolicy(policy: BirthPolicy, state: TownState) -> TownState =
-  { state | birthPolicy: policy }
+  if policy == state.birthPolicy then state
+  else {
+    let e = state.entrenchment;
+    { state | birthPolicy: policy, entrenchment: { e | birthEntrenchment: 0.0 } }
+  }
 
 export pure func setCommonsBeds(beds: CommonsBeds, state: TownState) -> Result[TownState, string] {
   let sum = beds.staplePct + beds.waterMembranePct + beds.xenoTrialPct + beds.civicParkPct;
@@ -1189,7 +1293,11 @@ pure func stepYearsLoop(
   state: TownState
 ) -> TownState =
   if remaining <= 0 then state
-  else stepYearsLoop(seed, remaining - 1, pressures, stepOneYear(seed, pressures, state))
+  else {
+    let next = stepOneYear(seed, pressures, state);
+    stepYearsLoop(seed, remaining - 1, pressures,
+      { next | entrenchment: advanceEntrenchment(state.entrenchment) })
+  }
 
 -- Advance the town by `years` proper ship-years in O(years * 8) time, independent of headcount!
 export pure func stepTownYears(
