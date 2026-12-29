@@ -256,10 +256,10 @@ func _run() -> void:
 		["bio, no caution", {"id": "p", "host": "CNS5:1", "signals": ["o2"], "distance_ly": 12, "belief": {"snr": 5.0, "sure": "firm"}},
 			"★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at CNS5:1 (12.0 ly · SNR 5.0)"],
 		["artificial", {"id": "GJ 9", "kind": "tech", "distance_ly": 101.55, "snr": 6.0},
-			"◈ ARTIFICIAL SIGNAL DETECTED — GJ 9 (%s ly · SNR 6.0)" % ["%.1f" % 101.55]],
-		["nameless, no distance", {"kind": "tech", "snr": 7.0}, "◈ ARTIFICIAL SIGNAL DETECTED — Unknown (0.0 ly · SNR 7.0)"],
-		["dark mass (today's words)", {"name": "Gaia BH3", "kind": "dormant_bh", "snr": 40.0, "distance_ly": 1926.0},
-			"◈ ARTIFICIAL SIGNAL DETECTED — Gaia BH3 (1926.0 ly · SNR 40.0)"],
+			"◈ POSSIBLE TECHNOLOGY — GJ 9 (%s ly · SNR 6.0)" % ["%.1f" % 101.55]],
+		["nameless, no distance", {"kind": "tech", "snr": 7.0}, "◈ POSSIBLE TECHNOLOGY — Unknown (0.0 ly · SNR 7.0)"],
+		["dark mass", {"name": "Gaia BH3", "kind": "dormant_bh", "snr": 40.0, "distance_ly": 1926.0},
+			"◉ DARK MASS DETECTED — Gaia BH3 (1926.0 ly · SNR 40.0)"],
 	]:
 		map._last_view = {"evidence": {"candidates": [{"id": "faint", "kind": "bio", "snr": 4.99}, spec[1]]}}
 		map._refresh_discovery_spotlight()

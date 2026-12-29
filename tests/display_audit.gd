@@ -29,7 +29,7 @@ var key_label := RegEx.create_from_string("\\[[0-9]\\]")
 const STAGE4_LISTENS := "1-hr or 30-day listen"
 # D-181: the only digits allowed in the copy of a dispatch, spotlight or prologue binding, each in
 # its own node. The numbers are fixed wording, not values.
-const COPY_WORDS := {"EventChoicesHeading": "CHOOSE 1 OF ", "DiscoverySpotlightLabel": "abiotic O2 ambiguity"}
+const COPY_WORDS := {"TickerTitle": "[F6]", "EventChoicesHeading": "CHOOSE 1 OF ", "DiscoverySpotlightLabel": "abiotic O2 ambiguity"}
 const COPY_NODES := ["TickerTitle", "TickerUnreadBadge", "EventChoicesHeading", "DiscoverySpotlightLabel", "EmergenceEyebrow", "EmergenceNarrative", "EmergenceSituation"]
 const COPY_FAMILIES := ["client.dispatch.", "client.map.spotlight.", "client.prologue."]
 const PROLOGUE_SOURCE := "res://sim/prologue_tutorial.ail"
@@ -276,7 +276,7 @@ func spotlight(view: Dictionary) -> Dictionary:
 	var host_class := str(chosen.get("host_class", "")).to_lower()
 	var living: bool = best.place == 0
 	var red_host := host_class.contains("m") or host_class.contains("red")
-	return {"name": named, "distance_ly": float(chosen.get("distance_ly", 0.0)), "snr": best.snr, "living": living,
+	return {"name": named, "distance_ly": float(chosen.get("distance_ly", 0.0)), "snr": best.snr, "living": living, "dark": best.place == 2,
 		"caution": living and (red_host or (belief is Dictionary and str(belief.get("sure", "")) == "hint"))}
 
 
@@ -516,7 +516,8 @@ func check_context(node: String, b: Dictionary, view: Dictionary, prologue: Dict
 func expected_words(node_name: String, view: Dictionary, prologue: Dictionary, row: Dictionary) -> Variant:
 	var log := dispatches(row)
 	match node_name:
-		"TickerTitle": return "◈ Dispatches ({client.dispatch.total %d})"
+		"TickerTitle": # an order waiting: the key that opens it; otherwise the count
+			return "Dispatches [F6]{client.dispatch.empty text}" if int(log.get("pending", 0)) > 0 else "◈ Dispatches ({client.dispatch.total %d})"
 		"TickerUnreadBadge":
 			if log.is_empty(): return null
 			if log.pending > 0:
@@ -530,7 +531,8 @@ func expected_words(node_name: String, view: Dictionary, prologue: Dictionary, r
 		"DiscoverySpotlightLabel":
 			var found := spotlight(view)
 			if found.is_empty(): return null
-			return ("★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at " if found.living else "◈ ARTIFICIAL SIGNAL DETECTED — ") \
+			return ("★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at " if found.living \
+				else "◉ DARK MASS DETECTED — " if found.dark else "◈ POSSIBLE TECHNOLOGY — ") \
 				+ "{client.map.spotlight.name text} ({client.map.spotlight.distance_ly %.1f} ly · SNR {client.map.spotlight.snr %.1f})" \
 				+ (" · caution: red-dwarf abiotic O2 ambiguity" if found.caution else "")
 		"EmergenceEyebrow": return "SPIRE GUIDANCE · STEP {client.prologue.step %d} OF {client.prologue.steps %d}"
@@ -550,7 +552,9 @@ func check_copy(node: String, b: Dictionary, view: Dictionary, prologue: Diction
 		check(digits.search(words) == null, "copy-digit %s %s" % [node, JSON.stringify(part)])
 	if node_name == "DiscoverySpotlightLabel":
 		var found := spotlight(view)
-		check(said.contains("BIOSIGNATURE") == bool(found.get("living", false)) and said.contains("ARTIFICIAL") != said.contains("BIOSIGNATURE"), "spotlight-class %s" % node)
+		check(said.contains("BIOSIGNATURE") == bool(found.get("living", false)) \
+			and said.contains("DARK MASS") == bool(found.get("dark", false)) \
+			and said.contains("POSSIBLE TECHNOLOGY") == (not said.contains("BIOSIGNATURE") and not said.contains("DARK MASS")), "spotlight-class %s" % node)
 		check(said.contains("caution") == bool(found.get("caution", false)), "spotlight-caution %s" % node)
 	if failures > failed_before: return # already refused for a named reason
 	if node_name in ["EmergenceNarrative", "EmergenceSituation"] and live_words_cover(prologue):

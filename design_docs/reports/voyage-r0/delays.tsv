@@ -1,0 +1,9 @@
+pace	imposed_ms	schedule	max_boundary_us	missed	order_us
+1	85	poll	153	2	123324
+1	85	control	139821	0	92655
+1	250	poll	2031	3	295065
+1	250	control	406264	0	323110
+4	85	poll	76	2	157337
+4	85	control	149975	0	251913
+4	250	poll	119	5	339557
+4	250	control	317547	0	412505

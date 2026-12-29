@@ -1,0 +1,174 @@
+{
+  "sprint_id": "R3-VOYAGE-R0",
+  "evaluation_round": 2,
+  "timestamp": "2026-12-12T20:22:45Z",
+  "design_doc": "design_docs/planned/r3/voyage-rewrite.md",
+  "sprint_plan": "design_docs/planned/r3/voyage-rewrite-sprint.md",
+  "implementation_report": "design_docs/reports/voyage-rewrite-r0.md",
+  "branch": "backup/dispatch-review-20261212",
+  "base_commit": "3a4fbc061fe4c6f04d7543293f5ca68035548f16",
+  "head_commit": "dd873d484ce06af0572aa557aed08738a491143d",
+  "commit_count": 21,
+  "app_commit": "45e9c9a7",
+  "scope": "Independent local evaluation of the approved R0 comparison only. The evaluator is a separate agent in the same model family. This verdict covers measurement and the private review path. It grants no cross-family signoff, visual or audio acceptance, merge, distribution or approval for R1–R4.",
+  "gate_source": "local",
+  "cross_family": false,
+  "merge_ready": false,
+  "release_ready": false,
+  "total_score": 89,
+  "score": 89,
+  "pass_threshold": 70,
+  "result": "pass",
+  "pass": true,
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 30,
+    "code_quality": 5,
+    "documentation": 15,
+    "design_fidelity": 9
+  },
+  "scoring_basis": "CLAUDE.md and the approved sprint prescribe the game project's local fast tier and targeted tests for this comparison. I used those results and project policy lints in place of the compiler repository's whole-suite and lint commands. No full nightly, GitHub CI, release or GPU gate is inferred. The five scored criteria are the sprint's M1–M5, which require measuring and disclosing outcomes. The broader design targets are reported separately. Conditional profiling is recorded outside the 100-point project total.",
+  "hard_fails": [],
+  "automated_checks": {
+    "tests_pass": true,
+    "tests_output": "followup-ci.times records local ci-fast exit 0. followup-game.log records 8 pipeline, 12 late-reply, 52 transport, 67 boundary and 139 console cases. followup-control.log and followup-fixtures2.log show 56 trace checks in each mode, 13 comparison and 19 playback cases. The matrix and view fixtures rejected 32 and 30 mutations. I independently checked both projections of both 36-run host datasets and both 24-row view datasets. All passed. Every original seed, headless and mistyped timing mutation I repeated failed validation. I ran the extracted offline guide's import filter against 11 follow-up recordings and the 14 mutation fixtures. All behaved as expected. One extra inconsistent input was accepted, described below.",
+    "lint_clean": true,
+    "lint_output": "The fast tier policy checks passed. The round 2 diff passes git diff --check. No TODO, HACK or FIXME marker was introduced in code.",
+    "file_sizes_ok": false,
+    "coverage_pct": null,
+    "todo_hack_count": 0,
+    "full_make_test": null,
+    "github_ci": null,
+    "gpu_golden": null,
+    "local_evidence_root": "/private/tmp/voyage-r0",
+    "tracked_evidence_root": "design_docs/reports/voyage-r0",
+    "release_binary_sha256": "9d9788f1b1f88be993ccac998fdc180f71268e340758cf56b42ea9a5d352ccba",
+    "archive_sha256": "a6f49b2171e44d2e350c1261a13b71816ebb3753b48c99d4563315ce498cd433",
+    "timing_archive_sha256": "556aaff98e81c4ea349fbe6bfb2a002023562e392f7d0015d838c75ab50f4510"
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "M1",
+      "criterion": "Run exact release and rc.5 on the same recorded inputs. Verify runtime pin, strict VM, parity, replay, crew and finder.",
+      "met": true,
+      "evidence": "Round 1 release pin, package checks, Finder timing caveats, historic reply agreement and interpreter evidence remain applicable. followup-ci.log and followup-ci.times confirm the local fast tier passed again at 20:16:18 UTC."
+    },
+    {
+      "feature_id": "M2",
+      "criterion": "Opt-in local frame and input trace with headless controls. No upload or provider dependency.",
+      "met": true,
+      "evidence": "I matched all 48 synthetic pause, resume and close keys to one recorder submission each with a changed view. I matched all 64 selections to an increased plan ID, the expected target, a unique one-intent receipt and the published chart-plots.tsv timings. Both schedules and both gas settings were exercised. The latest idle observer samples are about 5.5–5.7 microseconds before disk and drawing."
+    },
+    {
+      "feature_id": "M3",
+      "criterion": "Preserve synchronous callers, record late opportunities and allow a local control. Exercise partial replies, timeouts and orders.",
+      "met": true,
+      "evidence": "Only a metric comment changed in bridge/sim_bridge.gd since round 1. The repeated pipeline, delayed and fragmented replies, transport, stale-plan and pause boundary tests passed. I matched all 2,743 sent tick IDs and intent counts to the private trip journal, including seven orders and the final heartbeat after the flight probe disconnected. The trip recorded 15 monthly marks and two legs."
+    },
+    {
+      "feature_id": "M4",
+      "criterion": "Replay identical gameplay requests and compare both runtimes and scheduling modes, decoded and raw controls. Record actual sample scope and limitations.",
+      "met": true,
+      "evidence": "Both host datasets and view controls passed the stricter checks. I recomputed the four chart groups of 16 selections each from the eight source session records. Median selection to confirmed frame with gas visible was 600 ms running and 124 ms paused. Hidden gas yielded 534 and 71 ms respectively. The corresponding counts of first draws before receipt were 0, 0, 4 and 12. The visible batch ran first. All are submission proxies. The original twelve round trips remain measurements of the earlier timing build."
+    },
+    {
+      "feature_id": "M5",
+      "criterion": "Stage one offline-capable combined macOS application and verify launch, runtime and interaction paths. Report unmeasured native gates.",
+      "met": true,
+      "evidence": "I independently matched the 583,107,166-byte build/voyage-r0.zip to runtime.json. The extracted package's review.log and pack.log document signature, title and build 45e9c9a7, release commit, both schedules, painted assets, 44 sounds through a dummy driver, four Spire paths and arrival at rest. The manifest retains the prior timing app dd22e650 separately. The diff after the app commit is documentation, evidence and sprint metadata only."
+    }
+  ],
+  "design_gate_results": {
+    "A0": "Reproduced on the earlier timing build dd22e650. The corrected chart observer is measured separately. The historical 12-session comparison had typical return cruise frames of 508.76 ms before and 16.665 ms in the trial, with 2,643 repeated ticks in 3,843 trial frames.",
+    "A1": "Local parity and the final isolated Finder run passed. The two earlier misses and the 552 ms median for a live target switch limit the speed claim. The older app remains available with rc.5.",
+    "A2": "Partial. All 64 fresh selections received the intended course. No pending selection produced a frame before its receipt with gas visible. The older paired timing study found steady return cruise fell from 20.84 to 18.56 updates/s and the median leg increased from about 56.65 to 63.86 seconds.",
+    "A3": "Unmeasured on a qualifying 1080p 60 Hz laptop. The Studio ran capped at 60 fps on a 100 Hz display. It missed both the 19 and 76 updates/s goals. The trial's median whole-leg p99s were 20.4 and 21.4 ms. Its ordinary station press-to-submission p95 was about 31 ms, with a slower first Crew open.",
+    "A4": "Unmeasured. There was no qualified quiet 2560×1440 AC12 run. The native controls and shell pacing results cannot certify this gate.",
+    "A5_A9": "Future scope. Human judgement, the larger strategy and physics gates, remote CI, nightly status and cross-family review remain separate."
+  },
+  "conditional_checks": {
+    "shared_compilation_infrastructure": {
+      "triggered": false,
+      "reason": "The release pin and game host changed. No compiler internals changed."
+    },
+    "performance_verification": {
+      "triggered": true,
+      "score": 10,
+      "maximum": 10,
+      "hard_fail": false,
+      "evidence": "I inspected prof/cpu.txt and prof/lookup/cpu.txt and their allocation profiles. The disposable index experiment reduced 302-step profile duration from 31.69 to 16.61 s and map insertion allocation traffic from 42.07 GiB to 533 MiB. service-runs.tsv shows a median full replay of 103.331 versus 50.808 s with the same 93,637,185 bytes and SHA-256 across six runs. This diagnosis is separate from the packaged host scheduling change. The app retains the original index logic. The profiles cover one tape, so require further ordering, seed, cache-lifetime and registry checks before integrating that idea."
+    }
+  },
+  "quality_deductions": [
+    {
+      "points": 5,
+      "reason": "tests/test_sim_late_reply.gd adds an 881-line test from #511. I counted this newly introduced oversized file once and excluded pre-existing oversized files."
+    },
+    {
+      "points": 5,
+      "reason": "The long-function deduction reaches its cap across tools/voyage_compare.gd:143 run_pair, tools/voyage_playback.gd:71 run and tests/test_voyage_trace.gd:19 _run."
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "examples_created": true,
+    "design_doc_status": "matches",
+    "evidence": "changelogs/unreleased/2026-12-12-voyage-r0.md, the offline guide and flight recorder, four launchers, reproduce.md, flight-probe.md and docs/sprint-retros/R3-VOYAGE-R0-retro.md support the review. The playable controls and reproducible game probes serve as examples for this host change. There is no new language feature. The multiphase proposal correctly remains planned."
+  },
+  "design_fidelity": {
+    "score": 9,
+    "notes": "The observer now measures before chart shortcuts. The follow-up ties selection to a particular requested target, applied receipt and first submitted frame after confirmation. The timing starts at programmatic selection and ends at a callback. No claim about physical input or display presentation follows. The remaining one-point deduction covers the controlled cold time to first interactive frame in voyage-rewrite.md line 137. The separate 22.3 s startup and shutdown check does not supply it."
+  },
+  "resolved_review_findings": [
+    "tools/voyage_matrix.jq:5–16, tools/voyage_views.jq:7–20 and tools/voyage_metrics.jq now require the expected seed, typed flags, finite rates, duration consistency, counts and ordered quantiles. The original measurements still pass. The original malformed timing, seed and boolean inputs fail.",
+    "demos/ship_geometry_demo.gd:1363–1373 emits navigation_input_started before gameplay dispatch, retaining handler order. demos/voyage_trace.gd:43 and 295–296 subscribe and disconnect on shutdown. tests/test_voyage_trace.gd:181–210 exercises pause, resume, close and a 30 ms handler delay. The guide flags earlier recordings and the report labels the old all-key result historical.",
+    "bridge/sim_bridge.gd:402–404 now describes late_ms_total as nominal 1× duration. The recorder and report use counts and timestamps for elapsed waits. Scheduling is unchanged from the first review.",
+    "Each feature in .ailang/state/sprints/sprint_R3-VOYAGE-R0.json now includes a verified completion or recheck timestamp. The original sprint completion remains identifiable."
+  ],
+  "feedback": [
+    {
+      "file": "design_docs/reports/voyage-r0-review.html",
+      "line": 270,
+      "function": "valid / times",
+      "category": "offline report validation",
+      "issue": "An extra malformed control with zero input samples and p95_ms of 1000 passed the filter. Line 252 then renders a 1000 ms percentile for a zero count. The genuine zero-sample app reports I checked contain only the count. The benchmark results are unaffected.",
+      "suggestion": "For empty summaries, reject populated timing fields or render a dash whenever samples is zero. Add that mutation to tests/test_voyage_summary.mjs.",
+      "severity": "low"
+    },
+    {
+      "file": "bridge/sim_bridge.gd",
+      "line": 500,
+      "function": "_send",
+      "category": "known R0 limitation",
+      "severity": "medium",
+      "issue": "Orders and explicit drains still wait on the frame thread. This is the known A2 limitation. The follow-up does not alter the send path.",
+      "suggestion": "If a later performance pass is approved, keep a single ordered owner and receipts, instrument pending-to-confirm time and retain the pause, stale-plan and one-commit tests."
+    }
+  ],
+  "baseline_failures": [
+    "nt/old-default.fail and nt/current-default.fail have the same ten failed checks. The direct controls also match on two violations, a held roster row and the single-press Assign guard. The fake-clock runs delivered 2,399 versus 15 ticks, so the matching names alone cannot prove behavioral parity. I used the fixed tape and real-time flights for delivery evidence.",
+    "D-187 image-model expectations fail on both builds in the AI stub, adapter, bridge and relay controls. The bridge and relay had 92+2 and 62+4 respectively. Changing only the expected literal in disposable controls produced 94/94 and 66/66. These remain unresolved outside R0.",
+    "The report retains existing Godot import and shutdown warnings, file-I/O evaluator fallbacks and four lab bytecode exclusions. No new failure in the scoped R0 gates was established. Broader suite health remains open."
+  ],
+  "pillar_assessment": {
+    "choices_are_final": "Confirmation uses a current plot and guards duplicate orders. The 20,000 kg live stock stays unchanged under D-70. Energy does not yet constrain the next reachable burn.",
+    "the_game_doesnt_judge": "Survey and recovery trade mood against trust without a moral grade. The immediate survey promise exceeds the non-civic receipt observed through the return.",
+    "time_has_emotional_weight": "The three burns distinguish 756.0, 224.9 and 10.7 days aboard from 4.791, 4.365 and 4.321 Earth years. The last received broadcast advances only 171.7 days, 15.9 days and 58 minutes respectively.",
+    "the_ship_is_home": "Meera's day-241 question lasted about 1.82 real seconds. Two enabled choices sent no order and the third resumed the watch. This earlier mismatch limits agency despite the smoother display.",
+    "grounded_strangeness": "The recorded Spire branches demonstrate a bounded offline example. The comparison gives no evidence that normal campaigns reliably offer it.",
+    "we_are_not_built_for_this": "Meera's unresolved hold and different leg of occurrence across burns show pressure from ship time. The question disappearing while a hold persists undermines informed choice.",
+    "hard_science": "The host adds no independent relativity equations. The unchanged package graph and three forecast checks support internal agreement under the fictional bubble assumption. They do not validate a realizable drive."
+  },
+  "decision_quality": {
+    "access": "The new probe directly verifies that the old course cannot be signed while the fresh selection is pending. The visible chart can still delay a first submitted frame by roughly 600 ms while running. The no-walking-gate principle survives.",
+    "informed_tradeoffs": "The two clocks, received news and energy expose distinct costs. A slower burn can put a crew question on a different leg. A meaningful reversal in preferred strategy remains unproven while stock is unchanged and some buttons have no corresponding order.",
+    "playtesting": "Replay, legal ordering and targeted probes provide useful deterministic checks. Eight seeds produced the same five civic cards on one route. No full pure-AILANG pathology sweep, MAP-Elites persona study or fresh human think-aloud was established by this comparison.",
+    "ai_pacing": "Recorded, unanswered and absent news left physical outcomes unchanged and exercised fallback. Preserve validated legal candidates, in-world Spire signals and recorded inputs. Live pacing quality and replay value remain unmeasured."
+  },
+  "notes": "Pass for the approved private comparison. I found no new gameplay or transport regression in the focused diff. The chart wait remains material. Smoothed frames still coexist with slower delivered simulation. The historical measurements and unapproved future work retain the limits recorded in round 1. This was an offline review of source, data and supplied execution logs. I did not launch the game, repeat GPU work or assess its appearance.",
+  "prior_review": ".ailang/state/evaluations/eval_R3-VOYAGE-R0_round_1.json",
+  "prior_head_commit": "468d8e349c9c94c8e859aeb55ac73b3b6d841b69",
+  "timing_app_commit": "dd22e650",
+  "score_change": "The sprint now records all five completion times, recovering three quality points. The corrected observer and the chart probe match selections to accepted plans and recover one design point. The controlled time to the first interactive frame remains missing."
+}

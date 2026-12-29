@@ -270,6 +270,8 @@ func field_stars() -> Array:
 func should_show() -> bool:
 	if consoles == null:
 		return true
+	if consoles.has_method("orbital_brief_open") and consoles.orbital_brief_open():
+		return false
 	if not bool(consoles.get("strategy_mode")):
 		return false
 	var focused_str := str(consoles.get("focused"))

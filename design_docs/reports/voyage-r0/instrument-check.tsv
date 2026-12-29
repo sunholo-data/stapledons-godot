@@ -1,0 +1,6 @@
+seed	action	checks	legs	monthly	hold_seen	open_day	after_day	receipts_during_pause	resume	home_day	medic_stress	medic_work
+424242	trip	33	2	15				0	0	449		-
+107	read	33	2	15	241	257	283	0	0	449	86.0	held
+107	medic	38	2	15	241	241	241	155	1	449	71.0	done
+107	counselor	38	2	15	241	241	241	157	0	449	86.0	held
+107	analyst	38	2	15	241	241	241	156	0	449	86.0	held

@@ -46,6 +46,7 @@ var last_reply := Label.new()
 var key_rows := {}
 var close_button := Button.new()
 var _own_check: AiKeyCheck
+var _fallback_checks := {}
 
 
 class Lamp extends Control:
@@ -74,7 +75,7 @@ func _ready() -> void:
 	box.add_child(_spend())
 	box.add_child(HSeparator.new())
 	box.add_child(_footer())
-	key_check().done.connect(func(_p, _st): refresh())
+	key_check().done.connect(_on_key_checked)
 	refresh()
 
 
@@ -336,18 +337,21 @@ func refresh() -> void:
 func _refresh_card(p: String, s: AiSettings) -> void:
 	var row: Dictionary = key_rows[p]
 	var st := card_status(p)
-	var has := s.key_source(p) != ""
+	var source := s.key_source(p)
+	var has := source != ""
 	row.status.text = WORDS[st]
 	row.status.theme_type_variation = WORD_TYPE[st]
 	row.lamp.color = LAMP[st]
 	row.lamp.hollow = st in ["rejected", "offline"]
 	row.lamp.queue_redraw()
 	row.masked.text = s.masked_key(p) if has else "no key"
+	if source == "file" and s.has_env_key(p):
+		row.masked.text += "\nsaved key · overrides env"
 	row.masked.theme_type_variation = "HUDValue" if has else "HUDHint"
 	row.test.visible = has and not s.automation
 	row.test.disabled = st == "checking"
 	row.add.text = "Replace" if has else "Add key"
-	row.remove.visible = has and s.key_source(p) == "file"
+	row.remove.visible = s.has_file_key(p)
 	row.edit.placeholder_text = "paste a %s key" % AiSettings.LABEL[p].get_slice(" (", 0)
 	var tiles := s.tile_states(p)
 	for i in AiSettings.TILE_KINDS.size():
@@ -431,14 +435,33 @@ func _save_key(p: String, edit: LineEdit) -> void:
 	current().save_key(p, edit.text)
 	edit.text = ""
 	key_rows[p]["edit_row"].visible = false
+	_fallback_checks.erase(p)
 	key_check().results.erase(p)
 	_changed()
 
 
 func _remove(p: String) -> void:
-	current().save_key(p, "")
-	key_check().results.erase(p)
+	var s := current()
+	if not s.save_key(p, ""):
+		return
+	var checker := key_check()
+	checker.results.erase(p)
+	if s.key_source(p) == "env":
+		if checker.running.has(p):
+			_fallback_checks[p] = s.key_fingerprint(p)
+		else:
+			checker.start(p, s)
 	_changed()
+
+
+func _on_key_checked(p: String, _status: String) -> void:
+	if _fallback_checks.has(p):
+		var fingerprint: String = _fallback_checks[p]
+		_fallback_checks.erase(p)
+		var s := current()
+		if s.key_source(p) == "env" and s.key_fingerprint(p) == fingerprint:
+			key_check().start(p, s)
+	refresh()
 
 
 func _test(p: String) -> void:

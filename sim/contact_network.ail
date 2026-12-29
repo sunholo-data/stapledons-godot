@@ -609,7 +609,7 @@ export pure func appraiseAndReply(
   townHarmony: float
 ) -> ContactReply {
   let dist = distVec(shipPos, worldPos);
-  let lagYr = if dist < 0.01 then 0.0002 else 2.0 * dist;
+  let lagYr = maxf(0.0002, 2.0 * dist);
   let replyYr = tSendGalaxyYr + lagYr;
   let conf = clampRange(confidence, 0.0, 100.0);
   let harmony = clamp01(townHarmony);

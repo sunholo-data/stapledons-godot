@@ -13,10 +13,11 @@ import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
 import std/string (startsWith, substring, length as textLength)
 
 pure func number(x:Option[float]) -> Json = match x {None=>jn(),Some(v)=>jnum(v)}
-pure func planetView(p:Planet) -> Json = jo([
+pure func planetView(p:Planet,host:string) -> Json = jo([
  kv("id",js(p.id)),kv("name",js(p.name)),kv("prov",js(match p.prov {PMeasured=>"measured",PCandidate=>"candidate",PSynthesised=>"synthesised"})),kv("cite",js(p.cite)),
  kv("a_au",number(p.aAu)),kv("period_d",number(p.periodD)),kv("radius_earth",number(p.radiusEarth)),kv("mass_earth",number(p.massEarth)),kv("minimum_mass",jb(p.minimumMass)),
- kv("teq_k",number(p.teqK)),kv("insolation",number(p.insolation)),kv("hab",js(match p.hab {NotHabitable=>"not_habitable",Habitable=>"habitable",HabitabilityDebated=>"habitability_debated"}))])
+ kv("teq_k",number(p.teqK)),kv("insolation",number(p.insolation)),kv("hab",js(match p.hab {NotHabitable=>"not_habitable",Habitable=>"habitable",HabitabilityDebated=>"habitability_debated"}))]
+ ++ (if host=="" then [] else [kv("host_id",js(host))]))
 pure func system(seed:int,r:CatalogueRow,ps:[ObservedPlanet]) -> [Planet] =
  (physicalSystem(seed,rowOf(r.id,r.pos,r.v,r.teff,r.flags,ps),ps)).planets
 pure func canonical(id:string,ps:[ObservedPlanet]) -> string =
@@ -51,7 +52,12 @@ export pure func visiblePlanetIds(seed:int,shipPos:Vec3,hosts:[CatalogueRow],ps:
  let rows=hosts++filter(\r. not any(\h. h.id==r.id,hosts),uniqueRows(visitedRows));
  flatMap(\r. map(\p. p.id,systemAtHost(seed,r,idx)),filter(\r. norm(sub(r.pos,shipPos))<0.1,rows))
 }
-export pure func encodeWorlds(seed:int,shipPos:Vec3,targetId:string,hosts:[CatalogueRow],ps:[ObservedPlanet],visitedRows:[CatalogueRow],full:bool) -> string {
+export pure func encodeWorlds(seed:int,shipPos:Vec3,targetId:string,hosts:[CatalogueRow],ps:[ObservedPlanet],visitedRows:[CatalogueRow],full:bool) -> string =
+ encodeWorldsFor(seed,shipPos,targetId,hosts,ps,visitedRows,full,false)
+
+-- 2.23 identifies each planet's star even when two local hosts share the
+-- same flattened system array or a new course is plotted while stationary.
+export pure func encodeWorldsFor(seed:int,shipPos:Vec3,targetId:string,hosts:[CatalogueRow],ps:[ObservedPlanet],visitedRows:[CatalogueRow],full:bool,withHosts:bool) -> string {
  -- Generated host identities are unique. Deduplicate only the short visited
  -- tail; folding over the whole host catalogue would be quadratic per tick.
  let idx=indexObserved(ps);
@@ -59,8 +65,8 @@ export pure func encodeWorlds(seed:int,shipPos:Vec3,targetId:string,hosts:[Catal
  let target=canonical(targetId,ps);
  let targetRows=filter(\r. r.id==target,rows);
  let local=filter(\r. norm(sub(r.pos,shipPos))<0.1,rows);
- let fields=[kv("target",ja(flatMap(\r. map(planetView,filter(\p. p.prov!=PSynthesised,systemAtHost(seed,r,idx))),targetRows))),
- kv("system",ja(flatMap(\r. map(planetView,systemAtHost(seed,r,idx)),local)))];
+ let fields=[kv("target",ja(flatMap(\r. map(\p. planetView(p,if withHosts then r.id else ""),filter(\p. p.prov!=PSynthesised,systemAtHost(seed,r,idx))),targetRows))),
+ kv("system",ja(flatMap(\r. map(\p. planetView(p,if withHosts then r.id else ""),systemAtHost(seed,r,idx)),local)))];
  encode(jo((if full then [kv("meta",jo([kv("model",js("worlds-1")),kv("baseline",js("baseline-2026.11")),kv("data",js("exoplanets-2026.11"))])),
  kv("hosts",ja(map(\r. hostViewIdx(seed,r,idx),hosts)))] else [])++fields))
 }

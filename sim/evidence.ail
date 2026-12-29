@@ -254,11 +254,27 @@ pure func radioRecords(s:Suite,t:Target,e:Emission,dist:float,base:Observation,k
 -- time `time`, after lookS seconds on it.
 export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float) -> [Observation] {
  let dist=norm(sub(t.pos,obs));
- if dist<inSystemLy() then [] else {
-  let tEm=seenAt(time,obs,t.pos);
+ if dist<inSystemLy() then [] else
+  readStop(s,lookS,t,dist,seenAt(time,obs,t.pos),transitLook(s,t,obs,dist,lookS))
+}
+
+-- A local survey is separate from the remote Finder. Model orbits have no
+-- phase. Use the far side of the circular orbit as a conservative link path
+-- for an arrival look. Even at the host origin this stays positive. Without
+-- an orbit we cannot quote a receiver budget or infer a carrier.
+export pure func observeInOrbit(s:Suite,t:Target,obs:Vec3,time:float) -> [Observation] {
+ let starDist=norm(sub(t.pos,obs));
+ let orbit=match t.aAu {Some(a)=>a*auM()/lightYearM(),None=>0.0};
+ let dist=starDist+orbit;
+ if not (starDist<inSystemLy() && orbit>0.0 && dist-dist==0.0) then [] else {
+  let tEm=seenAt(time,{x:0.0,y:0.0,z:0.0},{x:dist,y:0.0,z:0.0});
+  filter(\o. o.detected && o.quantity!=QPlanet && o.snr-o.snr==0.0,readStop(s,s.stopLookS,t,dist,tEm,noLook()))
+ }
+}
+
+pure func readStop(s:Suite,lookS:float,t:Target,dist:float,tEm:float,tr:Look) -> [Observation] {
   let e=emissionAt(t,tEm);
   let di=directLook(s,t,dist,1.0,1.0,lookS);
-  let tr=transitLook(s,t,obs,dist,lookS);
   let base={world:t.world,host:t.host,instrument:s.telescope.id,method:DirectImaging,quantity:QPlanet,detected:true,
    value:0.0,snr:0.0,level:Hint,lastLightYear:tEm,falsePositiveNotes:[]};
   let imaged={base | snr:di.snr,level:levelOf(di.snr)};
@@ -267,7 +283,6 @@ export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float)
     spectral(imaged,t.hostClass,QRedEdge,e.redEdge)] else [])
   ++ (if tr.seen then [{base | method:Transit,value:tr.value,snr:tr.snr,level:levelOf(tr.snr)}] else [])
   ++ radioRecords(s,t,e,dist,base,t.catalogued || di.seen || tr.seen)
- }
 }
 -- At a stop the full passive suite runs on every world given.
 export pure func observeAtStop(s:Suite,lookS:float,ts:[Target],obs:Vec3,time:float) -> [Observation] =

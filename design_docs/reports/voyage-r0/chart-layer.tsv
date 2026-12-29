@@ -1,0 +1,67 @@
+host	pair	mode	tick	gas	surfaces	finder	p50_ms	p95_ms	p99_ms	over50	step_p50_ms	draws	refreshes	draw_p50_ms	gas_p50_ms	marks_p50_ms	names_p50_ms	beams_p50_ms	refresh_p50_ms	list_p50_ms	camera_p50_ms	frames
+mac_native	1	stationary	12	True	True	True	16.667	18.345	27.296	0	0.002	0	0									80
+mac_native	1	redraw	12	True	True	True	45.179	46.49	47.113	0	0.003	80	0	30.783	25.971	2.536	0.332	0.018				80
+mac_native	1	pan	12	True	True	True	45.454	46.574	48.414	0	0.022	80	0	30.78	25.986	2.557	0.33	0.018			0.015	80
+mac_native	1	pan_no_gas	12	False	True	True	16.636	17.347	18.035	0	0.018	80	0	4.376	0.01	2.466	0.106	0.015			0.013	80
+mac_native	1	refresh	12	True	True	True	49.667	51.138	51.985	26	4.574	80	80	30.53	25.684	2.513	0.328	0.017	4.569	3.528		80
+mac_native	1	outlines	12	True	False	True	43.335	45.912	51.178	1	4.61	80	80	27.03	22.312	2.493	0.329	0.018	4.604	3.569		80
+mac_native	1	no_gas	12	False	True	True	16.625	18.574	20.167	0	4.68	80	80	4.292	0.009	2.372	0.107	0.014	4.675	3.608		80
+mac_native	1	hide_finder	12	True	True	False	46.631	51.254	56.547	7	4.522	80	80	28.231	25.934	0.003	0.33	0.018	4.517	3.484		80
+mac_native	1	hide_both	12	False	True	False	16.607	17.681	17.927	0	4.507	80	80	1.943	0.009	0.001	0.106	0.013	4.502	3.465		80
+mac_native	1	finder	12	True	True	True	16.59	17.701	18.137	0	3.519	0	0									80
+mac_native	1	hide_layer	12	True	True	True	16.613	17.916	18.439	0	4.416	0	80						4.412	3.414		80
+mac_native	2	hide_layer	12	True	True	True	16.642	18.018	18.601	0	4.417	0	80						4.413	3.422		80
+mac_native	2	finder	12	True	True	True	16.65	18.136	20.739	0	3.228	0	0									80
+mac_native	2	hide_both	12	False	True	False	16.623	17.679	20.909	0	4.12	80	80	1.822	0.008	0.001	0.1	0.012	4.116	3.17		80
+mac_native	2	hide_finder	12	True	True	False	45.556	50.343	51.165	7	4.416	80	80	27.46	25.203	0.003	0.325	0.016	4.412	3.404		80
+mac_native	2	no_gas	12	False	True	True	16.639	17.244	21.659	0	4.609	80	80	4.328	0.009	2.426	0.108	0.014	4.603	3.558		80
+mac_native	2	outlines	12	True	False	True	43.433	47.697	49.151	0	4.575	80	80	27.406	22.669	2.486	0.334	0.017	4.572	3.533		80
+mac_native	2	refresh	12	True	True	True	50.815	56.028	57.856	63	4.561	80	80	31.155	26.387	2.559	0.333	0.017	4.556	3.523		80
+mac_native	2	pan_no_gas	12	False	True	True	16.562	17.643	18.292	0	0.017	80	0	4.502	0.01	2.545	0.107	0.015			0.012	80
+mac_native	2	pan	12	True	True	True	45.195	49.316	55.511	2	0.02	80	0	30.52	25.781	2.514	0.325	0.017			0.014	80
+mac_native	2	redraw	12	True	True	True	45.591	49.634	51.421	2	0.002	80	0	30.766	26.086	2.558	0.331	0.017				80
+mac_native	2	stationary	12	True	True	True	16.66	18.526	18.665	0	0.002	0	0									80
+mac_native	3	stationary	12	True	True	True	16.697	18.472	18.663	0	0.001	0	0									80
+mac_native	3	redraw	12	True	True	True	45.982	50.475	52.42	7	0.002	80	0	31.092	26.258	2.599	0.328	0.017				80
+mac_native	3	pan	12	True	True	True	48.08	76.341	106.518	18	0.021	80	0	31.925	26.869	2.694	0.333	0.018			0.015	80
+mac_native	3	pan_no_gas	12	False	True	True	16.637	17.691	19.958	0	0.018	80	0	4.303	0.009	2.438	0.104	0.015			0.013	80
+mac_native	3	refresh	12	True	True	True	51.171	56.254	63.498	59	4.614	80	80	31.196	26.345	2.595	0.336	0.017	4.61	3.567		80
+mac_native	3	outlines	12	True	False	True	44.785	49.738	53.657	4	4.745	80	80	28.043	23.135	2.599	0.341	0.018	4.74	3.647		80
+mac_native	3	no_gas	12	False	True	True	16.606	18.467	22.27	0	4.801	80	80	4.443	0.009	2.492	0.11	0.014	4.796	3.689		80
+mac_native	3	hide_finder	12	True	True	False	47.627	52.292	54.815	10	4.62	80	80	28.908	26.621	0.003	0.335	0.018	4.615	3.544		80
+mac_native	3	hide_both	12	False	True	False	16.664	17.267	17.636	0	4.477	80	80	1.936	0.009	0.001	0.106	0.013	4.473	3.46		80
+mac_native	3	finder	12	True	True	True	16.606	18.199	19.311	0	3.612	0	0									80
+mac_native	3	hide_layer	12	True	True	True	16.61	18.081	20.907	0	4.613	0	80						4.609	3.558		80
+mac_headless	1	stationary	13	True	True	True	16.674	18.28	18.531	0	0.004	0	0									80
+mac_headless	1	redraw	13	True	True	True	16.632	16.823	40.231	0	0.001	80	0	14.72	11.258	1.362	0.313	0.017				80
+mac_headless	1	pan	13	True	True	True	16.67	16.846	16.864	0	0.013	80	0	14.764	11.254	1.401	0.323	0.02			0.009	80
+mac_headless	1	pan_no_gas	13	False	True	True	16.688	18.299	18.713	0	0.029	80	0	7.002	0.021	2.947	0.238	0.029			0.019	80
+mac_headless	1	refresh	13	True	True	True	20.841	21.441	39.999	0	4.489	80	80	14.724	11.196	1.373	0.321	0.017	4.485	3.491		80
+mac_headless	1	outlines	13	True	False	True	23.822	24.481	24.885	0	4.514	80	80	17.708	14.123	1.411	0.327	0.017	4.512	3.49		80
+mac_headless	1	no_gas	13	False	True	True	16.64	17.432	18.316	0	4.711	80	80	3.145	0.01	1.248	0.11	0.014	4.706	3.571		80
+mac_headless	1	hide_finder	13	True	True	False	19.333	19.888	20.285	0	4.479	80	80	13.391	11.215	0.003	0.315	0.017	4.476	3.461		80
+mac_headless	1	hide_both	13	False	True	False	16.646	17.604	18.439	0	4.675	80	80	1.932	0.01	0.001	0.111	0.015	4.668	3.583		80
+mac_headless	1	finder	13	True	True	True	16.671	18.21	18.549	0	3.814	0	0									80
+mac_headless	1	hide_layer	13	True	True	True	16.686	18.248	18.658	0	4.869	0	80						4.865	3.716		80
+mac_headless	2	hide_layer	13	True	True	True	16.678	18.44	20.773	0	4.81	0	80						4.806	3.685		80
+mac_headless	2	finder	13	True	True	True	16.697	18.32	18.599	0	3.976	0	0									80
+mac_headless	2	hide_both	13	False	True	False	16.659	17.806	26.038	0	4.672	80	80	1.911	0.01	0.001	0.109	0.014	4.666	3.573		80
+mac_headless	2	hide_finder	13	True	True	False	19.271	19.751	36.442	0	4.454	80	80	13.349	11.191	0.003	0.315	0.016	4.451	3.448		80
+mac_headless	2	no_gas	13	False	True	True	16.587	17.812	18.3	0	4.764	80	80	3.194	0.011	1.307	0.112	0.015	4.76	3.606		80
+mac_headless	2	outlines	13	True	False	True	23.988	24.608	24.762	0	4.524	80	80	17.725	14.173	1.395	0.327	0.018	4.521	3.499		80
+mac_headless	2	refresh	13	True	True	True	20.917	21.616	22.392	0	4.513	80	80	14.752	11.239	1.373	0.325	0.017	4.511	3.495		80
+mac_headless	2	pan_no_gas	13	False	True	True	16.841	18.062	18.597	0	0.027	80	0	6.717	0.016	2.982	0.122	0.022			0.019	80
+mac_headless	2	pan	13	True	True	True	16.589	16.849	39.22	0	0.012	80	0	14.666	11.188	1.361	0.314	0.017			0.009	80
+mac_headless	2	redraw	13	True	True	True	16.66	16.818	16.852	0	0.001	80	0	14.68	11.222	1.345	0.312	0.018				80
+mac_headless	2	stationary	13	True	True	True	16.674	18.235	18.548	0	0.004	0	0									80
+mac_headless	3	stationary	13	True	True	True	16.664	18.288	18.542	0	0.004	0	0									80
+mac_headless	3	redraw	13	True	True	True	16.59	16.808	41.055	0	0.001	80	0	14.741	11.234	1.385	0.313	0.018				80
+mac_headless	3	pan	13	True	True	True	16.669	16.841	17.016	0	0.012	80	0	14.719	11.19	1.411	0.317	0.019			0.009	80
+mac_headless	3	pan_no_gas	13	False	True	True	16.717	17.964	18.376	0	0.028	80	0	7.21	0.021	3.05	0.248	0.029			0.019	80
+mac_headless	3	refresh	13	True	True	True	20.968	22.003	44.065	0	4.517	80	80	14.844	11.288	1.372	0.325	0.017	4.514	3.495		80
+mac_headless	3	outlines	13	True	False	True	23.788	24.403	24.609	0	4.48	80	80	17.644	14.135	1.384	0.32	0.018	4.478	3.466		80
+mac_headless	3	no_gas	13	False	True	True	16.634	18.002	18.321	0	4.737	80	80	3.229	0.01	1.282	0.11	0.014	4.733	3.632		80
+mac_headless	3	hide_finder	13	True	True	False	19.353	19.853	19.982	0	4.503	80	80	13.383	11.211	0.003	0.316	0.017	4.5	3.487		80
+mac_headless	3	hide_both	13	False	True	False	16.632	18.091	18.593	0	4.757	80	80	1.939	0.011	0.001	0.111	0.015	4.752	3.618		80
+mac_headless	3	finder	13	True	True	True	16.663	18.182	18.451	0	3.84	0	0									80
+mac_headless	3	hide_layer	13	True	True	True	16.669	18.391	19.336	0	4.868	0	80						4.863	3.678		80

@@ -312,7 +312,10 @@ func test_live_env() -> bool:
 	FileAccess.open(files["openrouter"], FileAccess.WRITE).store_string("fake-openrouter-from-file")
 	OS.set_environment("FOO_API_KEY", "leak-foo")
 	OS.set_environment("GOOGLE_API_KEY", "leak-inherited")
-	var allowed := ["PATH", "HOME", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "AI_LIVE", "PWD", "OLDPWD", "SHLVL", "_"]
+	OS.set_environment("GOOGLE_GENAI_USE_VERTEXAI", "true")
+	OS.set_environment("CLOUDSDK_CONFIG", scratch.path_join("parent-gcloud"))
+	var allowed := ["PATH", "HOME", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "AI_LIVE", "PWD", "OLDPWD", "SHLVL", "_",
+		"GOOGLE_GENAI_USE_VERTEXAI", "CLOUDSDK_CONFIG"]
 	for c in [[files, "0"], [{"openrouter": files["openrouter"]}, "0"], [files, "1"]]:
 		var b := stub_bridge()
 		b.live = true
@@ -332,8 +335,14 @@ func test_live_env() -> bool:
 			and env.get("GOOGLE_APPLICATION_CREDENTIALS") == "/nonexistent" and env.get("HOME") == "/home/stand-in" and env.has("PATH"))
 		assert_bool("%s: AI_LIVE %s; ailang got its arguments" % [label, "=1" if c[1] == "1" else "absent"],
 			env.get("AI_LIVE") == ("1" if c[1] == "1" else null) and out.find("ARG<run>\nARG<--quiet>\n") >= 0)
+		assert_bool("M1.5 %s: child Vertex and ADC fence values" % label,
+			env.get("GOOGLE_GENAI_USE_VERTEXAI") == "false" and env.get("CLOUDSDK_CONFIG") == "/nonexistent" and out.contains("ARG<--ai-no-adc>\n"))
 		# One argv element per line: a path split at its space would show as two.
 		assert_bool("%s: --ai-key-file keeps the spaced path whole (one argument)" % label, not c[0].has("gemini") or out.find("ARG<--ai-key-file>\nARG<%s>\n" % files["gemini"]) >= 0)
+	assert_bool("M1.5 parent Vertex and gcloud settings survive the child launch",
+		OS.get_environment("GOOGLE_GENAI_USE_VERTEXAI") == "true" and OS.get_environment("CLOUDSDK_CONFIG") == scratch.path_join("parent-gcloud"))
+	OS.unset_environment("GOOGLE_GENAI_USE_VERTEXAI")
+	OS.unset_environment("CLOUDSDK_CONFIG")
 	OS.unset_environment("FOO_API_KEY")
 	OS.unset_environment("GOOGLE_API_KEY")
 	return true
@@ -389,6 +398,23 @@ func test_stub_session() -> bool:
 	var dt := Time.get_ticks_msec() - t
 	pump(b, 500, func(): return child_gone(pid))
 	assert_bool("shutdown: quit honoured inside the grace (%d ms), child gone" % dt, dt < AiBridge.QUIT_GRACE_MS and child_gone(pid))
+	return true
+
+
+func test_plate_queue() -> bool:
+	var b := fake("ok")
+	b.cache_dir = scratch.path_join("plate")
+	b.timeout_ms.merge(AiBridge.TIMEOUT_MS)
+	var accepted := b.request(req("1", "plate"))
+	accepted = b.request(req("2", "voice")) and accepted
+	accepted = b.request(req("3", "text")) and accepted
+	pump(b, 2500, func(): return b.outcomes.size() == 3)
+	var replies := b.outcomes.map(func(o): return [o["req"], o.get("status", "")])
+	assert_bool("plate queues at 2 with the image deadline",
+		accepted and replies == [["3", "ok"], ["2", "ok"], ["1", "ok"]]
+		and AiBridge.PRIORITY.get("plate") == 2 and AiBridge.TIMEOUT_MS.get("plate") == 120000
+		and not AiBridge.PRIORITY.has("feed") and not AiBridge.TIMEOUT_MS.has("feed"))
+	b.shutdown()
 	return true
 
 
@@ -665,7 +691,7 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7).split(",")
-	var tests := ["static", "live_plan", "live_env", "assemble", "stub_session", "session_ceiling", "absurd_spend"]
+	var tests := ["static", "live_plan", "live_env", "assemble", "stub_session", "plate_queue", "session_ceiling", "absurd_spend"]
 	if faults:
 		tests.append_array(["partial", "timeouts", "killed_charge", "crash_loop", "garbage", "handshake_faults", "shutdown_grace"])
 	for t in tests:

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bridge routes • Stapledon's Voyage</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1c29;color:#f4ecd8;font:16px/1.45 Avenir,'Trebuchet MS',sans-serif;--gold:#ffcb78;--mist:#adbfcb;--aqua:#85d9cf}
+main{width:min(1360px,94%);margin:0 auto;padding:24px 0}header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2{font:normal clamp(30px,3.2vw,48px)/1.07 Georgia,serif;margin:0}h2{font-size:clamp(25px,2.4vw,36px);margin:14px 0}p{margin:10px 0 16px}
+small,footer,summary{font-size:14px;color:var(--mist)}button{color:inherit;font:inherit;cursor:pointer;background:none;border:0;text-align:left}button:focus-visible,summary:focus-visible{outline:3px solid white;outline-offset:2px}
+button:hover,summary:hover{color:white;background:#2c4556}button:disabled{opacity:.45;cursor:default}
+kbd{font:13px Menlo,monospace;background:#274356;border:1px solid #577487;border-radius:4px;padding:2px 6px;color:white;white-space:nowrap}
+header{margin-bottom:20px}.guide{background:#192f40;padding:14px 18px;border-left:3px solid var(--aqua);margin-bottom:22px}
+.guide button{color:var(--aqua);margin-right:10px;text-decoration:underline;font-weight:bold;padding:3px 4px}.guide small{display:block;margin-top:8px}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:3%;align-items:start}
+#routes{display:grid;position:relative;padding-left:28px}
+#routes:before{content:"";position:absolute;left:8px;top:0;bottom:8.33%;border-left:2px solid #638397}
+.route{position:relative;display:grid;grid-template-columns:32% 1fr;align-items:center;gap:6px;min-height:74px;border-radius:6px;padding:8px 10px 8px 16px;width:100%}
+.route:before{content:"";position:absolute;width:25px;height:2px;background:var(--rail);left:-19px}
+.route:after{content:"";position:absolute;left:-25px;border:2px solid var(--rail);width:10px;height:10px;border-radius:100%;background:#102334}
+.route[aria-pressed=true]:after{background:var(--rail)}.route[aria-pressed=true]{background:#233c4d;box-shadow:inset -3px 0 var(--rail)}
+.route b{font-size:17px;color:var(--rail)}.route small{display:block;font-size:13px;font-weight:400}
+.track{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:14px}
+.track i{height:1px;flex:1;background:var(--rail);opacity:.7}.track span{max-width:34%;text-align:center}
+#bridge{color:var(--gold);font-weight:bold;margin:0 0 8px}#bridge:before{content:"◉";margin-right:12px}
+aside{background:#162c3c;border-radius:10px;padding:22px;min-height:440px}
+aside button,.utility{padding:9px 13px;border:1px solid #486579;border-radius:6px}
+.choice{display:block;width:100%;margin:8px 0;color:var(--gold)}.choice small{display:block;margin-top:3px;color:#c5d5df}.choice.selected{border-color:var(--gold);background:#263c49}
+.cue{padding:12px 0 0;margin-top:18px;border-top:1px dashed #658094;color:var(--aqua)}
+#trail{font-size:14px;color:var(--mist);margin:14px 0 0;overflow-wrap:anywhere}
+footer{border-top:1px solid #375063;margin-top:18px;padding:14px 0}summary{cursor:pointer}details{max-width:860px;color:var(--mist)}
+@media(max-width:950px){.grid{grid-template-columns:minmax(0,1fr);gap:0}.route{min-height:58px}aside{margin-top:16px;min-height:0}.guide{margin-bottom:12px}}
+@media(max-width:540px){.track{font-size:12px}.route{grid-template-columns:1fr;gap:2px;padding:8px}.route small{display:inline;margin-left:10px}.route b{font-size:15px}aside{padding:16px}main{padding-top:12px}}
+</style>
+<main>
+<header><div><small>Stapledon’s Voyage &nbsp; / &nbsp; UI study</small><h1>What needs the captain?</h1></div>
+<div class="line"><button class="utility" id="back">← Back</button><button class="utility" id="reset">Start over</button></div></header>
+<div class="guide"><button data-id="intro">Try the first watch</button> Escape flight &nbsp;›&nbsp; Hail Earth <kbd>2</kbd> &nbsp;›&nbsp; Meet crew <kbd>C</kbd> or town <kbd>G</kbd> &nbsp;›&nbsp; Listen <kbd>T</kbd> &nbsp;›&nbsp; Plot a crossing <kbd>M</kbd>
+<small>The opening flight shows five dock controls. After escape, six more appear. The guided sequence above is optional.</small></div>
+<div class="grid">
+<section><div id="bridge">Bridge &nbsp; <small>Choose a route, then try a decision.</small></div><div id="routes"></div>
+<div id="trail" aria-live="polite"></div></section>
+<aside id="panel" aria-live="polite" tabindex="-1"></aside>
+</div>
+<footer><span>Always on the flight dock &nbsp; <kbd>T</kbd> Survey &nbsp; <kbd>M</kbd> Chart &nbsp; <kbd>L</kbd> Deck &nbsp; <kbd>P</kbd> Pause &nbsp; <kbd>1× / 4×</kbd> Speed</span>
+<span>After escape &nbsp; <kbd>U</kbd> Voyage &amp; Systems</span></footer>
+<details><summary>What’s live and what’s proposed?</summary><p>The map groups existing stations by player intent. Keys show the strategy dock shortcuts when the bridge has focus. Check availability in flight, during reviews and while a station owns input. A route can require closing one station before opening another.</p><p>The choices here trace example paths. They do not run the simulation or change a save. The first-watch visit buttons, teal prompts and direct handoffs are design proposals. Other routes assume their own starting conditions. The illustrated Spire branch uses the offline review encounter. Actual crew conditions and the director can lead to a public debrief instead.</p><small>Based on build 87dbc8c5 · ui/strategy_dock.gd, ui/spire_prologue_overlay.gd, ui/town_council_panel.gd, ui/contact_console.gd, ui/voyage_event_deck.gd and sim/voyage_events.ail</small></details>
+</main>
+<script>
+const routes=[
+['An order','When a dispatch arrives','Dispatches F6','Order','Next watch','#ffcb78','echo'],
+['A destination','At orbital stand-off','Survey T','Chart M','Crossing','#83cefa','survey'],
+['A signal','In orbit','Contact X','Decode','Exchange','#b8a2ef','signal'],
+['The town','During a crossing','Council G','School','Next cohort','#82d6ad','school'],
+['The crew','During a crossing','Crew C','Hear a hold','Review','#f3a79b','crew'],
+['News from home','When a beam arrives','Earth Link 2','Listen','Archive Y','#8bd7d6','earth']
+]
+// Route, player question, context, proposed bridge prompt, optional moves.
+const nodes={
+publicDamp:[0,'What should the watch hear?','No recording survives. Instead of asking for a test pulse, the watch wants a public account of your order.','The watch wants to discuss why you damped the conduit.',[['Hold an open hearing','Share the log. Gain trust and unsettle the watch.','hearing'],['Stand down','Let the crew rest. Give up the inquiry.','closed']]],
+publicRecord:[0,'What should the watch hear?','The trace survives. Instead of comparing clocks, the watch wants a public account of your order.','The watch wants to discuss why you kept listening.',[['Hold an open hearing','Share the log. Gain trust and unsettle the watch.','hearing'],['Stand down','Let the crew rest. Give up the inquiry.','closed']]],
+hearing:[0,'The log is open','The Commons can read the watch log. Trust rises, even as the news unsettles some citizens.','Show the effect on trust beside the public record.'],
+intro:[6,'Who will you visit before Saturn?','The flight briefing names three places hidden from the five-button dock. Try making those names clickable while the ship is coasting.','Flight holds while you read. Return here for the Saturn flyby.',[
+['Meet the watch · C','Hear a crew concern.','visitCrew'],['Visit the town · G','See what the next generation is learning.','visitTown'],['Question the Archive · Y','Read the ship’s account of emergence.','visitArchive'],['Skip to Saturn','Stay with the flight.','saturn']]],
+visitCrew:[6,'The bridge watch','You can read what an officer has to say while flight holds.','Keep the destination on the close button.',[['Return to cruise','Resume from the interrupted moment.','intro'],['Continue to Saturn','Leave the station and see the flyby.','saturn']]],
+visitTown:[6,'The Commons','Inspect the school and gardens before the ship reaches Earth.','Close Town and return to the same point in flight.',[['Return to cruise','Resume from the interrupted moment.','intro'],['Continue to Saturn','Leave the station and see the flyby.','saturn']]],
+visitArchive:[6,'The Archive','Read the Codex or ask the Spire about the ship.','Leave the Archive without losing the next flyby.',[['Return to cruise','Resume from the interrupted moment.','intro'],['Continue to Saturn','Leave the station and see the flyby.','saturn']]],
+saturn:[6,'Watch the rings pass','The ship passes Saturn, Jupiter and Mars. Close flybys suppress new dispatch interruptions.','Keep the view clear until Earth arrival.',[['Reach Earth','The full dock appears.','hail']]],
+hail:[6,'Earth is within reach','Earth Link is now visible. Hail home, then follow the directive to meet the people aboard.','Show the new Earth Link button beside the incoming hail.',[['Hail Earth · 2','Continue to the crew or town.','meet']]],
+meet:[6,'Who will shape the crossing?','The guided path accepts either a crew visit or a town visit before the first sky survey.','Offer both visits from the directive and keep Survey available.',[['Meet the crew · C','After the visit, bring the telescope into focus.','survey'],['Visit the town · G','After the visit, bring the telescope into focus.','survey']]],
+echo:[0,'Keep listening to the Spire?','Engineering found an entry in the Archive dated before the sensor fault. The watch wants an order.','1 order waiting · Engineering needs a decision',[
+['Damp the conduit','Steady the watch. Lose the recording.','damp'],['Keep recording','Keep the trace. Crew confidence falls.','record'],['Decide later','Leave this order in Dispatches.','later']]],
+later:[0,'Back on the bridge','The order is still pending. Opening a message and resolving it are different actions.','Engineering still needs you · Review order F6',[['Return to Dispatches','Recover the original options.','echo']]],
+damp:[0,'Three ship years later','You damped the conduit. No recording survives. Engineering now wants a single test pulse.','Engineering wants to reopen the conduit you quieted.',[['Send one test pulse','Obtain a new reading. Disturb the watch.','pulse'],['Stand down','Reassure the watch and close the inquiry.','closed']]],
+record:[0,'Three ship years later','You kept the recorder running. The linguists want to compare the clocks.','The recording you saved is ready to examine.',[['Compare timestamps','Study the trace. Disturb the watch.','read'],['Stand down','Close the inquiry without an answer.','closed']]],
+pulse:[0,'One pulse came back','The earlier echo remains unexplained. The watch gave up some calm for this reading.','Return to the bridge · Keep the finding in the log'],
+read:[0,'Both clocks agree','The watch entry really does precede the sensor pulse. Its origin is still unknown.','Return to the bridge · Keep the finding in the log'],
+closed:[0,'The inquiry is closed','The watch can rest. The crew gains confidence in its circumstances but loses some trust in the decision.','Show the recorded order in Dispatches'],
+survey:[1,'How long can we listen?','The telescope can search before you commit the ship to another crossing.','Show elapsed ship time beside each survey.',[['Listen for an hour','A short observation before plotting.','chart'],['Listen for 30 days','Spend longer gathering evidence.','chart']]],
+chart:[1,'Is this star worth the crossing?','Examine a candidate on the Star Chart. Compare the burn profile, ship time and elapsed time on Earth.','Carry the selected star and the last observation into the chart.',[['Review and commit','Accept the crossing after confirmation.','flight'],['Keep looking','Leave the ship at stand-off.','survey']]],
+flight:[1,'The ship is under way','The crossing takes time. Earth keeps changing and the crew may need you before arrival.','Keep the destination visible while another station is open.',[['Visit the crew','Check for a hold.','crew'],['Listen to Earth','See what reached the ship.','earth'],['Arrive in orbit','Examine an example carrier.','signal']]],
+signal:[2,'What did we pick up?','This example assumes a mathematical carrier in orbit. Other worlds may offer only a biosphere to study.','Show the observation that made Contact available.',[['Assign a linguist','Improve confidence before composing a reply.','decode'],['Keep listening','Return to the sky survey.','survey']]],
+decode:[2,'Are we ready to reply?','Choose a voice and light-only payload. Check the translation before you transmit.','Keep confidence and the selected speaker beside Transmit.',[['Send a light packet','Record the exchange. A reply is uncertain.','sent'],['Wait for better understanding','Leave the carrier unanswered.','signal']]],
+sent:[2,'The packet is away','The exchange is recorded. You can continue the voyage while light travels.','Keep the exchange accessible after leaving orbit.'],
+school:[3,'What should the next generation learn?','The Town School sets a primary focus. Here are two of its four options.','Show a future decision each curriculum might affect.',[['Earth Heritage','More Sol research uptake. Silence hits harder.','heritage'],['Alien Languages & Thought','Faster decoding. Greater risk of youth drift.','languages']]],
+heritage:[3,'A closer tie to Earth','The next beam matters more. The town also depends more on maintaining that link.','Show the school choice beside received research.',[['Check Earth Link','Inspect incoming news.','earth']]],
+languages:[3,'A cohort of translators','The school favours understanding unfamiliar signals. The benefit depends on finding one.','When a carrier appears, recall the school choice.',[['Explore a later encounter','Assume a carrier is available.','signal']]],
+crew:[4,'Who is asking us to stop?','Open Crew & Society and inspect a hold if one has been raised. The concern may change your plans.','Name the person and the affected decision on the bridge.',[['Hear the officer','Read the concern before answering.','hold'],['Inspect the town','Check the school and community.','school']]],
+hold:[4,'What would change your mind?','Review the officer’s concern and the available answers. The response depends on the active hold.','After answering, return to the interrupted task with the hold status visible.'],
+earth:[5,'How much has changed at home?','Listen to the incoming Earth feed. Compare its date with ship time before deciding what to do next.','Show the time gap before opening the message.',[['Consult the Archive','Compare the news with earlier records.','archive'],['Visit the town','Consider the next cohort.','school']]],
+archive:[5,'What do we remember?','Use the voyage log, news and Codex to put the message in context.','Return to the same Earth message with your place preserved.',[['Return to Earth Link','Revisit the report.','earth'],['Plan another crossing','Consider how long Earth will wait.','chart']]]
+}
+let historyStack=['echo']
+const firstWatch=["First watch","","","","","#85d9cf"]
+const alternate={damp:'publicDamp',record:'publicRecord',publicDamp:'damp',publicRecord:'record'}
+const el=id=>document.getElementById(id)
+function go(id){historyStack.push(id);draw(true)}
+function draw(focus=false){
+const id=historyStack.at(-1),[r,title,body,cue,moves=[]]=nodes[id]
+el('routes').innerHTML=routes.map(([name,when,a,b,c,color,key],i)=>`<button class="route" style="--rail:${color}" aria-pressed="${r===i}" data-id="${key}"><b>${name}<small>${when}</small></b><span class="track"><span>${a}</span><i></i><span>${b}</span><i></i><span>${c}</span></span></button>`).join('')
+el('panel').innerHTML=`<small style="color:${(routes[r]||firstWatch)[5]}">${(routes[r]||firstWatch)[0]} &nbsp; / &nbsp; Example path</small><h2>${title}</h2><p>${body}</p>`+moves.map(([a,b,k])=>`<button class="choice" data-id="${k}">${a}<small>${b}</small></button>`).join('')+`<div class="cue"><small>Proposed bridge cue</small><br>${cue}</div>`+(!moves.length?'<p><button id="return">Return to route map</button></p>':'')
+if(alternate[id]){
+ const publicMeeting=id.startsWith('public')
+ const comparison=document.createElement('div')
+ comparison.innerHTML='<p><button class="utility" data-id="'+alternate[id]+'">'+(publicMeeting?'Try a steady watch':'Try a shaken watch')+'</button></p><small>Design comparison · Same order, different crew mood. A shaken watch can only ask for a debrief. A steady watch with a witness can also request a technical inquiry.</small>'
+ el('panel').append(comparison)
+}
+el('trail').textContent='Your path · '+historyStack.slice(-4).map(n=>nodes[n][1]).join(' › ')
+el('back').disabled=historyStack.length===1
+if(focus){el('panel').focus({preventScroll:true});if(innerWidth<=950)el('panel').scrollIntoView({block:'start'})}
+if(el('return'))el('return').onclick=()=>el('routes').querySelector('[aria-pressed=true]').focus()
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)go(b.dataset.id)})
+el('back').onclick=()=>{if(historyStack.length>1)historyStack.pop();draw()}
+el('reset').onclick=()=>{historyStack=['echo'];draw()}
+draw()
+</script></html>

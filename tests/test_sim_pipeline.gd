@@ -53,7 +53,9 @@ func tour(pipelined: bool, catalogue) -> Dictionary:
 	sim.record_sent = true
 	var dep = load("res://demos/solar_departure.gd")
 	if not (sim.start() and sim.new_game(42, "solar_departure", false, dep.guided_params())):
-		return {"ok": false}
+		var error := sim.last_error
+		sim.stop()
+		return {"ok": false, "state": error}
 	var c = dep.new()
 	c.attach(sim, catalogue)
 	sim.pipelined = pipelined
@@ -62,7 +64,10 @@ func tour(pipelined: bool, catalogue) -> Dictionary:
 		ok = ok and c.skip_stage()
 	var steps := 0
 	while ok and steps < 20000 and not (c.dwell_left > 0.0 and c.dwell_left < c.DWELL_SECONDS - 0.5):
+		var late_before := sim.late_skips
 		ok = c.step()
+		if sim.late_skips > late_before:
+			OS.delay_msec(roundi(1000.0 / c.TICK_HZ))
 		steps += 1
 	ok = ok and sim.drain()
 	var out := {"ok": ok, "steps": steps, "state": str(sim.world.journey.state), "sent": JSON.stringify(sim.sent_log), "world": JSON.stringify(sim.world)}
@@ -87,6 +92,6 @@ func _initialize() -> void:
 	var t2 := tour(true, stars)
 	print("guided voyage: %d steps synchronous, %d pipelined, state %s / %s" % [t1.get("steps", -1), t2.get("steps", -1), t1.get("state", "?"), t2.get("state", "?")])
 	check("the guided voyage arrives and dwells, pipelined as synchronous", t1.ok and t2.ok and t1.state == "arrived" and t2.state == "arrived")
-	check("the guided voyage's ticks and world are identical", t1.sent == t2.sent and t1.world == t2.world)
+	check("the guided voyage's ticks and world are identical", t1.ok and t2.ok and t1.sent == t2.sent and t1.world == t2.world)
 	print("sim-pipeline: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)

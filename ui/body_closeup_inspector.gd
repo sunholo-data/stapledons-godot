@@ -24,6 +24,9 @@ const MAX_PITCH_RAD := 1.3962634 # +-80 deg
 const VISTA_CACHE_DIR := "user://orbital_illustrations"
 const HIRES_W := 512
 const HIRES_H := 256
+## The close-up's plate context: stage `arrival`, decimal variant "0" (the sim's `plateStageIndex`).
+const STAGE := "arrival"
+const VARIANT := "0"
 
 const SPECTRAL_MODES := [
 	{"id": "optical", "index": 0, "label": "Optical (True Colour)"},
@@ -49,11 +52,18 @@ var _dragging_orbit := false
 var _drag_last_pos := Vector2.ZERO
 var _spin_angle := 0.0
 var _spin_rate := 0.025
+var _bridge_basis := Basis.IDENTITY
+var _live_body: ExoplanetArrivalView
+var day_side_button := Button.new()
 var _sun_dir_world := Vector3(0.72, 0.24, 0.65).normalized()
 var _base_body_radius := BODY_RADIUS
 var _ai_requested_slugs := {}
 var _vista_cache_path := ""
 var _ai_poll_accum := 0.0
+## W16-1 M4: the shared plate lifecycle (key, pending request, `AiBridge.TIMEOUT_MS["plate"]` backstop).
+var paint_request := PlatePaintRequest.new()
+## "procedural" while the drawn vista shows; "ai" once a painted plate (JPG or PNG blob) replaced it.
+var vista_source := "procedural"
 
 # UI chrome & controls (accessible for wiring & tests).
 var header_row := HBoxContainer.new()
@@ -82,7 +92,9 @@ var mode_buttons := {} # mode_id -> Button
 var instrument_note_label := Label.new()
 
 var vista_texture_rect := TextureRect.new()
+var _map_material := ShaderMaterial.new()
 var vista_caption_label := Label.new()
+var retry_button := Button.new()
 var telemetry_values := {} # key -> Label
 var contact_button := Button.new()
 var telescope_button := Button.new()
@@ -207,6 +219,13 @@ func _build_ui() -> void:
 	reset_view_button.add_theme_font_size_override("font_size", 12)
 	reset_view_button.pressed.connect(reset_view)
 	zoom_row.add_child(reset_view_button)
+	day_side_button.name = "DaySideButton"
+	day_side_button.text = "Day side"
+	day_side_button.tooltip_text = "Orbit the model to face the lit side. Reset returns to the ship’s view."
+	day_side_button.theme_type_variation = "HUDButton"
+	day_side_button.add_theme_font_size_override("font_size", 12)
+	day_side_button.pressed.connect(show_day_side)
+	zoom_row.add_child(day_side_button)
 
 	orbit_readout_label.name = "OrbitReadout"
 	orbit_readout_label.text = "Drag to orbit · Wheel to zoom"
@@ -280,6 +299,15 @@ func _build_ui() -> void:
 	vista_caption_label.clip_text = true
 	vista_vb.add_child(vista_caption_label)
 
+	retry_button.name = "RetryAiPaintButton"
+	retry_button.text = "Retry AI paint"
+	retry_button.theme_type_variation = "HUDButton"
+	retry_button.focus_mode = Control.FOCUS_NONE
+	retry_button.add_theme_font_size_override("font_size", 11)
+	retry_button.visible = false
+	retry_button.pressed.connect(func() -> void: retry_ai_paint())
+	vista_vb.add_child(retry_button)
+
 	var cards_grid := GridContainer.new()
 	cards_grid.name = "TelemetryCards"
 	cards_grid.columns = 2
@@ -325,7 +353,7 @@ func _build_ui() -> void:
 	right_col.add_child(action_row)
 
 	contact_button.name = "OpenContactButton"
-	contact_button.text = "Open Orbital Contact [O]"
+	contact_button.text = "Orbital survey"
 	contact_button.theme_type_variation = "HUDSelected"
 	contact_button.focus_mode = Control.FOCUS_NONE
 	contact_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -409,6 +437,11 @@ func _on_visibility_changed() -> void:
 	closeup_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_place_default)
+	minimum_size_changed.connect(_place_default)
+
+
 ## Open the interactive fine-detail close-up view for any nearby 3D body spec.
 func open_body(spec: Dictionary, host: Node = null) -> bool:
 	if spec.is_empty():
@@ -430,11 +463,21 @@ func open_body(spec: Dictionary, host: Node = null) -> bool:
 	_spin_angle = 0.0
 	zoom = 1.0
 	inspect_mode = "optical"
+	_exo_mat.set_shader_parameter("inspect_mode",0)
+	vista_texture_rect.material = null
 	_configure_3d_body(spec)
-	_populate_telemetry(spec)
+	day_side_button.visible = _live_body != null
+	if _live_body != null:
+		current_spec = _live_body.target_descriptor()
+		current_slug = _slugify(_live_body.target_id + "_" + _live_body.planet_id + "_" + str(_live_body.world_seed))
+		title_label.text = _live_body.planet_name
+	_populate_telemetry(current_spec)
 	_refresh_mode_buttons()
 	_update_orbit_camera()
-	_load_or_paint_vista(spec)
+	if _live_body == null:
+		_load_or_paint_vista(spec)
+	else:
+		_show_model_map()
 
 	visible = true
 	closeup_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -469,7 +512,10 @@ func advance(delta: float) -> void:
 	if not visible:
 		return
 	var dt := maxf(delta, 0.0)
-	if _spin_rate > 0.0:
+	if is_instance_valid(_live_body) and _live_body.planet_id == str(current_spec.get("id","")):
+		_spin_angle = _live_body.rotation_angle
+		_exo_mat.set_shader_parameter("rot_angle", _spin_angle)
+	elif _spin_rate > 0.0:
 		_spin_angle = fposmod(_spin_angle + dt * _spin_rate, TAU)
 		if _exo_disc.visible:
 			_exo_mat.set_shader_parameter("rot_angle", _spin_angle)
@@ -503,6 +549,15 @@ func zoom_in() -> float:
 func zoom_out() -> float:
 	var step := 0.5 if zoom <= 2.5 else (1.0 if zoom <= 4.5 else 1.5)
 	return set_zoom(zoom - step)
+
+
+func show_day_side() -> void:
+	if not is_instance_valid(_live_body):
+		return
+	var sun := _bridge_basis.inverse() * _sun_dir_world
+	orbit_yaw = atan2(sun.x, sun.z)
+	orbit_pitch = clampf(asin(clampf(sun.y, -1.0, 1.0)), -MAX_PITCH_RAD, MAX_PITCH_RAD)
+	_update_orbit_camera()
 
 
 func reset_view() -> void:
@@ -552,9 +607,10 @@ func _update_orbit_camera() -> void:
 	)
 	closeup_camera.fov = clampf(BASE_FOV_DEG / maxf(zoom, 1.0), 3.0, BASE_FOV_DEG)
 	var up_vec := Vector3.UP if absf(cam_pos.normalized().y) < 0.98 else Vector3.RIGHT
-	closeup_camera.look_at_from_position(cam_pos, Vector3.ZERO, up_vec)
+	closeup_camera.look_at_from_position(_bridge_basis * cam_pos, Vector3.ZERO, _bridge_basis * up_vec)
 	zoom_label.text = "%.1f×" % zoom
-	orbit_readout_label.text = "Lon %+d° · Lat %+d° · Drag / Wheel" % [roundi(rad_to_deg(orbit_yaw)), roundi(rad_to_deg(orbit_pitch))]
+	var from_ship := is_equal_approx(orbit_yaw, default_yaw) and is_equal_approx(orbit_pitch, default_pitch)
+	orbit_readout_label.text = "Ship view" if _live_body != null and from_ship else "Model · %+d° / %+d°" % [roundi(rad_to_deg(orbit_yaw)), roundi(rad_to_deg(orbit_pitch))]
 	if _bh_disc.visible:
 		_bh_mat.set_shader_parameter("inclination", orbit_pitch)
 		_bh_mat.set_shader_parameter("azimuth", orbit_yaw)
@@ -588,20 +644,29 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 
 
 func _place_default() -> void:
-	reset_size()
+	if not visible or not is_inside_tree():
+		return
 	var vp := get_viewport_rect().size
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		vp = Vector2(1280.0, 720.0)
+	# Godot scales even a wide Retina window to 540 logical units. Reserve
+	# room for the four instrument controls and the caption below the globe.
+	var height := clampi(int(vp.y)-320,176,VIEWPORT_SIZE.y)
+	viewport_rect.custom_minimum_size = Vector2(VIEWPORT_SIZE.x,height)
+	closeup_viewport.size = Vector2i(VIEWPORT_SIZE.x,height) * 2
+	reset_size()
 	var sz := get_combined_minimum_size()
 	if window_ctrl != null and window_ctrl.has_custom_position:
 		position = MovableHudWindow.clamp_to_viewport(window_ctrl.saved_position, sz, vp)
 	else:
 		var px := clampf((vp.x - sz.x) * 0.5, 16.0, maxf(16.0, vp.x - sz.x - 16.0))
-		var py := clampf((vp.y - sz.y) * 0.5, 56.0, maxf(56.0, vp.y - sz.y - 16.0))
+		var py := maxf(6.0,(vp.y-sz.y)*0.5)
 		position = Vector2(px, py)
 
 
 func _configure_3d_body(spec: Dictionary) -> void:
+	_bridge_basis = Basis.IDENTITY
+	_live_body = null
 	_exo_disc.visible = false
 	_star_disc.visible = false
 	_bh_disc.visible = false
@@ -631,30 +696,32 @@ func _configure_planet_3d(spec: Dictionary) -> void:
 	var ocean_sp := 0.65
 	var night_gain := 0.0
 
-	var live_exo: ExoplanetArrivalView = null
-	if demo_host != null and demo_host.get("exoplanet_arrival_view") is ExoplanetArrivalView:
+	if current_kind == "exoplanet" and demo_host != null and demo_host.get("exoplanet_arrival_view") is ExoplanetArrivalView:
 		var cand: ExoplanetArrivalView = demo_host.get("exoplanet_arrival_view")
-		if cand.is_active() and (current_kind == "exoplanet" or bid == cand.planet_id.to_lower() or bid == cand.target_id.to_lower()):
-			live_exo = cand
+		var same_host := str(spec.get("target_id", cand.target_id)) == cand.target_id
+		if cand.is_active() and same_host and bid == cand.planet_id.to_lower():
+			_live_body = cand
+			_base_body_radius = RINGED_BODY_RADIUS if cand.has_ring else BODY_RADIUS
+			_sun_dir_world = cand.sun_dir_world
+			var up := Vector3.UP
+			var sky: Variant = demo_host.get("sky")
+			if sky != null and sky.get("camera") is Camera3D:
+				up = sky.camera.global_basis.y
+			if absf(up.dot(cand.direction_world)) > 0.999:
+				up = Vector3.RIGHT if absf(cand.direction_world.x) < 0.99 else Vector3.BACK
+			_bridge_basis = Basis.looking_at(cand.direction_world, up)
+			default_pitch = 0.0
+			default_yaw = 0.0
+			orbit_pitch = default_pitch
+			orbit_yaw = default_yaw
+			_spin_angle = cand.rotation_angle
+			_spin_rate = cand.rotation_rate
+			cand.apply_to_material(_exo_mat, Vector3.ZERO, _base_body_radius)
+			_exo_disc.visible = true
+			return
 
 	var pack: Dictionary = {}
-	if live_exo != null:
-		regime = live_exo.regime
-		seed_val = live_exo.world_seed
-		teff_k = live_exo.host_teff_k
-		has_ring = live_exo.has_ring
-		ring_broken = live_exo.ring_broken
-		ring_metallic = live_exo.ring_metallic
-		ring_inner = live_exo.ring_inner
-		ring_outer = live_exo.ring_outer
-		ring_col = live_exo.ring_color
-		atm_col = live_exo.atmosphere_color
-		atm_str = live_exo.atmosphere_strength
-		ocean_sp = live_exo.ocean_specular
-		night_gain = 1.35 if regime == "technosignature" else 0.0
-		_spin_rate = 0.0 if regime == "eyeball_mdwarf" else 0.028
-		pack = live_exo.generate_textures_hires(HIRES_W, HIRES_H)
-	else:
+	if _live_body == null:
 		if regime.is_empty():
 			regime = _sol_regime_for(bid)
 		match bid:
@@ -696,7 +763,7 @@ func _configure_planet_3d(spec: Dictionary) -> void:
 	var alb_tex: Texture2D = pack["albedo_tex"]
 	var cld_tex: Texture2D = pack["cloud_tex"]
 	var ngt_tex: Texture2D = pack["night_tex"]
-	if live_exo == null and demo_host != null and demo_host.get("sky") != null:
+	if demo_host != null and demo_host.get("sky") != null:
 		var sv: SystemView = demo_host.sky.system_view
 		if sv != null and sv.use_textures and sv.albedo_table.has(bid):
 			var sv_tex := sv._textures(bid)
@@ -809,7 +876,7 @@ func _populate_telemetry(spec: Dictionary) -> void:
 		subtitle_chip.text = "Spinning Kerr Metric · s = %.2f" % spin_v
 		_set_card("classification", "Kerr Black Hole (a/M = %.2f)" % spin_v)
 		_set_card("radius_gravity", "r_s %.1f km · %.2f M☉" % [rs_km, mass_v])
-		_set_card("temperature", "ISCO plasma · Hawking %.1e K" % (6.17e-8 / maxf(mass_v, 0.1)))
+		_set_card("temperature", "ISCO plasma · Hawking %.2f nK" % (61.7 / maxf(mass_v, 0.1)))
 		_set_card("atmosphere", "Event horizon · ergosphere at r = %.1f r_s" % r_rs_v)
 		_set_card("flux", "Doppler-beamed photon ring & lensed Milky Way")
 		_set_card("anomalies", "Prograde-pinched D-shadow · frame-dragging asymmetry")
@@ -835,6 +902,10 @@ func _populate_telemetry(spec: Dictionary) -> void:
 	else:
 		var regime := str(spec.get("regime", _sol_regime_for(bid)))
 		var reg_lbl := str(spec.get("regime_label", ExoplanetArrivalView.REGIME_LABELS.get(regime, "Planetary Body")))
+		if _live_body != null:
+			_populate_survey(spec, reg_lbl)
+			_update_instrument_note()
+			return
 		var rad_e := float(spec.get("radius_earth", 0.0))
 		if rad_e <= 0.0:
 			var rad_km := float(spec.get("radius_km", 6371.0))
@@ -859,12 +930,29 @@ func _populate_telemetry(spec: Dictionary) -> void:
 	_update_instrument_note()
 
 
+func _populate_survey(spec: Dictionary, model: String) -> void:
+	var reading: Dictionary = spec.get("survey", {})
+	var p: Dictionary = reading.get("planet", {})
+	subtitle_chip.text = model + " · model"
+	_set_card("classification", ExoplanetArrivalView.Survey.provenance(str(reading.get("prov", ""))))
+	_set_card("radius_gravity", "%.2f R⊕" % float(p.radius_earth) if p.get("radius_earth") != null else "Radius unknown")
+	_set_card("temperature", "%.0f K · estimated" % float(p.teq_k) if p.get("teq_k") != null else "Unknown")
+	_set_card("atmosphere", "Gas giant model" if spec.regime == "gas_giant" else "Composition uncertain")
+	_set_card("flux", "%.2f × Earth" % float(p.insolation) if p.get("insolation") != null else "Unknown")
+	_set_card("anomalies", ExoplanetArrivalView.Survey.finding(reading))
+	contact_button.visible = true
+	telescope_button.visible = true
+
+
 func _set_card(key: String, value: String) -> void:
 	if telemetry_values.has(key):
 		(telemetry_values[key] as Label).text = value
 
 
 func _update_instrument_note() -> void:
+	if _live_body != null:
+		instrument_note_label.text = "Drag to orbit the model. Scroll to zoom. Reset returns to the view from the ship." if inspect_mode == "optical" else "Simulated filter. Actual detections appear in the survey."
+		return
 	var note := ""
 	match inspect_mode:
 		"optical":
@@ -898,27 +986,46 @@ func _update_instrument_note() -> void:
 	instrument_note_label.text = note
 
 
+func _show_model_map() -> void:
+	# The real body stays available even if a separate illustration fails.
+	_vista_cache_path = "%s/closeup_%s.png" % [VISTA_CACHE_DIR, current_slug]
+	vista_texture_rect.texture = _live_body.albedo_tex
+	# The surface texture stores ocean specularity in alpha. Showing it as
+	# transparency made the gas giant's entire map vanish.
+	if _map_material.shader == null:
+		_map_material.shader = Shader.new()
+		_map_material.shader.code = "shader_type canvas_item; void fragment() { COLOR = vec4(texture(TEXTURE, UV).rgb, 1.0); }"
+	vista_texture_rect.material = _map_material
+	vista_caption_label.text = "Model · surface colours without shadows"
+	vista_source = "model"
+	var relay := _active_ai_relay()
+	var ent := PlatePaintRequest.closeup_id(current_slug)
+	retry_button.visible = _can_paint(relay)
+	retry_button.disabled = false
+	retry_button.text = "Request artist’s impression"
+	retry_button.tooltip_text = "Optional AI illustration. Survey results come from the instruments."
+	if paint_request.is_waiting_for(ent, VARIANT):
+		vista_caption_label.text = "Model · waiting for optional illustration…"
+		retry_button.visible = false
+	elif paint_request.has_ended(ent, VARIANT):
+		_show_ended()
+
+
 func _load_or_paint_vista(spec: Dictionary) -> void:
 	var cache_path := "%s/closeup_%s.png" % [VISTA_CACHE_DIR, current_slug]
 	_vista_cache_path = cache_path
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	vista_source = "procedural"
+	retry_button.visible = false
 
-	# 1. Check live AI relay cache first if available.
+	# 1. Check live AI relay cache first if available (a timed-out key waits for Retry).
 	var relay: AiRelay = _active_ai_relay()
-	if relay != null and relay.cache != null:
-		var ai_key := {"kind": "feed", "entity_id": "closeup_" + current_slug, "emotion": "-", "variant": "0"}
-		var hit := relay.cache.lookup(ai_key, 0)
-		if not hit.is_empty():
-			var blob := relay.cache.blob_path(hit)
-			if FileAccess.file_exists(blob):
-				var ai_img := Image.load_from_file(blob)
-				if ai_img != null and not ai_img.is_empty():
-					DirAccess.make_dir_recursive_absolute(VISTA_CACHE_DIR)
-					ai_img.save_png(cache_path)
-					var ai_tex := ImageTexture.create_from_image(ai_img)
-					_vista_mem_cache[cache_path] = ai_tex
-					vista_texture_rect.texture = ai_tex
-					vista_caption_label.text = "Painted orbital vista · cached"
-					return
+	if relay != null and relay.cache != null and not paint_request.late_blocked(ent_id, VARIANT):
+		var hit := paint_request.lookup(relay, ent_id, VARIANT)
+		if not hit.is_empty() and _show_ai_hit(relay, hit):
+			if paint_request.entity_id == ent_id:
+				paint_request.finish()
+			return
 
 	# 2. Persistent disk cache (`user://orbital_illustrations/closeup_<slug>.png`).
 	if _vista_mem_cache.has(cache_path):
@@ -937,48 +1044,113 @@ func _load_or_paint_vista(spec: Dictionary) -> void:
 		_paint_procedural_vista(spec, cache_path)
 
 	# 3. If live AI is active, request a painted surface/orbital vista asynchronously.
-	if relay != null and relay.enabled and relay.mode == "live" and not relay.text_only and relay.route_for("feed") != "":
-		if not _ai_requested_slugs.has(current_slug):
-			var bname := str(spec.get("name", spec.get("planet_name", current_slug)))
-			var reg := str(spec.get("regime_label", current_kind.capitalize()))
-			var fields := {
-				"age_stage": 0,
-				"context": {
-					"event": "closeup_" + current_slug,
-					"scene": "Orbital close-up horizon vista of %s (%s), astronomical spacecraft perspective" % [bname, reg],
-					"era": "orbital_survey",
-					"years": "0",
-					"week": "0",
-				},
-			}
-			if relay.open("feed", "feed", "closeup_" + current_slug, fields):
-				_ai_requested_slugs[current_slug] = true
-				vista_caption_label.text = "Orbital vista · requesting painted plate…"
+	if paint_request.has_ended(ent_id, VARIANT):
+		_show_ended()
+	elif _can_paint(relay) and not _ai_requested_slugs.has(current_slug):
+		_open_paint(relay, spec, ent_id)
 
 
-func _check_ai_vista_arrival() -> void:
-	if current_slug.is_empty() or not _ai_requested_slugs.has(current_slug):
-		return
-	var relay: AiRelay = _active_ai_relay()
-	if relay == null or relay.cache == null:
-		return
-	var ai_key := {"kind": "feed", "entity_id": "closeup_" + current_slug, "emotion": "-", "variant": "0"}
-	var hit := relay.cache.lookup(ai_key, 0)
-	if hit.is_empty():
-		return
+func _can_paint(relay: AiRelay) -> bool:
+	return relay != null and relay.enabled and relay.mode == "live" and not relay.text_only and relay.route_for("plate") != ""
+
+
+func _open_paint(relay: AiRelay, spec: Dictionary, ent_id: String) -> bool:
+	var bname := str(spec.get("name", spec.get("planet_name", current_slug)))
+	var reg := str(spec.get("regime_label", current_kind.capitalize()))
+	var extra := {
+		"star": bname,
+		"regime": reg,
+		"scene": "Orbital close-up horizon vista of %s (%s), astronomical spacecraft perspective" % [bname, reg],
+	}
+	_ai_requested_slugs[current_slug] = true
+	if paint_request.open(relay, ent_id, STAGE, VARIANT, extra):
+		retry_button.visible = false
+		vista_caption_label.text = "Waiting for optional illustration…"
+		return true
+	_show_ended()
+	return false
+
+
+## The wait ended without a picture: the drawn vista stays, Retry AI paint says why.
+func _show_ended() -> void:
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	var why := paint_request.ended_reason(ent_id, VARIANT)
+	retry_button.visible = true
+	retry_button.disabled = false
+	retry_button.text = "Retry AI paint"
+	retry_button.tooltip_text = "Retry AI paint (reason: %s). The drawn vista stays until a painting arrives." % why
+	vista_caption_label.text = "Illustration unavailable · %s" % why.replace("_", " ")
+
+
+## Load the entry's blob (JPG or PNG by its own extension) as the vista and keep a PNG copy.
+func _show_ai_hit(relay: AiRelay, hit: Dictionary) -> bool:
 	var blob := relay.cache.blob_path(hit)
 	if not FileAccess.file_exists(blob):
-		return
+		return false
 	var ai_img := Image.load_from_file(blob)
 	if ai_img == null or ai_img.is_empty():
-		return
+		return false
 	DirAccess.make_dir_recursive_absolute(VISTA_CACHE_DIR)
 	ai_img.save_png(_vista_cache_path)
 	var ai_tex := ImageTexture.create_from_image(ai_img)
 	_vista_mem_cache[_vista_cache_path] = ai_tex
+	vista_texture_rect.material = null
 	vista_texture_rect.texture = ai_tex
-	vista_caption_label.text = "Painted orbital vista · cached"
+	vista_caption_label.text = "Artist’s impression · AI illustration"
+	vista_source = "ai"
+	retry_button.visible = false
 	_ai_requested_slugs.erase(current_slug)
+	return true
+
+
+## Retry AI paint: the cache first (even with live AI since off), else one new request when eligible.
+func retry_ai_paint() -> bool:
+	if current_slug.is_empty():
+		return false
+	var relay: AiRelay = _active_ai_relay()
+	var ent_id := PlatePaintRequest.closeup_id(current_slug)
+	paint_request.clear(ent_id, VARIANT)
+	var hit := paint_request.lookup(relay, ent_id, VARIANT)
+	if not hit.is_empty() and _show_ai_hit(relay, hit):
+		return true
+	if not _can_paint(relay):
+		paint_request.fail("offline")
+		_show_ended()
+		return false
+	return _open_paint(relay, current_spec, ent_id)
+
+
+## Poll the plate request (and the cache) for an arriving painted vista.
+func poll_ai_vista() -> bool:
+	if current_slug.is_empty():
+		return false
+	var relay: AiRelay = _active_ai_relay()
+	if relay == null or relay.cache == null:
+		return false
+	var st := paint_request.poll(relay)
+	if st == PlatePaintRequest.STATE_IDLE:
+		return false
+	var here := paint_request.entity_id == PlatePaintRequest.closeup_id(current_slug)
+	if st == PlatePaintRequest.STATE_ENDED:
+		if here:
+			_show_ended()
+		return false
+	var hit := paint_request.lookup(relay, paint_request.entity_id, paint_request.variant)
+	if st == PlatePaintRequest.STATE_WAITING and hit.is_empty():
+		return false
+	if not here:
+		paint_request.finish() # another body's result: its cache entry paints it when it is opened
+		return false
+	if hit.is_empty() or not _show_ai_hit(relay, hit):
+		paint_request.fail("bad_image")
+		_show_ended()
+		return false
+	paint_request.finish()
+	return true
+
+
+func _check_ai_vista_arrival() -> void:
+	poll_ai_vista()
 
 
 func _paint_procedural_vista(spec: Dictionary, cache_path: String) -> void:

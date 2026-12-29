@@ -17,6 +17,7 @@ import ./spend_test (spendChecks)
 import ./prompt_test (promptChecks)
 import ./reply_test (replyChecks)
 import ./voice_test (voiceChecks)
+import ./sprite_sheet_test (checkPlateImageConfig)
 import ./spend (ledgerOf)
 import ./route (Routing, parseRouting, resolve, routeName, Via, NoRoute)
 import ./wire (decodeIn, encodeIn, decodeOut, encodeOut, Request, WRequest)
@@ -24,7 +25,8 @@ import ./provider (Ctx, Act, Say, handle)
 
 pure func vmTable() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}],",
+  "\"plate\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}]}}"])) {
   Ok(r) => r, Err(_) => { routes: [] } }
 pure func vmKeySets() -> [{name: string, keys: [string], textOnly: bool}] = [
   { name: "both", keys: ["gemini", "openrouter"], textOnly: false }, { name: "gemini", keys: ["gemini"], textOnly: false },
@@ -33,7 +35,7 @@ pure func vmKeySets() -> [{name: string, keys: [string], textOnly: bool}] = [
 pure func vmRouteLine(rt: Routing, ks: {name: string, keys: [string], textOnly: bool}, kind: string) -> string =
   join(" ", ["route", ks.name, kind, match resolve(rt, kind, ks.keys, ks.textOnly) { Via(h) => concat([h.provider, ":", h.model]), NoRoute(w) => concat(["none:", w]) }])
 pure func vmRoutes(rt: Routing, sets: [{name: string, keys: [string], textOnly: bool}]) -> [string] =
-  match sets { [] => [], s :: more => [vmRouteLine(rt, s, "text"), vmRouteLine(rt, s, "portrait"), vmRouteLine(rt, s, "avatar"), vmRouteLine(rt, s, "voice")] ++ vmRoutes(rt, more) }
+  match sets { [] => [], s :: more => [vmRouteLine(rt, s, "text"), vmRouteLine(rt, s, "portrait"), vmRouteLine(rt, s, "avatar"), vmRouteLine(rt, s, "voice"), vmRouteLine(rt, s, "plate")] ++ vmRoutes(rt, more) }
 pure func vmIn(l: string) -> string = match decodeIn(l) { Ok(m) => encodeIn(m), Err(e) => concat(["in-error ", e]) }
 pure func vmOut(l: string) -> string = match decodeOut(l) { Ok(m) => encodeOut(m), Err(e) => concat(["out-error ", e]) }
 pure func vmEach(g: string -> string, xs: [string]) -> [string] = match xs { [] => [], x :: r => g(x) :: vmEach(g, r) }
@@ -45,7 +47,7 @@ pure func vmStub(keys: [string]) -> string =
   match decodeIn(secondIn(inLines())) { Ok(m) => (match m { WRequest(r) => vmSaid(handle(vmCtx(keys), ledgerOf(0.5), r).acts), _ => "no request" }), Err(e) => e }
 
 export pure func aiWireVm(n: int) -> string =
-  if keyChecks() && routeChecks() && wireChecks() && stubChecks() && spendChecks() && promptChecks() && replyChecks() && voiceChecks()
+  if keyChecks() && routeChecks() && wireChecks() && stubChecks() && spendChecks() && promptChecks() && replyChecks() && voiceChecks() && checkPlateImageConfig()
   then join("\n", vmEach(vmIn, inLines()) ++ vmEach(vmOut, outLines()) ++ vmRoutes(vmTable(), vmKeySets()) ++
     [vmStub(["gemini", "openrouter"]), vmStub(["gemini"]), vmStub([]), "ai-wire-ok"])
   else "ai-wire-BAD"

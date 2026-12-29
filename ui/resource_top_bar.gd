@@ -124,10 +124,14 @@ func value_text(id: String) -> String:
 func should_show() -> bool:
 	if consoles == null:
 		return true
+	if consoles.has_method("orbital_brief_open") and consoles.orbital_brief_open():
+		return false
 	if not consoles.strategy_mode:
 		return false
 	var d: Node = consoles.demo
 	if d == null or not d.is_inside_tree():
+		return false
+	if d.has_method("body_closeup_open") and d.body_closeup_open():
 		return false
 	if d.get("setup_options") is Dictionary and not str((d.setup_options as Dictionary).get("record", "")).is_empty():
 		return false

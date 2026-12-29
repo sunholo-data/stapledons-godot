@@ -1,0 +1,5 @@
+host	pace	hz	ready	late	no_data	partial_new_bytes	partial_no_new	late_max_per_tick	first_ready_p50_ms	first_ready_p95_ms	observed_receipt_p95_ms	poll_us_p95	late_us_p95
+mac	1	18.948	2416	125	114	11	0	12	49.095	51.038	51.947	630	130
+mac	4	19.264	2416	7588	7577	11	0	32	49.089	60.406	61.304	558	33
+shell	1	8.038	2416	3577	3557	20	0	25	113.925	205.925	207.248	641	67
+shell	4	13.289	2416	12102	12080	22	0	32	68.137	119.171	120.24	558	56

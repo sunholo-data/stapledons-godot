@@ -114,6 +114,7 @@ func _run() -> void:
 	await test_non_sol_arrival_and_course_commit_lifecycle()
 	await test_telescope_resolves_sol_planets_and_exoplanets()
 	await test_w15_direct_body_click_and_closeup_inspector()
+	await test_w16_closeup_plate_lifecycle()
 	print("kerr-exoplanet-arrival: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -1300,4 +1301,309 @@ func test_w15_direct_body_click_and_closeup_inspector() -> void:
 		identify.update_direct_candidates().is_empty() and not demo.open_body_closeup())
 
 	demo.queue_free()
+	await process_frame
+
+
+# ---------------------------------------------------------------- W16-1 M4: close-up plate lifecycle
+
+class _AcceptBridge extends AiBridge:
+	func request(_r: Dictionary) -> bool:
+		return true
+
+
+class _RejectBridge extends AiBridge:
+	func request(_r: Dictionary) -> bool:
+		return false
+
+
+class _NoOpenRelay extends AiRelay:
+	func open(_k: String, _p: String, _e: String, _f: Dictionary = {}) -> bool:
+		return false
+
+
+class _SimStub extends RefCounted:
+	var ai_relay: Object = null
+
+
+class _MockHost extends Node:
+	var journey_sim: Object = null
+
+
+var _cl_n := 0
+
+
+func _cls_id(slug: String) -> String:
+	var stem := slug.substr(0, 18)
+	while stem.ends_with("_"):
+		stem = stem.left(-1)
+	return "cls_%s_%s" % [stem, slug.sha256_text().substr(0, 8)]
+
+
+func _sha_hex(b: PackedByteArray) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(b)
+	return h.finish().hex_encode()
+
+
+func _seed_blob(lib: String, entity_id: String, variant: String, ext: String, img: Image) -> String:
+	var bytes := img.save_jpg_to_buffer(0.95) if ext == "jpg" else img.save_png_to_buffer()
+	var sha := _sha_hex(bytes)
+	DirAccess.make_dir_recursive_absolute(lib.path_join("blobs/" + sha.substr(0, 2)))
+	var bf := FileAccess.open(lib.path_join("blobs/%s/%s.%s" % [sha.substr(0, 2), sha, ext]), FileAccess.WRITE)
+	bf.store_buffer(bytes)
+	bf.close()
+	var ip := lib.path_join("index.ndjson")
+	var idx := FileAccess.open(ip, FileAccess.READ_WRITE if FileAccess.file_exists(ip) else FileAccess.WRITE)
+	idx.seek_end()
+	idx.store_string(JSON.stringify({
+		"key": {"kind": "plate", "entity_id": entity_id, "emotion": "-", "variant": variant, "age_stage": 0},
+		"sha256": sha, "ext": ext, "mime": "image/jpeg" if ext == "jpg" else "image/png", "bytes": bytes.size(),
+	}) + "\n")
+	idx.close()
+	return sha
+
+
+func _rm_dir(dir_path: String) -> void:
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return
+	for f in d.get_files():
+		d.remove(f)
+	for sub in d.get_directories():
+		_rm_dir(dir_path.path_join(sub))
+		d.remove(sub)
+	DirAccess.remove_absolute(dir_path)
+
+
+## One inspector over a fresh library and a unique body, host-wired to a relay (mode live, no provider process).
+func _closeup_world(bridge: AiBridge, relay_script: Variant = null) -> Dictionary:
+	_cl_n += 1
+	var dir := "user://test_w16_closeup_%d" % _cl_n
+	_rm_dir(dir)
+	var lib := dir.path_join("ai_lib")
+	DirAccess.make_dir_recursive_absolute(lib)
+	var cache := AiCache.new()
+	cache.library_dir = lib
+	cache.load_layers()
+	var relay: AiRelay = relay_script.new(bridge, cache) if relay_script != null else AiRelay.new(bridge, cache)
+	relay.enabled = true
+	relay.mode = "live"
+	var sim := _SimStub.new()
+	sim.ai_relay = relay
+	var host := _MockHost.new()
+	host.journey_sim = sim
+	root.add_child(host)
+	var insp := BodyCloseUpInspector.new()
+	root.add_child(insp)
+	var spec := {"id": "exo:w16 closeup alpha %d" % _cl_n, "name": "W16 Alpha %d" % _cl_n, "kind": "exoplanet"}
+	var slug := "exo_w16_closeup_alpha_%d" % _cl_n
+	var vista := "user://orbital_illustrations/closeup_%s.png" % slug
+	DirAccess.remove_absolute(vista)
+	return {"dir": dir, "lib": lib, "relay": relay, "insp": insp, "host": host, "spec": spec, "slug": slug, "id": _cls_id(slug), "vista": vista, "sim": sim}
+
+
+func _free_closeup(w: Dictionary) -> void:
+	BodyCloseUpInspector._vista_mem_cache.erase(w["vista"])
+	DirAccess.remove_absolute(w["vista"])
+	(w["insp"] as Node).queue_free()
+	(w["host"] as Node).queue_free()
+	_rm_dir(str(w["dir"]))
+
+
+func _ev_req(req: String, id: String, variant: String) -> Dictionary:
+	return {"k": "ai_request", "req": req, "kind": "plate", "purpose": "plate",
+		"key": {"kind": "plate", "entity_id": id, "emotion": "-", "age_stage": 0, "variant": variant}}
+
+
+func _opens(intents: Array) -> Array:
+	return intents.filter(func(i): return i is Dictionary and i.get("k") == "ai_open")
+
+
+func _pstate(insp: Object) -> String:
+	var pr: Variant = insp.get("paint_request")
+	return str(pr.get("state")) if pr != null else "missing"
+
+
+func _preason(insp: Object) -> String:
+	var pr: Variant = insp.get("paint_request")
+	return str(pr.get("reason")) if pr != null else "missing"
+
+
+func _poll(insp: Object) -> bool:
+	return bool(insp.call("poll_ai_vista")) if insp.has_method("poll_ai_vista") else false
+
+
+func _retry_pressed(insp: Object) -> void:
+	var b: Variant = insp.get("retry_button")
+	if b is Button:
+		(b as Button).pressed.emit()
+
+
+func test_w16_closeup_plate_lifecycle() -> void:
+	var dl := AiBridge.TIMEOUT_MS["plate"]
+
+	# M4.2: the close-up opens the arrival plate key.
+	var w := _closeup_world(_AcceptBridge.new())
+	var insp: BodyCloseUpInspector = w["insp"]
+	var relay: AiRelay = w["relay"]
+	insp.open_body(w["spec"], w["host"])
+	var intents := relay.take_intents()
+	var ctx: Dictionary = intents[0].get("context", {}) if intents.size() == 1 and intents[0].get("context") is Dictionary else {}
+	check("M4.2 close-up emits one plate/plate open with cls_ + truncated stem + full-slug hash, arrival, variant 0",
+		intents.size() == 1 and str(intents[0].get("kind")) == "plate" and str(intents[0].get("purpose")) == "plate"
+		and str(intents[0].get("entity_id")) == w["id"] and str(w["id"]).begins_with("cls_exo_w16_closeup_al_")
+		and str(ctx.get("stage")) == "arrival" and str(ctx.get("variant")) == "0")
+	check("M4.2 the close-up waits on the plate request while the procedural vista shows", _pstate(insp) == "waiting" and insp.vista_texture_rect.texture != null)
+	var pr: Variant = insp.get("paint_request")
+	check("M4.7 close-up deadline is open + AiBridge.TIMEOUT_MS[plate] (not a separate 45 s)",
+		pr != null and int(pr.get("deadline_ms")) - int(pr.get("open_ms")) == dl and dl == 120000)
+	_free_closeup(w)
+	await process_frame
+
+	# M4.4: JPEG and PNG cache blobs.
+	for fmt in ["jpg", "png"]:
+		var wf := _closeup_world(_AcceptBridge.new())
+		var iw: BodyCloseUpInspector = wf["insp"]
+		var img := Image.create(64, 36, false, Image.FORMAT_RGB8)
+		img.fill(Color(0.8, 0.2, 0.1) if fmt == "jpg" else Color(0.1, 0.3, 0.9))
+		_seed_blob(str(wf["lib"]), str(wf["id"]), "0", fmt, img)
+		iw.open_body(wf["spec"], wf["host"])
+		var tex := iw.vista_texture_rect.texture
+		var px := tex.get_image().get_pixel(10, 10) if tex != null else Color.BLACK
+		var colour_ok := (px.r > 0.6 and px.b < 0.35) if fmt == "jpg" else (px.b > 0.7 and px.r < 0.3)
+		check("M4.4 close-up loads a %s plate blob (size, colour, terminal, no open)" % fmt.to_upper(),
+			tex != null and tex.get_size() == Vector2(64, 36) and colour_ok and str(iw.get("vista_source")) == "ai"
+			and _opens((wf["relay"] as AiRelay).take_intents()).is_empty() and _pstate(iw) != "waiting")
+		_free_closeup(wf)
+		await process_frame
+
+	# M4.5: every terminal reason clears the wait for the matching request only.
+	var rows := [
+		{"n": "ai_fallback expired", "via": "event", "reason": "expired"},
+		{"n": "ai_fallback timeout", "via": "event", "reason": "timeout"},
+		{"n": "ai_fallback service_down", "via": "event", "reason": "service_down"},
+		{"n": "ai_fallback offline", "via": "event", "reason": "offline"},
+		{"n": "ai_fallback no_key", "via": "event", "reason": "no_key"},
+		{"n": "bridge drop (relay cancel)", "via": "drop", "reason": "provider_error"},
+		{"n": "relay local cancel offline", "via": "offline", "reason": "offline"},
+		{"n": "relay local cancel no_key", "via": "no_key", "reason": "no_key"},
+		{"n": "indexed sim refusal", "via": "refused", "reason": "ai_bad_key"},
+		{"n": "open false", "via": "noopen", "reason": "not_sent"},
+	]
+	for row in rows:
+		var via: String = row["via"]
+		var wr := _closeup_world(_RejectBridge.new() if via == "drop" else _AcceptBridge.new(), _NoOpenRelay if via == "noopen" else null)
+		var ri: BodyCloseUpInspector = wr["insp"]
+		var rr: AiRelay = wr["relay"]
+		var id: String = wr["id"]
+		var other := _cls_id("some_other_world")
+		ri.open_body(wr["spec"], wr["host"])
+		var ints := rr.take_intents()
+		var label := "M4.5 close-up %s" % row["n"]
+		if via == "noopen":
+			check(label + ": open==false ends the wait at once", _pstate(ri) == "ended" and _preason(ri) == row["reason"])
+		else:
+			check(label + ": one plate open queued and waiting", _opens(ints).size() == 1 and _pstate(ri) == "waiting")
+			match via:
+				"event":
+					rr.on_events([_ev_req("7", id, "0")])
+					rr.on_events([{"k": "ai_fallback", "req": "6", "reason": "provider_error"}])
+					_poll(ri)
+					check(label + ": an unrelated outcome leaves waiting active", _pstate(ri) == "waiting")
+					rr.on_events([{"k": "ai_fallback", "req": "7", "reason": row["reason"]}])
+				"drop", "offline", "no_key":
+					rr.on_events([_ev_req("6", other, "0")])
+					_poll(ri)
+					check(label + ": an unrelated cancelled request leaves waiting active", _pstate(ri) == "waiting")
+					if via == "offline":
+						rr.mode = "off"
+					elif via == "no_key":
+						rr.keys = []
+					rr.on_events([_ev_req("7", id, "0")])
+				"refused":
+					var both := ints + [{"k": "ai_open", "kind": "text", "purpose": "archive", "entity_id": "archive"}]
+					if rr.has_method("on_refused"):
+						rr.call("on_refused", [{"i": 6, "reason": "ai_kind"}], both, 5)
+						_poll(ri)
+						check(label + ": a refusal of another intent leaves waiting active", _pstate(ri) == "waiting")
+						rr.call("on_refused", [{"i": 5, "reason": "ai_bad_key"}], both, 5)
+					else:
+						check(label + ": relay exposes on_refused", false)
+			_poll(ri)
+			check(label + ": the matching reason ends the wait (%s)" % row["reason"], _pstate(ri) == "ended" and _preason(ri) == row["reason"])
+		var rb: Variant = ri.get("retry_button")
+		check(label + ": Retry AI paint shows the reason, procedural stays, no extra opens",
+			rb is Button and (rb as Button).visible and (rb as Button).text.contains("Retry AI paint")
+			and (rb as Button).tooltip_text.contains(str(row["reason"]))
+			and str(ri.get("vista_source")) == "procedural" and ri.vista_texture_rect.texture != null
+			and _opens(rr.take_intents()).is_empty())
+		_free_closeup(wr)
+		await process_frame
+
+	# M4.6 / M4.7: the shared backstop starts at open; a late cache entry waits for Retry.
+	var clock := [1000]
+	var wl := _closeup_world(_AcceptBridge.new())
+	var li: BodyCloseUpInspector = wl["insp"]
+	var lr: AiRelay = wl["relay"]
+	var lpr: Variant = li.get("paint_request")
+	if lpr != null:
+		lpr.set("now_fn", func() -> int: return clock[0])
+	li.open_body(wl["spec"], wl["host"])
+	lr.take_intents()
+	clock[0] = 1000 + dl - 1
+	_poll(li)
+	check("M4.6 close-up deadline-1 (no req id yet) still waits", _pstate(li) == "waiting")
+	clock[0] = 1000 + dl
+	_poll(li)
+	check("M4.6 close-up at the deadline: timeout, Retry shown", _pstate(li) == "ended" and _preason(li) == "timeout")
+	var jpg := Image.create(64, 36, false, Image.FORMAT_RGB8)
+	jpg.fill(Color(0.8, 0.2, 0.1))
+	var sha := _seed_blob(str(wl["lib"]), str(wl["id"]), "0", "jpg", jpg)
+	lr.on_events([_ev_req("7", str(wl["id"]), "0"), {"k": "ai_accepted", "req": "7", "kind": "plate", "sha256": sha}])
+	check("M4.6 close-up: a late success does not promote on poll", not _poll(li) and str(li.get("vista_source")) == "procedural")
+	li.open_body(wl["spec"], wl["host"])
+	check("M4.6 close-up: reopening the same body keeps the procedural vista, opens nothing",
+		str(li.get("vista_source")) == "procedural" and _opens(lr.take_intents()).is_empty())
+	lr.mode = "off"
+	_retry_pressed(li)
+	check("M4.6 close-up: Retry repaints from the cache (live off) and opens nothing",
+		str(li.get("vista_source")) == "ai" and _opens(lr.take_intents()).is_empty())
+	_free_closeup(wl)
+	await process_frame
+
+	clock[0] = 5000
+	var wm := _closeup_world(_AcceptBridge.new())
+	var mi: BodyCloseUpInspector = wm["insp"]
+	var mr: AiRelay = wm["relay"]
+	var mpr: Variant = mi.get("paint_request")
+	if mpr != null:
+		mpr.set("now_fn", func() -> int: return clock[0])
+	mi.open_body(wm["spec"], wm["host"])
+	mr.take_intents()
+	clock[0] = 5000 + dl
+	_poll(mi)
+	_retry_pressed(mi)
+	var again := _opens(mr.take_intents())
+	check("M4.6 close-up: Retry on a cache miss opens exactly one plate request",
+		again.size() == 1 and str(again[0].get("entity_id")) == str(wm["id"]) and _pstate(mi) == "waiting")
+	_free_closeup(wm)
+	await process_frame
+
+	clock[0] = 9000
+	var we := _closeup_world(_AcceptBridge.new())
+	var ei: BodyCloseUpInspector = we["insp"]
+	var er: AiRelay = we["relay"]
+	var epr: Variant = ei.get("paint_request")
+	if epr != null:
+		epr.set("now_fn", func() -> int: return clock[0])
+	ei.open_body(we["spec"], we["host"])
+	er.on_events([_ev_req("9", str(we["id"]), "0")])
+	clock[0] = 9000 + dl - 1
+	_poll(ei)
+	var waiting_before := _pstate(ei) == "waiting"
+	clock[0] = 9000 + dl
+	_poll(ei)
+	check("M4.7 close-up with a req id: waits at deadline-1, times out at the deadline", waiting_before and _preason(ei) == "timeout")
+	_free_closeup(we)
 	await process_frame

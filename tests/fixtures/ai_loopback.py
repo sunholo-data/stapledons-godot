@@ -22,13 +22,38 @@ the lane's own files was written, and that no key reached any output.
 """
 import http.server
 import json
+import base64
 import os
+import struct
 import sys
 import threading
 
 FIX = os.path.join(os.path.dirname(__file__), "..", "..", "ai", "fixtures", "responses")
 OR_PATH = "/api/v1/chat/completions"
 TTS_PATH = "/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+
+
+# W16-1 plate: a 1344x768 baseline JPEG header (SOI, APP0, SOF0, EOI): enough for the service's
+# dimension read, unequal sides above 255; and a 64x64-looking thought part that must be skipped.
+PLATE_W, PLATE_H = 1344, 768
+
+
+def plate_jpeg():
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, PLATE_H, PLATE_W, 3) + bytes([1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
+    return b"\xff\xd8" + app0 + sof + b"\xff\xd9"
+
+
+def plate_reply():
+    thought = open(os.path.join(os.path.dirname(__file__), "..", "..", "ai", "fixtures", "stub_portrait_neutral.png"), "rb").read()
+    part = lambda mime, data, extra: dict({"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode()}}, **extra)
+    return json.dumps({"candidates": [{"content": {"role": "model", "parts": [
+        {"text": "plate"}, part("image/png", thought, {"thoughtSignature": "fixture"}), part("image/jpeg", plate_jpeg(), {})]},
+        "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 1200}}).encode()
+
+
+def is_plate_path(path):
+    return path.startswith("/v1beta/models/") and path.endswith(":generateContent") and path != TTS_PATH
 
 
 def fixture(name):
@@ -89,6 +114,8 @@ def serve(d):
             elif self.path == OR_PATH:
                 seen["or"] += 1
                 out = fixture("openrouter_wait.json" if seen["or"] == 1 else "openrouter_ok.json")
+            elif is_plate_path(self.path):
+                out = plate_reply()
             elif self.path == TTS_PATH:
                 # The fixture reports 118 output tokens; a one-segment line's cap is
                 # 2 * 24 + 50 = 98, so as committed it is (rightly) cut-off speech.
@@ -125,6 +152,7 @@ def check(d, kg, ko):
     ors = [r for r in reqs if r["path"] == OR_PATH]
     tts = [r for r in reqs if r["path"] == TTS_PATH]
     billed = [r for r in reqs if r["path"] in ("/nocontent" + OR_PATH, "/capped" + TTS_PATH)]
+    plates = [r for r in reqs if is_plate_path(r["path"])]
     dropped = [r for r in reqs if r["path"] in ("/drop" + OR_PATH, "/drop" + TTS_PATH)]
     if len(ors) != 2:
         fails.append("expected 2 chat completions (one retry after the Wait fixture), got %d" % len(ors))
@@ -143,7 +171,34 @@ def check(d, kg, ko):
             fails.append("TTS auth headers wrong")
         if "Stub line one for medic." not in r["body"] or "generationConfig" not in b:
             fails.append("TTS body wrong: %s" % r["body"][:200])
+    if len(plates) != 1:
+        fails.append("expected 1 plate generateContent POST, got %d" % len(plates))
+    for r in plates:
+        b = json.loads(r["body"])
+        ic = b.get("generationConfig", {}).get("imageConfig", {})
+        if r["x_goog_api_key"] != kg or r["authorization"] is not None or r["content_type"] != "application/json":
+            fails.append("plate auth headers wrong")
+        if ic.get("aspectRatio") != "16:9" or ic.get("imageSize") != "2K" or ic.get("background") != "OPAQUE" \
+                or "Stage: lincos_decoded" not in r["body"]:
+            fails.append("plate body wrong: %s" % r["body"][:300])
+    # The lane runs liveImageAt, so the service's own call to it is checked as text (judge F2, iteration 167):
+    # a liveRun that called std/ai directly for every image would pass every runtime check above.
+    svc = open(os.path.join(os.path.dirname(__file__), "..", "..", "ai", "service.ail")).read()
+    if "match liveImageAt(geminiBase(), k.gemini, j, geminiImage) {" not in svc:
+        fails.append("liveRun does not send images through liveImageAt (the dispatcher this lane runs)")
     lane = open(os.path.join(d, "lane.out")).read()
+    if "plate: route gemini, %dx%d" % (PLATE_W, PLATE_H) not in lane.splitlines() or '"req":"30","status":"ok","kind":"plate"' not in lane:
+        fails.append("plate not dispatched to Gemini and stored as the JPEG: %s" % lane[-300:])
+    pidx = [json.loads(l) for l in open(os.path.join(d, "cache", "index.ndjson")) if '"plate"' in l] if os.path.exists(os.path.join(d, "cache", "index.ndjson")) else []
+    if len(pidx) != 1 or pidx[0].get("mime") != "image/jpeg" or pidx[0].get("ext") != "jpg" or pidx[0].get("width") != PLATE_W or pidx[0].get("height") != PLATE_H:
+        fails.append("plate index line is not the JPEG: %s" % pidx)
+    else:
+        blob = os.path.join(d, "cache", "blobs", pidx[0]["sha256"][:2], pidx[0]["sha256"] + ".jpg")
+        if not os.path.exists(blob) or open(blob, "rb").read() != plate_jpeg():
+            fails.append("plate blob is not the served JPEG bytes: %s" % blob)
+    pu = [json.loads(l) for l in open(os.path.join(d, "cache", "usage.ndjson")) if '"req":"30"' in l] if os.path.exists(os.path.join(d, "cache", "usage.ndjson")) else []
+    if len(pu) != 1 or pu[0].get("calls") != 1 or not pu[0].get("usd", 0) > 0:
+        fails.append("plate has not exactly one charged usage line: %s" % pu)
     if '"req":"1","status":"ok"' not in lane or '"req":"12","status":"ok","kind":"voice"' not in lane:
         fails.append("lane results not ok: %s" % lane[-400:])
     # AI.9: each billed failure is one call with its tokens, a nonzero charge and a usage line.
@@ -177,7 +232,7 @@ def check(d, kg, ko):
         fails.append("expected 2 billed-failure calls (/nocontent, /capped), got %d" % len(billed))
     if len(dropped) != 2:
         fails.append("expected 2 dropped calls (/drop chat completion, /drop TTS), got %d" % len(dropped))
-    if len(reqs) != len(ors) + len(tts) + len(billed) + len(dropped):
+    if len(reqs) != len(ors) + len(tts) + len(plates) + len(billed) + len(dropped):
         fails.append("unexpected paths: %s" % sorted({r["path"] for r in reqs}))
     places = [os.path.join(d, "lane.out"), os.path.join(d, "lane.err")]
     for root, _, files in os.walk(os.path.join(d, "cache")):
@@ -189,8 +244,8 @@ def check(d, kg, ko):
                 fails.append("key text in %s" % os.path.relpath(p, d))
     for f in fails:
         print("FAIL " + f)
-    print("ai-loopback: %d chat completions (Bearer, retry after Wait), %d TTS (x-goog-api-key), %d billed failures and %d dropped calls charged, reservation = worst case; keys absent from stdout, stderr and %d cache files%s"
-          % (len(ors), len(tts), len(billed), len(dropped), len(places) - 2, "" if not fails else " -- FAILED"))
+    print("ai-loopback: %d chat completions (Bearer, retry after Wait), %d TTS (x-goog-api-key), %d plate JPEG (Gemini generateContent, 16:9 2K OPAQUE, jpg blob, one usage line), %d billed failures and %d dropped calls charged, reservation = worst case; keys absent from stdout, stderr and %d cache files%s"
+          % (len(ors), len(tts), len(plates), len(billed), len(dropped), len(places) - 2, "" if not fails else " -- FAILED"))
     return 1 if fails else 0
 
 

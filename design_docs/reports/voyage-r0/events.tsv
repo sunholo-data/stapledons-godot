@@ -1,0 +1,25 @@
+pair	mode	scenario	segment	p50_ms	p95_ms	p99_ms	maximum_ms	over50	bridge_max_ms	late	tick_pause	tick_resumed	activation_ms	force_hold_ms	samples
+1	control	dispatch	dispatch	16.739	18.715	19.767	78.955	1	56.455	0			20.558		110
+1	control	dispatch	crew_hold	16.569	19.486	150.918	150.918	1	104.125	0			37.185	104.154	98
+1	trial	dispatch	dispatch	16.679	19.41	20.707	47.741	0	26.249	0			20.552		110
+1	trial	dispatch	crew_hold	16.61	18.927	145.979	145.979	1	106.305	0			30.087	106.337	98
+1	control	opening	opening	10.975	31.705	91.997	1187.509	8	148.989	0	90.0	170.0			458
+1	control	opening	paused	17.073	29.504	30.533	30.889	0	0.0	0					138
+1	trial	opening	opening	11.364	32.175	93.03	1190.909	7	161.037	0	90.0	170.0			456
+1	trial	opening	paused	16.601	27.895	30.375	30.947	0	0.0	0					138
+2	control	dispatch	dispatch	16.786	19.026	20.331	49.197	0	26.394	0			21.537		110
+2	control	dispatch	crew_hold	16.802	18.904	150.369	150.369	1	111.089	0			29.518	111.147	98
+2	trial	dispatch	dispatch	16.652	19.074	19.741	32.617	0	1.001	0			19.386		110
+2	trial	dispatch	crew_hold	16.639	20.04	142.92	142.92	1	107.662	0			27.254	107.702	98
+2	control	opening	opening	11.557	32.06	125.97	1202.572	11	129.49	0	90.0	170.0			438
+2	control	opening	paused	16.898	28.787	30.096	30.783	0	0.0	0					138
+2	trial	opening	opening	10.817	89.204	160.356	1178.069	27	141.539	0	90.0	170.0			345
+2	trial	opening	paused	14.35	28.662	29.582	30.395	0	0.0	0					138
+3	control	dispatch	dispatch	16.618	18.831	20.616	42.465	0	16.06	0			18.744		110
+3	control	dispatch	crew_hold	16.734	18.863	154.458	154.458	1	119.977	0			26.99	120.004	98
+3	trial	dispatch	dispatch	16.654	19.551	20.623	33.619	0	0.884	0			19.087		110
+3	trial	dispatch	crew_hold	16.644	19.82	152.492	152.492	1	114.251	0			30.273	114.274	98
+3	control	opening	opening	11.425	32.327	90.278	1189.186	7	147.94	0	90.0	170.0			453
+3	control	opening	paused	18.098	29.217	30.543	31.598	0	0.0	0					138
+3	trial	opening	opening	11.284	32.177	92.521	1224.284	11	156.427	0	90.0	170.0			442
+3	trial	opening	paused	15.904	28.378	30.228	30.598	0	0.0	0					138

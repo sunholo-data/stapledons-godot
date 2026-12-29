@@ -36,11 +36,18 @@ var cancelled := 0
 var missing_blobs := 0
 ## Every AI event seen, in order (tests and the visual replay read them).
 var seen: Array = []
+## Plate-only observations the sim's events do not carry: a pre-request refusal of this relay's own
+## `ai_open` ({type: "refused", entity_id, variant, reason}) and a local cancel of a plate request
+## ({type: "cancel", req, reason}: no_key, offline, text_only, a bridge drop). Nothing is sent to the
+## sim or recorded for them; the plate views (ui/plate_paint_request.gd) read them with a cursor.
+var plate_notes: Array = []
 
 var _queue: Array = []
 var _routes: Dictionary = {}
 ## Accepted text lines by req: a voice request names one (`line_req`).
 var _lines: Dictionary = {}
+## Requests of kind plate by req (so a local cancel can be observed for them alone).
+var _plate_reqs: Dictionary = {}
 
 
 ## {entity_id: {name, voice}} from every <entity_id>.json in `dir`.
@@ -127,6 +134,8 @@ func on_events(events: Array) -> void:
 		seen.append(e)
 		match k:
 			"ai_request":
+				if e.get("kind") == "plate":
+					_plate_reqs[str(e.get("req"))] = true
 				if enabled and mode != "replay":
 					_on_request(e)
 			"ai_accepted":
@@ -134,6 +143,22 @@ func on_events(events: Array) -> void:
 					_lines[e["req"]] = e.get("segments", [])
 				elif not cache.has_blob(str(e.get("sha256"))):
 					missing_blobs += 1 # a visual replay flags it and skips the asset
+
+
+## The sim refused some of this relay's own intents (`refused` rows carry the intent's index in the
+## whole line; `relay_from` is where the relay's intents start, as ArchiveAsk reads it). Only a refused
+## plate `ai_open` is observed, scoped to the intent that was refused.
+func on_refused(refused: Array, intents: Array, relay_from: int) -> void:
+	for r in refused:
+		var k := int(r.get("i", -1)) - relay_from if r is Dictionary else -1
+		if k < 0 or k >= intents.size() or not intents[k] is Dictionary:
+			continue
+		var it: Dictionary = intents[k]
+		if it.get("k") != "ai_open" or it.get("kind") != "plate":
+			continue
+		var ctx: Variant = it.get("context")
+		plate_notes.append({"type": "refused", "entity_id": str(it.get("entity_id", "")),
+			"variant": str(ctx.get("variant", "")) if ctx is Dictionary else "", "reason": str(r.get("reason", "refused"))})
 
 
 func _on_request(r: Dictionary) -> void:
@@ -165,7 +190,9 @@ func _on_request(r: Dictionary) -> void:
 		_cancel(r["req"], "no_key")
 		return
 	forwarded += 1
-	bridge.request(req)
+	# Feed requests retain their existing drop behavior while feed admission is disabled.
+	if not bridge.request(req) and kind != "feed":
+		_cancel(r["req"], "provider_error")
 
 
 func _record_hit(r: Dictionary, e: Dictionary) -> void:
@@ -197,4 +224,6 @@ func _on_outcome(o: Dictionary) -> void:
 
 func _cancel(req: String, reason: String) -> void:
 	cancelled += 1
+	if _plate_reqs.has(req):
+		plate_notes.append({"type": "cancel", "req": req, "reason": reason})
 	_queue.append({"k": "ai_cancel", "req": req, "reason": reason})

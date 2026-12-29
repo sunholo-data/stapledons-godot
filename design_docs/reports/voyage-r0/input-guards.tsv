@@ -1,0 +1,5 @@
+arm	opening	passes	failures	NT1	NT2	NT3	NT4	NT5	nt2_ticks	lambda_messages	script_errors
+A	implicit	26	10	3	2	2	3	0	2399	1	0
+A	direct	39	2	0	0	2	0	0	2399	1	0
+D	implicit	26	10	3	2	2	3	0	15	1	0
+D	direct	39	2	0	0	2	0	0	15	1	0

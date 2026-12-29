@@ -1,0 +1,137 @@
+{
+  "sprint_id": "R3-ARRIVAL-CONTACT",
+  "evaluation_round": 1,
+  "timestamp": "2026-12-13T19:12:36Z",
+  "design_doc": "design_docs/planned/r3/arrival-and-contact.md",
+  "sprint_plan": "design_docs/planned/r3/arrival-and-contact-sprint.md",
+  "branch": "backup/dispatch-review-20261212",
+  "base_commit": "10596284b005c2b446c79b26140d7adb5a21f977",
+  "head_commit": "ce222ca3a91a7b8835084c033036037e6af42af1",
+  "commit_count": 1,
+  "app_commit": "ce222ca3",
+  "scope": "Independent local review by a different agent in the same model family. This report covers the repair sprint at the pinned revision and excludes subsequent working changes. It confers no cross-family clearance or permission to land or publish.",
+  "gate_source": "local",
+  "cross_family": false,
+  "merge_ready": false,
+  "release_ready": false,
+  "total_score": 49,
+  "score": 49,
+  "pass_threshold": 70,
+  "result": "fail",
+  "pass": false,
+  "score_breakdown": {
+    "tests_pass": 0,
+    "lint_clean": 10,
+    "acceptance_criteria": 18,
+    "code_quality": 0,
+    "documentation": 15,
+    "design_fidelity": 6
+  },
+  "scoring_basis": "Per CLAUDE.md and the project’s R0 precedent, apply local ci-fast, policy lints and relevant Godot and AILANG gates. The generic criterion matcher classified all five descriptions as unverifiable, so each was checked independently against code, executable results and captures. The project tests passed but two additional real control-path regressions failed. Three of the five milestones are verified. Quality deductions apply once for a newly oversized test file, up to five points for long methods and five for the pending sprint artifacts. The latter reflects the prepublication checkpoint. No compiler, example manifest or performance target was changed.",
+  "hard_fails": [
+    "Additional live Godot tests failed. An open Crew station hides the arrival decision and leaves the clock running. After departing before a reply, Review exchange opens the wrong view."
+  ],
+  "automated_checks": {
+    "tests_pass": false,
+    "tests_output": "Independent make -o import runs passed 69 course, 17 survey, 23 contact and 60 live protocol checks, including contact-exchange-ok. Additional crewgate.gd failed the arrival pause check (26 passed, 1 failed). moving.gd failed the reopen receipt check (37 passed, 1 failed). Supplied ci-fast.log includes matching interpreter and VM, 23 parity-v2 lines and 12 identical replays. An early playback failure was followed by 21 passes in gates3.log. The final targeted runs supersede intermediate red tests.",
+    "lint_clean": true,
+    "lint_output": "git diff --check was clean. uid-guard passed for 587 files and lint-precision matched all six positive controls. No TODO, FIXME or HACK was introduced in code.",
+    "file_sizes_ok": false,
+    "quality_basis": "tests/test_inner_outer_ui.gd grew from 590 to 970 lines. New files are below 800. ui/flight_contact.gd _init and _render and tests/test_arrival_flight.gd run exceed 50 lines. M5 is still in progress and its completion time is null in the pinned sprint artifacts.",
+    "coverage_pct": null,
+    "todo_hack_count": 0,
+    "full_make_test": null,
+    "github_ci": null,
+    "gpu_golden": null,
+    "local_evidence_root": "/private/tmp/voyage-contact.0rDxxg",
+    "independent_probes": "/private/tmp/arrival-review.HJVjVuCX",
+    "staged_mac_build": "v0.4.0-dev.37-living-bridge-1156-gce222ca3",
+    "codesign_deep_strict": true,
+    "archive_sha256": null
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "M1",
+      "design_id": "A1",
+      "criterion": "Reach a review of the selected host and planet at laptop size. Keep separate confirmation and refuse stale or unavailable plans.",
+      "met": true,
+      "evidence": "69 course checks cover mouse presses at 1280×720 and 1401×757 and an embedded 537.5-unit navigation window. They cover reordering, withdrawal, denial, deferred planning and identity at commit. fine.log adds 67 boundary and 109 reason checks. Native radio-reason.png and radio-course.png retain Alpha Centauri A b, show a fixed Review Course control and a separate hold with 0.02570 ship years and 0.182 Earth years."
+    },
+    {
+      "feature_id": "M2",
+      "design_id": "A2",
+      "criterion": "Present observed survey facts, one coherent physical world and bounded optional art.",
+      "met": true,
+      "evidence": "17 survey checks and the 163 Kerr/planet and 130 inner/outer checks cover host and sibling identity, unknowns, dark-side model, optional art failure, timeout and stale callbacks. Reviewed quiet arrival, survey, inspector and day-side captures show the ringed giant and explain the candidate without a transmitter. Paced no-reach flights give a quiet Alpha and possible biology at Proxima. aicheck2.log records 73 passing tests and loopback2.log exercises a local JPEG and provider failures. No live paid provider was used by this evaluator."
+    },
+    {
+      "feature_id": "M3",
+      "design_id": "A3",
+      "criterion": "Enforce authoritative single transmissions, delayed observable consequences and historical protocol support.",
+      "met": true,
+      "evidence": "A 2.23 session checks the active host and carrier, the single payload, optional body, named living speaker and monotonic tx. Interpreter and VM tests cover malformed requests, repeats, time, moving receivers and hidden pending outcomes. Protocol 2.21 has 19 passing checks, 2.22 negotiates 2.21 and earlier replays match. revisit.log independently verifies Proxima to Alpha to Proxima. Trust stays at 0.82 with one receipt and a reacquired 8% primer. The second answer increases trust by the clamped 0.18 with first_contact=false. No early unlock or second first-contact dispatch was observed."
+    },
+    {
+      "feature_id": "M4",
+      "design_id": "A4",
+      "criterion": "Make arrival and the first answer visible during play. Preserve the signed state and open the correct receipt from the dispatch.",
+      "met": false,
+      "evidence": "The normal local flow, repeated send protection, dismissal, waiting and a prominent first reply pass, including the native radio captures. Changing the approach station from Contact to Crew in the real bio flight yields arrived with focused=crew, paused=false, deck open=false and deck visible=false. A separate radio flight transmitted at Proxima, resolved a hold, departed and received the first answer in flight. Its Review exchange action opened No local channel, with no receipt visible. The stored record is valid and an extra Exchange log click can reach it."
+    },
+    {
+      "feature_id": "M5",
+      "design_id": "A5",
+      "criterion": "Repeat the crossings, assess visible decisions and verify the staged build and private distribution after independent checks.",
+      "met": false,
+      "evidence": "fullnr.log and fullreach.log each report 28 quiet, 32 bio and 51 radio checks. The no-reach Alpha flight measures 0.616 years aboard versus 4.365 on Earth. Rehearsals pass 27, 28 and 47. Native radio passes 62. The strategy guardrail catches its negative control, MAP-Elites fills 6/16 cells, and 26 live bot checks report no hidden-truth reads and identical VM replay. mac1-prov.log reports cold launch, control, 44 sounds, four dispatch paths and arrival for the staged app. Independent deep strict codesign passes. The archive, installer and shared pointer were still pending at this checkpoint, correctly gated on M4."
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "examples_created": true,
+    "design_doc_status": "Approved, in progress. The changelog and plan include three runnable offline review modes implemented by demos/orbit_review.gd. M4 is marked complete too early."
+  },
+  "design_fidelity": {
+    "score": 6,
+    "notes": "The observed-world, typed transaction, time-of-flight and optional-art boundaries are present. The live station and away-from-origin interactions violate the promised first impression and access to a received message. The first-contact card accurately reports the returned blueprint. The later composer still describes contact as unestablished. Story labels and risk levels do not establish that the simulation applies different outcomes."
+  },
+  "decision_quality": {
+    "access": "Direct keys and clicks avoid a walking gate. The open Crew case hides the immediate decision.",
+    "visible_decisions": "From the quiet card I can distinguish a candidate orbit from evidence for life and inspect the same world or leave. From the radio card I can wait, name a speaker and choose a disclosure. Route review exposes free mass, Earth time and ship time. The later composer omits already recorded trust and can imply we have never had an answer.",
+    "independent_comparison": "payoff.gd ran five fresh live 2.23 games at seed 1170324. With Nadia, each of the five different payloads returned a trust alliance, Magnetic Dust Deflector, +0.32 trust and identical elapsed times, with no public inter-civilisation link or Sol relay. This is one controlled scenario under the existing appraisal. A map can connect another known host only when one exists. It does not show that outcomes are identical in all situations. Silence avoids a disclosure and spending time on the primer.",
+    "pacing": "The local response depends on a recorded simulation packet. Optional illustration does not authorize actions or choose a route. Existing strategy coverage tests a broader voyage, not message balance. No single score is used for play quality."
+  },
+  "feedback": [
+    {
+      "severity": "critical",
+      "file": "demos/ship_consoles.gd:1910-1935, 1633-1661",
+      "issue": "Arriving with Crew open does not pause or show the survey. F6 did nothing in the initial check. Arrival appeared only after Esc. The same guard defers first replies when ordinary stations are open.",
+      "suggestion": "Give orbital decisions and the first reply priority over regular stations. Preserve legitimate modal work and pause ownership, restore or close the interrupted station safely, and cover Crew, Navigation, Contact, F6 and deferred cases with live controls."
+    },
+    {
+      "severity": "critical",
+      "file": "demos/ship_consoles.gd:1970-1990 and ui/flight_contact.gd:194-218, 303-338",
+      "issue": "Review exchange opens a generic local survey without the receipt after leaving the source. The first answer itself correctly catches the moving ship.",
+      "suggestion": "Resolve the event to its exact transmission and open the retained receipt when away. Keep actions bound to simulation authority. Exercise send, hold, depart, receive and reopen with a second route in progress."
+    },
+    {
+      "severity": "medium",
+      "file": "ui/flight_contact.gd:310-327",
+      "issue": "The second composer says only an answer will establish contact after an answer already exists. With Proxima d selected and Proxima b receiving, the pending receipt under the d header stops naming b. reviewTrust.log and reviewSibling.log reproduce both.",
+      "suggestion": "Use the public receipt and known-host record to explain a return visit. Keep the receiving body explicit when it differs from the inspected planet."
+    },
+    {
+      "severity": "low",
+      "file": "tests/test_inner_outer_ui.gd",
+      "issue": "This test file crossed 800 lines. New methods also combine several independent rendering and flight phases.",
+      "suggestion": "Consider separating the optional plate lifecycle tests and contact rendering helpers as maintenance work."
+    }
+  ],
+  "limitations": [
+    "No new GPU, paid provider, nightly or remote CI run was performed. Visual judgments use the supplied native captures.",
+    "mac1-export.log reports catalogue CSV translation import errors and the native test reports resource leaks at exit. Both checks completed. I did not establish that this change introduced these diagnostics.",
+    "Finder still reports the pre-existing 0.1.0 bundle fields. The staged application reports the expected git build. A signed .app alone does not establish a working installer.",
+    "The probe files and raw logs are local temporary evidence. No external publication, landing, source edit or file move was performed by this reviewer."
+  ],
+  "notes": "Hold the shared private update. Verify both failed control paths in a new revision, repeat scoped checks and re-evaluate before publication."
+}

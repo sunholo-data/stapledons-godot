@@ -418,22 +418,22 @@ func test_biosignature_spotlight_priority_and_beacons() -> void:
 		and map.discovery_spotlight_label.text.contains("★ BIOSIGNATURE EVIDENCE DETECTED")
 		and map.discovery_spotlight_button.visible)
 
-	# Verify FinderOverlay UI list puts ★ LIFE & SIGNAL DISCOVERIES strictly above HABITABLE-ZONE CENSUS.
+	# Verify FinderOverlay UI list puts ★ LIFE & SIGNAL LEADS strictly above PLANET CANDIDATES.
 	var list_children := map.finder_overlay._list_box.get_children()
 	var major_hdr_idx := -1
 	var census_hdr_idx := -1
 	var first_btn_text := ""
 	for i in list_children.size():
 		var ch := list_children[i]
-		if ch is Label and (ch as Label).text.contains("LIFE & SIGNAL DISCOVERIES"):
+		if ch is Label and (ch as Label).text.contains("LIFE & SIGNAL LEADS"):
 			major_hdr_idx = i
-		elif ch is Label and (ch as Label).text.contains("HABITABLE-ZONE CENSUS"):
+		elif ch is Label and (ch as Label).text.contains("PLANET CANDIDATES"):
 			census_hdr_idx = i
 		elif ch is Button and first_btn_text.is_empty():
 			first_btn_text = (ch as Button).text
-	check("FinderOverlay groups ★ LIFE & SIGNAL DISCOVERIES above HABITABLE-ZONE CENSUS with high-contrast badges",
+	check("FinderOverlay groups ★ LIFE & SIGNAL LEADS above PLANET CANDIDATES with high-contrast badges",
 		major_hdr_idx >= 0 and census_hdr_idx > major_hdr_idx
-		and (first_btn_text.contains("[★ BIO · LIVING AIR]") or first_btn_text.contains("[◈ TECH · ARTIFICIAL]")))
+		and (first_btn_text.contains("[★ BIO · POSSIBLE]") or first_btn_text.contains("[◈ TECH · POSSIBLE]")))
 
 	# Verify 3D map beacons draw pulsing bio/techno callouts!
 	map.dist = 160.0
@@ -673,6 +673,8 @@ func test_w15_thin_disc_and_survey_to_plot_handoff() -> void:
 		map.mode == "chart" and map.chart_banner.visible and not map.slider.visible)
 
 	# Open Sky Survey, select Vela-Rim Beacon 29 (1,318.3 ly, syn1:*), and click Focus & Plot Course / Examine on 3D Star Chart!
+	# The synthetic lead belongs to the handoff fixture. A live survey can be silent.
+	obs.set_sky_detections(ObsPanel.DEFAULT_SKY_DETECTIONS)
 	map.open_observation({}, "sky_survey")
 	obs.select_sky_detection("syn1:29,-14,6:9a31f0c412")
 	obs.examine_chart_button.pressed.emit()

@@ -6,8 +6,8 @@ extends PanelContainer
 ## zero add_theme_color_override, zero add_theme_stylebox_override):
 ##   Layer 1 — Persistent disk cache (`user://orbital_illustrations/`) + `manifest.json`,
 ##             keyed deterministically by (star_slug, orbital_regime, scene_stage).
-##   Layer 2 — Live AI painting hook via `AiRelay` ("feed" route, same cache contract as
-##             EarthFeed.live_source()), saving arrived AI scenes permanently to the codex.
+##   Layer 2 — Live AI painting hook via `AiRelay` (the `plate` kind; the request, its key and
+##             its deadline live in PlatePaintRequest, shared with the close-up inspector), saving arrived AI scenes permanently to the codex.
 ##   Layer 3 — High-detail 320x180 procedural orbital illustration tailored to star class,
 ##             regime (biosphere/technological/pretech/remnant), and contact stage.
 
@@ -43,6 +43,8 @@ var _asked_keys := {} # key -> true
 var _pending_ai_key := ""
 var _pending_entity_key := ""
 var _pending_stage := ""
+## The shared plate request lifecycle (key, pending request, `AiBridge.TIMEOUT_MS["plate"]` backstop).
+var paint_request := PlatePaintRequest.new()
 var _poll_accum := 0.0
 var _mem_textures := {} # "<cache_dir>|<source>|<key>" -> ImageTexture
 var _manifest_cache := {} # loaded manifest dict for active cache_dir
@@ -145,10 +147,21 @@ func _build_ui() -> void:
 	paint_button.theme_type_variation = "HUDButton"
 	paint_button.focus_mode = Control.FOCUS_NONE
 	paint_button.add_theme_font_size_override("font_size", 11)
-	paint_button.pressed.connect(func() -> void: request_ai_paint(true))
+	paint_button.pressed.connect(_on_paint_pressed)
 	footer.add_child(paint_button)
 
 	_refresh_paint_button_state()
+
+
+func _on_paint_pressed() -> void:
+	if _current_ended():
+		retry_ai_paint()
+	else:
+		request_ai_paint(true)
+
+
+func _current_ended() -> bool:
+	return paint_request.has_ended(PlatePaintRequest.orbital_id(star_slug, orbital_regime), _variant_of(scene_stage))
 
 
 ## Redirect persistent cache folder (used by headless tests and custom profiles).
@@ -235,7 +248,8 @@ func set_scene(p_star_name: String, p_star_id: String, p_regime: String, p_stage
 	current_prompt = _build_scene_prompt()
 
 	var relay := _resolve_relay()
-	var ent_key := entity_key_for(star_slug, orbital_regime)
+	var ent_key := PlatePaintRequest.orbital_id(star_slug, orbital_regime)
+	var variant := _variant_of(scene_stage)
 	var ai_png := cache_dir.path_join(current_key + ".png")
 	var loaded_ai := false
 
@@ -248,10 +262,9 @@ func set_scene(p_star_name: String, p_star_id: String, p_regime: String, p_stage
 			loaded_ai = true
 			_record_manifest_entry(current_key, "ai", current_key + ".png")
 
-	# Layer 2A: Check AiRelay.cache (exact same lookup contract as EarthFeed.live_source()).
-	if not loaded_ai and relay != null and relay.cache != null:
-		relay.cache.refresh()
-		var hit := relay.cache.lookup({"kind": "feed", "entity_id": ent_key, "emotion": "-", "variant": scene_stage}, 0)
+	# Layer 2A: Check AiRelay.cache for the canonical plate key (a timed-out key waits for Retry).
+	if not loaded_ai and relay != null and relay.cache != null and not paint_request.late_blocked(ent_key, variant):
+		var hit := paint_request.lookup(relay, ent_key, variant)
 		if not hit.is_empty():
 			var blob := relay.cache.blob_path(hit)
 			if FileAccess.file_exists(blob):
@@ -264,7 +277,7 @@ func set_scene(p_star_name: String, p_star_id: String, p_regime: String, p_stage
 	# Layer 2B: Automatically request live AI illustration once per (star_slug, stage) when AI is live.
 	var painting_live := false
 	if not loaded_ai:
-		if _can_live_paint(relay) and not _asked_keys.has(current_key):
+		if _can_live_paint(relay) and not _asked_keys.has(current_key) and not paint_request.has_ended(ent_key, variant):
 			painting_live = request_ai_paint(false)
 		elif _pending_ai_key == current_key:
 			painting_live = true
@@ -305,29 +318,30 @@ func set_stage(p_stage: String) -> void:
 	set_scene(star_name, star_id, orbital_regime, p_stage)
 
 
-## Trigger or re-request a live AI illustration via AiRelay.
+## The plate variant for a stage: its decimal index in VALID_STAGES (the sim's `plateStageIndex`).
+static func _variant_of(stage: String) -> String:
+	return str(maxi(VALID_STAGES.find(stage), 0))
+
+
+## Trigger or re-request a live AI illustration via AiRelay (kind `plate`).
 func request_ai_paint(force := false) -> bool:
 	var relay := _resolve_relay()
 	if current_key.is_empty():
 		current_key = cache_key(star_slug, orbital_regime, scene_stage)
-	var ent_key := entity_key_for(star_slug, orbital_regime)
+	var ent_key := PlatePaintRequest.orbital_id(star_slug, orbital_regime)
+	var variant := _variant_of(scene_stage)
 	if not _can_live_paint(relay):
 		_refresh_paint_button_state()
 		return false
 	if not force and _asked_keys.has(current_key):
 		return false
-	var fields := {
-		"age_stage": 0,
-		"context": {
-			"event": ent_key,
-			"scene": _build_scene_prompt(),
-			"era": orbital_regime,
-			"years": "0",
-			"week": scene_stage,
-		},
+	var extra := {
+		"star": star_name,
+		"regime": orbital_regime,
+		"scene": _build_scene_prompt(),
 	}
-	if relay.open("feed", "feed", ent_key, fields):
-		_asked_keys[current_key] = true
+	_asked_keys[current_key] = true
+	if paint_request.open(relay, ent_key, scene_stage, variant, extra):
 		_pending_ai_key = current_key
 		_pending_entity_key = ent_key
 		_pending_stage = scene_stage
@@ -338,41 +352,83 @@ func request_ai_paint(force := false) -> bool:
 			"key": current_key,
 			"entity_key": ent_key,
 			"stage": scene_stage,
-			"prompt": fields.context.scene,
+			"prompt": extra.scene,
 		})
 		return true
+	_pending_ai_key = ""
+	_refresh_overlay_copy(false)
+	_refresh_paint_button_state()
 	return false
 
 
-## Poll AiRelay.cache for an arriving AI illustration and promote it into the persistent codex.
+## Retry AI paint: the cache first (even with live AI since off), else one new request when eligible.
+func retry_ai_paint() -> bool:
+	var relay := _resolve_relay()
+	if current_key.is_empty():
+		current_key = cache_key(star_slug, orbital_regime, scene_stage)
+	var ent_key := PlatePaintRequest.orbital_id(star_slug, orbital_regime)
+	var variant := _variant_of(scene_stage)
+	paint_request.clear(ent_key, variant)
+	var hit := paint_request.lookup(relay, ent_key, variant)
+	if not hit.is_empty() and _promote_hit(relay, hit, current_key, true):
+		_pending_ai_key = ""
+		return true
+	if not _can_live_paint(relay):
+		paint_request.fail("offline")
+		_refresh_overlay_copy(false)
+		_refresh_paint_button_state()
+		return false
+	return request_ai_paint(true)
+
+
+## Poll the plate request and AiRelay.cache for an arriving AI illustration; promote it into the persistent codex.
 func poll_ai_cache() -> bool:
 	if _pending_ai_key.is_empty():
 		return false
 	var relay := _resolve_relay()
 	if relay == null or relay.cache == null:
 		return false
-	relay.cache.refresh()
-	var hit := relay.cache.lookup({
-		"kind": "feed",
-		"entity_id": _pending_entity_key,
-		"emotion": "-",
-		"variant": _pending_stage,
-	}, 0)
-	if hit.is_empty():
+	var st := paint_request.poll(relay)
+	if st == PlatePaintRequest.STATE_ENDED:
+		_pending_ai_key = ""
+		_refresh_overlay_copy(false)
+		_refresh_paint_button_state()
 		return false
+	if st == PlatePaintRequest.STATE_WAITING:
+		# A hit that landed before its outcome (a library hit, a result a tick ahead) is promoted too.
+		var early := paint_request.lookup(relay, _pending_entity_key, _variant_of(_pending_stage))
+		if early.is_empty():
+			return false
+		if not _promote_hit(relay, early, _pending_ai_key, _pending_ai_key == current_key):
+			return false
+		paint_request.finish()
+		_pending_ai_key = ""
+		return true
+	var hit := paint_request.lookup(relay, _pending_entity_key, _variant_of(_pending_stage))
+	if hit.is_empty() or not _promote_hit(relay, hit, _pending_ai_key, _pending_ai_key == current_key):
+		paint_request.fail("bad_image")
+		_pending_ai_key = ""
+		_refresh_overlay_copy(false)
+		_refresh_paint_button_state()
+		return false
+	paint_request.finish()
+	_pending_ai_key = ""
+	return true
+
+
+## Load the cache entry's blob (JPG or PNG by its own extension), keep the Codex PNG copy, and show it.
+func _promote_hit(relay: AiRelay, hit: Dictionary, key: String, show: bool) -> bool:
 	var blob := relay.cache.blob_path(hit)
 	if not FileAccess.file_exists(blob):
 		return false
-	var ai_png := cache_dir.path_join(_pending_ai_key + ".png")
-	var tex := _ingest_ai_blob(blob, ai_png, _pending_ai_key)
+	var tex := _ingest_ai_blob(blob, cache_dir.path_join(key + ".png"), key)
 	if tex == null:
 		return false
-	if _pending_ai_key == current_key:
+	if show:
 		image_rect.texture = tex
 		current_source = "ai_codex"
 		_refresh_overlay_copy(false)
 		_refresh_paint_button_state()
-	_pending_ai_key = ""
 	_refresh_codex_count()
 	return true
 
@@ -486,12 +542,17 @@ func _resolve_relay() -> AiRelay:
 
 
 func _can_live_paint(relay: AiRelay) -> bool:
-	return relay != null and relay.enabled and relay.mode not in ["off", "replay"] and relay.route_for("feed") != ""
+	return relay != null and relay.enabled and relay.mode not in ["off", "replay"] and relay.route_for("plate") != ""
 
 
 func _refresh_paint_button_state() -> void:
 	var relay := _resolve_relay()
-	if _can_live_paint(relay):
+	if _current_ended() and current_source != "ai_codex":
+		paint_button.disabled = false
+		paint_button.text = "✦ Retry AI paint"
+		paint_button.tooltip_text = "Retry AI paint (reason: %s). The procedural orbital vista stays until a painting arrives." % \
+			paint_request.ended_reason(PlatePaintRequest.orbital_id(star_slug, orbital_regime), _variant_of(scene_stage))
+	elif _can_live_paint(relay):
 		paint_button.disabled = false
 		if current_source == "ai_codex":
 			paint_button.text = "✦ AI Scene Cached"

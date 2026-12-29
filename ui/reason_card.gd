@@ -87,14 +87,27 @@ static func format(fmt: String, raw: Variant) -> String:
 	if raw == null:
 		return "-"
 	match fmt:
-		"finder_years": return "%s years" % _fixed(float(raw), 1)
-		"finder_ago": return "%s years ago" % _fixed(float(raw), 1)
+		"finder_years": return "%s years" % short_years(float(raw))
+		"finder_ago": return "%s years ago" % short_years(float(raw))
 		"finder_ly": return "%s light-years" % _fixed(float(raw), 1)
-		"finder_kg": return "%s kg" % _thousands(int(round(float(raw))))
+		"finder_kg":
+			var kg := float(raw)
+			if kg > 0.0 and kg < 0.1:
+				return "<0.1 kg"
+			if kg > 0.0 and kg < 100.0:
+				return "%s kg" % _fixed(kg,1)
+			return "%s kg" % _thousands(int(round(kg)))
 		"finder_sure":
 			var w: Dictionary = words().get("words", {})
 			return str(w.get(str(raw), str(raw)))
 	return str(raw)
+
+
+## Nearby stars are sometimes weeks apart on the ship clock.
+static func short_years(v: float) -> String:
+	if v > 0.0 and v < 0.001:
+		return "<0.001"
+	return _fixed(v, 3 if v > 0.0 and v < 1.0 else 1)
 
 
 static func _fixed(v: float, places: int) -> String:

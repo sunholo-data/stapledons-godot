@@ -8,20 +8,23 @@ module stapledons/ai/stub_test
 -- checked against shasum -a 256 vectors.
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (concat, join, length, contains, startsWith, endsWith)
+import std/string (concat, join, length, contains, startsWith, endsWith, intToStr)
+import std/bytes as B
 import std/bytes (fromBase64, fromString, toString, sliceLen)
 import std/crypto (sha256Bytes)
 import ./key (CacheKey)
 import ./route (Routing, parseRouting)
 import ./wire (Request, Out, OOk, OErr, CtxField, CStr, encodeOut, usdStr)
-import ./spend (Price, Ledger, ledgerOf, total, spentBy, cost, usdOf)
+import ./spend (Units, Price, Ledger, ledgerOf, total, spentBy, cost, usdOf)
 import ./cache (Blob, Op, Mkdir, Write, WriteSide, Rename, Append, blobOps)
-import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
-import ./reply (pngSize)
+import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live, okImage)
+import ./reply (pngSize, Image)
+import ./prompt_test (plateRq, platePromptFacts)
 
 pure func routing() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}],",
+  "\"plate\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}]}}"])) {
   Ok(r) => r, Err(_) => { routes: [] } }
 -- n$ per token and per call: 0.02/0.04 $/Mtok, 0.3/2.5 $/Mtok, 0.039 $/image, 0.5/10 $/Mtok.
 pure func stubPrices() -> [Price] = [{ provider: "openrouter", model: "openrouter:v/m", inTok: 20, outTok: 40, perCall: 0 },
@@ -221,7 +224,47 @@ export pure func checkVoiceIndex() -> bool {
   (match blobOf(answer(bothCtx(), rq("9", "portrait", "line", ckey("portrait", "neutral", "0"))).acts) { Some(b) => !contains(b.index, "duration_ms") && noSide(b), None => false })
 }
 
-export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
+pure func checkStubPlate() -> bool {
+  let r = plateRq();
+  let c = bothCtx();
+  let s = handle(c, half(), r);
+  (match prepare(c, half(), r, "stub") { Run(j) => platePromptFacts(j.prompt), Done(_) => false }) &&
+  (match okOf(s) { Some(o) => o.route == "gemini" && o.model == "gimage" && o.sha == pngSha() &&
+    contains(o.body, "\"kind\":\"plate\"") && contains(o.body, "\"mime\":\"image/png\""), None => false }) &&
+  (match blobOf(s.acts) { Some(b) => b.ext == "png" && b.mime == "image/png", None => false }) &&
+  errIs(handle(c, half(), {r | purpose: "line"}), "bad_request", "none") &&
+  errIs(handle(c, half(), {textRq("7") | purpose: "plate"}), "bad_request", "none")
+}
+
+-- W16-1 M3.3: okImage names the image by its decoded format: a JPEG is jpg / image/jpeg in the descriptor,
+-- the asset, the blob and the index line; a PNG stays png / image/png (portrait and avatar always are).
+pure func jpegPlate() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func imgOf(b64: string, w: int, h: int) -> Option[Image] = match fromBase64(b64) { Some(d) => Some({ data: d, w: w, h: h }), None => None }
+pure func okAsset(s: Step) -> Option[{path: string, mime: string, bytes: int}] =
+  match said(s.acts) { Some(o) => (match o { OOk(k) => (match k.asset { Some(a) => Some({ path: a.path, mime: a.mime, bytes: a.bytes }), None => None }), _ => None }), None => None }
+pure func imageActs(r: Request, img: Image, mime: string, ext: string, n: int) -> bool =
+  match prepare(bothCtx(), half(), r, "live") {
+    Done(_) => false,
+    Run(j) => {
+      let s = okImage(half(), j, "gemini", { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img);
+      let want = sha256Bytes(img.data);
+      (match okOf(s) { Some(o) => o.sha == want && contains(o.body, join("", ["\"mime\":\"", mime, "\",\"bytes\":", intToStr(n), ",\"width\":", intToStr(img.w), ",\"height\":", intToStr(img.h), "}"])), None => false }) &&
+      (match okAsset(s) { Some(a) => a.mime == mime && a.bytes == n && endsWith(a.path, join("", [want, ".", ext])), None => false }) &&
+      (match blobOf(s.acts) { Some(b) => b.sha256 == want && b.ext == ext && b.mime == mime && sha256Bytes(b.data) == want && B.length(b.data) == n &&
+        contains(b.index, join("", ["\"mime\":\"", mime, "\""])) && contains(b.index, join("", ["\"ext\":\"", ext, "\""])) && contains(b.index, join("", ["\"bytes\":", intToStr(n)])) &&
+        contains(b.index, join("", ["\"width\":", intToStr(img.w), ",\"height\":", intToStr(img.h)])), None => false })
+    }
+  }
+pure func checkPlateFormat() -> bool =
+  (match imgOf(jpegPlate(), 700, 300) { Some(img) => imageActs(plateRq(), img, "image/jpeg", "jpg", 41), None => false }) &&
+  (match imgOf(neutralPng(), 64, 64) { Some(img) => imageActs(plateRq(), img, "image/png", "png", 140), None => false }) &&
+  (match imgOf(neutralPng(), 64, 64) { Some(img) => imageActs(rq("5", "portrait", "line", ckey("portrait", "neutral", "0")), img, "image/png", "png", 140) &&
+    imageActs(rq("6", "avatar", "line", ckey("avatar", "-", "0")), img, "image/png", "png", 140), None => false })
+
+export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex() && checkStubPlate() && checkPlateFormat()
+
+test "plate descriptor/blob/index agree on decoded format" { checkPlateFormat() }
+test "plate job prompt is stage/regime/star bound" { checkStubPlate() }
 
 test "AI.4 stub text: words for numbers, first allowed emotion, trimmed, fixture cases" { checkStubText() }
 test "AI.4 stub answers every route and stamps meta.route" { checkStubRoutes() }

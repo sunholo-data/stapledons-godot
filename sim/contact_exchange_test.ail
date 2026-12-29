@@ -1,0 +1,234 @@
+module stapledons/sim/contact_exchange_test
+
+-- End-to-end, pure 2.23 requests. Proxima has an observable carrier in this
+-- standard universe. This exercises the real catalogue, stop and receiver.
+import ./protocol (Session, Served, newSession, serve)
+import ./protocol_civic (civicContactCleanD68)
+import ./crew (daysPerYear)
+import ./consequence (standoffLy)
+import ./contact_network (PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour)
+import ./town_governance (VoiceDeadNatural)
+import std/list (all, map, length)
+import std/option (Some, None)
+import std/string (concat, contains)
+
+pure func proxima() -> string = "Gaia DR3 5853498713190525696"
+pure func request(s:Session, dtau:float, intents:string) -> Served =
+ match s.game {
+   Some(w) => serve(s,concat(["{\"v\":2,\"type\":\"input\",\"tick\":",show(w.tick + 1),",\"dtau\":",show(dtau),",\"intents\":[",intents,"]}"])),
+   None => {session:s, reply:"NO_GAME"}
+ }
+pure func contact(host:string,action:string,extra:string) -> string =
+ concat(["{\"k\":\"civic_contact_action\",\"host_id\":\"",host,"\",\"action\":\"",action,"\"",extra,"}"])
+pure func compose(tx:string,payload:string,extra:string) -> string =
+ contact(proxima(),"compose_send",concat([",\"tx_id\":\"",tx,"\",\"payload_ids\":[",payload,"]",extra]))
+pure func blueprint(tx:string) -> string = compose(tx,"\"efficiency_blueprint\"",",\"speaker_id\":\"voice_nadia_voronova\",\"hedged\":false")
+pure func primer(h:string) -> string = contact(h,"decode",",\"arg\":\"deep\"")
+pure func refused(s:Session,it:string,why:string) -> bool {
+ let r=request(s,0.0,it);
+ contains(r.reply,concat(["\"reason\":\"civic:",why,"\""])) &&
+ match (s.civic,r.session.civic) {
+  (Some(old),Some(now)) => old.lastCivicJson == now.lastCivicJson,
+  _=>false
+ }
+}
+pure func initial(seed:int) -> Served {
+ let h=serve(newSession(),"{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":23}}");
+ serve(h.session,concat(["{\"v\":2,\"type\":\"new_game\",\"seed\":",show(seed),",\"scenario\":\"free_nav\",\"diag\":false,\"crew\":\"consent\"}"]))
+}
+pure func cross(s:Session) -> Served {
+ let plan=request(s,0.0,"{\"k\":\"plan\",\"cruise_phi\":2.64665241236225,\"star\":{\"name\":\"Proxima Centauri\",\"teff\":2904.7784,\"v\":11.0230246},\"target\":{\"id\":\"Gaia DR3 5853498713190525696\",\"index\":0,\"pos\":{\"x\":2.944214,\"y\":-3.056768,\"z\":-0.142107}}}");
+ request(plan.session,1.0,"{\"k\":\"commit\",\"plan_id\":1}")
+}
+pure func malformed(s:Session) -> bool =
+ refused(s,contact(proxima(),"compose_send",",\"payload_ids\":[\"star_map\"]"),"transmission_missing_tx_id") &&
+ refused(s,contact(proxima(),"compose_send",",\"tx_id\":\"tx1\""),"transmission_missing_payload") &&
+ all(\p. refused(s,compose("tx1",p,""),"transmission_missing_payload"),["","\"junk\"","\"star_map\", \"town_philosophy\"","false"]) &&
+ refused(s,compose("tx1","\"star_map\"",",\"speaker_id\":\"absent\""),"transmission_invalid_speaker") &&
+ refused(s,compose("tx1","\"star_map\"",",\"body_id\":false"),"wrong_contact_body") &&
+ refused(s,compose("tx1","\"star_map\"",",\"body_id\":\"proxima-c\""),"wrong_contact_body") &&
+ refused(s,compose("tx1","\"star_map\"",",\"hedged\":\"true\""),"transmission_invalid_hedge") &&
+ refused(s,blueprint("tx2"),"transmission_stale_tx_id")
+
+-- Check the appraised kind, not just the echoed id. An omitted voice must
+-- come from the living crew. A named dead speaker is never substituted.
+pure func messages(s:Session) -> bool {
+ let noNadia=match s.civic {
+  Some(cs)=>{
+   let voices=map(\v. if v.id=="voice_nadia_voronova" then {v | status:VoiceDeadNatural(1)} else v,cs.town.voices);
+   {s | civic:Some({cs | town:{cs.town | voices:voices}})}
+  }, None=>s
+ };
+ let supports=\id. {
+  let sent=request(s,0.0,compose("tx1",concat(["\"",id,"\""]),",\"body_id\":\"proxima-b\""));
+  match sent.session.civic {
+   Some(cs)=>match cs.exchanges {
+    [r]=>r.speaker.id!="" && r.payloadId==id && (match r.payload {
+      PayBlueprint=>id=="efficiency_blueprint", PayStarMap(_,_)=>id=="star_map",
+      PayPhilosophy(_)=>id=="town_philosophy", PayEarthDoomWarning=>id=="earth_threat_warning",
+      PayAskEarthRelayFavour=>id=="relay_sol_aid"
+    }),
+    _=>false
+   },
+   None=>false
+  }
+ };
+ contains((request(noNadia,0.0,blueprint("tx1"))).reply,"civic:transmission_invalid_speaker") &&
+ all(supports,["efficiency_blueprint","star_map","town_philosophy","earth_threat_warning","relay_sol_aid"])
+}
+
+pure func heldClock(s:Session,dtau:float,it:string) -> bool =
+ match (s.game,s.civic) {
+  (Some(w),Some(cs))=>match w.crew {
+   Some(c)=>{
+    let held={c | holds:[{id:"gate",rule:"stand_down",actor:"",task:"",tick:w.tick,detail:""}]};
+    let result=request({s | game:Some({w | crew:Some(held)})},dtau,it);
+    contains(result.reply,"civic:contact_crew_hold") &&
+    match (result.session.game,result.session.civic) {
+     (Some(after),Some(current))=>after.ship.motion.t==w.ship.motion.t && after.ship.motion.tau==w.ship.motion.tau &&
+       cs.decoding==current.decoding && cs.transmissionSeq==current.transmissionSeq && cs.network.nodes==current.network.nodes,
+     _=>false
+    }
+   },
+   None=>false
+  },
+  _=>false
+ }
+
+pure func waitFor(tx:string) -> string =
+ contact(proxima(),"wait_for_reply",concat([",\"arg\":\"",tx,"\""]))
+
+pure func quiet(s:Session) -> bool {
+ let hedged=request(s,0.0,compose("tx1","\"star_map\"",",\"hedged\":true"));
+ let due=request(hedged.session,0.0,waitFor("tx1"));
+ let unhedged=request(due.session,0.0,blueprint("tx2"));
+ let answered=request(unhedged.session,0.0,waitFor("tx2"));
+ contains(due.reply,"\"status\":\"silence\"") && not contains(due.reply,"first_contact_reply") &&
+ contains(due.reply,"\"known_hosts\":[]") && contains(answered.reply,"first_contact_reply")
+}
+
+pure func followUps(s:Session,n:int) -> bool =
+ if n>9 then refused(s,blueprint("tx1"),"transmission_stale_tx_id") &&
+   (match s.civic {Some(cs)=>length(cs.exchanges)==8 && cs.heardFirstReply, None=>false})
+ else {
+  let tx=concat(["tx",show(n)]);
+  let sent=request(s,0.0,blueprint(tx));
+  let due=request(sent.session,0.0,waitFor(tx));
+  match (s.civic,due.session.civic) {
+   (Some(before),Some(after))=>match after.exchanges {
+    r::_=>r.txId==tx && !r.firstContact && contains(r.eventJson,"contact_follow_up") &&
+      before.town.blueprints==after.town.blueprints && followUps(due.session,n+1),
+    _=>false
+   },
+   _=>false
+  }
+ }
+
+-- A re-plotted route keeps the station at Proxima. Commitment closes it,
+-- even before the first thrust. Once moving, the ship has to be caught by
+-- the return wave. Its old orbit's receive year is then only a lower bound.
+pure func inFlight(s:Session) -> bool {
+ let depart=request(s,0.0,"{\"k\":\"commit\",\"plan_id\":2}");
+ let moving=request(depart.session,0.0005,"");
+ let arrived=request(moving.session,1.0,"");
+ contains(depart.reply,"\"carrier_host_id\":\"\"") &&
+ refused(depart.session,primer(proxima()),"no_active_carrier") &&
+ match (moving.session.game,moving.session.civic) {
+   (Some(w),Some(cs))=>match cs.exchanges {
+     [r]=>w.ship.motion.t>r.reply.replyArriveGalaxyYr && r.eventJson=="" && cs.network.nodes==[],
+     _=>false
+   },
+   _=>false
+ } &&
+ contains(arrived.reply,"\"survey_host_id\":\"CNS5:3627\"") && contains(arrived.reply,"first_contact_reply") &&
+ contains(arrived.reply,"\"carrier_host_id\":\"\"") &&
+ refused(arrived.session,primer("CNS5:3627"),"no_active_carrier") &&
+ refused(arrived.session,blueprint("tx2"),"no_active_carrier")
+}
+
+pure func answer(s:Session) -> bool {
+ let sent=request(s,0.0,blueprint("tx1"));
+ let wait=request(sent.session,0.0001,"");
+ let waitOrder=waitFor("tx1");
+ let due=request(wait.session,0.0,waitOrder);
+ let next=request(due.session,0.0003,"");
+ contains(sent.reply,"\"status\":\"pending\"") &&
+ contains(sent.reply,"\"speaker_id\":\"voice_nadia_voronova\"") &&
+ contains(sent.reply,"\"payload_ids\":[\"efficiency_blueprint\"]") &&
+ contains(sent.reply,"\"transmission_seq\":2") &&
+ contains(sent.reply,"\"known_hosts\":[]") && contains(sent.reply,"\"event_json\":\"\"") &&
+ not contains(sent.reply,"\"trust_alliance\"") &&
+ inFlight(sent.session) &&
+ not contains(wait.reply,"first_contact_reply") &&
+ heldClock(wait.session,0.0,waitOrder) &&
+ refused(sent.session,blueprint("tx1"),"transmission_already_resolved") &&
+ refused(wait.session,blueprint("tx2"),"transmission_pending") &&
+ refused(wait.session,contact(proxima(),"wait_for_reply",",\"arg\":\"tx2\""),"transmission_not_pending") &&
+ contains(due.reply,"\"status\":\"received\"") && contains(due.reply,"\"first_contact\":true") &&
+ contains(due.reply,"first_contact_reply") && contains(due.reply,"\"blueprint_id\":\"bp_") &&
+ refused(due.session,blueprint("tx1"),"transmission_already_resolved") &&
+ refused(due.session,waitOrder,"transmission_not_pending") &&
+ match (s.game,due.session.game) {
+   (Some(a),Some(b)) => b.ship.motion.t-a.ship.motion.t>=0.0001999999 && b.ship.motion.t-a.ship.motion.t<0.000200001,
+   _ => false
+ } &&
+ match (s.civic,sent.session.civic,wait.session.civic,due.session.civic,next.session.civic) {
+  (Some(before),Some(pending),Some(halfway),Some(delivered),Some(after)) =>
+   before.network.nodes == pending.network.nodes && before.town.blueprints == pending.town.blueprints &&
+   before.network.nodes == halfway.network.nodes && before.town.blueprints == halfway.town.blueprints &&
+   delivered.network.links == [] && delivered.network.nodes != [] &&
+   delivered.network.nodes == after.network.nodes && delivered.town.blueprints == after.town.blueprints &&
+   civicContactCleanD68(pending) && civicContactCleanD68(delivered) &&
+   delivered.network.totalExternalMassKg == 0.0 && followUps(due.session,2),
+  _ => false
+ }
+}
+
+-- Same orbit, another ordinary universe. Biosignatures alone neither
+-- identify a correspondent nor permit a decoding shift or an exchange.
+pure func biologyOnly() -> bool {
+ let sol=initial(424242);
+ let arrived=cross(sol.session);
+ contains(arrived.reply,"\"signals\":[\"o2_ch4\",\"red_edge\"]") &&
+ contains(arrived.reply,"\"carrier_host_id\":\"\"") &&
+ refused(arrived.session,primer(proxima()),"no_active_carrier") &&
+ refused(arrived.session,blueprint("tx1"),"no_active_carrier")
+}
+test "2.23 biological evidence in orbit alone does not open a channel" {biologyOnly()}
+
+test "2.23 a 100 AU stand-off cannot receive the round trip in the near-orbit minimum" {
+ let h=serve(newSession(),"{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":23}}");
+ let sol=serve(h.session,"{\"v\":2,\"type\":\"new_game\",\"seed\":1170324,\"scenario\":\"free_nav\",\"diag\":false,\"params\":{\"standoff_au\":100.0,\"stop_rule\":0}}");
+ let arrived=cross(sol.session);
+ let ready=request(arrived.session,60.0/daysPerYear(),primer(proxima()));
+ let sent=request(ready.session,0.0,blueprint("tx1"));
+ let short=request(sent.session,0.0002,"");
+ let due=request(short.session,0.0,waitFor("tx1"));
+ match (sent.session.game,short.session.civic,due.session.game) {
+   (Some(a),Some(cs),Some(b))=>cs.network.nodes==[] && contains(due.reply,"first_contact_reply") &&
+     b.ship.motion.t-a.ship.motion.t>=standoffLy(200.0)-1.0e-12 && b.ship.motion.t-a.ship.motion.t<standoffLy(200.0)+1.0e-12,
+   _=>false
+ }
+}
+
+export pure func exchangeVm(dummy:int) -> string {
+ let sol=initial(1170324+dummy);
+ let arrived=cross(sol.session);
+ let ready=request(arrived.session,60.0/daysPerYear(),primer(proxima()));
+ let other=request(ready.session,0.0,"{\"k\":\"plan\",\"cruise_phi\":2.64665241236225,\"target\":{\"id\":\"CNS5:3627\",\"index\":2,\"pos\":{\"x\":3.094521,\"y\":-3.015404,\"z\":-0.051608}}}");
+ if not contains(sol.reply,"\"transmission_seq\":1") then "missing-2.23"
+ else if not refused(sol.session,primer(proxima()),"no_active_carrier") then "decode-before-arrival"
+ else if not contains(arrived.reply,"\"carrier_body_id\":\"proxima-b\"") || not contains(arrived.reply,"\"host_id\":\"Gaia DR3 5853498713190525696\"") then "missing-arrival"
+ else if not refused(arrived.session,primer("CNS5:3627"),"wrong_contact_host") then "wrong-host"
+ else if not refused(arrived.session,primer(proxima()),"decode_time_required") then "free-decoding"
+ else if not heldClock(arrived.session,60.0/daysPerYear(),primer(proxima())) then "held-primer"
+ else if not contains(ready.reply,"\"days_spent\":60") then "primer-time"
+ else if not refused(arrived.session,blueprint("tx1"),"transmission_primer_required") then "missing-primer"
+ else if not refused(ready.session,contact(proxima(),"stance",",\"arg\":\"share_map\""),"transmission_missing_tx_id") then "legacy-map"
+ else if not malformed(ready.session) then "invalid-transmission"
+ else if not messages(ready.session) then "missing-payload"
+ else if not quiet(ready.session) then "premature-contact"
+ else if not contains(other.reply,"\"state\":\"planned\"") || not answer(other.session) then "missing-reply"
+ else "contact-exchange-ok"
+}
+test "2.23 a real local carrier, matching primer, selected message and one delayed crew reply" {exchangeVm(0)=="contact-exchange-ok"}

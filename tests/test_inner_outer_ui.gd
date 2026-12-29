@@ -136,9 +136,9 @@ func test_ac7_town_and_contact_panels() -> void:
 	contact.open_panel()
 
 	# 3D Interior / Exterior viewport framing checks (no full-screen opaque blackout).
-	check("AC7 TownCouncilPanel leaves >=30% 3D Commons viewport open (%.2f)" % town.viewport_open_fraction(),
+	check("AC7 TownCouncilPanel leaves >=30%% 3D Commons viewport open (%.2f)" % town.viewport_open_fraction(),
 		town.viewport_open_fraction() >= 0.30 and not _has_full_opaque_rect(town))
-	check("AC7 ContactConsole leaves >=35% 3D Bridge bow viewport open (%.2f)" % contact.viewport_open_fraction(),
+	check("AC7 ContactConsole leaves >=35%% 3D Bridge bow viewport open (%.2f)" % contact.viewport_open_fraction(),
 		contact.viewport_open_fraction() >= 0.35 and not _has_full_opaque_rect(contact))
 
 	# Curriculum & Minor Curriculum unlock via bp_quantum_lattice_slot3 (canonical snake_case IDs).
@@ -243,6 +243,13 @@ class _MockCloseupDemo extends Node:
 	func open_body_closeup() -> bool:
 		closeup_calls += 1
 		return true
+
+
+func _orb_id(slug: String, regime: String) -> String:
+	var stem := slug.substr(0, 18)
+	while stem.ends_with("_"):
+		stem = stem.left(-1)
+	return "orb_%s_%s" % [stem, ("%s|%s" % [slug, regime]).sha256_text().substr(0, 8)]
 
 
 func _remove_dir_recursive(dir_path: String) -> void:
@@ -353,7 +360,8 @@ func test_orbital_visual_plate_and_ai_codex() -> void:
 		and plate2.get_current_texture() != null
 		and (plate2.load_manifest().get("entries", {}) as Dictionary).size() >= 5)
 
-	# 5. Live AiRelay hook: queues feed request when enabled and ingests cached AI blob as AI Codex.
+	# 5. Live AiRelay hook (W16-1 M4.1): the canonical `plate` key opens and reads. The ID is derived
+	#    here independently: "orb_" + the slug cut to 18 chars + "_" + sha256("<full slug>|<regime>")[0:8].
 	var test_ai_lib := test_cache_dir.path_join("ai_lib")
 	DirAccess.make_dir_recursive_absolute(test_ai_lib.path_join("blobs/ab"))
 	var fake_img := Image.create(32, 18, false, Image.FORMAT_RGB8)
@@ -361,9 +369,9 @@ func test_orbital_visual_plate_and_ai_codex() -> void:
 	var sha := "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"
 	var blob_file := test_ai_lib.path_join("blobs/ab/" + sha + ".png")
 	fake_img.save_png(blob_file)
-	var ent_key := OrbitalVisualPlate.entity_key_for("proxima_centauri", "technological")
+	var ent_key := _orb_id("proxima_centauri", "technological")
 	var idx_line := JSON.stringify({
-		"key": {"kind": "feed", "entity_id": ent_key, "emotion": "-", "variant": "lincos_decoded", "age_stage": 0},
+		"key": {"kind": "plate", "entity_id": ent_key, "emotion": "-", "variant": "2", "age_stage": 0},
 		"sha256": sha,
 		"ext": "png",
 		"mime": "image/png",
@@ -382,15 +390,18 @@ func test_orbital_visual_plate_and_ai_codex() -> void:
 	plate2.set_ai_relay(relay)
 	plate2.set_scene("Proxima Centauri", "hip:70890", "technological", "lincos_decoded")
 	var lincos_key := OrbitalVisualPlate.cache_key("proxima_centauri", "technological", "lincos_decoded")
-	check("W15 OrbitalVisualPlate ingests AiRelay cached painting into persistent AI Codex",
+	check("M4.1 W16 orbital stage lincos_decoded reads the canonical plate key (variant 2) into the AI Codex",
 		plate2.get_current_source() == "ai_codex"
 		and plate2.cache_badge.text.contains("AI Codex")
 		and FileAccess.file_exists(test_cache_dir.path_join(lincos_key + ".png")))
 
 	plate2.set_scene("Proxima Centauri", "hip:70890", "technological", "first_exchange")
 	var intents := relay.take_intents()
-	check("W15 OrbitalVisualPlate automatically queues AiRelay feed paint request for uncached stage",
-		intents.size() == 1 and str(intents[0].get("kind", "")) == "feed" and str(intents[0].get("entity_id", "")) == ent_key)
+	var ctx: Dictionary = intents[0].get("context", {}) if intents.size() == 1 and intents[0].get("context") is Dictionary else {}
+	check("M4.1 W16 orbital first_exchange queues one plate/plate open with the canonical entity id and stage/variant 5",
+		intents.size() == 1 and str(intents[0].get("kind", "")) == "plate" and str(intents[0].get("purpose", "")) == "plate"
+		and str(intents[0].get("entity_id", "")) == ent_key
+		and str(ctx.get("stage", "")) == "first_exchange" and str(ctx.get("variant", "")) == "5")
 
 	plate2.queue_free()
 	contact.queue_free()
@@ -542,9 +553,10 @@ func test_strategy_dock_and_consoles_integration() -> void:
 		c.town_council.fabricate_blueprint("bp_lincos_correlator") and c.contact_console.correlator_unlocked)
 	# Cross-panel live propagation: TownCouncil voice murder -> ContactConsole immediately disables voice.
 	c.town_council.mark_voice_murdered("voice_marta_okonkwo")
-	var marta_btn := c.contact_console.speaker_buttons.get("voice_marta_okonkwo") as Button
-	check("TownCouncil voice murder propagates live to ContactConsole Compose",
-		marta_btn != null and marta_btn.disabled)
+	var speakers := c.contact_console.flight.speaker
+	var available := range(speakers.item_count).map(func(i): return speakers.get_item_metadata(i))
+	check("TownCouncil removes a dead speaker from the real Contact composer",
+		not available.has("voice_marta_okonkwo") and available.has("voice_nadia_voronova"))
 	# Cross-panel live propagation: ObservationPanel Examine on Star Chart -> ShipConsoles handoff.
 	obs.open_sky_survey("deep_30d")
 	obs.select_sky_detection("syn1:54,-22,9:d4e219f803")

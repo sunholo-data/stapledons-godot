@@ -16,7 +16,10 @@ func run()->void:
 	check("explicit normal-vs-fixture bootstrap policy",policy.has_method("bootstrap_budget_ms"))
 	if not policy.has_method("bootstrap_budget_ms"):
 		print("sim-bootstrap: %d checks %d failures"%[checks,failures]);quit(1);return
-	check("exported bundled bootstrap bounded to30s",policy.call("bootstrap_budget_ms",true,false)==30000)
+	check("cached bundled bootstrap bounded to30s",policy.call("bootstrap_budget_ms",true,false)==30000)
+	check("first bundled launch allows the measured cold compile",policy.call("bootstrap_budget_ms",true,false,true)==75000)
+	check("fresh flag does not extend source sessions",policy.call("bootstrap_budget_ms",false,false,true)==30000)
+	check("fresh flag does not extend test fixtures",policy.call("bootstrap_budget_ms",true,true,true)==5000)
 	check("normal source bootstrap has30s cold-compile headroom",policy.call("bootstrap_budget_ms",false,false)==30000)
 	check("exported launch override remains5s",policy.call("bootstrap_budget_ms",true,true)==5000)
 	check("editor launch override remains5s",policy.call("bootstrap_budget_ms",false,true)==5000)
