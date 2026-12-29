@@ -5,6 +5,7 @@ extends SceneTree
 const DECK := Color(0.0, 1.0, 0.0)
 const PX := 320
 var failures := 0
+var passed := 0
 
 
 func _initialize() -> void:
@@ -63,7 +64,7 @@ func _run() -> void:
 	_check("control: an ordinary billboard is cut by the deck (%.1f%% lost)" % (cut_most * 100.0), cut_most > 0.02)
 	wall.visible = true
 	_check("a wall in front hides her", await _figure() == 0)
-	print("captain-feet-golden: %s" % ("OK" if failures == 0 else "FAIL"))
+	print("captain-feet-golden: %d passed, %d failures" % [passed, failures])
 	quit(1 if failures else 0)
 
 
@@ -81,5 +82,6 @@ func _figure() -> int:
 
 
 func _check(label: String, ok: bool) -> void:
+	passed += int(ok)
 	print("%s %s" % ["ok" if ok else "FAIL", label])
 	failures += int(not ok)

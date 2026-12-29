@@ -33,5 +33,5 @@ test: captain-chair-test
 .PHONY: captain-feet-golden
 captain-feet-golden: ## G-CAP-1 (GPU window): the deck never hides the walking captain's forward foot; a wall still hides her
 	@mkdir -p $(SCRATCH)
-	@$(SCRIPT_GATE) captain-feet-golden $(SCRATCH)/captain-feet-golden.log 180 '^captain-feet-golden: OK$$' -- $(GODOT) $(AUDIO_OFF) --path . --script tools/captain_feet_golden.gd
+	@$(SCRIPT_GATE) captain-feet-golden $(SCRATCH)/captain-feet-golden.log 180 '^captain-feet-golden: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) $(AUDIO_OFF) --path . --script tools/captain_feet_golden.gd
 golden: captain-feet-golden
