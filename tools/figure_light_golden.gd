@@ -6,6 +6,7 @@ const FROM_RIGHT := {"light_tint": Vector3.ONE, "rim_colour": Vector3.ONE, "rim_
 const NO_RIM := {"light_tint": Vector3.ONE, "rim_colour": Vector3.ZERO, "rim_dir": Vector2(1, 0)}
 const DIMMED := {"light_tint": Vector3.ONE * 0.7, "rim_colour": Vector3.ZERO, "rim_dir": Vector2(1, 0)}
 var failures := 0
+var passed := 0
 
 
 func _initialize() -> void:
@@ -53,7 +54,7 @@ func _run() -> void:
 		var side := await _lit_side(av.set_light)
 		_check("captain, mirrored %s: the light's side is edged (%.1f px right of centre)" % [mirrored, side], side > 2.0)
 	_check("the tint reaches the captain", await _dims(av.set_light))
-	print("figure-light-golden: %s" % ("OK" if failures == 0 else "FAIL"))
+	print("figure-light-golden: %d passed, %d failures" % [passed, failures])
 	quit(1 if failures else 0)
 
 
@@ -94,5 +95,6 @@ func _sum(img: Image) -> float:
 
 
 func _check(label: String, ok: bool) -> void:
+	passed += int(ok)
 	print("%s %s" % ["ok" if ok else "FAIL", label])
 	failures += int(not ok)
