@@ -14,7 +14,7 @@ Begin each area with a failing case. M1 owns the chart and its controls. M2 owns
 
 - [x] **M4 · Arrival, action feedback and first reply** (~850 lines). Run make arrival-contact-test. Present one survey with next actions, show correct speaker, explicit waiting or refusal and one readable first response. Reopening must preserve the state.
 
-- [ ] **M5 · Playtest and private download** (~350 lines). Check make arrival-flight-test ci-fast strategy-guardrails strategy-illumination-check strategy-game-run, real captures, independent review and staged macOS archive before publishing and verifying private --dev.
+- [x] **M5 · Playtest and private download** (~350 lines). Check make arrival-flight-test ci-fast strategy-guardrails strategy-illumination-check strategy-game-run, real captures, independent review and staged macOS archive before publishing and verifying private --dev.
 
 ## Gameplay checks
 
@@ -26,6 +26,10 @@ A repeatable review starts the same ship offline via `--review-orbit=quiet`, `bi
 
 The first evaluation of `ce222ca3` found two missing transitions. The Crew station could consume the arrival, and a reply that reached a moving ship could reopen a blank receiver. Both have live regression cases. `make arrival-flight-test` now arrives with Crew, Contact and Navigation open, then tests F6 in six stations. `make arrival-moving-reply-test` leaves Proxima before the return window, reads the matching receipt en route and forwards its plans once. A fresh request to a familiar host shows its existing trust. Optional illustration tests have their own `make arrival-illustration-test` gate.
 
+While preparing `589813d8`, an interior test printed OK despite invalid code in the reattached chart and a format error in the smoke script. The rehearsal reproduced the loss of the hidden course panel. The chart now owns it for its entire life and the test checks both diagnostics. Both interior fixtures and the expanded 71 course cases passed at `c9383ad0`.
+
 ## Release gate
 
 Require a separate evaluator and a staged archive check before changing the private pointer. Keep the prior archive available. Leave unrelated work, public releases, mission control and the design ledger unchanged.
+
+The final build at `c9383ad0` passed [round two](../../../.ailang/state/evaluations/eval_R3-ARRIVAL-CONTACT_round_2.json) with 94/100. Strict inventory checked 3,128 items with zero skips. The full remote archive matched its SHA-256 before switching the private pointer from 1152 to 1158. A fresh installation from `--dev` with process termination and auto-launch disabled matched the staged app byte for byte and passed deep strict signature verification. See the [retrospective](../../../docs/sprint-retros/R3-ARRIVAL-CONTACT-retro.md).

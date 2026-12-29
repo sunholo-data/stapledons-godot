@@ -1,8 +1,8 @@
 # R3 · From orbital survey to a reply
 
-**Status** · Repair sprint approved by Mark during the 13 December 2026 laptop playtest, including the private dev update after verification.
+**Status** · Implemented in private Mac build 1158 on 13 December 2026. [Sprint](arrival-and-contact-sprint.md) · [Evaluation](../../../.ailang/state/evaluations/eval_R3-ARRIVAL-CONTACT_round_2.json) · [Retrospective](../../../docs/sprint-retros/R3-ARRIVAL-CONTACT-retro.md). Mark’s visual review is pending.
 
-**Release** · R3 integration, no separate row in [Signals and Contact][r3]. This supplements [Wave 16](wave16-live-ai-contact-and-charter-policies.md) W16-1 and W16-3 and the [R0 comparison](voyage-rewrite.md). Larger rewrite phases and policy charters remain separate.
+**Release** · R3 integration, no separate row in [Signals and Contact][r3]. This supplements [Wave 16](../../planned/r3/wave16-live-ai-contact-and-charter-policies.md) W16-1 and W16-3 and the [R0 comparison](../../planned/r3/voyage-rewrite.md). Larger rewrite phases and policy charters remain separate.
 
 **Priority** · P0. A player can manufacture an alien relationship or lose access to the next journey.
 
@@ -69,13 +69,15 @@ The old save can carry a mistaken relationship. Never infer a new first contact 
 
 ## Open questions for Mark
 
-1. **Scope and distribution** · Mark approved this repair and updating shared private `--dev` after checks on 13 December. Recommended default pending checks is to keep the current pointer. A local-only build would require manual laptop transfer. No public release or wider rewrite approval is implied.
+1. **Scope and distribution** · Mark approved this repair and updating shared private `--dev` after checks on 13 December. The private update is complete. Public release and later rewrite phases remain separate.
 
 ## Deliverables
 
 Paired game and simulation, regression fixtures, a repeatable flight, independent evaluation, a changelog and a verified private macOS download.
 
 ## Verification log
+
+The new build at `c9383ad0` passed the scripted cases, full-speed 4× flights, independent evaluation and installer verification. The evidence below describes the original problem.
 
 Code pin `10596284` with the same affected sources as the exported `45e9c9a7`. Canon pin `37f233d`. Disposable runs used local profiles with AI off and the export's catalogue, on seeds 424242 and 424246. The player's save was never inspected.
 
