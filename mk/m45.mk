@@ -84,7 +84,7 @@ display-audit-controls: import ## M4.5bR3: strict binding controls and new/stale
 	  n=$$((n + 1)); set -- $$spec; case=$$1; known=$$2; reason=$$3; ( \
 	  if $(GODOT_SIM) --headless --path . --script tests/display_audit.gd -- tests/fixtures/display_audit/$$case.ndjson control tests/fixtures/display_audit/$$known > $(DISPLAY_WORK)/display-$$case-$$known.log 2>&1; then echo "display control $$case/$$known missed"; exit 1; fi; \
 	  if [ "$$case" = different_named_parent ]; then grep -q 'mismatches=0 missing=0 new=1 known=[0-9]* stale=0 failures=1$$' $(DISPLAY_WORK)/display-$$case-$$known.log || { echo "display control $$case/$$known wrong counts"; exit 1; }; fi; \
-	  if grep -q 'SCRIPT ERROR:' $(DISPLAY_WORK)/display-$$case-$$known.log; then echo "display control $$case/$$known script error"; exit 1; fi; grep -E "^FAIL $$reason([ :]|$$)" $(DISPLAY_WORK)/display-$$case-$$known.log || { echo "display control $$case/$$known wrong reason (want $$reason)"; exit 1; }; echo "display control $$case/$$known: rejected"; echo "$$case/$$known" >> $$ok; \
+	  if grep -q 'SCRIPT ERROR:' $(DISPLAY_WORK)/display-$$case-$$known.log; then echo "display control $$case/$$known script error"; exit 1; fi; grep -Eq "^FAIL $$reason([ :]|$$)" $(DISPLAY_WORK)/display-$$case-$$known.log || { echo "display control $$case/$$known wrong reason (want $$reason)"; exit 1; }; echo "display control $$case/$$known: rejected"; echo "$$case/$$known" >> $$ok; \
 	  ) & test $$((n % 3)) -ne 0 || wait; \
 	done; wait; test $$n -eq 87 || { echo "display control rows: $$n, want 87"; exit 1; }; \
 	r=$$(sort -u $$ok | grep -c .); test "$$r" -eq $$n || { echo "display control: only $$r of $$n rows rejected"; exit 1; }
