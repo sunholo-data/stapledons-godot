@@ -238,6 +238,17 @@ pure func checkEnhancements() -> bool =
   allOf(map(\s. contains(frameOf(defaultProfile(), s, baseView(), 0, 100, 0), "▣ ${(enhancementFor(s, baseView())).slot}: "), allScreens()))
 test "every screen names its enhancement slot as a one-line caption" { checkEnhancements() }
 
+pure func checkLifeGlyph() -> bool = {
+  let bio = cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9)
+  let v = { baseView() | candidates: [{ bio | livingNow: 0.0 }] }
+  let chart = frameOf(defaultProfile(), Chart, v, 2, 100, 0)
+  let plans = frameOf(defaultProfile(), Plans, v, 2, 100, 0)
+  allOf([contains(chart, "· Tau Ceti e · biosignature"), not contains(chart, "● Tau Ceti e"),
+    contains(plans, "· Tau Ceti e"), not contains(plans, "● Tau Ceti e"),
+    contains(frameOf(defaultProfile(), Chart, baseView(), 2, 100, 0), "● Tau Ceti e")])
+}
+test "zero life now clears the life marker but preserves the observed biosignature" { checkLifeGlyph() }
+
 pure func checkProfiles() -> bool = {
   let full = frameOf(defaultProfile(), Chart, baseView(), 2, 100, 0)
   let lean = frameOf(profileNamed("lean"), Chart, baseView(), 2, 100, 0)
@@ -260,5 +271,5 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkLifeGlyph()
   then "screens-ok" else "screens-BAD"
