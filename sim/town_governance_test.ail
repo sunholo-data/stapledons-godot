@@ -18,6 +18,9 @@ import ./town_governance (
   UnauthorizedTier, Tier1CivicDefiance, Tier2RogueBroadcast, Tier3SabotageOrMurder, Tier4MutinyCoup,
   OutboundLeakKind, LeakPreTechManifesto, LeakEarthCoordsAndDrive, LeakDespairToSol, LeakHostileChallenge,
   MoodBuckets, TrustBuckets, TownCohort, FeaturedVoice, CommonsBeds, ExternalPressures,
+  FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  CharterChange, ChangeContact, ChangeTransparency, enactCharterPolicy, previewPolicyReversal,
   TownCapabilities, UnauthorizedEvent, TownState,
   initialTownState, initialTownStateWithHeadcount, defaultCommonsBeds, calmExternalPressures,
   cohortBucketsValid, totalHeadcount, aggregateMood, aggregateTrust, aliveVoiceCount, murderedVoiceCount,
@@ -335,6 +338,54 @@ test "encodeTownStateJson includes town, cohorts, voices, capabilities, blueprin
 
 -- --------------------------------------------------------------------------- Strict-VM == Interpreter & AC4 Perf Entry Points
 
+-- W16-4: preview and enactment share the same cost, measured in ship years.
+pure func tCharterReversal() -> bool {
+  let start = initialTownState();
+  let open = ChangeContact(FcOpenLighthouse);
+  let early = previewPolicyReversal(open, start);
+  let old = stepTownYears(42, 10, calmExternalPressures(), start);
+  let late = previewPolicyReversal(open, old);
+  let changed = enactCharterPolicy(open, old);
+  let e = changed.entrenchment;
+  let cooled = stepTownYears(42, 3, calmExternalPressures(), changed);
+  let hidden = enactCharterPolicy(ChangeTransparency(InfoBridgeQuarantine), cooled);
+  start.firstContactPolicy == FcSilentWitness && start.infoTransparencyPolicy == InfoOpenCommons &&
+  early.trustPct == 7 && early.moodPct == 9 && early.frictionYears == 1 &&
+  old.entrenchment.firstContactEntrenchment == 1.0 &&
+  late.trustPct == 22 && late.moodPct == 26 && late.frictionYears == 3 &&
+  changed.firstContactPolicy == FcOpenLighthouse && e.firstContactEntrenchment == 0.0 &&
+  e.transparencyEntrenchment == 1.0 && e.transitionFrictionYears == 3 &&
+  aggregateTrust(changed.cohorts).aligned < aggregateTrust(old.cohorts).aligned &&
+  aggregateMood(changed.cohorts).content < aggregateMood(old.cohorts).content &&
+  totalHeadcount(changed) == totalHeadcount(old) && allCohortsValid(changed) &&
+  enactCharterPolicy(open, changed) == changed && (previewPolicyReversal(open, changed)).trustPct == 0 &&
+  cooled.entrenchment.transitionFrictionYears == 0 &&
+  cooled.entrenchment.firstContactEntrenchment == 0.30 &&
+  hidden.infoTransparencyPolicy == InfoBridgeQuarantine &&
+  hidden.entrenchment.transparencyEntrenchment == 0.0 &&
+  hidden.entrenchment.firstContactEntrenchment == 0.30 &&
+  (previewPolicyReversal(ChangeContact(FcSolQuarantine), hidden)).trustPct == 9 &&
+  allCohortsValid(hidden)
+}
+
+pure func tIndependentPolicyClocks() -> bool {
+  let start = stepTownYears(42, 1, calmExternalPressures(), initialTownState());
+  let held = setBirthPolicy(BirthHold, start);
+  let encouraged = setBirthPolicy(BirthEncourage, held);
+  let revised = if start.primaryCurriculum == CurrEarthHeritage
+    then CurrClosedLoopEcology else CurrEarthHeritage;
+  match setCurriculum(revised, None, encouraged) {
+    Err(_) => false,
+    Ok(next) =>
+      held.entrenchment.birthEntrenchment == 0.25 &&
+      encouraged.entrenchment.birthEntrenchment == 0.0 &&
+      encouraged.entrenchment.curriculumEntrenchment == 0.25 &&
+      next.entrenchment.curriculumEntrenchment == 0.0 &&
+      next.entrenchment.firstContactEntrenchment == 0.25 &&
+      next.entrenchment.transparencyEntrenchment == 0.25
+  }
+}
+
 export pure func townGovernanceVm(_n: int) -> string {
   let checks = [
     ("initial_invariants", tInitialStateInvariants()),
@@ -346,6 +397,8 @@ export pure func townGovernanceVm(_n: int) -> string {
     ("fractured_escalation", tFracturedTownFullEscalationLadder()),
     ("scaling_100_100k", tHeadcountScalingExactAcross100To100000()),
     ("curriculum_tradeoffs", tEarthBeamLossAndAlienShockTradeoffs()),
+    ("policy_clocks", tIndependentPolicyClocks()),
+    ("charter_reversal", tCharterReversal()),
     ("json_encoding", tJsonEncoderCoversRequiredFields())
   ];
   let bad = map(\c. match c { (name, _) => name }, filter(\c. match c { (_, ok) => !ok }, checks));
