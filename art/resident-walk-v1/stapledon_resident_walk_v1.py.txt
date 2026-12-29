@@ -1,0 +1,266 @@
+"""A painted resident, side view only, cut into layers and walked on a Blender skeleton (CPU Cycles, no GPU).
+blender.sh --background --python scripts/stapledon_resident_walk_v1.py -- <id> <profile png> <out dir> [frames csv|all] [percent]
+The painting faces right on a square canvas, 720 px a metre. Method and gait: the captain's accepted side walk
+(stapledon_captain_cutout_{layers,rig}_v3.py). The Commons cameras look along the ship and residents stroll
+across it, so the side view is the only one a walker needs."""
+import bpy, numpy as np, os, sys, math, json
+from mathutils import Matrix
+A = sys.argv[sys.argv.index('--') + 1:]; WHO, SRC, OUT = A[:3]; os.makedirs(OUT + '/layers', exist_ok=True)
+W = H = 1264; S = 1 / 720; N = 24
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+# --- what is read off the painting, canvas px (x right, y down)
+HIP, KNEE, ANK, HEEL, BALL = map(np.array, ((590., 574.), (584., 825.), (540., 1105.), (495., 1186.), (635., 1192.)))
+SHO, ELB, WRI = map(np.array, ((566., 285.), (574., 445.), (640., 600.)))
+GROUND, FAR_UP, TOE, CX = 1192., -32., 50., 590.
+G = dict(cyc=800., fx=-6., off=62, hit=17, lean=1.2, head=-.4, arm=14, el=5, sho=8)
+CYCLE = G['cyc']; REST_PITCH = math.atan2(BALL[1] - HEEL[1], BALL[0] - HEEL[0])
+def load(p):
+    im = bpy.data.images.load(p); a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a)
+    a = a.reshape(H, W, 4)[::-1].copy(); a[..., 3] = np.clip((a[..., 3] - .5) / .4, 0, 1); return a
+def save(n, a):
+    im = bpy.data.images.new(n, W, H, alpha=True); im.pixels.foreach_set(np.clip(a, 0, 1)[::-1].astype(np.float32).ravel())
+    im.filepath_raw = OUT + '/layers/' + n; im.file_format = 'PNG'; im.save()
+def poly(p):
+    m = np.zeros((H, W), bool); n = len(p)
+    for i in range(n):
+        (x0, y0), (x1, y1) = p[i], p[(i + 1) % n]
+        if y0 == y1: continue
+        c = ((yy >= min(y0, y1)) & (yy < max(y0, y1))); m ^= c & (xx < x0 + (yy - y0) * (x1 - x0) / (y1 - y0))
+    return m
+def grow(m, r):
+    for _ in range(abs(r)):
+        s = m.copy() if r > 0 else ~m; t = s.copy()
+        t[1:] |= s[:-1]; t[:-1] |= s[1:]; t[:, 1:] |= s[:, :-1]; t[:, :-1] |= s[:, 1:]; m = t if r > 0 else ~t
+    return m
+def soft(m, n=1):
+    a = m.astype(np.float32)
+    for _ in range(n):
+        p = np.pad(a, 1, mode='edge'); a = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 4 * a) / 8
+    return a
+def fill(rgb, ok):
+    """push-pull fill of rgb where not ok"""
+    def rec(c, w):
+        if max(w.shape) <= 1: return np.where(w[..., None] > 0, c / np.maximum(w, 1e-6)[..., None], .5)
+        h, k = w.shape; h2, k2 = (h + 1) // 2, (k + 1) // 2
+        c = np.pad(c, ((0, h % 2), (0, k % 2), (0, 0))); w0 = np.pad(w, ((0, h % 2), (0, k % 2)))
+        cs = c.reshape(h2, 2, k2, 2, 3).sum((1, 3)); ws = w0.reshape(h2, 2, k2, 2).sum((1, 3))
+        s = np.maximum(ws, 1); lo = rec(cs / s[..., None], np.minimum(ws, 1))
+        up = lo.repeat(2, 0).repeat(2, 1)[:h, :k]
+        for _ in range(2):
+            p = np.pad(up, ((1, 1), (1, 1), (0, 0)), mode='edge'); up = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 4
+        return c[:h, :k] + (1 - np.minimum(w, 1))[..., None] * up
+    w = ok.astype(np.float32); return np.where(ok[..., None], rgb, rec(rgb * w[..., None], w))
+def grain(rgb, box):
+    x, y, s = box; p = rgb[y:y + s, x:x + s]; lo = fill(p[::1], np.ones((s, s), bool)); k = p.copy()
+    for _ in range(12):
+        q = np.pad(k, ((1, 1), (1, 1), (0, 0)), mode='edge'); k = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4
+    d = p - k; t = np.concatenate([np.concatenate([d, d[:, ::-1]], 1), np.concatenate([d[::-1], d[::-1, ::-1]], 1)], 0)
+    return np.tile(t, (H // (2 * s) + 1, W // (2 * s) + 1, 1))[:H, :W]
+def ink(rgb, pts, w=2.2, col=(.10, .07, .06)):
+    d = np.full((H, W), 1e9, np.float32)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        vx, vy = x1 - x0, y1 - y0; t = np.clip(((xx - x0) * vx + (yy - y0) * vy) / (vx * vx + vy * vy), 0, 1)
+        d = np.minimum(d, np.hypot(xx - x0 - t * vx, yy - y0 - t * vy))
+    a = np.clip(w + .5 - d, 0, 1)[..., None] * .92; return rgb * (1 - a) + np.array(col, np.float32) * a
+def smooth(p, n=3):
+    for _ in range(n):
+        q = [p[0]]
+        for a, b in zip(p, p[1:]): q += [(a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25), (a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75)]
+        p = q + [p[-1]]
+    return p
+def layer(n, rgb, m, a):
+    ok = grow(m, -1) & (a > .95); al = soft(m) * a
+    save(n, np.dstack([fill(rgb, ok | (al > .9)), al]))
+
+
+# --- layers
+top = lambda q: [(x / 2 + 420, y / 2) for x, y in q]          # read off two enlarged crops
+bot = lambda q: [(x / 2 + 420, y / 2 + 600) for x, y in q]
+I = load(SRC); rgb, a = I[..., :3], I[..., 3]; fig = a > .5
+v = rgb.max(-1); r, g_, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+green = fig & (g_ > r + .02) & (g_ > b) & (v > .28); ochre = fig & (r > b * 1.7) & (r > .5) & (g_ > .35); purple = fig & (b > g_ + .02) & (v > .2)
+ARM = top([(285,470),(340,488),(375,528),(393,580),(396,640),(390,720),(393,800),(400,900),(418,960),(452,1050),(466,1078),(484,1130),(470,1147),(492,1185),(526,1262)]) + \
+      bot([(537,95),(543,180),(518,238),(480,240),(448,218),(422,197),(413,110),(399,40)]) + \
+      top([(400,1210),(384,1168),(345,1192),(310,1140),(284,1060),(240,930),(226,880),(222,790),(213,700),(202,620),(206,560),(232,500)])
+arm = grow(poly(ARM), 2) & fig & ~((ochre | green) & ~poly(ARM)); layer('arm.png', rgb, arm, a)
+# the legs: the near one whole, its thigh completed behind the coat
+nearleg = poly(bot([(160,470),(280,300),(480,470),(484,560),(470,660),(438,760),(405,850),(352,905),(318,935),(306,965),(310,1005),(360,1055),(450,1105),(510,1120),(532,1150),(525,1182),(400,1200),(300,1190),(232,1180),(136,1170),(136,1120),(160,1000),(160,955),(150,925),(140,890),(152,860),(118,780),(130,720),(145,640)])) & fig & ~green
+thigh = poly([(520,540),(660,540),(664,640),(668,760),(664,860),(655,910),(500,930),(500,860),(508,760),(512,640)])
+pure = purple & nearleg & ~grow(~purple & (yy < 1000), 2) & (yy > 860) & (yy < 1040); g3 = grain(rgb, (545, 905, 40))
+paint = nearleg & ((yy > 1050) | grow(purple, 2)) & ~(grow(green, 5) & (yy < 930))
+lr = np.where(paint[..., None], rgb, fill(rgb, pure) + g3 * .8)
+whole = grow(grow(paint | thigh, 4), -4); shade = np.clip(1 - .22 * np.abs((xx - 586) / 80) ** 3, .6, 1)[..., None]
+lr = np.where((~paint & (yy < 940))[..., None], lr * shade, lr)
+layer('leg.png', lr, whole, np.maximum(a, whole.astype(np.float32)))
+# head, torso, sash and coat, with what the arm hid painted in
+legs = fig & (((yy > 780) & ~green & ~ochre & (purple | (v < .3) | (yy > 930))) | (yy > 1010))
+cloth = poly(bot([(0,-1400),(700,-1400),(700,160),(645,400),(604,460),(592,634),(520,545),(460,480),(280,352),(276,150),(248,296),(186,350),(196,414),(160,460),(148,628),(105,560),(110,140),(0,100)]))
+BACK = top([(213,690),(222,760),(236,830),(240,925)])
+hole = poly(ARM) & poly(top([(180,560),(190,640)]) + BACK + [(0, 470), (0, 900), (1264, 900), (1264, 200), (520, 200)])
+body = (fig & cloth & ~arm) | hole
+flat = grow(poly(ARM), 5)
+gf = fill(rgb, green & ~flat & ~grow(~green, 2) & (yy < 800)); of = fill(rgb, ochre & ~flat & ~grow(~ochre, 1) & (yy < 780))
+belt = poly(top([(190,822),(410,820),(410,908),(190,912)])); sash = poly(top([(440,905),(560,905),(600,1280)]) + bot([(590,300),(478,380),(478,200)]) + top([(486,1130)]))
+rep = grow(poly(ARM), 11) & body & ~(grow(ochre & ~grow(poly(ARM), 5), 2)) & ~(yy < 300)
+tone = np.median(rgb[green & ~flat & (yy > 560) & (yy < 760)], 0) / np.median(gf[poly(ARM) & (yy > 470) & (yy < 700)], 0); gf = np.where((yy > 455)[..., None], gf * tone, gf)
+new = np.where((belt | sash)[..., None], of + grain(rgb, (655, 520, 28)) * .8, gf + grain(rgb, (585, 650, 40)) * .9)
+mix = np.clip(soft(grow(rep, 3), 10), 0, 1)[..., None] * (rep | green)[..., None]; mix = np.where(rep[..., None], np.maximum(mix, poly(ARM)[..., None]), mix)
+br = rgb * (1 - mix) + new * mix
+for q in (top([(190,822),(405,820)]), top([(236,912),(410,908)]), BACK, top([(486,1100),(488,1280)]) + bot([(478,230)])):
+    m = br.copy(); br = np.where(rep[..., None], ink(br, smooth(q), 1.8), m)
+layer('body.png', br, body, np.maximum(a, (hole & body).astype(np.float32)))
+# the coat's far side, seen between the legs: a dark copy of the near cloth
+back = poly([(500,600),(724,600),(738,700),(722,830),(700,880),(640,850),(560,800),(505,830),(482,880),(478,760)])
+layer('far_panel.png', ink(gf * .62 + grain(rgb, (585, 640, 40)) * .5, [(482,880),(505,830),(560,800),(640,850),(700,880)]), back, back.astype(np.float32))
+print('layers ok')
+# --- gait
+ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+def M(deg, piv, to=None, sc=(1, 1)):
+    """image-space (y down) rotation about piv, positive = clockwise on screen, then piv -> to"""
+    a = math.radians(deg); c, s = math.cos(a), math.sin(a); L = np.array([[c, -s], [s, c]]) @ np.diag(sc)
+    to = piv if to is None else to; m = np.eye(3); m[:2, :2] = L; m[:2, 2] = np.array(to) - L @ np.array(piv); return m
+ang = lambda v: math.degrees(math.atan2(v[1], v[0]))
+rot = lambda d, v: M(d, (0, 0))[:2, :2] @ v
+
+def foot(ph, stride):
+    """ankle (relative to the hip's ground point) and sole pitch (deg, + = toes down) at phase ph"""
+    st = .59
+    def stance(p):
+        x0 = stride * (.5 * st) + G['fx']                      # heel at strike, relative to the hip line
+        pitch = -G['hit'] * (1 - ss(0, .10, p)) + G['off'] * ss(.36, st, p) ** 1.3
+        hw = np.array((x0 - 62 - stride * p, GROUND)); L = np.linalg.norm(BALL - HEEL)
+        if pitch <= 0: piv, off = hw, HEEL
+        else: piv, off = hw + (L + TOE, 0), BALL + (BALL - HEEL) / L * TOE  # the stiff boot rolls over its toe tip, never through the deck
+        flat = rot(pitch - math.degrees(REST_PITCH), ANK - off)
+        return piv + flat, pitch
+    if ph <= st: return stance(ph)
+    t = (ph - st) / (1 - st); (a, pa), (b, pb) = stance(st), stance(0.); d = .004
+    va = (stance(st)[0] - stance(st - d)[0]) / d * (1 - st); va[1] *= .15; vb = (stance(d)[0] - stance(0.)[0]) / d * (1 - st)
+    h = (2*t**3 - 3*t*t + 1, t**3 - 2*t*t + t, -2*t**3 + 3*t*t, t**3 - t*t)
+    p = h[0] * a + h[1] * va * .6 + h[2] * b + h[3] * vb * .6; p[1] -= 7 * math.sin(math.pi * t) ** 2
+    return p, pa + (pb - pa) * float(ss(0, .8, t))
+def leg(hip, ankle, pitch):
+    l1, l2 = np.linalg.norm(KNEE - HIP), np.linalg.norm(ANK - KNEE); d = ankle - hip; r = np.linalg.norm(d)
+    over = r / (l1 + l2); assert over < 1.0135, over; r = min(r, .9985 * (l1 + l2)); base = ang(d)
+    k = math.degrees(math.acos((l1*l1 + r*r - l2*l2) / (2*l1*r))); th = base - k      # knee forward (screen right)
+    kn = hip + rot(th, np.array((l1, 0))); sh = ang(ankle - kn)
+    return (M(th - ang(KNEE - HIP), HIP, hip), M(sh - ang(ANK - KNEE), KNEE, kn),
+            M(pitch - math.degrees(REST_PITCH), ANK, ankle)), over, (kn, th)
+
+def hip_heights():
+    """hip y per frame: as high as straight stance legs allow, smoothed to the walk's two-beat rise and fall"""
+    L = (np.linalg.norm(KNEE - HIP) + np.linalg.norm(ANK - KNEE)) * 1.012; need = []
+    for i in range(N):
+        n = []
+        for ph, up in ((i / N, 0), ((i / N + .5) % 1, FAR_UP * .45)):
+            a, _ = foot(ph, CYCLE); n.append(a[1] + up - math.sqrt(max(L * L - a[0] ** 2, 0)))
+        need.append(max(n))
+    need = np.array(need); f = np.arange(N) / N * 4 * math.pi; c, s = 2 * (need * np.cos(f)).mean(), 2 * (need * np.sin(f)).mean()
+    y = (c * np.cos(f) + s * np.sin(f)); y += (need - y).max(); print('hip y', y.min().round(1), y.max().round(1)); return y
+
+HY = hip_heights()
+def pose(i):
+    f = i / N; w = 2 * math.pi; P = {}; hip = np.array((HIP[0], HY[i])); lean = G['lean'] + .5 * math.cos(2 * w * (f - .1))
+    fa, fb = foot(f, CYCLE), foot((f + .5) % 1, CYCLE); c = math.cos(w * (f - .03)); le = math.cos(w * (f - .10))
+    arm_ = (G['arm'] * c + 5, -G['arm'] * c + 5); el = (-1 - G['el'] * (1 - le) * .75, -1 - G['el'] * (1 + le) * .75); sh = G['sho'] * c
+    P['pelvis'] = M(0, HIP, hip); P['torso'] = P['pelvis'] @ M(lean, (590, 460)); at = lambda k, p: (P[k] @ np.array((*p, 1)))[:2]
+    P['head'] = M(G['head'] + .5 * math.cos(2 * w * (f - .15)), (585, 195), at('torso', (585, 195)))
+    over = []; th_ = []
+    for n, (an, pi), up in (('n', fa, 0), ('f', fb, FAR_UP)):
+        (P['thigh_' + n], P['shin_' + n], P['foot_' + n]), o, (kn, th) = leg(hip + (0, up * .55), an + (hip[0], up), pi); over.append(o); th_.append(90 - th)
+    TH.append(th_); front, rear = coat(i)
+    P['front1'] = P['pelvis'] @ M(-front, (650, 520)); P['front2'] = P['front1'] @ M(-.12 * front + 1.2 * math.cos(w * 2 * (f - .2)), (680, 740))
+    P['rear1'] = P['pelvis'] @ M(rear, (540, 520)); P['rear2'] = P['rear1'] @ M(.25 * rear + 1.5 * math.cos(w * 2 * (f - .25)), (510, 740))
+    for n, x, e, dx in (('n', arm_[0], el[0], 0), ('f', arm_[1], el[1], 22)):
+        s0 = at('torso', SHO) + ((-sh if n == 'n' else sh) + dx, 0); P['uarm_' + n] = M(x, SHO, s0); P['farm_' + n] = P['uarm_' + n] @ M(e, ELB)
+    return P, over, (fa, fb)
+TH = []
+def thighs(k):
+    f = k / N; out = []
+    for ph, up in ((f, 0), ((f + .5) % 1, FAR_UP)):
+        an, pi = foot(ph, CYCLE); h = np.array((HIP[0], HY[k])); out.append(90 - leg(h + (0, up * .55), an + (h[0], up), pi)[2][1])
+    return out
+ALL = np.array([thighs(k) for k in range(N)])                 # + is forward
+def coat(i):
+    """the cloth rides on the leading and trailing thigh, a beat late and smoothed"""
+    fr = np.maximum(ALL.max(1) - 4, 0) * .62; re = np.maximum(-ALL.min(1) - 2, 0) * .55; k = np.array((1, 2, 3, 2, 1.)) / 9
+    s_ = lambda q: float(sum(q[(i - 1 + j - 2) % N] * k[j] for j in range(5))); return s_(fr), s_(re)
+# --- scene
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
+BONES = {'pelvis': (None, HIP, (590, 470)), 'torso': ('pelvis', (590, 460), (585, 200)), 'head': ('torso', (585, 195), (585, 50)),
+ 'front1': ('pelvis', (650, 520), (680, 740)), 'front2': ('front1', (680, 740), (700, 900)), 'rear1': ('pelvis', (540, 520), (510, 740)), 'rear2': ('rear1', (510, 740), (490, 900))}
+for n in 'nf':
+    BONES |= {'thigh_' + n: ('pelvis', HIP, KNEE), 'shin_' + n: ('thigh_' + n, KNEE, ANK), 'foot_' + n: ('shin_' + n, ANK, BALL),
+              'uarm_' + n: ('torso', SHO, ELB), 'farm_' + n: ('uarm_' + n, ELB, WRI)}
+v3 = lambda p: ((p[0] - CX) * S, 0, (GROUND - p[1]) * S)
+arm = bpy.data.objects.new('resident_rig', bpy.data.armatures.new('resident_rig')); sc.collection.objects.link(arm)
+bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
+for n, (pa, h, t) in BONES.items():
+    e_ = arm.data.edit_bones.new(n); e_.head, e_.tail = v3(h), v3(t)
+    if pa: e_.parent = arm.data.edit_bones[pa]
+bpy.ops.object.mode_set(mode='OBJECT')
+def chain(x, y, p0, k, z):
+    d = (z - p0) / np.linalg.norm(z - p0); return (np.stack([x, y], -1) - k) @ d
+def weights(kind, x, y, sfx=''):
+    if kind in ('body', 'far'):
+        hd = (1 - ss(180, 215, y - .35 * (x - 590))) * (kind == 'body'); wa = ss(410, 500, y); c1 = ss(500, 640, y); c2 = ss(700, 860, y); fr = ss(535, 640, x)
+        lo = (1 - hd) * wa * c1
+        return {'head': hd, 'torso': (1 - hd) * (1 - wa), 'pelvis': (1 - hd) * wa * (1 - c1), 'front1': lo * fr * (1 - c2), 'front2': lo * fr * c2, 'rear1': lo * (1 - fr) * (1 - c2), 'rear2': lo * (1 - fr) * c2}
+    if kind == 'arm':
+        e = ss(-50, 50, chain(x, y, SHO, ELB, WRI)); return {'uarm' + sfx: 1 - e, 'farm' + sfx: e}
+    p = 1 - ss(520, 610, y); k = ss(-80, 80, chain(x, y, HIP, KNEE, ANK)); q = ss(-45, 15, chain(x, y, KNEE, ANK, ANK + (ANK - KNEE)))
+    return {'pelvis': p, 'thigh' + sfx: (1 - p) * (1 - k), 'shin' + sfx: (1 - p) * k * (1 - q), 'foot' + sfx: (1 - p) * k * q}
+def plane(name, tex, kind, depth, sfx='', tint=1.0, dx=0.):
+    im = bpy.data.images.load(OUT + '/layers/' + tex); a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); al = a.reshape(H, W, 4)[::-1, :, 3]
+    st = 12; nx, ny = W // st + 1, H // st; idx = -np.ones((ny + 1, nx + 1), int); vs, fs, uv = [], [], []
+    for j in range(ny):
+        for i in range(nx):
+            if al[j*st:(j+1)*st+1, i*st:(i+1)*st+1].max(initial=0) <= 0: continue
+            q = []
+            for jj, ii in ((j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)):
+                if idx[jj, ii] < 0: idx[jj, ii] = len(vs); vs.append((ii * st, jj * st))
+                q.append(idx[jj, ii])
+            fs.append(q)
+    p = np.array(vs, float); me = bpy.data.meshes.new(name)
+    me.from_pydata([(((x - CX) * S), depth * .01, (GROUND - y) * S) for x, y in p], [], fs)
+    u = me.uv_layers.new()
+    for l in me.loops: x, y = p[l.vertex_index]; u.data[l.index].uv = (x / W, 1 - y / H)
+    o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); o.parent = arm
+    for b, w in weights(kind, p[:, 0], p[:, 1], sfx).items():
+        g = o.vertex_groups.new(name=b)
+        for i in np.nonzero(w > 1e-4)[0]: g.add([int(i)], float(w[i]), 'REPLACE')
+    o.modifiers.new('rig', 'ARMATURE').object = arm
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); N_ = t.nodes.new
+    ti = N_('ShaderNodeTexImage'); ti.image = im; ti.extension = 'CLIP'; e = N_('ShaderNodeEmission'); tr = N_('ShaderNodeBsdfTransparent'); mx = N_('ShaderNodeMixShader'); ou = N_('ShaderNodeOutputMaterial')
+    ml = N_('ShaderNodeMix'); ml.data_type = 'RGBA'; ml.blend_type = 'MULTIPLY'; ml.inputs[0].default_value = 1
+    ml.inputs[7].default_value = (tint, tint * .97, tint * 1.02, 1) if tint < 1 else (1, 1, 1, 1)
+    L = t.links.new; L(ti.outputs[0], ml.inputs[6]); L(ml.outputs[2], e.inputs[0]); L(ti.outputs[1], mx.inputs[0]); L(tr.outputs[0], mx.inputs[1]); L(e.outputs[0], mx.inputs[2]); L(mx.outputs[0], ou.inputs[0])
+    me.materials.append(m); return o
+
+plane('near_arm', 'arm.png', 'arm', 0, '_n'); plane('body', 'body.png', 'body', 1); plane('near_leg', 'leg.png', 'leg', 2, '_n')
+plane('far_leg', 'leg.png', 'leg', 3, '_f', .68); plane('far_panel', 'far_panel.png', 'far', 4); plane('far_arm', 'arm.png', 'arm', 5, '_f', .74)
+C = np.array([[S, 0, -CX * S], [0, -S, GROUND * S], [0, 0, 1]]); Ci = np.linalg.inv(C)
+def to4(m):
+    d = C @ m @ Ci; r = Matrix.Identity(4); r[0][0], r[0][2], r[0][3], r[2][0], r[2][2], r[2][3] = d[0,0], d[0,1], d[0,2], d[1,0], d[1,1], d[1,2]; return r
+worst, contact, TRACK = 0, [], []
+for i in range(N + 1):
+    P, over, ft = pose(i % N); worst = max(worst, *over)
+    for n, (pa, *_) in BONES.items():
+        p_ = arm.pose.bones[n]; r_ = p_.bone.matrix_local; pd = to4(P[pa]) if pa else Matrix.Identity(4)
+        p_.matrix_basis = r_.inverted() @ pd.inverted() @ to4(P[n]) @ r_; p_.rotation_mode = 'QUATERNION'
+        for c in ('location', 'rotation_quaternion', 'scale'): p_.keyframe_insert(c, frame=i)
+    if i < N:
+        TRACK.append([[s_, *[round(float(q), 2) for q in (P['foot_' + n_] @ np.array((*BALL, 1)))[:2]]] for n_, s_, q_ in (('n', 'R', i / N), ('f', 'L', (i / N + .5) % 1)) if .12 < q_ < .34])
+        if .12 < i / N < .34: contact.append((P['foot_n'] @ np.array((*BALL, 1)))[0] + CYCLE * i / N)
+print('leg reach max %.4f | planted slide px %.3f | thigh %.0f..%.0f deg' % (worst, max(contact) - min(contact), ALL.min(), ALL.max()))
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+cam.data.type = 'ORTHO'; cam.data.ortho_scale = H * S; cam.location = (0, -5, (GROUND - H / 2) * S); cam.rotation_euler = (math.pi / 2, 0, 0)
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 16
+sc.cycles.max_bounces = 0; sc.render.threads_mode = 'FIXED'; sc.render.threads = 8
+sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.render.resolution_x = sc.render.resolution_y = W
+sc.render.resolution_percentage = int(A[4]) if len(A) > 4 else 50; sc.render.image_settings.color_mode = 'RGBA'; sc.render.use_persistent_data = True
+sc.frame_start, sc.frame_end, sc.render.fps = 0, N - 1, 24
+bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=os.path.expanduser(f'~/dev/blender/scenes/stapledon_resident_{WHO}_walk_v1.blend'))
+json.dump({'cycle_px': CYCLE, 'px_per_m': 720, 'anchor_px': [CX, GROUND], 'canvas_px': W, 'planted': TRACK}, open(OUT + '/track.json', 'w'))
+for i in (map(int, A[3].split(',')) if len(A) > 3 and A[3] != 'all' else range(N)):
+    sc.frame_set(i); sc.render.filepath = f'{OUT}/{i:03d}.png'; bpy.ops.render.render(write_still=True)

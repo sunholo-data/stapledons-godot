@@ -9,7 +9,9 @@ const ANCHOR := Vector2i(96, 272)
 const PPM := 144.0
 var errors: Array[String] = []
 func _initialize() -> void:
-	if "--ingest" in OS.get_cmdline_user_args(): _ingest()
+	var args := OS.get_cmdline_user_args()
+	if "--ingest" in args: _ingest()
+	if "--walk" in args: _ingest_walk(args[args.find("--walk") + 1], args[args.find("--walk") + 2]) # <id> <rendered frames dir>
 	_check()
 	for message: String in errors: printerr("FAIL ", message)
 	print("painted-npc-assets: 5 identities, 25 poses, %d failures" % errors.size())
@@ -33,6 +35,7 @@ func _ingest() -> void:
 	if source.is_empty(): errors.append("source roster missing"); return
 	var rear := _png(ART.path_join("sources/seated_back.png"))
 	if rear == null: errors.append("seated back atlas missing"); return
+	var old := _doc(DEST.path_join("manifest.json"))
 	var catalog := {"schema": "stapledons.npc.painted/1", "status": "visual pilot; not approved for production", "canvas_px": [CELL.x, CELL.y], "foot_anchor_px": [ANCHOR.x, ANCHOR.y], "px_per_m": PPM, "characters": []}
 	DirAccess.make_dir_recursive_absolute(DEST)
 	for i in source.characters.size():
@@ -70,8 +73,47 @@ func _ingest() -> void:
 			var file := "%s_%s.png" % [entry.id, pose]
 			if canvas.save_png(DEST.path_join(file)) != OK: errors.append("save failed " + file); continue
 			entry.poses[pose] = {"file": file, "sha256": FileAccess.get_sha256(DEST.path_join(file)), "source_crop": [box.position.x, box.position.y, box.size.x, box.size.y], "source_grid": [columns, 2], "source_cell": index, "source_file": path if pose_index < 4 else ART.path_join("sources/seated_back.png"), "source_sha256": FileAccess.get_sha256(path if pose_index < 4 else ART.path_join("sources/seated_back.png")), "height_px": height}
+		for before: Dictionary in old.get("characters", []): # a walk cut from this same painting still holds
+			if before.id == entry.id and before.has("walk") and before.walk.source_sha256 == entry.source_sha256: entry.walk = before.walk
 		catalog.characters.append(entry)
 	if errors.is_empty(): FileAccess.open(DEST.path_join("manifest.json"), FileAccess.WRITE).store_string(JSON.stringify(catalog, "  ") + "\n")
+## D-242 V1: a rigged side-view walk (~/dev/blender/scripts/stapledon_resident_walk_v1.py) becomes one sheet of
+## ordinary cells: the same scale, and the deck line and the hips' line on the same anchor as the poses.
+const WALK_COLUMNS := 6
+func _ingest_walk(id: String, dir: String) -> void:
+	var path := DEST.path_join("manifest.json")
+	var catalog := _doc(path)
+	var track := _doc(dir.path_join("track.json"))
+	var found: Array = catalog.get("characters", []).filter(func(c: Dictionary) -> bool: return c.id == id)
+	var files := Array(DirAccess.get_files_at(dir)).filter(func(f: String) -> bool: return f.ends_with(".png"))
+	files.sort()
+	if found.size() != 1 or track.is_empty() or files.is_empty(): errors.append("no walk to bring in for " + id); return
+	var side := roundi(float(track.canvas_px) / float(track.px_per_m) * PPM)
+	var at := ANCHOR - Vector2i(roundi(float(track.anchor_px[0]) / track.canvas_px * side), roundi(float(track.anchor_px[1]) / track.canvas_px * side))
+	var sheet := Image.create_empty(CELL.x * WALK_COLUMNS, CELL.y * ceili(files.size() / float(WALK_COLUMNS)), false, Image.FORMAT_RGBA8)
+	for i in files.size():
+		var frame := _png(dir.path_join(files[i]))
+		frame.resize(side, side, Image.INTERPOLATE_LANCZOS); _matte(frame)
+		var box := frame.get_used_rect()
+		if not Rect2i(Vector2i(2, 2), CELL - Vector2i(4, 4)).encloses(Rect2i(box.position + at, box.size)): errors.append("walk frame clipped " + files[i]); return
+		sheet.blit_rect(frame, box, Vector2i(i % WALK_COLUMNS, i / WALK_COLUMNS) * CELL + box.position + at)
+	var file := id + "_walk.png"
+	if sheet.save_png(DEST.path_join(file)) != OK: errors.append("save failed " + file); return
+	found[0].walk = {"file": file, "sha256": FileAccess.get_sha256(DEST.path_join(file)), "frames": files.size(), "columns": WALK_COLUMNS,
+		"cycle_m": snappedf(float(track.cycle_px) / float(track.px_per_m), 0.0001), "source_sha256": found[0].source_sha256, "rig": "stapledon_resident_walk_v1"}
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(catalog, "  ") + "\n")
+func _check_walk(character: Dictionary) -> void:
+	var walk: Dictionary = character.walk
+	var path := DEST.path_join(walk.file)
+	var sheet := _png(path)
+	if sheet == null or FileAccess.get_sha256(path) != walk.sha256: errors.append("walk sheet missing or changed " + path); return
+	if walk.source_sha256 != character.source_sha256: errors.append("walk was cut from another painting " + path)
+	if sheet.get_size() != Vector2i(CELL.x * int(walk.columns), CELL.y * ceili(float(walk.frames) / float(walk.columns))): errors.append("walk sheet size " + path); return
+	for i in int(walk.frames):
+		var box := sheet.get_region(Rect2i(Vector2i(i % int(walk.columns), i / int(walk.columns)) * CELL, CELL)).get_used_rect()
+		if box.position.x < 2 or box.position.y < 2 or box.end.x > CELL.x - 2: errors.append("walk frame %d reaches its border %s" % [i, path])
+		# the far foot is painted up to 7 px higher than the near one: it stands further off
+		if box.end.y - 1 > ANCHOR.y + 3 or box.end.y - 1 < ANCHOR.y - 8: errors.append("walk frame %d leaves the deck %s" % [i, path])
 func _feet(image: Image) -> Vector2i:
 	var y := image.get_height() - 1
 	while y > 0:
@@ -97,6 +139,7 @@ func _check() -> void:
 		if FileAccess.get_sha256(character.source) != character.source_sha256: errors.append("source hash mismatch " + character.id)
 		if style.is_empty() or FileAccess.get_sha256(style) != character.style_sha256: errors.append("captain style reference changed " + character.id)
 		if not str(character.portrait).is_empty() and FileAccess.get_sha256(character.portrait) != character.portrait_sha256: errors.append("portrait identity source changed " + character.id)
+		if character.has("walk"): _check_walk(character)
 		for pose: String in POSES:
 			if not character.poses.has(pose): errors.append("missing pose " + character.id + "/" + pose); continue
 			var data: Dictionary = character.poses[pose]

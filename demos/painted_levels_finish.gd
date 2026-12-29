@@ -22,7 +22,7 @@ static func install(demo:Node,npc_catalog:String="res://assets/characters/npcs/m
  var proxies:Node3D=demo.civic_art.node.find_child("CommonsLifePilot",true,false)
  var proxy_visibility:bool=proxies.visible if proxies!=null else false
  if proxies!=null:proxies.visible=false
- # D-139/D-141: residents use static painted poses; hiding the decorative proxy crowd pauses its walk loops.
+ # D-139/D-141: residents are painted, and those with a rigged walk stroll (D-242 V1); hiding the proxy crowd pauses its walk loops.
  demo.geometry.set_meta("painted_levels_finish",true)
  var meshes:Array=commons.changes.map(func(row:Dictionary)->MeshInstance3D:return row.node)
  out.landing=CommonsLanding.install(meshes,demo.geometry)
