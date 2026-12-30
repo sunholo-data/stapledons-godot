@@ -20,6 +20,7 @@ import ./town_governance (
   MoodBuckets, TrustBuckets, TownCohort, FeaturedVoice, CommonsBeds, ExternalPressures,
   FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
   InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  previewBirthReversal, previewCurriculumReversal,
   CharterChange, ChangeContact, ChangeTransparency, enactCharterPolicy, previewPolicyReversal,
   TownCapabilities, UnauthorizedEvent, TownState,
   initialTownState, initialTownStateWithHeadcount, defaultCommonsBeds, calmExternalPressures,
@@ -187,6 +188,8 @@ pure func tMinorCurriculumGatedOnSlot3() -> bool {
       let sSplit = stepPeacefulWithRituals(99, 3, s2);
       let cPure = townCapabilities(sPureEh);
       let cSplit = townCapabilities(sSplit);
+      aggregateTrust(s2.cohorts).aligned < aggregateTrust(s1.cohorts).aligned &&
+      s2.entrenchment.curriculumEntrenchment == 0.0 &&
       cSplit.minorCurriculumAllowed &&
       cSplit.archiveComputeSlots == 3 &&
       cSplit.decodingMultiplier > cPure.decodingMultiplier &&
@@ -386,6 +389,42 @@ pure func tIndependentPolicyClocks() -> bool {
   }
 }
 
+-- At equal entrenchment all four axes charge exactly the same town-wide trust.
+pure func tTownPolicyCosts() -> bool {
+  let old = stepTownYears(42, 10, calmExternalPressures(), initialTownState());
+  let expected = enactCharterPolicy(ChangeContact(FcOpenLighthouse), old);
+  let birthCost = previewBirthReversal(BirthEncourage, old);
+  let schoolCost = previewCurriculumReversal(CurrClosedLoopEcology, None, old);
+  let births = setBirthPolicy(BirthEncourage, old);
+  let reversed = setBirthPolicy(BirthHold, births);
+  match setCurriculum(CurrClosedLoopEcology, None, old) {
+    Err(_) => false,
+    Ok(school) =>
+      birthCost.trustPct == 22 && birthCost.moodPct == 26 && birthCost.champion == GuildEngineers &&
+      schoolCost.trustPct == 22 && schoolCost.moodPct == 26 && schoolCost.champion == GuildLinguists &&
+      (previewBirthReversal(BirthHold, births)).trustPct == 4 &&
+      (previewBirthReversal(BirthHold, old)).trustPct == 0 &&
+      (previewCurriculumReversal(CurrEarthHeritage, None, old)).trustPct == 0 &&
+      aggregateTrust(births.cohorts) == aggregateTrust(expected.cohorts) &&
+      aggregateTrust(school.cohorts) == aggregateTrust(expected.cohorts) &&
+      aggregateMood(births.cohorts).content < aggregateMood(old.cohorts).content &&
+      aggregateMood(school.cohorts).content < aggregateMood(old.cohorts).content &&
+      births.entrenchment.transitionFrictionYears == 3 &&
+      school.entrenchment.transitionFrictionYears == 3 &&
+      reversed.entrenchment.transitionFrictionYears == 3 &&
+      aggregateTrust(reversed.cohorts).aligned < aggregateTrust(births.cohorts).aligned &&
+      setBirthPolicy(BirthHold, old) == old &&
+      setCurriculum(CurrEarthHeritage, None, old) == Ok(old) &&
+      allCohortsValid(school) && totalHeadcount(school) == totalHeadcount(old) &&
+      allCohortsValid(reversed) && totalHeadcount(reversed) == totalHeadcount(old)
+  }
+}
+
+test "school and birth reversals charge once and preserve outstanding friction" { tTownPolicyCosts() }
+
+test "policy clocks advance and reset independently" { tIndependentPolicyClocks() }
+test "contact and transparency reversals share the transition clock" { tCharterReversal() }
+
 export pure func townGovernanceVm(_n: int) -> string {
   let checks = [
     ("initial_invariants", tInitialStateInvariants()),
@@ -397,6 +436,7 @@ export pure func townGovernanceVm(_n: int) -> string {
     ("fractured_escalation", tFracturedTownFullEscalationLadder()),
     ("scaling_100_100k", tHeadcountScalingExactAcross100To100000()),
     ("curriculum_tradeoffs", tEarthBeamLossAndAlienShockTradeoffs()),
+    ("town_policy_costs", tTownPolicyCosts()),
     ("policy_clocks", tIndependentPolicyClocks()),
     ("charter_reversal", tCharterReversal()),
     ("json_encoding", tJsonEncoderCoversRequiredFields())
