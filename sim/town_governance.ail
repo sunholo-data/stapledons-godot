@@ -651,14 +651,21 @@ pure func chargeReversal(c: TownCohort, cost: ReversalPreview) -> TownCohort =
       else c.mood
   }
 
+-- All four axes use the same cohort transfer and shared transition clock.
+pure func payReversal(cost: ReversalPreview, state: TownState) -> TownState {
+  let old = state.entrenchment;
+  { state |
+    cohorts: map(\c. chargeReversal(c, cost), state.cohorts),
+    entrenchment: { old | transitionFrictionYears: maxInt(old.transitionFrictionYears, cost.frictionYears) }
+  }
+}
+
 export pure func enactCharterPolicy(change: CharterChange, state: TownState) -> TownState {
   let cost = previewPolicyReversal(change, state);
   if cost.trustPct == 0 then state
   else {
-    let paid = { state | cohorts: map(\c. chargeReversal(c, cost), state.cohorts) };
-    -- A second amendment cannot shorten an outstanding transition.
-    let old = state.entrenchment;
-    let e = { old | transitionFrictionYears: maxInt(old.transitionFrictionYears, cost.frictionYears) };
+    let paid = payReversal(cost, state);
+    let e = paid.entrenchment;
     match change {
       ChangeContact(next) => { paid | firstContactPolicy: next,
         entrenchment: { e | firstContactEntrenchment: 0.0 } },
@@ -668,32 +675,57 @@ export pure func enactCharterPolicy(change: CharterChange, state: TownState) -> 
   }
 }
 
+-- The outgoing primary school's guild also defends its 70/30 split.
+pure func curriculumChampion(primary: TownCurriculum) -> CivicGuild =
+  match primary {
+    CurrEarthHeritage => GuildLinguists,
+    CurrClosedLoopEcology => GuildGardeners,
+    CurrXenolinguisticsPhilosophy => GuildLinguists,
+    CurrRelativisticSpireScience => GuildNavigators
+  }
+
+export pure func previewCurriculumReversal(
+  primary: TownCurriculum, minor: Option[TownCurriculum], state: TownState
+) -> ReversalPreview =
+  reversalCost(primary == state.primaryCurriculum && minor == state.minorCurriculum,
+    state.entrenchment.curriculumEntrenchment, curriculumChampion(state.primaryCurriculum))
+
 export pure func setCurriculum(
   primary: TownCurriculum,
   minor: Option[TownCurriculum],
   state: TownState
 ) -> Result[TownState, string] {
   let unlocks = screenUnlocksOf(state.blueprints);
-  let e = state.entrenchment;
-  let updated = if primary == state.primaryCurriculum && minor == state.minorCurriculum
-    then e else { e | curriculumEntrenchment: 0.0 };
-  match minor {
-    None => Ok({ state | primaryCurriculum: primary, entrenchment: updated, minorCurriculum: None }),
-    Some(m) =>
-      if !unlocks.minorCurriculumUnlocked
-      then Err("70/30 minor curriculum requires bp_quantum_lattice_slot3")
-      else if m == primary
-      then Err("minor curriculum must differ from primary curriculum")
-      else Ok({ state | primaryCurriculum: primary, entrenchment: updated, minorCurriculum: Some(m) })
+  if minor != None && !unlocks.minorCurriculumUnlocked
+  then Err("70/30 minor curriculum requires bp_quantum_lattice_slot3")
+  else if minor == Some(primary)
+  then Err("minor curriculum must differ from primary curriculum")
+  else {
+    let cost = previewCurriculumReversal(primary, minor, state);
+    if cost.trustPct == 0 then Ok(state)
+    else {
+      let paid = payReversal(cost, state);
+      let e = paid.entrenchment;
+      Ok({ paid | primaryCurriculum: primary, minorCurriculum: minor,
+        entrenchment: { e | curriculumEntrenchment: 0.0 } })
+    }
   }
 }
 
-export pure func setBirthPolicy(policy: BirthPolicy, state: TownState) -> TownState =
-  if policy == state.birthPolicy then state
+-- Gardeners defend growth, Engineers defend the reserve margin.
+export pure func previewBirthReversal(policy: BirthPolicy, state: TownState) -> ReversalPreview =
+  reversalCost(policy == state.birthPolicy, state.entrenchment.birthEntrenchment,
+    if state.birthPolicy == BirthEncourage then GuildGardeners else GuildEngineers)
+
+export pure func setBirthPolicy(policy: BirthPolicy, state: TownState) -> TownState {
+  let cost = previewBirthReversal(policy, state);
+  if cost.trustPct == 0 then state
   else {
-    let e = state.entrenchment;
-    { state | birthPolicy: policy, entrenchment: { e | birthEntrenchment: 0.0 } }
+    let paid = payReversal(cost, state);
+    let e = paid.entrenchment;
+    { paid | birthPolicy: policy, entrenchment: { e | birthEntrenchment: 0.0 } }
   }
+}
 
 export pure func setCommonsBeds(beds: CommonsBeds, state: TownState) -> Result[TownState, string] {
   let sum = beds.staplePct + beds.waterMembranePct + beds.xenoTrialPct + beds.civicParkPct;
