@@ -20,6 +20,11 @@ import ./town_governance (
   MoodBuckets, TrustBuckets, TownCohort, FeaturedVoice, CommonsBeds, ExternalPressures,
   FirstContactPolicy, FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
   InfoTransparencyPolicy, InfoOpenCommons, InfoBridgeQuarantine,
+  firstContactPolicyId, firstContactPolicyOf, infoTransparencyPolicyId, infoTransparencyPolicyOf,
+  CharterContactAct, ContactPassiveObserve, ContactRestrainedSilence, ContactSkyPrimer, ContactGuardedHail, ContactSolDisclosure,
+  CharterVerdict, CharterPermitted, CharterKept, CharterBreached,
+  CharterContactPreview, CharterContactResult,
+  classifyContactAction, previewCharterContactCheck, applyCharterContactCheck, charterBreachCount, charterPerturbationFactor,
   previewBirthReversal, previewCurriculumReversal,
   CharterChange, ChangeContact, ChangeTransparency, enactCharterPolicy, previewPolicyReversal,
   TownCapabilities, UnauthorizedEvent, TownState,
@@ -329,6 +334,11 @@ pure func tJsonEncoderCoversRequiredFields() -> bool {
   let frac = stepTownYears(2026, 20, harshPressures(), fracturedTownStart());
   let jsText = townStateJson(frac);
   contains(jsText, "\"year_tau\":20") &&
+  contains(jsText, "\"first_contact_policy\":\"silent_witness\"") &&
+  contains(jsText, "\"info_transparency_policy\":\"open_commons\"") &&
+  contains(jsText, "\"entrenchment\":") &&
+  contains(jsText, "\"reversal_previews\":") &&
+  contains(jsText, "\"contact_charter_previews\":") &&
   contains(jsText, "\"capabilities\"") &&
   contains(jsText, "\"blueprints\"") &&
   contains(jsText, "\"cohorts\"") &&
@@ -425,6 +435,146 @@ test "school and birth reversals charge once and preserve outstanding friction" 
 test "policy clocks advance and reset independently" { tIndependentPolicyClocks() }
 test "contact and transparency reversals share the transition clock" { tCharterReversal() }
 
+-- W16-4 AC7: Commitment dividends scale with entrenchment, suspend during transition friction,
+-- and exhibit Meier/Johnson non-dominance trade-offs across all 5 charter options.
+pure func guildContentCount(cohorts: [TownCohort], g: CivicGuild) -> int =
+  foldl(\a c. if c.guild == g then a + c.mood.content else a, 0, cohorts)
+
+pure func foundersAndEngineersAligned(cohorts: [TownCohort]) -> int =
+  foldl(\a c. if c.generation == GenFounders || c.guild == GuildEngineers then a + c.trust.aligned else a, 0, cohorts)
+
+pure func tCharterCommitmentDividends() -> bool {
+  let base0 = initialTownState();
+  let entrenchedWitness = stepTownYears(42, 9, calmExternalPressures(), base0);
+  -- Switch to Open Lighthouse from entrenched Witness: 3 years of transition friction suspends the +25% decoding dividend!
+  let justSwitchedLight = enactCharterPolicy(ChangeContact(FcOpenLighthouse), entrenchedWitness);
+  let capSuspended = townCapabilities(justSwitchedLight);
+  let capWitness = townCapabilities(entrenchedWitness);
+  -- After 3 friction years + 10 entrenchment years, Open Lighthouse reaches full +25% decoding speed!
+  let entrenchedLight = stepTownYears(42, 13, calmExternalPressures(), justSwitchedLight);
+  let capEntrenchedLight = townCapabilities(entrenchedLight);
+  let controlWitness13 = stepTownYears(42, 13, calmExternalPressures(), entrenchedWitness);
+  let capControlWitness13 = townCapabilities(controlWitness13);
+
+  -- Open Lighthouse boosts Linguists/Navigators morale while adding anxiety to Engineers/Gardeners under moderate tension.
+  let modPressure = { calmExternalPressures() | inEarthBeam: false, foodWaterMargin: 0.54 };
+  let lightStressed = stepTownYears(77, 6, modPressure,
+    stepTownYears(77, 10, calmExternalPressures(), enactCharterPolicy(ChangeContact(FcOpenLighthouse), base0)));
+  let witnessStressed = stepTownYears(77, 6, modPressure,
+    stepTownYears(77, 10, calmExternalPressures(), base0));
+  let solQuarStressed = stepTownYears(77, 6, modPressure,
+    stepTownYears(77, 10, calmExternalPressures(), enactCharterPolicy(ChangeContact(FcSolQuarantine), base0)));
+
+  -- Transparency trade-off: Bridge Quarantine damps alienPhilosophyShock & high-gamma panic (0.40x at E=1.0),
+  -- while Open Commons preserves higher trust under calm conditions without +0.08/yr skepticism drift.
+  let openEntrenched = stepTownYears(91, 10, calmExternalPressures(), base0);
+  let quarEntrenched = stepTownYears(91, 11, calmExternalPressures(),
+    enactCharterPolicy(ChangeTransparency(InfoBridgeQuarantine), base0));
+  let shockPress = { calmExternalPressures() | alienPhilosophyShock: 0.65, cruiseGamma: 32.0 };
+  let openShocked = stepTownYears(91, 5, shockPress, openEntrenched);
+  let quarShocked = stepTownYears(91, 5, shockPress, quarEntrenched);
+
+  -- String round-trips & perturbation factors
+  firstContactPolicyOf(firstContactPolicyId(FcSilentWitness)) == Some(FcSilentWitness) &&
+  firstContactPolicyOf(firstContactPolicyId(FcOpenLighthouse)) == Some(FcOpenLighthouse) &&
+  firstContactPolicyOf(firstContactPolicyId(FcSolQuarantine)) == Some(FcSolQuarantine) &&
+  firstContactPolicyOf("invalid") == None &&
+  infoTransparencyPolicyOf(infoTransparencyPolicyId(InfoOpenCommons)) == Some(InfoOpenCommons) &&
+  infoTransparencyPolicyOf(infoTransparencyPolicyId(InfoBridgeQuarantine)) == Some(InfoBridgeQuarantine) &&
+  infoTransparencyPolicyOf("invalid") == None &&
+  charterPerturbationFactor(entrenchedWitness) == 0.0 &&
+  charterPerturbationFactor(entrenchedLight) > 1.0 &&
+  -- Transition friction suspension & +25% Lincos decoding speed
+  justSwitchedLight.entrenchment.transitionFrictionYears == 3 &&
+  capSuspended.decodingMultiplier == capWitness.decodingMultiplier &&
+  capEntrenchedLight.decodingMultiplier > capControlWitness13.decodingMultiplier * 1.20 &&
+  -- Guild morale & trust trade-offs
+  guildContentCount(lightStressed.cohorts, GuildLinguists) >= guildContentCount(witnessStressed.cohorts, GuildLinguists) &&
+  guildContentCount(witnessStressed.cohorts, GuildEngineers) > guildContentCount(lightStressed.cohorts, GuildEngineers) &&
+  foundersAndEngineersAligned(solQuarStressed.cohorts) > foundersAndEngineersAligned(lightStressed.cohorts) &&
+  -- Open Commons vs Bridge Quarantine trade-off (no dominant policy!)
+  aggregateTrust(openEntrenched.cohorts).aligned > aggregateTrust(quarEntrenched.cohorts).aligned &&
+  aggregateMood(quarShocked.cohorts).content > aggregateMood(openShocked.cohorts).content &&
+  allCohortsValid(entrenchedLight) && allCohortsValid(solQuarStressed) &&
+  allCohortsValid(openShocked) && allCohortsValid(quarShocked)
+}
+
+-- W16-4 AC7: 1.8x Charter Breach trust penalty (capped at 30%), permanent civic grievance & dissent warning,
+-- and +6% Charter Kept dividend when honoring an entrenched restrained Charter (E >= 0.50).
+pure func tCharterBreachAndKept() -> bool {
+  let s0 = initialTownState();
+  -- At initial E=0.15, reversal trustPct is 7%, so 1.8x breach penalty is round(1.8 * 7) = 13% (-13).
+  let prevEarlyBreach = previewCharterContactCheck(ContactSolDisclosure, s0);
+  let prevEarlyPassive = previewCharterContactCheck(ContactPassiveObserve, s0);
+  let prevEarlySilence = previewCharterContactCheck(ContactRestrainedSilence, s0);
+  let earlyBreachRes = applyCharterContactCheck(ContactSkyPrimer, "tau_ceti", s0);
+
+  -- At E=0.55 (>= 0.50), Witness restrained silence awards +6% Charter Kept dividend,
+  -- while active hail breaches at 1.8x reversal cost!
+  let sMid = stepTownYears(42, 4, calmExternalPressures(), s0);
+  let prevMidKept = previewCharterContactCheck(ContactRestrainedSilence, sMid);
+  let midStrained = stepTownYears(42, 2, { calmExternalPressures() | inEarthBeam: false }, sMid);
+  let keptRes = applyCharterContactCheck(ContactRestrainedSilence, "proxima_b", midStrained);
+
+  -- At E=1.00, reversal trustPct is 22%, so 1.8x breach is capped at 30% (-30).
+  let sFull = stepTownYears(42, 10, calmExternalPressures(), s0);
+  let prevFullBreach = previewCharterContactCheck(ContactGuardedHail, sFull);
+  let fullBreachRes = applyCharterContactCheck(ContactSolDisclosure, "sirius_a", sFull);
+
+  -- Under FcSolQuarantine (entrenched): guarded philosophy/blueprint hail HONORS charter (+6%),
+  -- sky primer is permitted (0%), and Sol map/warning/aid disclosure BREACHES (-30% at E=1.0)!
+  let solQ0 = enactCharterPolicy(ChangeContact(FcSolQuarantine), s0);
+  let solQFull = stepTownYears(42, 11, calmExternalPressures(), solQ0);
+  let prevSolQGuarded = previewCharterContactCheck(ContactGuardedHail, solQFull);
+  let prevSolQPrimer = previewCharterContactCheck(ContactSkyPrimer, solQFull);
+  let prevSolQDisclose = previewCharterContactCheck(ContactSolDisclosure, solQFull);
+
+  -- Under FcOpenLighthouse: open transmissions & Sol disclosures never breach.
+  let lightFull = stepTownYears(42, 11, calmExternalPressures(), enactCharterPolicy(ChangeContact(FcOpenLighthouse), s0));
+  let prevLightDisclose = previewCharterContactCheck(ContactSolDisclosure, lightFull);
+
+  -- Classifier mapping check
+  classifyContactAction("decode", "deep") == ContactPassiveObserve &&
+  classifyContactAction("stance", "biosphere") == ContactPassiveObserve &&
+  classifyContactAction("stance", "excavate") == ContactPassiveObserve &&
+  classifyContactAction("stance", "silent") == ContactRestrainedSilence &&
+  classifyContactAction("stance", "witness") == ContactRestrainedSilence &&
+  classifyContactAction("stance", "reveal") == ContactSkyPrimer &&
+  classifyContactAction("stance", "philosophy") == ContactGuardedHail &&
+  classifyContactAction("stance", "share_map") == ContactSolDisclosure &&
+  classifyContactAction("stance", "earth_warning") == ContactSolDisclosure &&
+  classifyContactAction("stance", "ask_favour") == ContactSolDisclosure &&
+  -- Early E=0.15 checks
+  prevEarlyBreach.verdict == CharterBreached && prevEarlyBreach.trustDeltaPct == 0 - 13 &&
+  prevEarlyPassive.verdict == CharterPermitted && prevEarlyPassive.trustDeltaPct == 0 &&
+  prevEarlySilence.verdict == CharterPermitted && prevEarlySilence.trustDeltaPct == 0 &&
+  earlyBreachRes.state.firstContactPolicy == FcSilentWitness &&
+  earlyBreachRes.state.dissentWarningActive &&
+  earlyBreachRes.state.totalDefianceActs == 1 &&
+  charterBreachCount(earlyBreachRes.state) == 1 &&
+  length(earlyBreachRes.state.unauthorizedLog) == 1 &&
+  aggregateTrust(earlyBreachRes.state.cohorts).aligned < aggregateTrust(s0.cohorts).aligned &&
+  -- Entrenched E>=0.50 Charter Kept (+6%) check
+  prevMidKept.verdict == CharterKept && prevMidKept.trustDeltaPct == 6 &&
+  aggregateTrust(keptRes.state.cohorts).aligned > aggregateTrust(midStrained.cohorts).aligned &&
+  totalHeadcount(keptRes.state) == totalHeadcount(midStrained) &&
+  allCohortsValid(keptRes.state) &&
+  -- Full E=1.00 30% cap check
+  prevFullBreach.verdict == CharterBreached && prevFullBreach.trustDeltaPct == 0 - 30 &&
+  charterBreachCount(fullBreachRes.state) == 1 &&
+  totalHeadcount(fullBreachRes.state) == totalHeadcount(sFull) &&
+  allCohortsValid(fullBreachRes.state) &&
+  -- FcSolQuarantine & FcOpenLighthouse matrix checks
+  prevSolQGuarded.verdict == CharterKept && prevSolQGuarded.trustDeltaPct == 6 &&
+  prevSolQPrimer.verdict == CharterPermitted && prevSolQPrimer.trustDeltaPct == 0 &&
+  prevSolQDisclose.verdict == CharterBreached && prevSolQDisclose.trustDeltaPct == 0 - 30 &&
+  prevLightDisclose.verdict == CharterPermitted && prevLightDisclose.trustDeltaPct == 0 &&
+  allCohortsValid(earlyBreachRes.state)
+}
+
+test "charter commitment dividends scale with entrenchment and suspend during transition friction" { tCharterCommitmentDividends() }
+test "charter breach charges 1.8x reversal penalty up to 30% and entrenched restraint awards +6% trust" { tCharterBreachAndKept() }
+
 export pure func townGovernanceVm(_n: int) -> string {
   let checks = [
     ("initial_invariants", tInitialStateInvariants()),
@@ -439,6 +589,8 @@ export pure func townGovernanceVm(_n: int) -> string {
     ("town_policy_costs", tTownPolicyCosts()),
     ("policy_clocks", tIndependentPolicyClocks()),
     ("charter_reversal", tCharterReversal()),
+    ("charter_dividends", tCharterCommitmentDividends()),
+    ("charter_breach_kept", tCharterBreachAndKept()),
     ("json_encoding", tJsonEncoderCoversRequiredFields())
   ];
   let bad = map(\c. match c { (name, _) => name }, filter(\c. match c { (_, ok) => !ok }, checks));
