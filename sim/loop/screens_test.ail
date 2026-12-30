@@ -249,6 +249,17 @@ pure func checkLifeGlyph() -> bool = {
 }
 test "zero life now clears the life marker but preserves the observed biosignature" { checkLifeGlyph() }
 
+pure func checkShortChart() -> bool = {
+  let cs = map(\i. cand(i, "Star ${show(i)}", "hz", "none", 10.0, 10.0), range(1, 13))
+  let v = { baseView() | candidates: cs }
+  let last = frameOf(defaultProfile(), Chart, v, 12, 100, 24)
+  let first = frameOf(defaultProfile(), Chart, v, 1, 100, 24)
+  allOf([contains(last, "▶[12]"), contains(last, "reason card [12]"), contains(last, "[11]"),
+    contains(last, "rows 2–12 of 12"), contains(first, "rows 1–11 of 12"),
+    contains(first, "▶[1]"), contains(first, "[2]"), length(split(last, "\n")) <= 24])
+}
+test "short chart keeps the picked destination and its reason card together" { checkShortChart() }
+
 pure func checkProfiles() -> bool = {
   let full = frameOf(defaultProfile(), Chart, baseView(), 2, 100, 0)
   let lean = frameOf(profileNamed("lean"), Chart, baseView(), 2, 100, 0)
@@ -271,5 +282,5 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkLifeGlyph()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkLifeGlyph() && checkShortChart()
   then "screens-ok" else "screens-BAD"

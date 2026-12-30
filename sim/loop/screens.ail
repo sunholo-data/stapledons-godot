@@ -229,7 +229,7 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
   let top = [titleRow(u, v, w), stripRow(u, v), fit(tabBar(screen, ended), w), rule(w)]
   let bottom = [rule(w)] ++ msg ++ [actionsLine(v, w)]
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
-  let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => cb, None => body }
+  let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w, room) { Some(cb) => cb, None => body }
   let shown = if length(fitted) <= room then fitted else take(room - 1, fitted) ++ [[sp(Dim, "  ↓ more below (the terminal is short; resize to see it all)")]]
   map(\l. fit(l, w), top ++ shown ++ bottom)
 }
@@ -242,7 +242,7 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
 -- destination with its cruise costs, the waits), then the rest of the screen, cut to the room
 -- with "more below". Prose, probability rows and the chart's plot go first. Line mode and the
 -- transcripts have no height limit, so they never see this (loop-test choicesFitSmallTerminal).
-pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Option[[[Span]]] = match s {
+pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int, room: int) -> Option[[[Span]]] = match s {
   Plans => Some(match v.decision {
     Some(d) => choiceRows(d, w) ++ otherActions(v) ++ [[], [sp(Dim, "   ${d.brief}")]],
     None => {
@@ -253,7 +253,20 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     }
   }),
   Chart => match candidateBy(v, u.selected) {
-    Some(c) => Some(cardRows(p, v, c) ++ [[]] ++ [listHeader(p, starKeysLive(v))] ++ map(\c2. candidateRow(p, starKeysLive(v), c2, u.selected), take(13, allCandidates(v)))),
+    Some(c) => {
+      let card = cardRows(p, v, c)
+      let cs = allCandidates(v)
+      let live = starKeysLive(v)
+      -- Reserve the header and separator. Show the range in the separator when scrolling.
+      let count = maxInt(1, room - length(card) - 2)
+      let picked = match find(\ix. { let (_, row) = ix; isSel(row, u.selected) }, enumerate(cs)) {
+        Some(pair) => { let (i, _) = pair; i }, None => 0
+      }
+      let start = maxInt(0, picked + 1 - count)
+      let rows = take(count, drop(start, cs))
+      let gap = if length(cs) <= count then [] else [sp(Dim, "   rows ${show(start + 1)}–${show(start + length(rows))} of ${show(length(cs))}")]
+      Some(card ++ [gap, listHeader(p, live)] ++ map(\row. candidateRow(p, live, row, u.selected), rows))
+    },
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
