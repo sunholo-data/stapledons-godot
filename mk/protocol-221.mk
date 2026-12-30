@@ -52,8 +52,11 @@ protocol-221-parity: ## W10-3: protocol_civic strict-VM == interpreter parity + 
 	  'r = final_civic["town"]["total_rogue_broadcasts"]' \
 	  'assert d > 0 and r > 0, final_civic["town"]' \
 	  'assert final_civic["contact"]["external_mass_transferred_kg"] == 0.0' \
+	  'assert final_civic["town"]["first_contact_policy"] == "silent_witness"' \
+	  'assert "reversal_previews" in final_civic["town"] and "contact_charter_previews" in final_civic["town"]' \
 	  'print(f"protocol-221-parity: 2.21 NDJSON session {len(lines)} replies byte-identical (defiance={d}, rogue={r})")' \
 	  | python3 - $(SCRATCH)/protocol-221/session-vm.ndjson
+	@cd sim && $(AILANG) test --strict-bytecode protocol_civic_test.ail > ../$(SCRATCH)/protocol-221/civic-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/protocol-221/civic-test.log; test $$rc = 0
 
 protocol-221-test: protocol-221-parity ## W10-3 full gate: strict-bytecode unit tests, 2.21 VM==interpreter NDJSON parity, live SimBridge Godot test
 	@mkdir -p $(SCRATCH)/protocol-221
