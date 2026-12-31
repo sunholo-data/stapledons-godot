@@ -42,6 +42,7 @@ func _initialize() -> void:
 	test_w13_live_typewriter_streaming()
 	test_w13_collapsible_dispatch_pill()
 	test_d181_dispatch_bindings()
+	test_w16_policy_charter_dilemmas()
 	_cleanup_temp_dir()
 	print("voyage-events: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
@@ -761,3 +762,49 @@ func test_d181_dispatch_bindings() -> void:
 	_check_dispatch_label(deck.find_child("EventChoicesHeading", true, false) as Label, "resolved",
 		"✓ DECISION RECORDED", "HUDOk", empty)
 	deck.queue_free()
+
+
+func test_w16_policy_charter_dilemmas() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+
+	check("W16-4 AC9 shipped data/ai/event_library.json loads >= 34 validated events (18 base + >= 16 policy dilemmas)",
+		deck.get_library_count() >= 34)
+
+	var required_ids := [
+		"policy_silent_witness_oath",
+		"policy_silent_dying_world",
+		"policy_lighthouse_prime_call",
+		"policy_sol_quarantine_petition",
+		"policy_sol_quarantine_standoff",
+		"policy_quarantine_whistle",
+		"policy_reform_backlash",
+		"policy_birth_quota_petition",
+	]
+	var all_found := true
+	var all_clean := true
+	for tid: String in required_ids:
+		var ev := deck.trigger_library_event_by_id(tid, {"active_star_id": "tau_ceti"})
+		if ev.is_empty():
+			all_found = false
+			continue
+		for prose_key: String in ["title", "summary", "eyebrow", "ticker_line"]:
+			var s := str(ev.get(prose_key, ""))
+			if s.is_empty() or not VoyageEventDeck.is_in_world_clean(s) or not SpireResonanceCue.is_in_world_clean(s):
+				all_clean = false
+		var choices: Array = ev.get("choices", [])
+		if choices.size() < 2:
+			all_clean = false
+		for ch_var in choices:
+			var ch: Dictionary = ch_var
+			var st := str(ch.get("stakes_tag", ""))
+			var lbl := str(ch.get("label", ""))
+			if st.is_empty() or not SpireResonanceCue.is_in_world_clean(st) or not SpireResonanceCue.is_in_world_clean(lbl):
+				all_clean = false
+		if deck.is_card_open():
+			deck.dismiss_card()
+
+	check("W16-4 AC9 policy charter dilemmas load by ID with D-21 stakes and digit-free D-67/D-68 prose",
+		all_found and all_clean)
+	deck.queue_free()
+

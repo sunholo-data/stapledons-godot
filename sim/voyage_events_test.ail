@@ -8,8 +8,12 @@ import ./voyage_events (
   EventStream, StreamDiscovery, StreamPacing,
   VoyageEventCategory, EvCatDiscovery, EvCatCommonsTown, EvCatCrewFactions, EvCatCosmicTransit, EvCatSpireArchive,
   DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
+  PolicyRequirement, ReqAnyPolicy, ReqFirstContact, ReqTransparency, ReqBirthPolicy, ReqCurriculum, ReqTransitionFriction,
+  PolicyArchetypeOutcome,
   CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
-  initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
+  initialEventState, defaultPolicyEntrenchment, calmPacingContext, pacedEventLibrary, policyEventLibrary, livingVoices,
+  policyRequirementOf, policyRequirementMet, noDigitsInEventProse, encodeLibraryEntryJson, canonicalPolicyEvents,
+  evaluatePolicyArchetypes, policyArchetypesNonDominant,
   triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
@@ -18,7 +22,11 @@ import ./voyage_events (
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import ./town_governance (
   FeaturedVoice, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
-  initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy
+  initialVoices,
+  CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  BirthEncourage, BirthHold, BirthRestrict,
+  FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoOpenCommons, InfoBridgeQuarantine
 )
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -249,6 +257,122 @@ pure func checkAiLibraryValidatorAndMerger() -> bool {
   validOk && isErr(badJson) && isErr(badSpoiler) && isErr(badStakes) && isErr(badDelta) && isErr(badDiscId) && isErr(badSingleGuild) && mergeOk && promptOk
 }
 
+-- --------------------------------------------------------------------------- W16-4 (D-230, AC9) Policy Dilemma & Gate 7 Tests
+
+pure func hasReqKind(tpls: [PacedTemplate], pred: PolicyRequirement -> bool) -> bool =
+  anyTrue(map(\t. pred(policyRequirementOf(t.id)), tpls))
+
+pure func runContextTicks(seed: int, ctxBase: PacingContext, step: int, limit: int, st: VoyageEventState, fired: [string]) -> [string] =
+  if step >= limit then fired
+  else {
+    let yr = 2.0 + intToFloat(step) * 1.5;
+    let beat = if step % 3 == 0 then Crisis else if step % 3 == 1 then Rising else Resolution;
+    let ctx = { ctxBase | shipYear: yr, beat: beat, cruiseGamma: 4.5, spireResonance: 0.40 };
+    let r = stepPacedEvents(seed, ctx, st);
+    match r.triggered {
+      None => runContextTicks(seed, ctxBase, step + 1, limit, r.state, fired),
+      Some(ev) => {
+        let nextSt = if ev.isModal then
+          let firstId = nthOr(ev.choices, 0, { id: "", label: "", stakesTag: "", moodDelta: 0, trustDelta: 0, resourceNote: "", followUpAction: "" }).id;
+          resolveEventChoice(firstId, ev, r.state).state
+        else r.state;
+        runContextTicks(seed, ctxBase, step + 1, limit, nextSt, fired ++ [ev.templateId])
+      }
+    }
+  }
+
+pure func checkPolicyDilemmaLibraryCoverage() -> bool {
+  let pols = policyEventLibrary();
+  let allLib = pacedEventLibrary();
+  let ctx = calmPacingContext(6.0);
+  let mat = canonicalPolicyEvents(ctx);
+  listLen(pols) >= 16 &&
+  listLen(allLib) >= 34 &&
+  hasCategory(pols, EvCatCommonsTown) &&
+  hasCategory(pols, EvCatCrewFactions) &&
+  hasCategory(pols, EvCatCosmicTransit) &&
+  hasCategory(pols, EvCatSpireArchive) &&
+  allTrue(map(\t. policyRequirementOf(t.id) != ReqAnyPolicy, pols)) &&
+  hasReqKind(pols, \r. match r { ReqFirstContact(FcSilentWitness, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqFirstContact(FcOpenLighthouse, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqFirstContact(FcSolQuarantine, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqTransparency(InfoOpenCommons, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqTransparency(InfoBridgeQuarantine, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqBirthPolicy(BirthRestrict, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqCurriculum(_, _) => true, _ => false }) &&
+  hasReqKind(pols, \r. match r { ReqTransitionFriction(_) => true, _ => false }) &&
+  allTrue(map(\ev.
+    listLen(ev.reactions) >= 2 &&
+    listLen(ev.reactions) <= 3 &&
+    allChoicesHaveStakes(ev) &&
+    inWorldCleanEvent(ev) &&
+    noDigitsInEventProse(ev) &&
+    (match decodeAndValidateLibraryEvent(encodeLibraryEntryJson(ev)) {
+      Ok(decoded) => decoded.id == ev.id && inWorldCleanEvent(decoded) && allChoicesHaveStakes(decoded),
+      Err(_) => false
+    })
+  , mat))
+}
+
+pure func checkPolicyConditionedEligibility() -> bool {
+  let baseE = defaultPolicyEntrenchment();
+  let highE = {
+    curriculumEntrenchment: 0.85,
+    birthEntrenchment: 0.85,
+    firstContactEntrenchment: 0.85,
+    transparencyEntrenchment: 0.85,
+    transitionFrictionYears: 0
+  };
+  let ctxLow = { calmPacingContext(6.0) | entrenchment: baseE };
+  let ctxSilent = { calmPacingContext(6.0) | firstContactPolicy: FcSilentWitness, infoTransparencyPolicy: InfoOpenCommons, entrenchment: highE };
+  let ctxLighthouse = { calmPacingContext(6.0) | firstContactPolicy: FcOpenLighthouse, infoTransparencyPolicy: InfoBridgeQuarantine, entrenchment: highE };
+  let ctxFriction = { calmPacingContext(6.0) | entrenchment: { baseE | transitionFrictionYears: 2 } };
+
+  let gateChecks =
+    policyRequirementMet(ReqAnyPolicy, ctxLow) &&
+    !policyRequirementMet(ReqFirstContact(FcSilentWitness, 0.45), ctxLow) &&
+    policyRequirementMet(ReqFirstContact(FcSilentWitness, 0.45), ctxSilent) &&
+    !policyRequirementMet(ReqFirstContact(FcSilentWitness, 0.45), ctxLighthouse) &&
+    policyRequirementMet(ReqFirstContact(FcOpenLighthouse, 0.35), ctxLighthouse) &&
+    policyRequirementMet(ReqTransparency(InfoBridgeQuarantine, 0.55), ctxLighthouse) &&
+    !policyRequirementMet(ReqTransparency(InfoBridgeQuarantine, 0.55), ctxSilent) &&
+    !policyRequirementMet(ReqTransitionFriction(1), ctxSilent) &&
+    policyRequirementMet(ReqTransitionFriction(1), ctxFriction);
+
+  -- Pacing sweep under SilentWitness + OpenCommons must NEVER fire an OpenLighthouse, SolQuarantine, or BridgeQuarantine dilemma
+  let firedSilent = runContextTicks(901, ctxSilent, 0, 24, initialEventState(), []);
+  let firedLight = runContextTicks(901, ctxLighthouse, 0, 24, initialEventState(), []);
+  let silentNeverCrossLeaks = allTrue(map(\tid.
+    match policyRequirementOf(tid) {
+      ReqFirstContact(FcOpenLighthouse, _) => false,
+      ReqFirstContact(FcSolQuarantine, _) => false,
+      ReqTransparency(InfoBridgeQuarantine, _) => false,
+      ReqTransitionFriction(_) => false,
+      _ => true
+    }
+  , firedSilent));
+  let lightNeverCrossLeaks = allTrue(map(\tid.
+    match policyRequirementOf(tid) {
+      ReqFirstContact(FcSilentWitness, _) => false,
+      ReqFirstContact(FcSolQuarantine, _) => false,
+      ReqTransparency(InfoOpenCommons, _) => false,
+      ReqTransitionFriction(_) => false,
+      _ => true
+    }
+  , firedLight));
+  let silentHasPolicyEvent = anyTrue(map(\tid. policyRequirementOf(tid) != ReqAnyPolicy, firedSilent));
+  let lightHasPolicyEvent = anyTrue(map(\tid. policyRequirementOf(tid) != ReqAnyPolicy, firedLight));
+
+  gateChecks && silentNeverCrossLeaks && lightNeverCrossLeaks && silentHasPolicyEvent && lightHasPolicyEvent && firedSilent != firedLight
+}
+
+pure func checkGate7PolicyArchetypeNonDominance() -> bool {
+  let outcomes = evaluatePolicyArchetypes(2026, 18);
+  listLen(outcomes) >= 3 &&
+  allTrue(map(\o. o.viable && o.headcount > 0 && listLen(o.policyEventsFired) >= 1, outcomes)) &&
+  policyArchetypesNonDominant(outcomes)
+}
+
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoint
 
 export pure func voyageEventsVm(_u: int) -> string {
@@ -257,7 +381,10 @@ export pure func voyageEventsVm(_u: int) -> string {
     checkDiscoveryTriggersAndChoices() &&
     checkLivingOnlyCrewReactions() &&
     checkBeatCoupledPacing() &&
-    checkAiLibraryValidatorAndMerger();
+    checkAiLibraryValidatorAndMerger() &&
+    checkPolicyDilemmaLibraryCoverage() &&
+    checkPolicyConditionedEligibility() &&
+    checkGate7PolicyArchetypeNonDominance();
   let run = runPacingTicks(777, 0, 12, initialEventState(), []);
   let digest = join(",", run.fired);
   if ok then concat(["voyage-events-ok:", digest]) else "voyage-events-BAD"
@@ -283,6 +410,18 @@ test "W9-5 beat-coupled pacing respects modal blocking, cadence spacing, and det
 
 test "W9-5 AI-growable library validator accepts clean schema JSON and rejects malformed/spoiler/missing-stakes/out-of-bounds entries" {
   checkAiLibraryValidatorAndMerger()
+}
+
+test "W16-4 AC9 policy dilemma library has >= 16 strict-VM validated digit-free in-world charter dilemmas across all policy axes" {
+  checkPolicyDilemmaLibraryCoverage()
+}
+
+test "W16-4 AC9 policy & entrenchment conditioning gates paced selection without cross-doctrine leaks" {
+  checkPolicyConditionedEligibility()
+}
+
+test "W16-4 AC9 Gate 7 self-play verifies >= 3 viable non-dominant charter policy archetypes" {
+  checkGate7PolicyArchetypeNonDominance()
 }
 
 test "W9-5 strict VM parity digest succeeds" {
