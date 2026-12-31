@@ -98,6 +98,16 @@ func _run() -> void:
 		bad_beds_ok and sim.last_refused.size() == 1
 		and str(sim.last_refused[0].get("reason", "")) == "civic:invalid_beds_sum")
 
+	# 2b. Ship Policy Charter (W16-4): civic_policy amends contact & transparency policies and emits previews.
+	var charter_ok := sim.civic_policy("sol_quarantine", "bridge_quarantine")
+	var charter_town: Dictionary = sim.world["civic"]["town"]
+	check("W16-4: civic_policy updates first_contact_policy, info_transparency_policy, entrenchment & reversal_previews",
+		charter_ok and sim.last_refused.is_empty()
+		and str(charter_town.get("first_contact_policy", "")) == "sol_quarantine"
+		and str(charter_town.get("info_transparency_policy", "")) == "bridge_quarantine"
+		and charter_town.get("entrenchment", {}) is Dictionary
+		and charter_town.get("reversal_previews", {}) is Dictionary)
+
 	# 3. Blueprint fabrication + multi-year dtau ticks.
 	var fab_ok := sim.civic_fabricate("bp_lincos_correlator")
 	var in_prog: Variant = sim.world["civic"]["town"]["blueprints"].get("in_progress", null)

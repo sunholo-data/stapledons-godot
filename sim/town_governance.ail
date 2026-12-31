@@ -23,8 +23,8 @@ import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/list (map, filter, foldl, length, nthOr)
 import std/math (intToFloat, floatToInt)
-import std/string (concat, intToStr)
-import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
+import std/string (concat, intToStr, toLower, trim)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode, has, getString)
 
 -- --------------------------------------------------------------------------- Core Civic Types
 
@@ -161,7 +161,7 @@ export type UnauthorizedEvent = {
   mutinyDeposed: bool
 } deriving (Eq)
 
--- W16-4 (D-230). These fields stay out of the legacy town JSON.
+-- W16-4 (D-230 C): Ship Policy Charters, Entrenchment, Reversal & Breach/Kept rules.
 export type FirstContactPolicy = FcSilentWitness | FcOpenLighthouse | FcSolQuarantine deriving (Eq)
 export type InfoTransparencyPolicy = InfoOpenCommons | InfoBridgeQuarantine deriving (Eq)
 export type CharterChange = ChangeContact(FirstContactPolicy) | ChangeTransparency(InfoTransparencyPolicy)
@@ -179,7 +179,34 @@ export type ReversalPreview = {
   moodPct: int,
   frictionYears: int,
   champion: CivicGuild
-}
+} deriving (Eq)
+
+export type CharterContactAct =
+  | ActPassiveStudy
+  | ActQuietPreTechWitness
+  | ActSuppressSignal
+  | ActSkyPrimer
+  | ActOpenExchange
+  | ActSolDisclosure
+  | ActHostileChallenge
+  deriving (Eq)
+
+export type CharterVerdict =
+  | CharterNeutral
+  | CharterKept(int)
+  | CharterBreached(int)
+  deriving (Eq)
+
+export type CharterCheckOutcome = {
+  verdict: CharterVerdict,
+  trustDeltaPct: int,
+  state: TownState
+} deriving (Eq)
+
+export type CharterPolicyReq = {
+  contactPolicy: Option[string],
+  transparencyPolicy: Option[string]
+} deriving (Eq)
 
 export type TownState = {
   firstContactPolicy: FirstContactPolicy,
@@ -254,6 +281,84 @@ export pure func birthPolicyOf(s: string) -> Option[BirthPolicy] =
   else if s == "hold" then Some(BirthHold)
   else if s == "restrict" then Some(BirthRestrict)
   else None
+
+export pure func firstContactPolicyId(p: FirstContactPolicy) -> string =
+  match p {
+    FcSilentWitness => "silent_witness",
+    FcOpenLighthouse => "open_lighthouse",
+    FcSolQuarantine => "sol_quarantine"
+  }
+
+export pure func firstContactPolicyOf(s: string) -> Option[FirstContactPolicy] {
+  let low = toLower(trim(s));
+  if low == "silent_witness" then Some(FcSilentWitness)
+  else if low == "open_lighthouse" then Some(FcOpenLighthouse)
+  else if low == "sol_quarantine" then Some(FcSolQuarantine)
+  else None
+}
+
+export pure func infoTransparencyPolicyId(p: InfoTransparencyPolicy) -> string =
+  match p {
+    InfoOpenCommons => "open_commons",
+    InfoBridgeQuarantine => "bridge_quarantine"
+  }
+
+export pure func infoTransparencyPolicyOf(s: string) -> Option[InfoTransparencyPolicy] {
+  let low = toLower(trim(s));
+  if low == "open_commons" then Some(InfoOpenCommons)
+  else if low == "bridge_quarantine" then Some(InfoBridgeQuarantine)
+  else None
+}
+
+export pure func charterVerdictId(v: CharterVerdict) -> string =
+  match v {
+    CharterNeutral => "neutral",
+    CharterKept(_) => "honored",
+    CharterBreached(_) => "breached"
+  }
+
+export pure func classifyCharterContactAct(action: string, arg: string) -> Option[CharterContactAct] {
+  let act = toLower(trim(action));
+  let argLow = toLower(trim(arg));
+  if act == "decode" then Some(ActPassiveStudy)
+  else if act == "stance" then
+    if argLow == "silent" || argLow == "suppress" then Some(ActSuppressSignal)
+    else if argLow == "witness" then Some(ActQuietPreTechWitness)
+    else if argLow == "reveal" then Some(ActSkyPrimer)
+    else if argLow == "biosphere" || argLow == "study_biosphere" || argLow == "excavate" || argLow == "salvage" then Some(ActPassiveStudy)
+    else if argLow == "ask_favour" || argLow == "alliance" || argLow == "earth_warning" || argLow == "share_map" || argLow == "introduce" then Some(ActSolDisclosure)
+    else if argLow == "hostile" then Some(ActHostileChallenge)
+    else Some(ActOpenExchange)
+  else None
+}
+
+@allow_empty_ok("None means the optional field was omitted or blank")
+pure func optStringField(j: Json, k1: string, k2: string, k3: string) -> Result[Option[string], string] =
+  if has(j, k1) then
+    match getString(j, k1) {
+      Some(s) => Ok(if trim(s) == "" then None else Some(s)),
+      None => Err("bad_intent")
+    }
+  else if k2 != "" && has(j, k2) then
+    match getString(j, k2) {
+      Some(s) => Ok(if trim(s) == "" then None else Some(s)),
+      None => Err("bad_intent")
+    }
+  else if k3 != "" && has(j, k3) then
+    match getString(j, k3) {
+      Some(s) => Ok(if trim(s) == "" then None else Some(s)),
+      None => Err("bad_intent")
+    }
+  else Ok(None)
+
+export pure func decodeCharterPolicyReq(j: Json) -> Result[CharterPolicyReq, string] =
+  match (optStringField(j, "contact_policy", "first_contact_policy", "charter"),
+         optStringField(j, "transparency", "info_transparency_policy", "transparency_policy")) {
+    (Ok(cOpt), Ok(tOpt)) =>
+      if cOpt == None && tOpt == None then Err("bad_intent")
+      else Ok({ contactPolicy: cOpt, transparencyPolicy: tOpt }),
+    _ => Err("bad_intent")
+  }
 
 export pure func ritualId(r: CivicRitual) -> string =
   match r {
@@ -675,6 +780,130 @@ export pure func enactCharterPolicy(change: CharterChange, state: TownState) -> 
   }
 }
 
+export pure func applyCharterPolicyReq(req: CharterPolicyReq, state: TownState) -> Result[TownState, string] {
+  let cRes: Result[TownState, string] = match req.contactPolicy {
+    None => Ok(state),
+    Some(cs) => match firstContactPolicyOf(cs) {
+      Some(cp) => Ok(enactCharterPolicy(ChangeContact(cp), state)),
+      None => Err("civic:unknown_charter_policy")
+    }
+  };
+  match cRes {
+    Err(why) => Err(why),
+    Ok(s1) => match req.transparencyPolicy {
+      None => Ok(s1),
+      Some(ts) => match infoTransparencyPolicyOf(ts) {
+        Some(tp) => Ok(enactCharterPolicy(ChangeTransparency(tp), s1)),
+        None => Err("civic:unknown_charter_policy")
+      }
+    }
+  }
+}
+
+pure func isCharterBreach(policy: FirstContactPolicy, act: CharterContactAct) -> bool =
+  match policy {
+    FcSilentWitness =>
+      act == ActSkyPrimer || act == ActOpenExchange || act == ActSolDisclosure || act == ActHostileChallenge,
+    FcOpenLighthouse =>
+      act == ActSuppressSignal || act == ActHostileChallenge,
+    FcSolQuarantine =>
+      act == ActSolDisclosure || act == ActHostileChallenge
+  }
+
+pure func isCharterHonored(policy: FirstContactPolicy, act: CharterContactAct) -> bool =
+  match policy {
+    FcSilentWitness =>
+      act == ActQuietPreTechWitness || act == ActSuppressSignal,
+    FcOpenLighthouse =>
+      act == ActSkyPrimer || act == ActOpenExchange || act == ActSolDisclosure,
+    FcSolQuarantine =>
+      act == ActQuietPreTechWitness || act == ActSuppressSignal || act == ActOpenExchange
+  }
+
+pure func charterBreachSummary(policy: FirstContactPolicy, actorId: string) -> string =
+  match policy {
+    FcSilentWitness =>
+      concat(["Silent Witness oath broken without council amendment; ", actorId, " lodges a formal charter grievance."]),
+    FcOpenLighthouse =>
+      concat(["Open Lighthouse charter contradicted at the bow array; ", actorId, " condemns the suppressed hail."]),
+    FcSolQuarantine =>
+      concat(["Sol Quarantine breached by unamended coordinates or relay hail; ", actorId, " demands accountability."])
+  }
+
+export pure func previewCharterContactAct(act: CharterContactAct, state: TownState) -> (CharterVerdict, int) {
+  let p = points(state.entrenchment.firstContactEntrenchment);
+  if isCharterBreach(state.firstContactPolicy, act) then {
+    let baseTrust = 4 + (18 * p + 50) / 100;
+    let hit = minInt(30, (18 * baseTrust + 5) / 10);
+    (CharterBreached(hit), 0 - hit)
+  } else if isCharterHonored(state.firstContactPolicy, act) && p >= 50 && state.entrenchment.transitionFrictionYears == 0 then
+    (CharterKept(6), 6)
+  else
+    (CharterNeutral, 0)
+}
+
+pure func awardCharterKeptTrust(t: TrustBuckets, pct: int) -> TrustBuckets {
+  let r = clampFloat(intToFloat(pct) / 100.0, 0.0, 0.50);
+  let h2s = minInt(t.hostile, floatToInt(intToFloat(t.hostile) * r + (if t.hostile > 0 then 0.5 else 0.0)));
+  let s2c = minInt(t.skeptical, floatToInt(intToFloat(t.skeptical) * r + (if t.skeptical > 0 then 0.5 else 0.0)));
+  let c2a = minInt(t.cautious, floatToInt(intToFloat(t.cautious) * r + (if t.cautious > 0 then 0.5 else 0.0)));
+  {
+    aligned: t.aligned + c2a,
+    cautious: t.cautious + s2c - c2a,
+    skeptical: t.skeptical + h2s - s2c,
+    hostile: t.hostile - h2s
+  }
+}
+
+export pure func applyCharterContactCheck(act: CharterContactAct, state: TownState) -> CharterCheckOutcome {
+  let (verdict, delta) = previewCharterContactAct(act, state);
+  match verdict {
+    CharterNeutral => { verdict: CharterNeutral, trustDeltaPct: 0, state: state },
+    CharterKept(gain) => {
+      let rewarded = map(\c. { c | trust: awardCharterKeptTrust(c.trust, gain) }, state.cohorts);
+      {
+        verdict: CharterKept(gain),
+        trustDeltaPct: delta,
+        state: { state | cohorts: rewarded }
+      }
+    },
+    CharterBreached(hit) => {
+      let p = points(state.entrenchment.firstContactEntrenchment);
+      let baseMood = 6 + (20 * p + 50) / 100;
+      let moodHit = minInt(30, (18 * baseMood + 5) / 10);
+      let champ = contactChampion(state.firstContactPolicy);
+      let penalised = map(\c. {
+        c |
+        trust: shiftTrustWorse(c.trust, intToFloat(hit) / 100.0),
+        mood: if c.guild == champ then shiftMoodWorse(c.mood, intToFloat(moodHit) / 100.0) else c.mood
+      }, state.cohorts);
+      let actorId = mostTroubledCohort(penalised, "founders_gardeners", 0.0 - 1.0);
+      let ev: UnauthorizedEvent = {
+        yearTau: state.yearTau,
+        tier: Tier1CivicDefiance,
+        actorCohortId: actorId,
+        summary: charterBreachSummary(state.firstContactPolicy, actorId),
+        outboundLeak: None,
+        murderedVoiceId: None,
+        mutinyDeposed: false
+      };
+      {
+        verdict: CharterBreached(hit),
+        trustDeltaPct: delta,
+        state: {
+          state |
+          cohorts: penalised,
+          meaningCrisis: clamp01(state.meaningCrisis + 0.06),
+          dissentWarningActive: true,
+          unauthorizedLog: state.unauthorizedLog ++ [ev],
+          lastStepEvents: state.lastStepEvents ++ [ev],
+          totalDefianceActs: state.totalDefianceActs + 1
+        }
+      }
+    }
+  }
+}
+
 -- The outgoing primary school's guild also defends its 70/30 split.
 pure func curriculumChampion(primary: TownCurriculum) -> CivicGuild =
   match primary {
@@ -795,6 +1024,9 @@ pure func aliveSkillForGuild(voices: [FeaturedVoice], guild: CivicGuild) -> floa
   }
 }
 
+pure func activeEntrenchment(e: float, frictionYears: int) -> float =
+  if frictionYears > 0 then 0.0 else clamp01(e)
+
 export pure func townCapabilities(state: TownState) -> TownCapabilities {
   let mix = weightedCurriculumMix(state.cohorts);
   let unlocks = screenUnlocksOf(state.blueprints);
@@ -805,16 +1037,22 @@ export pure func townCapabilities(state: TownState) -> TownCapabilities {
   let breakingFrac = intToFloat(aggMood.breaking) / fpop;
   let hostileFrac = intToFloat(aggTrust.hostile) / fpop;
 
+  let fcScale = activeEntrenchment(state.entrenchment.firstContactEntrenchment, state.entrenchment.transitionFrictionYears);
+  let trScale = activeEntrenchment(state.entrenchment.transparencyEntrenchment, state.entrenchment.transitionFrictionYears);
+  let fcDecodeBoost = if state.firstContactPolicy == FcOpenLighthouse then 1.0 + 0.25 * fcScale else 1.0;
+  let fcEarthBoost = if state.firstContactPolicy == FcSolQuarantine then 1.0 + 0.15 * fcScale else 1.0;
+  let trGammaDamp = if state.infoTransparencyPolicy == InfoBridgeQuarantine then 1.0 - 0.35 * trScale else 1.0;
+
   -- Murdering guild voices permanently degrades guild craft!
   let linguistLeadership = 0.45 + 0.55 * aliveSkillForGuild(state.voices, GuildLinguists);
   let gardenerLeadership = 0.60 + 0.40 * aliveSkillForGuild(state.voices, GuildGardeners);
   let navLeadership = 0.65 + 0.35 * aliveSkillForGuild(state.voices, GuildNavigators);
 
-  let decoding = (0.85 + 1.15 * mix.xenolinguistics) * unlocks.lincosDecodingBonus * linguistLeadership;
+  let decoding = (0.85 + 1.15 * mix.xenolinguistics) * unlocks.lincosDecodingBonus * linguistLeadership * fcDecodeBoost;
   let bedWaterBoost = 0.90 + 0.005 * intToFloat(state.beds.waterMembranePct);
   let bioRes = (0.88 + 0.35 * mix.closedLoopEcology) * unlocks.gardenYieldMultiplier * unlocks.waterRecoveryBonus * bedWaterBoost * gardenerLeadership;
-  let earthBonus = 1.0 + 0.50 * mix.earthHeritage;
-  let gammaStrain = clampFloat((1.05 - 0.38 * mix.relativisticSpire) * unlocks.ismShieldOverheadMultiplier / navLeadership, 0.40, 1.45);
+  let earthBonus = (1.0 + 0.50 * mix.earthHeritage) * fcEarthBoost;
+  let gammaStrain = clampFloat((1.05 - 0.38 * mix.relativisticSpire) * unlocks.ismShieldOverheadMultiplier * trGammaDamp / navLeadership, 0.40, 1.45);
   let porosity = clamp01(0.18 + 0.62 * mix.xenolinguistics);
 
   let fracturedTone = state.mutinyDeposed || breakingFrac >= 0.08 || hostileFrac >= 0.22 || !state.signalDiscipline;
@@ -914,12 +1152,31 @@ pure func stepCohortMoodAndTrust(
     then 0.16 * nextW.earthHeritage
     else 0.0;
 
+  let fcScale = activeEntrenchment(state.entrenchment.firstContactEntrenchment, state.entrenchment.transitionFrictionYears);
+  let trScale = activeEntrenchment(state.entrenchment.transparencyEntrenchment, state.entrenchment.transitionFrictionYears);
+  let shockDamp =
+    if state.infoTransparencyPolicy == InfoBridgeQuarantine
+    then 1.0 - 0.60 * trScale
+    else 1.0;
+
   let gammaStress =
     if pressures.cruiseGamma > 15.0
-    then clampFloat((pressures.cruiseGamma - 15.0) * 0.008 * (1.0 - 0.45 * nextW.relativisticSpire) * unlocks.ismShieldOverheadMultiplier, 0.0, 0.22)
+    then clampFloat((pressures.cruiseGamma - 15.0) * 0.008 * (1.0 - 0.45 * nextW.relativisticSpire) * unlocks.ismShieldOverheadMultiplier * shockDamp, 0.0, 0.22)
     else 0.0;
 
-  let philoStress = pressures.alienPhilosophyShock * (0.20 + 0.85 * nextPorosity);
+  let philoStress = pressures.alienPhilosophyShock * (0.20 + 0.85 * nextPorosity) * shockDamp;
+
+  let contactMoodAdj = match state.firstContactPolicy {
+    FcSilentWitness => 0.0,
+    FcOpenLighthouse =>
+      if c.guild == GuildLinguists || c.guild == GuildNavigators then 0.0 - 0.10 * fcScale
+      else if c.guild == GuildEngineers || c.generation == GenFounders then 0.06
+      else 0.0,
+    FcSolQuarantine =>
+      if c.guild == GuildEngineers || c.generation == GenFounders then 0.0 - 0.08 * fcScale
+      else if c.guild == GuildLinguists || c.generation == GenShipNative then 0.06 * fcScale
+      else 0.0
+  };
 
   let suppressStress =
     if pressures.contactSuppressed
@@ -941,15 +1198,32 @@ pure func stepCohortMoodAndTrust(
 
   let totalStress =
     parkRelief + birthStress + earthBeamStress + earthJumpStress + gammaStress +
-    philoStress + suppressStress + scarcityStress + blightStress + meaningStress + feudStress;
+    philoStress + contactMoodAdj + suppressStress + scarcityStress + blightStress + meaningStress + feudStress;
 
   let nextMood =
     if totalStress > 0.01 then shiftMoodWorse(c.mood, clampFloat(totalStress * 0.42, 0.02, 0.26))
     else shiftMoodBetter(c.mood, clampFloat(0.0 - totalStress + 0.06, 0.06, 0.32));
 
-  let trustStress = totalStress + (if state.birthPolicy == BirthRestrict && c.generation != GenFounders then 0.08 else 0.0) + feudStress * 0.5;
+  let censorshipDrift =
+    if state.infoTransparencyPolicy == InfoBridgeQuarantine then 0.22 + 0.08 * trScale else 0.0;
+  let contactTrustAdj = match state.firstContactPolicy {
+    FcSilentWitness => 0.0,
+    FcOpenLighthouse =>
+      if c.guild == GuildEngineers || c.generation == GenFounders then 0.06 else 0.0 - 0.04 * fcScale,
+    FcSolQuarantine =>
+      if c.guild == GuildEngineers || c.generation == GenFounders then 0.0 - 0.15 * fcScale else 0.05 * fcScale
+  };
+  let witnessTrustDamp =
+    if state.firstContactPolicy == FcSilentWitness && !pressures.contactSuppressed
+    then 1.0 - 0.12 * fcScale
+    else 1.0;
+
+  let trustStress =
+    totalStress + censorshipDrift + contactTrustAdj +
+    (if state.birthPolicy == BirthRestrict && c.generation != GenFounders then 0.08 else 0.0) +
+    feudStress * 0.5;
   let nextTrust =
-    if trustStress > 0.01 then shiftTrustWorse(c.trust, clampFloat(trustStress * 0.38, 0.02, 0.24))
+    if trustStress > 0.01 then shiftTrustWorse(c.trust, clampFloat(trustStress * 0.38 * witnessTrustDamp, 0.02, 0.24))
     else shiftTrustBetter(c.trust, clampFloat(0.0 - trustStress + 0.05, 0.05, 0.28));
 
   {
@@ -1210,8 +1484,9 @@ pure func stepOneYear(
     }
   } else {
     -- Tier 1, Tier 2, Tier 3 can fire deterministically under active fracture
-    let t1Prob = clampFloat(0.25 + troubledFrac * 1.10 + (if state.birthPolicy == BirthRestrict then 0.20 else 0.0), 0.0, 0.90);
-    let t1Fires = (troubledFrac >= 0.12 || (state.birthPolicy == BirthRestrict && uneasyFrac >= 0.18)) && r1 < t1Prob;
+    let quarantineLeakBump = if state.infoTransparencyPolicy == InfoBridgeQuarantine then 0.15 else 0.0;
+    let t1Prob = clampFloat(0.25 + troubledFrac * 1.10 + quarantineLeakBump + (if state.birthPolicy == BirthRestrict then 0.20 else 0.0), 0.0, 0.90);
+    let t1Fires = (troubledFrac >= 0.12 || (state.infoTransparencyPolicy == InfoBridgeQuarantine && oppositionFrac >= 0.24) || (state.birthPolicy == BirthRestrict && uneasyFrac >= 0.18)) && r1 < t1Prob;
     let evs1: [UnauthorizedEvent] =
       if t1Fires then [{
         yearTau: nextYear,
@@ -1223,8 +1498,8 @@ pure func stepOneYear(
         mutinyDeposed: false
       }] else [];
 
-    let t2Eligible = breakingFrac >= 0.05 || (troubledFrac >= 0.18 && (pressures.contactSuppressed || hostileFrac >= 0.14));
-    let t2Prob = clampFloat(0.35 + breakingFrac * 2.40 + (if pressures.contactSuppressed then 0.25 else 0.0), 0.0, 0.92);
+    let t2Eligible = breakingFrac >= 0.05 || (state.infoTransparencyPolicy == InfoBridgeQuarantine && oppositionFrac >= 0.30) || (troubledFrac >= 0.18 && (pressures.contactSuppressed || hostileFrac >= 0.14));
+    let t2Prob = clampFloat(0.35 + breakingFrac * 2.40 + quarantineLeakBump + (if pressures.contactSuppressed then 0.25 else 0.0), 0.0, 0.92);
     let t2Fires = t2Eligible && r2 < t2Prob;
     let leakK = pickLeakKind(pressures, state.bloodFeudTrauma, rKind);
     let evs2: [UnauthorizedEvent] =
@@ -1430,6 +1705,38 @@ export pure func encodeCapabilitiesJson(cap: TownCapabilities) -> Json =
     kv("signal_discipline", jb(cap.signalDiscipline))
   ])
 
+pure func encodeReversalPreviewJson(p: ReversalPreview) -> Json =
+  jo([
+    kv("trust_pct", jint(p.trustPct)),
+    kv("mood_pct", jint(p.moodPct)),
+    kv("friction_years", jint(p.frictionYears)),
+    kv("champion_guild", js(guildId(p.champion)))
+  ])
+
+pure func encodeReversalPreviewsJson(state: TownState) -> Json =
+  jo([
+    kv("first_contact", jo([
+      kv("silent_witness", encodeReversalPreviewJson(previewPolicyReversal(ChangeContact(FcSilentWitness), state))),
+      kv("open_lighthouse", encodeReversalPreviewJson(previewPolicyReversal(ChangeContact(FcOpenLighthouse), state))),
+      kv("sol_quarantine", encodeReversalPreviewJson(previewPolicyReversal(ChangeContact(FcSolQuarantine), state)))
+    ])),
+    kv("transparency", jo([
+      kv("open_commons", encodeReversalPreviewJson(previewPolicyReversal(ChangeTransparency(InfoOpenCommons), state))),
+      kv("bridge_quarantine", encodeReversalPreviewJson(previewPolicyReversal(ChangeTransparency(InfoBridgeQuarantine), state)))
+    ])),
+    kv("curriculum", jo([
+      kv("earth_heritage", encodeReversalPreviewJson(previewCurriculumReversal(CurrEarthHeritage, state.minorCurriculum, state))),
+      kv("closed_loop_ecology", encodeReversalPreviewJson(previewCurriculumReversal(CurrClosedLoopEcology, state.minorCurriculum, state))),
+      kv("xenolinguistics_philosophy", encodeReversalPreviewJson(previewCurriculumReversal(CurrXenolinguisticsPhilosophy, state.minorCurriculum, state))),
+      kv("relativistic_spire_science", encodeReversalPreviewJson(previewCurriculumReversal(CurrRelativisticSpireScience, state.minorCurriculum, state)))
+    ])),
+    kv("birth_policy", jo([
+      kv("encourage", encodeReversalPreviewJson(previewBirthReversal(BirthEncourage, state))),
+      kv("hold", encodeReversalPreviewJson(previewBirthReversal(BirthHold, state))),
+      kv("restrict", encodeReversalPreviewJson(previewBirthReversal(BirthRestrict, state)))
+    ]))
+  ])
+
 export pure func encodeTownStateJson(state: TownState) -> Json {
   let minorJ = match state.minorCurriculum {
     None => jn(),
@@ -1442,6 +1749,16 @@ export pure func encodeTownStateJson(state: TownState) -> Json {
     kv("primary_curriculum", js(curriculumId(state.primaryCurriculum))),
     kv("minor_curriculum", minorJ),
     kv("birth_policy", js(birthPolicyId(state.birthPolicy))),
+    kv("first_contact_policy", js(firstContactPolicyId(state.firstContactPolicy))),
+    kv("info_transparency_policy", js(infoTransparencyPolicyId(state.infoTransparencyPolicy))),
+    kv("entrenchment", jo([
+      kv("curriculum", jnum(state.entrenchment.curriculumEntrenchment)),
+      kv("birth", jnum(state.entrenchment.birthEntrenchment)),
+      kv("first_contact", jnum(state.entrenchment.firstContactEntrenchment)),
+      kv("transparency", jnum(state.entrenchment.transparencyEntrenchment)),
+      kv("transition_friction_years", jint(state.entrenchment.transitionFrictionYears))
+    ])),
+    kv("reversal_previews", encodeReversalPreviewsJson(state)),
     kv("commons_beds", jo([
       kv("staple_pct", jint(state.beds.staplePct)),
       kv("water_membrane_pct", jint(state.beds.waterMembranePct)),
