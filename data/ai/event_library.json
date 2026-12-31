@@ -7114,6 +7114,424 @@
         }
       ],
       "sha256": "5ab77f279432d435e3f6f6bf8ecd1a918d9111a5ebda8cfa4cdddac13e161037"
+    },
+    {
+      "id": "policy_silent_witness_oath",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "99cb59156c7140143c8b04520c4c098c4029b31ed61deaee42d045c3f345a80a",
+      "eyebrow": "CHARTER · SILENT WITNESS",
+      "title": "First-Contact Oath Ratification in Commons Hall",
+      "summary": "Founders and ship-native navigators gathered beneath the terrace glass to ratify the Silent Witness seal on our forward calling horn. Some young analysts ask for a calibration clause, while elders urge strict quiet discipline.",
+      "ticker_line": "⚖ Silent Witness charter oath debated in Commons hall",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "gardeners", "stance": "sad", "line": "Keeping the forward horn silent protects fragile worlds from premature shock and honors our stewardship oath."},
+        {"guild": "navigators", "stance": "curious", "line": "Passive starlight bearings are slower than active ranging, yet discipline keeps our approach clean and unseen."},
+        {"guild": "linguists", "stance": "curious", "line": "Listening before speaking is the oldest courtesy of scholarship; our lexicons grow richer in quiet patience."}
+      ],
+      "choices": [
+        {"id": "seal_horn_interlock", "label": "Seal Calling Horn With Dual Charter Key", "stakes_tag": "+Charter Trust · Locks active hail relays; slows active ranging", "mood_delta": 0.04, "trust_delta": 0.09, "resource_note": "Binds outbound horn to Silent Witness seal", "follow_up": "open_town"},
+        {"id": "permit_passive_calibration", "label": "Pair Seal With Passive Receiver Expansion", "stakes_tag": "+Listen Reach · Sharpens quiet sky sweeps; uses Archive shift", "mood_delta": 0.06, "trust_delta": 0.06, "resource_note": "Dedicates passive correlation shifts", "follow_up": "open_contact"},
+        {"id": "record_dissent_addendum", "label": "Enter Open Emissary Minority Note in Ledger", "stakes_tag": "+Pluralism · Honors linguist dissent; mild charter friction", "mood_delta": 0.07, "trust_delta": 0.03, "resource_note": "Preserves peaceful minority record", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_silent_dying_world",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "d8cf61fcd7fa24fc071ac549718d30a111198367e2cbd7885ffcf92dd679c76a",
+      "eyebrow": "CHARTER · MERCY DILEMMA",
+      "title": "Silent Witness Temptation Over Ash-Choked Biosphere",
+      "summary": "Long-baseline spectroscopy revealed a young pre-industrial biosphere struggling beneath dense volcanic winter haze. Terrace stewards plead to beam a simple agricultural sky-primer, testing our entrenched Silent Witness vow.",
+      "ticker_line": "⚠ Ash-choked biosphere observed · Silent Witness mercy plea",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "gardeners", "stance": "sad", "line": "Watching a living canopy choke under ash without sending even a basic atmospheric primer aches in every terrace ward."},
+        {"guild": "linguists", "stance": "curious", "line": "An unsolicited sky broadcast to pre-industrial listeners could fracture their beliefs worse than the ash itself."},
+        {"guild": "engineers", "stance": "neutral", "line": "Our charter forbids active transmission here; recording an exhaustive spectral archive honors them without breaking oath."}
+      ],
+      "choices": [
+        {"id": "uphold_witness_silence", "label": "Uphold Silent Witness Non-Interference Oath", "stakes_tag": "+Charter Integrity · Zero cultural shock; Gardeners grieve", "mood_delta": -0.05, "trust_delta": 0.09, "resource_note": "Honors entrenched non-interference doctrine", "follow_up": "open_contact"},
+        {"id": "log_complete_ash_archive", "label": "Dedicate Full Array to Memorial Biosphere Record", "stakes_tag": "+Scientific Witness · Preserves full climate chronicle; spends shift", "mood_delta": 0.03, "trust_delta": 0.07, "resource_note": "Commits deep spectroscopy pass", "follow_up": "open_contact"},
+        {"id": "convene_charter_vigil", "label": "Hold Commons Candle Vigil & Open Charter Review", "stakes_tag": "+Shared Compassion · Eases terrace grief; invites doctrine debate", "mood_delta": 0.07, "trust_delta": 0.04, "resource_note": "Channels sorrow into lawful review", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_silent_dark_ranging",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "80e6c60a99056a2b6177bf86e91f9727b6da697921e67fbedb9583e7f864612a",
+      "eyebrow": "CHARTER · DARK NAVIGATION",
+      "title": "Passive Occultation Ranging Under Radio Silence",
+      "summary": "With every active radar ping forbidden under Silent Witness discipline, helm officers and Archive analysts must map foreground dust filaments solely from faint background starlight wink-outs.",
+      "ticker_line": "◇ Dark occultation ranging active under Silent Witness",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "navigators", "stance": "curious", "line": "Triangulating dust lanes purely by background stellar occultations demands double watch focus on the astrometric board."},
+        {"guild": "engineers", "stance": "neutral", "line": "Dark ranging spares the forward klystrons completely, though helm crews carry the extra arithmetic."}
+      ],
+      "choices": [
+        {"id": "double_occultation_watch", "label": "Assign Extra Astrometric Watch to Bow Finder", "stakes_tag": "+Dust Precision · Keeps stealth intact; tires Navigator shift", "mood_delta": -0.02, "trust_delta": 0.06, "resource_note": "Maintains full dark-ranging accuracy", "follow_up": ""},
+        {"id": "trim_approach_velocity", "label": "Ease Approach Speed Through Dense Filaments", "stakes_tag": "+Shield Safety · Lowers dust flux quietly; extends leg slightly", "mood_delta": 0.03, "trust_delta": 0.05, "resource_note": "Protects bow deflector under radio silence", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_lighthouse_prime_call",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "3ff5268e1a17b913bfd239b082e634f81e767388e261319caab611769ff2d6f8",
+      "eyebrow": "CHARTER · OPEN LIGHTHOUSE",
+      "title": "Open Lighthouse Calling-Tone Stanza Debate",
+      "summary": "Under the Open Lighthouse charter, senior linguists propose weaving prime-harmonic greeting stanzas into our forward beacon. Cautious engineers warn that continuous broadcasts advertise our track across unknown parsecs.",
+      "ticker_line": "◈ Open Lighthouse calling-stanza debate on bridge docket",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "linguists", "stance": "happy", "line": "An Open Lighthouse charter means speaking clearly: prime-harmonic stanzas let any distant listener recognize mind at once."},
+        {"guild": "engineers", "stance": "fearful", "line": "Every decibel we pour down the forward cone announces our velocity vector to whatever waits in the dark."},
+        {"guild": "navigators", "stance": "curious", "line": "Pairing the prime call with passive nulling sweeps lets us watch for answering flashes along the same bearing."}
+      ],
+      "choices": [
+        {"id": "broadcast_prime_cadence", "label": "Transmit Full Prime-Harmonic Greeting Stanza", "stakes_tag": "+Handshake Speed · Lifts Linguist morale; raises engineer unease", "mood_delta": 0.06, "trust_delta": 0.05, "resource_note": "Maximizes Lincos carrier clarity", "follow_up": "open_contact"},
+        {"id": "cap_horn_duty_cycle", "label": "Pulse Beacon on Measured Duty Windows", "stakes_tag": "+Thermal Margin · Calms Engineers; moderates beacon reach", "mood_delta": 0.03, "trust_delta": 0.07, "resource_note": "Balances lighthouse posture with radiator rest", "follow_up": "open_contact"},
+        {"id": "pair_call_with_null_sweep", "label": "Alternate Calling Pulses With Deep Null Sweeps", "stakes_tag": "+Vigilant Openness · Catches faint replies; uses Archive slot", "mood_delta": 0.05, "trust_delta": 0.08, "resource_note": "Interleaves active call and quiet listen", "follow_up": "open_contact"}
+      ]
+    },
+    {
+      "id": "policy_lighthouse_horn_heat",
+      "category": "cosmic_transit",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "e9d002474d8cc3c02bd41d76b45af06c5047d4718043724346c2398773f0dc33",
+      "eyebrow": "CHARTER · BEACON THERMAL",
+      "title": "Continuous Lighthouse Louver Fatigue",
+      "summary": "Seasons of uninterrupted Open Lighthouse transmission have warmed the forward radiator louvers and left preservationist shifts uneasy about long-term emitter wear.",
+      "ticker_line": "⚙ Continuous Lighthouse beacon load warms bow louvers",
+      "badge_kind": "cosmic",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "engineers", "stance": "fearful", "line": "Continuous lighthouse duty keeps the bow radiator louvers warm shift after shift; rotating banks prevents vane fatigue."},
+        {"guild": "navigators", "stance": "curious", "line": "Throttling amplitude slightly trims thermal load while keeping our carrier audible across nearby systems."}
+      ],
+      "choices": [
+        {"id": "rotate_radiator_louvers", "label": "Cycle Auxiliary Radiator Banks & Reclaim Heat", "stakes_tag": "+Hardware Life · Warms terrace beds; uses workshop watch", "mood_delta": 0.04, "trust_delta": 0.06, "resource_note": "Routes jacket heat to Commons greenhouses", "follow_up": "open_town"},
+        {"id": "throttle_beacon_amplitude", "label": "Trim Beacon Gain During Dust Crossings", "stakes_tag": "+Cooler Emitter · Eases thermal wear; narrows outer call cone", "mood_delta": 0.02, "trust_delta": 0.05, "resource_note": "Reduces continuous horn power draw", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_lighthouse_mirror_echo",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "2ad9e3c2008d8257b50014d4460d8f96cd7fa8adc680175706f0c187652e27d7",
+      "eyebrow": "CHARTER · CALLING ECHO",
+      "title": "Phase-Shifted Mirror Cadence on Calling Band",
+      "summary": "Following long Open Lighthouse broadcasts, the passive horn logged a faint delayed cadence mirroring our prime intervals. Analysts debate whether ionized cloud scatter or an attentive listener returned the pattern.",
+      "ticker_line": "◈ Faint mirror cadence logged on Open Lighthouse band",
+      "badge_kind": "spire",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "linguists", "stance": "happy", "line": "That phase-shifted cadence mirrors our own prime stanza spacing closely; give our analysts a quiet listening window."},
+        {"guild": "engineers", "stance": "fearful", "line": "Ionized gas filaments can reflect a chirped carrier back at odd delays, so verify dispersion before celebrating."},
+        {"guild": "navigators", "stance": "curious", "line": "Pausing the calling horn briefly gives us an uncluttered baseline to separate plasma scatter from a true reply."}
+      ],
+      "choices": [
+        {"id": "hold_steady_calling_phrase", "label": "Keep Calling Phrase Steady for Reference", "stakes_tag": "+Clear Baseline · Helps any listener lock on; keeps vector lit", "mood_delta": 0.05, "trust_delta": 0.05, "resource_note": "Maintains predictable Lincos framing", "follow_up": "open_contact"},
+        {"id": "pause_horn_and_listen", "label": "Mute Horn One Watch for Clean Dispersion Test", "stakes_tag": "+Rigor · Separates cloud echo from reply; brief beacon pause", "mood_delta": 0.03, "trust_delta": 0.08, "resource_note": "Clears self-interference on receiver", "follow_up": "open_contact"},
+        {"id": "route_trace_to_linguists", "label": "Assign Full Linguist Bench to Phase Correlation", "stakes_tag": "+Deep Decode · Accelerates pattern check; occupies Archive bus", "mood_delta": 0.06, "trust_delta": 0.06, "resource_note": "Prioritizes mirror-cadence spectrogram", "follow_up": "open_contact"}
+      ]
+    },
+    {
+      "id": "policy_sol_quarantine_petition",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "69534b1ff45cfff7536c42e7edb19fe68ca716b267986b0afb53399542ceb148",
+      "eyebrow": "CHARTER · SOL QUARANTINE",
+      "title": "Founders and Ship-Native Petition on Sol Coordinates",
+      "summary": "Ship-native linguists petitioned the council to allow dimensionless stellar math in outbound primers, arguing strict Sol Quarantine hobbles diplomacy. Founder engineers insist every clue pointing home must stay sealed.",
+      "ticker_line": "⚖ Sol Quarantine coordinate petition brought to council",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "engineers", "stance": "curious", "line": "Sol Quarantine exists because Earth cannot dodge what we wake; home coordinates stay scrubbed from every outbound frame."},
+        {"guild": "linguists", "stance": "curious", "line": "Ship-native scholars only ask to share abstract pulsar mathematics without revealing terrestrial sky bearings."},
+        {"guild": "gardeners", "stance": "curious", "line": "Founders and ship-native youths both care for human survival; an open council hearing keeps them from splitting into camps."}
+      ],
+      "choices": [
+        {"id": "keep_sol_ephemeris_sealed", "label": "Reaffirm Total Sol Ephemeris Redaction", "stakes_tag": "+Founder Trust · Ironclad Earth shielding; frustrates Linguists", "mood_delta": -0.02, "trust_delta": 0.08, "resource_note": "Keeps strict coordinate scrubber active", "follow_up": "open_contact"},
+        {"id": "allow_abstract_sky_math", "label": "Approve Audited Dimensionless Math Primers", "stakes_tag": "+Decode Nuance · Satisfies scholars; requires Engineer audit", "mood_delta": 0.05, "trust_delta": 0.06, "resource_note": "Permits origin-free mathematical axioms", "follow_up": "open_contact"},
+        {"id": "hear_joint_charter_forum", "label": "Convene Intergenerational Quarantine Hearing", "stakes_tag": "+Civic Cohesion · Unites elders & youth; spends council shift", "mood_delta": 0.07, "trust_delta": 0.07, "resource_note": "Renews shared understanding of Earth shield", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_sol_quarantine_standoff",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "ee2b751706d5b928271e21064906bbed4d7697e174a8990405970d0ac6b07534",
+      "eyebrow": "CHARTER · RELAY STANDOFF",
+      "title": "Sol-Quarantine Relay Bay Stand-Off",
+      "summary": "Impatient comms apprentices threatened to unseal archived Earth sky tables during night watch, claiming entrenched Sol Quarantine condemns humanity to lonely silence. Senior engineers locked the relay room doors.",
+      "ticker_line": "⚠ Comms relay standoff over entrenched Sol Quarantine",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "engineers", "stance": "fearful", "line": "No apprentice unseals Sol ephemeris packets on my watch; dual-custody locks hold the transmitter bay firm."},
+        {"guild": "linguists", "stance": "angry", "line": "Young operators fear entrenched quarantine turns humanity into ghosts; citizen auditors can prove the seal is lawful, not fearful."},
+        {"guild": "gardeners", "stance": "sad", "line": "Harsh crackdowns breed corridor bitterness; rotate the apprentices and let respected elders explain what we guard."}
+      ],
+      "choices": [
+        {"id": "enforce_quarantine_lock", "label": "Enforce Dual-Custody Relay Lockout", "stakes_tag": "+Signal Discipline · Zero leak risk; deepens youth grievance", "mood_delta": -0.07, "trust_delta": 0.04, "resource_note": "Hardens hardware quarantine interlocks", "follow_up": "open_contact"},
+        {"id": "appoint_commons_auditors", "label": "Seat Citizen Auditors Over Outbound Redaction", "stakes_tag": "+Legitimacy · Proves quarantine is lawful; calms standoff", "mood_delta": 0.04, "trust_delta": 0.09, "resource_note": "Adds transparent civic oversight to seal", "follow_up": "open_town"},
+        {"id": "rotate_relay_apprentices", "label": "Rotate Stressed Operators Into Terrace Rest", "stakes_tag": "+Morale Recovery · Cools tempers gently; slows decode shift", "mood_delta": 0.06, "trust_delta": 0.05, "resource_note": "Defuses night-watch isolation fatigue", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_sol_quarantine_audit",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "1d00f2406dff20d04bd7bb02b03357c3ab6f6fabcc6e84e84530bda943a9a282",
+      "eyebrow": "CHARTER · EPHEMERIS SCRUB",
+      "title": "Pulsar-Timing Scrub Audit on Exchange Drafts",
+      "summary": "Routine Sol-Quarantine screening found subtle pulsar-timing baselines embedded inside botanical exchange notes that could triangulate our departure epoch if transmitted unedited.",
+      "ticker_line": "◇ Quarantine audit caught pulsar timing clue in draft packet",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "linguists", "stance": "curious", "line": "Archive verification caught subtle timing residuals inside a botanical exchange draft before anything reached the horn."},
+        {"guild": "navigators", "stance": "curious", "line": "Replacing epoch timestamps with dimensionless ratios preserves scientific value while hiding our departure clock."}
+      ],
+      "choices": [
+        {"id": "scrub_pulsar_baselines", "label": "Convert All Timestamps to Dimensionless Ratios", "stakes_tag": "+Clean Quarantine · Preserves science safely; uses Archive slot", "mood_delta": 0.03, "trust_delta": 0.07, "resource_note": "Strips origin-epoch triangulation cues", "follow_up": "open_contact"},
+        {"id": "freeze_draft_exchange_queue", "label": "Hold Draft Queue for Full Manual Sign-Off", "stakes_tag": "+Maximum Caution · Zero leak chance; delays primer readiness", "mood_delta": -0.02, "trust_delta": 0.05, "resource_note": "Requires manual Navigator verification", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_open_commons_vigils",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "755b1d88d1e79facb9aead0430d35fdba59bef29674672ccb6b092d8f1781768",
+      "eyebrow": "CHARTER · OPEN COMMONS",
+      "title": "Unfiltered Sky Transcripts Stir Midnight Plaza Vigils",
+      "summary": "Under Open Commons transparency, raw anomalous sky transcripts stream directly to terrace plazas. Citizens held midnight debates over ambiguous spectra, leaving morning orchard shifts thin.",
+      "ticker_line": "❖ Open Commons sky feeds spark midnight terrace vigils",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "gardeners", "stance": "curious", "line": "Late-night plaza vigils over raw sky transcripts left the morning orchard crew short-handed at misting hour."},
+        {"guild": "linguists", "stance": "curious", "line": "Open Commons trust is worth occasional sleepy mornings; a guided linguist briefing turns raw noise into shared understanding."},
+        {"guild": "engineers", "stance": "curious", "line": "Appending plain uncertainty headers to live receiver feeds stops citizens from mistaking thermal static for voices."}
+      ],
+      "choices": [
+        {"id": "host_linguist_town_briefing", "label": "Host Weekly Linguist Sky-Reading Forum", "stakes_tag": "+Informed Trust · Grounds public wonder; spends analyst watch", "mood_delta": 0.07, "trust_delta": 0.08, "resource_note": "Turns raw transcripts into shared literacy", "follow_up": "open_town"},
+        {"id": "stagger_morning_orchard_watch", "label": "Stagger Morning Terrace Shifts Around Vigils", "stakes_tag": "+Morale · Protects crop tending gently; flexible schedule", "mood_delta": 0.06, "trust_delta": 0.05, "resource_note": "Adapts orchard timetable to civic life", "follow_up": "open_town"},
+        {"id": "append_uncertainty_headers", "label": "Attach Plain Confidence Banners to Live Feeds", "stakes_tag": "+Clarity · Curbs wild rumor spikes without censorship", "mood_delta": 0.02, "trust_delta": 0.07, "resource_note": "Keeps Open Commons feeds honest and calm", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_open_commons_bus_flood",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "8a6421e2b789f0da4ec0392878540cba9f39566569dc6bab9834bf09fa003532",
+      "eyebrow": "CHARTER · PUBLIC ARCHIVE",
+      "title": "Citizen Anomaly Queries Crowd Basalt Archive Bus",
+      "summary": "Entrenched Open Commons access inspired study circles across every deck to run simultaneous spectrogram searches on the Archive bus right during peak astrometric calibration.",
+      "ticker_line": "◇ Public study circles crowd Archive compute slots",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "engineers", "stance": "happy", "line": "Hundreds of public terminal queries against the basalt Archive bus are crowding astrometric calibration bandwidth."},
+        {"guild": "linguists", "stance": "happy", "line": "Publishing a nightly read-only digest mirror satisfies public curiosity without throttling live bridge compute."}
+      ],
+      "choices": [
+        {"id": "publish_nightly_digest_mirror", "label": "Stand Up Nightly Read-Only Spectrogram Mirror", "stakes_tag": "+Open Access & Speed · Frees live bus; delights study circles", "mood_delta": 0.05, "trust_delta": 0.07, "resource_note": "Buffers citizen queries cleanly", "follow_up": "open_town"},
+        {"id": "reserve_helm_priority_lane", "label": "Reserve Priority Compute Lane for Bridge Watches", "stakes_tag": "+Helm Precision · Protects calibration; slower public queries", "mood_delta": 0.0, "trust_delta": 0.05, "resource_note": "Guarantees bridge telemetry latency", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_quarantine_whistle",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "4e801cd5c4db4236b72b4dca3c45df1fcd3684c99bfc440ec6a5dfdbe7d05559",
+      "eyebrow": "CHARTER · BRIDGE QUARANTINE",
+      "title": "Bridge Quarantine Whistleblower Stand-Off",
+      "summary": "A junior linguist threatened to pin sealed bridge anomaly digests onto the Commons market board unless classified sky logs receive an independent citizen witness.",
+      "ticker_line": "⚠ Bridge Quarantine whistleblower demands citizen witness",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "linguists", "stance": "angry", "line": "Years of Bridge Quarantine bred this standoff; seating a sworn Commons witness restores legitimacy without dumping raw feeds."},
+        {"guild": "engineers", "stance": "fearful", "line": "Classified seals protect deck calm during high-strain legs, yet seizing slates by force risks wider defiance."},
+        {"guild": "gardeners", "stance": "sad", "line": "Neighbors trust neighbors—let one respected terrace steward inspect the redacted ledger and report back plainly."}
+      ],
+      "choices": [
+        {"id": "seat_sworn_commons_witness", "label": "Seat Sworn Commons Elder on Quarantine Review", "stakes_tag": "+Trust Repair · Preserves panic damping; eases secrecy anger", "mood_delta": 0.05, "trust_delta": 0.08, "resource_note": "Adds civic witness without dumping raw shock", "follow_up": "open_town"},
+        {"id": "detain_leaked_digest_slate", "label": "Confiscate Digest Slate & Enforce Seal", "stakes_tag": "+Strict Containment · Blocks shock leak; fuels corridor distrust", "mood_delta": -0.07, "trust_delta": -0.04, "resource_note": "Upholds Bridge Quarantine by decree", "follow_up": ""},
+        {"id": "release_redacted_summary", "label": "Publish Verified Non-Alarming Sky Summary", "stakes_tag": "+Balanced Calm · Settles rumors while keeping raw logs buffered", "mood_delta": 0.04, "trust_delta": 0.06, "resource_note": "Shares curated bridge digest openly", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_quarantine_spire_doubt",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "feeb4270266942f4eb869d84b9ef81a732afed87abfe6b8663937ef70cca5803",
+      "eyebrow": "CHARTER · CLASSIFIED SPIRE",
+      "title": "Sealed Spire Diagnostics Fuel Terrace Suspicion",
+      "summary": "Longstanding Bridge Quarantine over Spire maintenance logs convinced lower-ring shifts that officers are hiding navigation hazards behind classified seals.",
+      "ticker_line": "◇ Sealed Spire logs stir suspicion on lower habitation ring",
+      "badge_kind": "spire",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "engineers", "stance": "fearful", "line": "Sealed Spire maintenance logs convinced lower-ring shifts that we are hiding mast faults; gyro proofs will calm them."},
+        {"guild": "gardeners", "stance": "sad", "line": "Inviting guild elders up to touch the basalt housing dispels dark whispers faster than another quarantine decree."},
+        {"guild": "navigators", "stance": "curious", "line": "Our flight path is rock solid, and showing the stability trace proves nothing hazardous lurks behind the seal."}
+      ],
+      "choices": [
+        {"id": "invite_guild_elders_to_mast", "label": "Escort Guild Elders Through Basalt Mast Gallery", "stakes_tag": "+Civic Confidence · Dispels hazard rumors firsthand", "mood_delta": 0.06, "trust_delta": 0.08, "resource_note": "Lets respected stewards verify mast calm", "follow_up": "open_town"},
+        {"id": "post_gyro_stability_proof", "label": "Post Attitude-Gyro Stability Proof in Plaza", "stakes_tag": "+Engineering Candor · Proves clean flight without unsealing Archive", "mood_delta": 0.03, "trust_delta": 0.06, "resource_note": "Publishes verified helm stability trace", "follow_up": ""},
+        {"id": "maintain_bridge_seal_order", "label": "Maintain Classified Seal Without Exception", "stakes_tag": "+Shock Damping · Keeps raw anomalies buffered; skepticism lingers", "mood_delta": -0.04, "trust_delta": -0.02, "resource_note": "Holds strict Bridge Quarantine boundary", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_reform_backlash",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "aab686e725e6e0feead80b24a43646113232ea72b2964144ac12b8ba708507b0",
+      "eyebrow": "CHARTER · TRANSITION FRICTION",
+      "title": "Guild Mentor Walkout After Doctrine Reversal",
+      "summary": "Following recent charter reform, veteran mentors from the outgoing doctrine boycotted evening seminar halls, leaving apprentices caught between retired manuals and the new ship mandate.",
+      "ticker_line": "⚠ Guild mentors boycott seminars during charter transition",
+      "badge_kind": "crisis",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "gardeners", "stance": "sad", "line": "Abrupt charter transitions bruise veteran pride; pairing retiring mentors with new chairs heals bruised guild honor."},
+        {"guild": "linguists", "stance": "angry", "line": "Apprentices caught between retired primers and fresh doctrine need transitional seminars rather than ultimatums."},
+        {"guild": "engineers", "stance": "fearful", "line": "Clear operational handovers prevent maintenance slips while guilds adjust to the revised charter."}
+      ],
+      "choices": [
+        {"id": "pair_retiring_and_new_mentors", "label": "Co-Chair Seminars With Outgoing & New Masters", "stakes_tag": "+Trust Healing · Honors veteran craft; eases transition friction", "mood_delta": 0.06, "trust_delta": 0.09, "resource_note": "Bridges outgoing and incoming guild chairs", "follow_up": "open_town"},
+        {"id": "press_new_mandate_schedule", "label": "Enforce New Charter Syllabus Immediately", "stakes_tag": "+Fast Alignment · Accelerates doctrine shift; bruises guild pride", "mood_delta": -0.06, "trust_delta": 0.02, "resource_note": "Pushes rapid syllabus cutover", "follow_up": "open_town"},
+        {"id": "grant_transitional_sabbatical", "label": "Grant Outgoing Mentors Archive Chronicle Sabbatical", "stakes_tag": "+Graceful Handover · Calms hall friction; trims workshop hands", "mood_delta": 0.07, "trust_delta": 0.06, "resource_note": "Honors retiring chairs with chronicle duty", "follow_up": "open_town"}
+      ]
+    },
+    {
+      "id": "policy_heritage_dialect_plea",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "fe2ead1911356704bf6a58e8d13ee6dfc1d5c559535be72993b8d5800f9db21b",
+      "eyebrow": "CHARTER · EARTH HERITAGE",
+      "title": "Earth Heritage Canon & Ship-Native Ballad Plea",
+      "summary": "Under entrenched Earth Heritage schooling, ship-native youths petitioned cultural stewards to place vessel-born starbow ballads beside classical terrestrial literature in morning recitations.",
+      "ticker_line": "❖ Ship-native youths petition to add starbow ballads to canon",
+      "badge_kind": "society",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "linguists", "stance": "happy", "line": "Living language drifts across light-years; admitting starbow ballads beside Earth classics honors both roots and branches."},
+        {"guild": "gardeners", "stance": "happy", "line": "Founders smile hearing terrestrial rain poetry, while ship-born children light up when their own idioms enter the hall."}
+      ],
+      "choices": [
+        {"id": "admit_starbow_ballad_anthology", "label": "Weave Starbow Anthology Beside Earth Classics", "stakes_tag": "+Generational Unity · Delights youth while honoring terrestrial roots", "mood_delta": 0.07, "trust_delta": 0.07, "resource_note": "Binds Earth memory to living ship culture", "follow_up": "open_town"},
+        {"id": "keep_terrestrial_classics_core", "label": "Preserve Terrestrial Canon as Core Recitation", "stakes_tag": "+Sol Legitimacy · Reassures Founders; youths hold side readings", "mood_delta": 0.01, "trust_delta": 0.04, "resource_note": "Keeps pure Earth Heritage syllabus", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_spire_school_coupler",
+      "category": "spire_archive",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "161f2be55e9b16b93ce60da1d8e21404a14172b54b3bd1279306606957d90e36",
+      "eyebrow": "CHARTER · SPIRE SCIENCE",
+      "title": "Spire-Science Cadets Request Basalt Mast Coupler Trial",
+      "summary": "Senior apprentices trained under entrenched Relativistic Spire Science built a differential phase probe and asked permission to couple it through optical isolators to the central basalt mast.",
+      "ticker_line": "◇ Spire-science cadets request supervised basalt mast trial",
+      "badge_kind": "spire",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "navigators", "stance": "curious", "line": "Spire-science cadets know the relativistic field equations cold; a supervised mast window sharpens their instrument craft."},
+        {"guild": "engineers", "stance": "curious", "line": "Keep student probes buffered through optical isolators so classroom trials never perturb the primary basalt bus."}
+      ],
+      "choices": [
+        {"id": "grant_supervised_mast_window", "label": "Approve Isolated Mast Window Under Chief Engineer", "stakes_tag": "+Cadet Mastery · Sharpens high-gamma telemetry; uses watch", "mood_delta": 0.06, "trust_delta": 0.07, "resource_note": "Trains next helm generation safely", "follow_up": ""},
+        {"id": "confine_cadets_to_bench_rig", "label": "Keep Cadet Probes on Classroom Test Bench", "stakes_tag": "+Zero Bus Risk · Protects primary conduit; cools cadet pride", "mood_delta": -0.02, "trust_delta": 0.04, "resource_note": "Leaves central Spire bus untouched", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_xeno_grammar_forum",
+      "category": "crew_factions",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "7fb74f13337d0dbe6e311500180aec7a7faf005729ef19823e32a37714c18cc6",
+      "eyebrow": "CHARTER · XENOLINGUISTICS",
+      "title": "Xenolinguistics Forum Challenges Contact Time Syntax",
+      "summary": "Scholars steeped in entrenched Xenolinguistics & Philosophy proposed reframing outbound Lincos primers around relativistic proper-time intervals rather than planetary day counts.",
+      "ticker_line": "◈ Xenolinguistics forum proposes proper-time primer syntax",
+      "badge_kind": "society",
+      "is_modal": false,
+      "reactions": [
+        {"guild": "linguists", "stance": "curious", "line": "Minds shaped under red dwarfs or long orbits may parse sequence and duration differently than human verbs assume."},
+        {"guild": "navigators", "stance": "curious", "line": "Helm protocols need unambiguous timestamps, yet contact primers gain depth from temporal flexibility."}
+      ],
+      "choices": [
+        {"id": "adopt_temporal_primer_clause", "label": "Adopt Proper-Time Framing in Contact Primers", "stakes_tag": "+Decode Elegance · Broadens grammar clarity; brief re-index", "mood_delta": 0.06, "trust_delta": 0.06, "resource_note": "Aligns Lincos headers to invariant atomic intervals", "follow_up": "open_contact"},
+        {"id": "preserve_standard_helm_syntax", "label": "Retain Standard Ephemeris Header Convention", "stakes_tag": "+Operational Continuity · Zero re-indexing; conservative tone", "mood_delta": 0.01, "trust_delta": 0.04, "resource_note": "Keeps existing primer templates unchanged", "follow_up": ""}
+      ]
+    },
+    {
+      "id": "policy_birth_quota_petition",
+      "category": "commons_town",
+      "origin": "authored",
+      "model": "authored-canon",
+      "prompt_version": "v1",
+      "sha256": "b46caea8deb716912fd0175e2701054418de2782b55cd6fd0eeeab31f872710b",
+      "eyebrow": "CHARTER · HABITAT QUOTAS",
+      "title": "Ship-Born Hearth Petition Over Entrenched Birth Quotas",
+      "summary": "Young couples on the habitation ring presented a respectful petition asking the council to review long-entrenched birth restrictions, weighing family hope against closed-cycle water and oxygen margins.",
+      "ticker_line": "⚖ Habitation ring couples petition entrenched birth-quota board",
+      "badge_kind": "society",
+      "is_modal": true,
+      "reactions": [
+        {"guild": "gardeners", "stance": "sad", "line": "Strict birth quotas protected water reserves for years, yet young couples need fair review before quiet grief hardens."},
+        {"guild": "engineers", "stance": "sad", "line": "Life-support scrubbers carry enough margin for modest nursery expansion if we rebalance condenser maintenance."},
+        {"guild": "linguists", "stance": "sad", "line": "An open hearth council lets every generation see the exact ecological ledger behind family permits."}
+      ],
+      "choices": [
+        {"id": "open_lottery_hearth_review", "label": "Open Transparent Ecological Hearth Review", "stakes_tag": "+Generational Trust · Shares exact margin ledger; calms ring", "mood_delta": 0.05, "trust_delta": 0.08, "resource_note": "Reviews family permits against real water margin", "follow_up": "open_town"},
+        {"id": "expand_nursery_water_allotment", "label": "Reallocate Auxiliary Water Margin to Nursery Permits", "stakes_tag": "+Family Morale · Eases quota ache; trims industrial buffer", "mood_delta": 0.08, "trust_delta": 0.06, "resource_note": "Shifts condenser reserve toward young households", "follow_up": "open_town"},
+        {"id": "hold_strict_habitat_ceiling", "label": "Uphold Strict Habitat Reserve Ceiling", "stakes_tag": "+Life-Support Margin · Protects deep-leg buffer; saddens youth", "mood_delta": -0.06, "trust_delta": 0.02, "resource_note": "Preserves maximum per-capita oxygen reserve", "follow_up": "open_town"}
+      ]
     }
   ]
 }
