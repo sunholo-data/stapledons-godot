@@ -5,7 +5,8 @@ module stapledons/sim/protocol_civic_test
 
 import ./protocol_civic (
   CivicSession, CivicIntent, CivicStepOutcome,
-  ICivicCurriculum, ICivicBirthPolicy, ICivicBeds, ICivicFestival,
+  ICivicCurriculum, ICivicBirthPolicy, ICivicContactPolicy, ICivicTransparencyPolicy,
+  ICivicBeds, ICivicFestival,
   ICivicFabricate, ICivicBeamEarth, ICivicContactAction, ICivicEventChoice,
   isCivicIntentJson, decodeCivicIntent, initialCivicSession,
   stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
@@ -15,7 +16,9 @@ import ./blueprints (isFabricated, screenUnlocksOf)
 import ./town_governance (
   CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
   BirthEncourage, BirthHold, BirthRestrict,
-  totalHeadcount, cohortBucketsValid
+  FcSilentWitness, FcOpenLighthouse, FcSolQuarantine,
+  InfoOpenCommons, InfoBridgeQuarantine,
+  totalHeadcount, aggregateTrust, cohortBucketsValid
 )
 import ./contact_network (earthSalvationReadiness)
 import ./voyage_events (VoyageEvent, inWorldCleanEvent)
@@ -212,9 +215,55 @@ test "decodeCivicIntent rejects malformed payloads with bad_intent" {
   let bad1 = match decode("{\"k\":\"civic_curriculum\"}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
   let bad2 = match decode("{\"k\":\"civic_beds\",\"food\":50}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
   let bad3 = match decode("{\"k\":\"civic_unknown\"}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
+  let bad4 = match decode("{\"k\":\"civic_policy\",\"axis\":\"unknown\",\"policy\":\"open_commons\"}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
   assert bad1 == Err("bad_intent");
   assert bad2 == Err("bad_intent");
-  assert bad3 == Err("bad_intent")
+  assert bad3 == Err("bad_intent");
+  assert bad4 == Err("bad_intent")
+}
+
+test "W16-4 AC7 charter policy intents, wire encoding, 1.8x breach penalty, and +6% charter kept dividend" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  -- Raw NDJSON decodes civic_contact_policy, civic_transparency, and civic_policy sub-intents
+  let linePolicies = "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"civic_contact_policy\",\"policy\":\"sol_quarantine\"},{\"k\":\"civic_policy\",\"axis\":\"transparency\",\"policy\":\"bridge_quarantine\"},{\"k\":\"civic_contact_policy\",\"policy\":\"bogus_doctrine\"},{\"k\":\"civic_transparency\",\"policy\":\"bogus_transparency\"}]}";
+  let outPol = stepCivicSession(cs0, w0, w0, 0.0, linePolicies);
+  assert listLen(outPol.refused) == 2;
+  assert match outPol.refused {
+    [r1, r2] => r1.i == 2 && r1.reason == "civic:unknown_contact_policy" && r2.i == 3 && r2.reason == "civic:unknown_transparency_policy",
+    _ => false
+  };
+  assert outPol.session.town.firstContactPolicy == FcSolQuarantine;
+  assert outPol.session.town.infoTransparencyPolicy == InfoBridgeQuarantine;
+  assert contains(outPol.session.lastCivicJson, "\"first_contact_policy\":\"sol_quarantine\"");
+  assert contains(outPol.session.lastCivicJson, "\"info_transparency_policy\":\"bridge_quarantine\"");
+  assert contains(outPol.session.lastCivicJson, "\"reversal_previews\":{");
+
+  -- Advance 8 ship-years so SolQuarantine becomes entrenched (E >= 0.50, friction == 0), with imperfect trust from BridgeQuarantine drift
+  let (csMature, wMature) = advanceYearsLoop(outPol.session, w0, 8);
+  let alignedBefore = (aggregateTrust(csMature.town.cohorts)).aligned;
+
+  -- Restrained non-Sol philosophy hail honors entrenched SolQuarantine (+6% Charter Kept dividend)
+  let outHonored = stepCivicWithIntents(csMature, wMature, wMature, 0.0, [
+    (0, ICivicContactAction({ hostId: "gliese_581", action: "stance", arg: "philosophy" }))
+  ]);
+  assert listLen(outHonored.refused) == 0;
+  assert (aggregateTrust(outHonored.session.town.cohorts)).aligned > alignedBefore;
+  assert contains(outHonored.session.lastCivicJson, "\"last_charter_verdict\":\"honored\"");
+  assert contains(outHonored.session.lastCivicJson, "\"last_charter_trust_delta_pct\":6");
+  assert civicContactCleanD68(outHonored.session);
+
+  -- Prohibited star_map disclosure under SolQuarantine triggers 1.8x Charter Breach penalty
+  let outBreached = stepCivicWithIntents(csMature, wMature, wMature, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "share_map" }))
+  ]);
+  assert listLen(outBreached.refused) == 0;
+  assert outBreached.session.town.charterBreaches == 1;
+  assert outBreached.session.town.dissentWarningActive;
+  assert (aggregateTrust(outBreached.session.town.cohorts)).aligned < alignedBefore;
+  assert contains(outBreached.session.lastCivicJson, "\"last_charter_verdict\":\"breached\"");
+  assert all(cohortBucketsValid, outBreached.session.town.cohorts);
+  assert civicContactCleanD68(outBreached.session)
 }
 
 -- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoints
@@ -227,11 +276,17 @@ export pure func protocolCivicVm(dummy: int) -> string {
 
   let out1 = stepCivicWithIntents(cs0, w0, w0, 0.0, [
     (0, ICivicCurriculum({ primary: "xenolinguistics_philosophy", minor: None })),
-    (1, ICivicFabricate({ blueprintId: "bp_lincos_correlator" })),
-    (2, ICivicBeamEarth({ payloadId: "alien_gr_science" })),
-    (3, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
-    (4, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "ask_favour" }))
+    (1, ICivicContactPolicy({ policy: "open_lighthouse" })),
+    (2, ICivicTransparencyPolicy({ policy: "bridge_quarantine" })),
+    (3, ICivicFabricate({ blueprintId: "bp_lincos_correlator" })),
+    (4, ICivicBeamEarth({ payloadId: "alien_gr_science" })),
+    (5, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
+    (6, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "ask_favour" }))
   ]);
+  let charterOk =
+    out1.session.town.firstContactPolicy == FcOpenLighthouse &&
+    out1.session.town.infoTransparencyPolicy == InfoBridgeQuarantine &&
+    contains(out1.session.lastCivicJson, "\"first_contact_policy\":\"open_lighthouse\"");
   let w1 = stepWorldBy(w0, 1.0);
   let out2 = stepCivicWithIntents(out1.session, w0, w1, 1.0, []);
   let fabOk = isFabricated(out2.session.town.blueprints, "bp_lincos_correlator");
@@ -246,7 +301,7 @@ export pure func protocolCivicVm(dummy: int) -> string {
       listLen(outEv.refused) == 0 && all(cohortBucketsValid, outEv.session.town.cohorts)
     }
   };
-  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk
+  if fastOk && listLen(out1.refused) == 0 && charterOk && fabOk && delivOk && d68Ok && evResolvedOk
   then "protocol-civic-ok"
   else "protocol-civic-fail"
 }

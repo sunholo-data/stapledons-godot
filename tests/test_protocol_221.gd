@@ -167,6 +167,24 @@ func _run() -> void:
 		and str(sim.last_refused[1].get("reason", "")) == "stale_plan"
 		and str(sim.world["civic"]["town"]["primary_curriculum"]) == "earth_heritage")
 
+	# 8. W16-4 AC7: Ship Policy Charters, reversal previews, and Charter Breach / Kept verdicts over SimBridge.
+	var pol_ok := sim.civic_contact_policy("sol_quarantine") and sim.civic_transparency("bridge_quarantine")
+	var town_pol: Dictionary = sim.world["civic"]["town"]
+	check("W16-4: civic_contact_policy & civic_transparency update town charter fields and reversal_previews live",
+		pol_ok and sim.last_refused.is_empty()
+		and str(town_pol.get("first_contact_policy", "")) == "sol_quarantine"
+		and str(town_pol.get("info_transparency_policy", "")) == "bridge_quarantine"
+		and town_pol.get("entrenchment", {}) is Dictionary
+		and town_pol.get("reversal_previews", {}) is Dictionary)
+
+	var breaches_before := int(town_pol.get("charter_breaches", 0))
+	var breach_ok := sim.civic_contact_action("gliese_581", "stance", "earth_warning")
+	check("W16-4: prohibited Sol disclosure under sol_quarantine records charter breach penalty live",
+		breach_ok and sim.last_refused.is_empty()
+		and int(sim.world["civic"]["town"].get("charter_breaches", 0)) == breaches_before + 1
+		and str(sim.world["civic"]["contact"].get("last_charter_verdict", "")) == "breached"
+		and int(sim.world["civic"]["contact"].get("last_charter_trust_delta_pct", 0)) < 0)
+
 	sim.stop()
 	print("protocol-221: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
