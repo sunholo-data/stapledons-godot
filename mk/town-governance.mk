@@ -57,3 +57,6 @@ town-governance-test: town-governance-parity town-perf-test ## Wave 8 IO1 full g
 	@cd sim && $(AILANG) test --strict-bytecode blueprints_test.ail > ../$(SCRATCH)/town-governance/blueprints-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/blueprints-test.log; test $$rc = 0
 	@cd sim && $(AILANG) test --strict-bytecode town_governance_test.ail > ../$(SCRATCH)/town-governance/town-governance-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/town-governance-test.log; test $$rc = 0
 	@echo "town-governance-test: PASS"
+
+strict parity: town-governance-parity
+test: town-governance-test
