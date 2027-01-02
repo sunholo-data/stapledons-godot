@@ -1,0 +1,209 @@
+module stapledons/sim/tools/loop_exposure
+
+-- LL-19 · Exposure report tool (`make loop-exposure`, design_docs/planned/r3/universe-lab.md
+-- UL-D step 2): offline truth-reading report tool, never a game rule and never imported by a View
+-- or client (`make loop-firewall`).
+--
+-- For seeds 1..N (default 12), evaluates every technological world within 3,000 ly in the seed's
+-- truth and reports when (1) Earth's radar and TV leakage, (2) Earth's beam to the ship (cone
+-- beyond the ship, `lightcone.onBeamLine`) and (3) the ship's own transmissions from a scripted
+-- voyage first reach it above threshold on the stated Design receiver, plus cumulative counts by
+-- galaxy year (500, 1,000, 5,000, 10,000).
+
+import stapledons/sim/exposure (
+  ExposureConfig, ExposureReaches, WorldExposure, HorizonCounts, SeedExposure,
+  defaultExposureConfig, dish100mExposureConfig, exposureHorizonsYr,
+  exposureReaches, shipTxPowerW, shipBeamEirpW, xBandFreqHz, seedExposureOf
+)
+import stapledons/sim/loop/types (Setup, defaultSetup)
+import std/fs (writeFile)
+import std/io (println)
+import std/list (map, filter, flatMap, foldl, length, nthOr, range, take)
+import std/math (intToFloat)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed, padLeft, padRight)
+
+export type Args = {
+  seeds: int,
+  universes: [string],
+  maxLegs: int
+}
+
+export type WriteArgs = {
+  seeds: int,
+  universes: [string],
+  maxLegs: int,
+  out: string
+}
+
+pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
+pure func cellL(w: int, s: string) -> string = padRight(s, w, " ")
+
+pure func yrText(o: Option[float]) -> string =
+  match o {
+    None => "-",
+    Some(y) => formatFixed(y, 1)
+  }
+
+pure func countAt(cs: [HorizonCounts], idx: int) -> HorizonCounts =
+  nthOr(cs, idx, { horizonYr: 0.0, earthLeak: 0, earthBeam: 0, shipTx: 0, anyChannel: 0 })
+
+pure func budgetBanner(cfg: ExposureConfig) -> string {
+  let r = exposureReaches(cfg);
+  let rDish = exposureReaches(dish100mExposureConfig());
+  join("\n", [
+    "LL-19 Exposure Report (UL-D step 2: pure light-cone & sunholo/observe link-budget geometry)",
+    "Stated Design receiver (listener side): ${r.receiverId} (A_e = ${formatFixed(r.receiverAreaM2, 0)} m^2, T_sys = ${formatFixed(r.receiverTsysK, 1)} K, n_pol = 1, threshold SNR >= ${formatFixed(r.snrThreshold, 1)}; OB-36/OB-41/OB-52)",
+    "  (1) Earth leakage (Sol, t >= 0): TV 6.56e5 W / 0.1 Hz / 1 hr -> ${formatFixed(r.tvReachLy, 3)} ly (100 m dish: ${formatFixed(rDish.tvReachLy, 3)} ly); Radar 2.0e13 W / 1 Hz / 1 s -> ${formatFixed(r.radarReachLy, 1)} ly (100 m dish: ${formatFixed(rDish.radarReachLy, 1)} ly)",
+    "  (2) Earth beam to ship (onBeamLine cone, ${formatFixed(xBandFreqHz() / 1.0e9, 2)} GHz on 100 m dish, half-angle ${formatFixed(r.beamHalfAngleRad * 1000.0, 4)} mrad): 5.0e13 W / 0.1 Hz / 1 hr -> ${formatFixed(r.earthBeamReachLy, 1)} ly (100 m dish: ${formatFixed(rDish.earthBeamReachLy, 1)} ly)",
+    "  (3) Ship transmissions (${formatFixed(shipTxPowerW() / 1000.0, 0)} kW X-band into ship 100 m dish): Sol-bound beam ${formatFixed(shipBeamEirpW() / 1.0e12, 3)}e12 W -> ${formatFixed(r.shipBeamReachLy, 1)} ly (100 m dish: ${formatFixed(rDish.shipBeamReachLy, 1)} ly); local stopover hail -> ${formatFixed(r.shipLocalReachLy, 3)} ly"
+  ])
+}
+
+pure func seedHeader() -> string =
+  join(" ", [
+    cell(4, "seed"),
+    cell(5, "draw"),
+    cell(8, "found3k"),
+    cell(4, "legs"),
+    cell(7, "tech3k"),
+    cell(9, "1st leak"),
+    cell(9, "1st beam"),
+    cell(9, "1st ship"),
+    cell(11, "y500 L/B/S"),
+    cell(11, "y1k L/B/S"),
+    cell(11, "y5k L/B/S"),
+    cell(11, "y10k L/B/S"),
+    cell(9, "all L/B/S")
+  ])
+
+pure func triple(c: HorizonCounts) -> string =
+  "${show(c.earthLeak)}/${show(c.earthBeam)}/${show(c.shipTx)}"
+
+pure func seedLine(s: SeedExposure) -> string {
+  let c0 = countAt(s.counts, 0);
+  let c1 = countAt(s.counts, 1);
+  let c2 = countAt(s.counts, 2);
+  let c3 = countAt(s.counts, 3);
+  join(" ", [
+    cell(4, show(s.seed)),
+    cell(5, show(s.drawIndexN)),
+    cell(8, formatFixed(s.expectedFound3k, 1)),
+    cell(4, show(s.legsFlown)),
+    cell(7, show(s.techWorlds3000Ly)),
+    cell(9, yrText(s.earliestLeakYr)),
+    cell(9, yrText(s.earliestBeamYr)),
+    cell(9, yrText(s.earliestShipYr)),
+    cell(11, triple(c0)),
+    cell(11, triple(c1)),
+    cell(11, triple(c2)),
+    cell(11, triple(c3)),
+    cell(9, "${show(s.exposedLeakTotal)}/${show(s.exposedBeamTotal)}/${show(s.exposedShipTotal)}")
+  ])
+}
+
+pure func sumInt(f: SeedExposure -> int, xs: [SeedExposure]) -> int =
+  foldl(\a x. a + f(x), 0, xs)
+
+pure func horizonSummaryLine(label: string, idx: int, seeds: [SeedExposure]) -> string {
+  let n = if length(seeds) > 0 then intToFloat(length(seeds)) else 1.0;
+  let leakTot = sumInt(\s. (countAt(s.counts, idx)).earthLeak, seeds);
+  let beamTot = sumInt(\s. (countAt(s.counts, idx)).earthBeam, seeds);
+  let shipTot = sumInt(\s. (countAt(s.counts, idx)).shipTx, seeds);
+  let anyTot = sumInt(\s. (countAt(s.counts, idx)).anyChannel, seeds);
+  join(" ", [
+    cellL(12, label),
+    cell(10, show(leakTot)),
+    cell(12, formatFixed(intToFloat(leakTot) / n, 2)),
+    cell(10, show(beamTot)),
+    cell(12, formatFixed(intToFloat(beamTot) / n, 2)),
+    cell(10, show(shipTot)),
+    cell(12, formatFixed(intToFloat(shipTot) / n, 2)),
+    cell(10, show(anyTot)),
+    cell(12, formatFixed(intToFloat(anyTot) / n, 2))
+  ])
+}
+
+pure func worldHeader() -> string =
+  join(" ", [
+    cell(4, "seed"),
+    cellL(22, "world"),
+    cell(8, "dist_ly"),
+    cell(10, "tech_start"),
+    cell(10, "tech_end"),
+    cell(9, "tv_yr"),
+    cell(9, "radar_yr"),
+    cell(9, "beam_yr"),
+    cell(9, "ship_yr"),
+    cell(9, "first_yr")
+  ])
+
+pure func worldLine(seed: int, r: WorldExposure) -> string =
+  join(" ", [
+    cell(4, show(seed)),
+    cellL(22, r.world),
+    cell(8, formatFixed(r.distanceSolLy, 1)),
+    cell(10, formatFixed(r.techStartYr, 0)),
+    cell(10, formatFixed(r.techEndYr, 0)),
+    cell(9, yrText(r.earthTvYear)),
+    cell(9, yrText(r.earthRadarYear)),
+    cell(9, yrText(r.earthBeamYear)),
+    cell(9, yrText(r.shipTxYear)),
+    cell(9, yrText(r.anyExposureYear))
+  ])
+
+pure func universeSection(cfg: ExposureConfig, universe: string, nSeeds: int, maxLegs: int) -> string {
+  let setup: Setup = { defaultSetup() | universe: universe };
+  let hs = exposureHorizonsYr();
+  let runs = map(\seed. seedExposureOf(cfg, setup, seed, maxLegs, hs), range(1, nSeeds + 1));
+  let exposedRows = flatMap(\s.
+    map(\r. worldLine(s.seed, r),
+        filter(\r. match r.anyExposureYear { Some(_) => true, None => false }, s.rows)),
+    runs);
+  let sampleRows = take(24, exposedRows);
+  let totalTech = sumInt(\s. s.techWorlds3000Ly, runs);
+  let totalExposed = sumInt(\s. s.exposedAnyTotal, runs);
+  join("\n", [
+    "=== Universe mode: ${universe} (seeds 1..${show(nSeeds)}, scripted voyage <= ${show(maxLegs)} legs, receiver ${cfg.receiver.id}) ===",
+    seedHeader()
+  ] ++ map(seedLine, runs) ++ [
+    "",
+    "Counts by galaxy year across ${show(nSeeds)} seeds (${show(totalTech)} tech worlds in 3,000 ly truth; ${show(totalExposed)} ever exposed before Earth clock end):",
+    join(" ", [
+      cellL(12, "year"),
+      cell(10, "leak_tot"),
+      cell(12, "leak/seed"),
+      cell(10, "beam_tot"),
+      cell(12, "beam/seed"),
+      cell(10, "ship_tot"),
+      cell(12, "ship/seed"),
+      cell(10, "any_tot"),
+      cell(12, "any/seed")
+    ]),
+    horizonSummaryLine("year 500", 0, runs),
+    horizonSummaryLine("year 1,000", 1, runs),
+    horizonSummaryLine("year 5,000", 2, runs),
+    horizonSummaryLine("year 10,000", 3, runs),
+    "",
+    "Exposed listener worlds (first ${show(length(sampleRows))} of ${show(length(exposedRows))} exposed rows across seeds 1..${show(nSeeds)}):",
+    worldHeader()
+  ] ++ sampleRows)
+}
+
+export pure func reportFor(cfg: ExposureConfig, a: Args) -> string =
+  join("\n\n", [budgetBanner(cfg)] ++ map(\u. universeSection(cfg, u, a.seeds, a.maxLegs), a.universes))
+
+export pure func report(a: Args) -> string =
+  join("\n\n", [
+    reportFor(defaultExposureConfig(), a),
+    "--- Receiver sensitivity comparison (100 m referenceDish, A_e = 5,498 m^2, T_sys = 25 K) ---",
+    reportFor(dish100mExposureConfig(), { a | universes: take(1, a.universes) })
+  ])
+
+export func main(a: Args) -> () ! {IO} = println(report(a))
+
+export func writeReport(a: WriteArgs) -> () ! {IO, FS} {
+  let txt = report({ seeds: a.seeds, universes: a.universes, maxLegs: a.maxLegs });
+  writeFile(a.out, txt);
+  println("loop-exposure: wrote ${a.out} (seeds=1..${show(a.seeds)})")
+}

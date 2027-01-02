@@ -6,7 +6,7 @@ LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
 # AILANG as a command that works after `cd sim`: a path (runtime/bin/ailang) made absolute, a bare
 # command name on PATH (CI's `ailang`) left alone.
 LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
-LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
+LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok exposure_test:exposureVm:exposure-ok
 
 .PHONY: loop-test loop-parity loop-replay-test loop-firewall
 
@@ -72,8 +72,35 @@ MINDS_UNIVERSES ?= "select","pure","dial:stapledon"
 loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding for Mark, not a gate)
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)]}' sim/tools/loop_minds.ail
 
-ci-fast: loop-test loop-parity loop-firewall loop-replay-test
-test: loop-test loop-parity loop-firewall loop-replay-test
+# LL-19 (design_docs/planned/r3/universe-lab.md UL-D step 2): who could have heard Earth and the
+# ship, and when, over seeds 1..12 with a stated Design receiver (1 km^2 array, 25 K, SNR >= 5).
+# Reads hidden truth, so it is an offline report tool (sim/tools/loop_exposure.ail), never a View.
+EXPOSURE_SEEDS ?= 12
+EXPOSURE_UNIVERSES ?= "select","dial:stapledon"
+EXPOSURE_MAX_LEGS ?= 4
+.PHONY: loop-exposure exposure-test
+loop-exposure: ## R3-UNIVERSE-LAB LL-19 (UL-D step 2): exposure report by galaxy year (500, 1,000, 5,000, 10,000) over 12 seeds (a finding for Mark, not a gate)
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(EXPOSURE_SEEDS),"universes":[$(EXPOSURE_UNIVERSES)],"maxLegs":$(EXPOSURE_MAX_LEGS)}' sim/tools/loop_exposure.ail
+
+exposure-test: ## R3-UNIVERSE-LAB LL-19: exposure unit tests, Python check-value oracle (EX-1..EX-14), strict VM = interpreter, D-68 client firewall, and 12-seed report smoke
+	@mkdir -p $(SCRATCH)/exposure
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test exposure_test.ail > $(abspath $(SCRATCH))/exposure/test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/exposure/test.log; echo "exposure-test: FAIL ailang test exposure_test.ail"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry exposureOracleProbe --args-json 0 sim/exposure_test.ail > $(SCRATCH)/exposure/probe-vm.json || { echo "exposure-test: FAIL exposureOracleProbe (strict VM)"; exit 1; }
+	@env -u AI_LIVE $(LOOP_RUN) --entry exposureOracleProbe --args-json 0 sim/exposure_test.ail > $(SCRATCH)/exposure/probe-interp.json || { echo "exposure-test: FAIL exposureOracleProbe (interpreter)"; exit 1; }
+	@cmp $(SCRATCH)/exposure/probe-vm.json $(SCRATCH)/exposure/probe-interp.json || { echo "exposure-test: FAIL exposureOracleProbe strict VM != interpreter"; exit 1; }
+	@python3 -I tools/exposure_ref.py --check $(SCRATCH)/exposure/probe-vm.json > $(SCRATCH)/exposure/oracle.log 2>&1 || { cat $(SCRATCH)/exposure/oracle.log; echo "exposure-test: FAIL Python check-value oracle"; exit 1; }
+	@pat='^[[:space:]]*import[[:space:]]+.*(exposure|loop_exposure)([[:space:](]|$$)'; \
+	  clients='sim/loop/types.ail sim/loop/view.ail sim/loop/screens.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail'; \
+	  if awk '!/^[[:space:]]*--/' $$clients | grep -En "$$pat"; then echo "exposure-test: FAIL D-68 client imports truth-reading exposure module"; exit 1; fi; \
+	  printf 'import stapledons/sim/exposure (seedExposureOf)\n' > $(SCRATCH)/exposure/firewall-control.ail; \
+	  awk '!/^[[:space:]]*--/' $(SCRATCH)/exposure/firewall-control.ail | grep -Eq "$$pat" || { echo "exposure-test: FAIL D-68 firewall negative control did not trigger"; exit 1; }
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO,FS --max-recursion-depth 1000000 --package-dir sim --entry writeReport --args-json '{"seeds":12,"universes":["select","dial:stapledon"],"maxLegs":4,"out":"$(SCRATCH)/exposure/report_12seeds.txt"}' sim/tools/loop_exposure.ail > $(SCRATCH)/exposure/report.log 2>&1 || { cat $(SCRATCH)/exposure/report.log; echo "exposure-test: FAIL 12-seed report generation"; exit 1; }
+	@grep -q "year 500" $(SCRATCH)/exposure/report_12seeds.txt && grep -q "year 1,000" $(SCRATCH)/exposure/report_12seeds.txt && grep -q "year 5,000" $(SCRATCH)/exposure/report_12seeds.txt && grep -q "year 10,000" $(SCRATCH)/exposure/report_12seeds.txt || { echo "exposure-test: FAIL missing horizon rows in 12-seed report"; exit 1; }
+	@echo "exposure-test: $$(grep -E 'tests:' $(SCRATCH)/exposure/test.log); $$(cat $(SCRATCH)/exposure/oracle.log); D-68 firewall ok; 12-seed report written" > $(SCRATCH)/exposure/verdict.txt
+	@cat $(SCRATCH)/exposure/verdict.txt
+
+ci-fast: loop-test loop-parity loop-firewall loop-replay-test exposure-test
+test: loop-test loop-parity loop-firewall loop-replay-test exposure-test
 
 # D-186 quick tier: what must pass before a change goes into Mark's play clone (about 40 s): the
 # loop's modules and the shell type-check (only their import graph, not all of sim) and the kernel's

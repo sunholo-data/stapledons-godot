@@ -1,0 +1,302 @@
+module stapledons/sim/exposure_test
+
+-- LL-19 (design_docs/planned/r3/universe-lab.md UL-D step 2): named checks, strict-VM ==
+-- interpreter parity (`exposureVm`) and JSON check-value probe (`exposureOracleProbe`) verified
+-- against the independent Python oracle `tools/exposure_ref.py` (EX-1..EX-14).
+
+import ./exposure (
+  ExposureConfig, BeamSegment, ShipTransmission, WorldExposure, HorizonCounts, SeedExposure,
+  defaultExposureConfig, dish100mExposureConfig, exposureHorizonsYr,
+  xBandFreqHz, xBandLambdaM, dish100mBeamHalfAngleRad, shipTxPowerW, shipBeamEirpW,
+  shipBeamLeak, shipLocalHailLeak,
+  exposureReaches, allExposureDesignReasonsOk,
+  beamSegmentsOf, shipTransmissionsOf,
+  worldExposureOf, exposuresForTargets, countsByHorizons,
+  scriptedExposureVoyage, seedExposureOf
+)
+import ./earth_link (Link, Message, emptyLink, sendPlan)
+import ./evidence (Target)
+import ./loop/types (defaultSetup)
+import pkg/sunholo/observe/belief (HostFGK)
+import pkg/sunholo/worlds/history (History, Sterile, Complex, Remnant, Technological)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import std/json (Json, jo, kv, js, jnum, jint, jn, encode)
+import std/list (map, filter, foldl, all, any, length, nthOr)
+import std/math (absFloat)
+import std/option (Option, Some, None)
+import std/string (join)
+
+-- --------------------------------------------------------------------------- helpers
+
+pure func nearRel(a: float, b: float, rel: float) -> bool {
+  let scale = if absFloat(b) > 1.0 then absFloat(b) else 1.0;
+  absFloat(a - b) <= rel * scale
+}
+
+pure func optNear(got: Option[float], want: Option[float], tol: float) -> bool =
+  match (got, want) {
+    (None, None) => true,
+    (Some(a), Some(b)) => absFloat(a - b) <= tol,
+    _ => false
+  }
+
+pure func optJson(o: Option[float]) -> Json =
+  match o { Some(v) => jnum(v), None => jn() }
+
+pure func mkCiv(techT: float, endT: float) -> History = {
+  biosphere: Complex,
+  mind: Some({
+    preTechT: techT - 1000.0,
+    techT: techT,
+    endT: endT,
+    ending: Remnant,
+    tracesUntilT: endT + 10000.0
+  })
+}
+
+pure func mkTarget(id: string, pos: Vec3, techT: float, endT: float) -> Target = {
+  world: id,
+  host: "host-${id}",
+  catalogued: false,
+  pos: pos,
+  hostClass: HostFGK,
+  teffK: 5772.0,
+  rSun: 1.0,
+  aAu: Some(1.0),
+  radiusEarth: Some(1.0),
+  periodD: Some(365.25),
+  rocky: true,
+  normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: mkCiv(techT, endT),
+  u: [0.5, 0.5, 0.5]
+}
+
+-- Synthetic 2-leg Link matching tools/exposure_ref.py:
+--   Leg 1: Sol (0,0,0) -> P1 (50,0,0), sentT=0, heardT=0, legT=52 (arriveT=52)
+--   Leg 2: P1 (50,0,0) -> P2 (50,50,0), sentT=60, heardT=110, legT=55 (arriveT=115)
+pure func fixtureLink() -> Link {
+  let sol = { x: 0.0, y: 0.0, z: 0.0 };
+  let p1 = { x: 50.0, y: 0.0, z: 0.0 };
+  let p2 = { x: 50.0, y: 50.0, z: 0.0 };
+  let l1 = sendPlan(emptyLink(), 1, "P1", sol, p1, 0.0, 0.0, 52.0);
+  sendPlan(l1, 2, "P2", p1, p2, 60.0, 12.0, 55.0)
+}
+
+pure func fixtureWorlds() -> [Target] = [
+  mkTarget("A_radar_100", { x: 100.0, y: 0.0, z: 0.0 }, -5000.0, 50000.0),
+  mkTarget("B_tv_4", { x: 4.0, y: 0.0, z: 0.0 }, -5000.0, 50000.0),
+  mkTarget("C_late_300", { x: 300.0, y: 0.0, z: 0.0 }, 750.0, 5000.0),
+  mkTarget("D_ended_400", { x: 400.0, y: 0.0, z: 0.0 }, -2000.0, 350.0),
+  mkTarget("E_cone_2500", { x: 2500.0, y: 0.0, z: 0.0 }, -5000.0, 50000.0),
+  mkTarget("F_behind_sol", { x: -2400.0, y: 0.0, z: 0.0 }, -5000.0, 50000.0),
+  mkTarget("G_off_axis", { x: 2500.0, y: 5.0, z: 0.0 }, -5000.0, 50000.0),
+  mkTarget("H_stop_local", { x: 50.0, y: 0.2, z: 0.0 }, -5000.0, 50000.0)
+]
+
+pure func findRow(wid: string, rs: [WorldExposure]) -> Option[WorldExposure] =
+  match rs {
+    [] => None,
+    r :: rest => if r.world == wid then Some(r) else findRow(wid, rest)
+  }
+
+-- --------------------------------------------------------------------------- EX-1..EX-9 SI reach checks
+
+pure func checkSiReaches() -> bool {
+  let rArr = exposureReaches(defaultExposureConfig());
+  let rDish = exposureReaches(dish100mExposureConfig());
+  nearRel(rArr.tvReachLy, 5.662214, 0.0001)
+    && nearRel(rDish.tvReachLy, 0.419837, 0.0001)
+    && nearRel(rDish.radarReachLy, 168.29364, 0.0001)
+    && nearRel(rArr.radarReachLy, 2269.7278, 0.0001)
+    && nearRel(rDish.earthBeamReachLy, 3665.3322, 0.0001)
+    && nearRel(dish100mBeamHalfAngleRad(), 0.00035604805, 0.0001)
+    && nearRel(rArr.shipBeamReachLy, 7298.6016, 0.0001)
+    && nearRel(rDish.shipBeamReachLy, 541.1700, 0.0001)
+    && nearRel(rArr.shipLocalReachLy, 0.988666, 0.0001)
+    && allExposureDesignReasonsOk()
+}
+
+test "EX-1..EX-9: SI link-budget reaches and X-band diffraction half-angle match sunholo/observe check values" {
+  checkSiReaches()
+}
+
+-- --------------------------------------------------------------------------- EX-10..EX-14 geometry & light-cone checks
+
+pure func checkFixtureGeometry() -> bool {
+  let cfg = defaultExposureConfig();
+  let lnk = fixtureLink();
+  let segs = beamSegmentsOf(lnk, 100000.0);
+  let txs = shipTransmissionsOf(lnk);
+  let rows = exposuresForTargets(cfg, segs, txs, fixtureWorlds());
+  let cs = countsByHorizons(rows, exposureHorizonsYr());
+  let okA = match findRow("A_radar_100", rows) {
+    Some(r) => optNear(r.earthTvYear, None, 1.0e-6) && optNear(r.earthRadarYear, Some(100.0), 1.0e-6)
+      && optNear(r.earthLeakYear, Some(100.0), 1.0e-6) && optNear(r.earthBeamYear, Some(100.0), 1.0e-6),
+    None => false
+  };
+  let okB = match findRow("B_tv_4", rows) {
+    Some(r) => optNear(r.earthTvYear, Some(4.0), 1.0e-6) && optNear(r.earthLeakYear, Some(4.0), 1.0e-6)
+      && optNear(r.shipTxYear, Some(98.0), 1.0e-6),
+    None => false
+  };
+  let okC = match findRow("C_late_300", rows) {
+    Some(r) => optNear(r.earthLeakYear, Some(750.0), 1.0e-6) && optNear(r.earthBeamYear, None, 1.0e-6),
+    None => false
+  };
+  let okD = match findRow("D_ended_400", rows) {
+    Some(r) => optNear(r.earthLeakYear, None, 1.0e-6) && optNear(r.anyExposureYear, None, 1.0e-6),
+    None => false
+  };
+  let okE = match findRow("E_cone_2500", rows) {
+    Some(r) => optNear(r.earthLeakYear, None, 1.0e-6) && optNear(r.earthBeamYear, Some(2500.0), 1.0e-6)
+      && optNear(r.anyExposureYear, Some(2500.0), 1.0e-6),
+    None => false
+  };
+  let okF = match findRow("F_behind_sol", rows) {
+    Some(r) => optNear(r.earthLeakYear, None, 1.0e-6) && optNear(r.earthBeamYear, None, 1.0e-6)
+      && optNear(r.shipTxYear, Some(2502.0), 1.0e-6) && optNear(r.anyExposureYear, Some(2502.0), 1.0e-6),
+    None => false
+  };
+  let okG = match findRow("G_off_axis", rows) {
+    Some(r) => optNear(r.anyExposureYear, None, 1.0e-6),
+    None => false
+  };
+  let okH = match findRow("H_stop_local", rows) {
+    Some(r) => optNear(r.shipTxYear, Some(52.2), 1.0e-6) && optNear(r.earthBeamYear, None, 1.0e-6),
+    None => false
+  };
+  let c500 = nthOr(cs, 0, { horizonYr: 0.0, earthLeak: -1, earthBeam: -1, shipTx: -1, anyChannel: -1 });
+  let c1000 = nthOr(cs, 1, { horizonYr: 0.0, earthLeak: -1, earthBeam: -1, shipTx: -1, anyChannel: -1 });
+  let c5000 = nthOr(cs, 2, { horizonYr: 0.0, earthLeak: -1, earthBeam: -1, shipTx: -1, anyChannel: -1 });
+  let c10000 = nthOr(cs, 3, { horizonYr: 0.0, earthLeak: -1, earthBeam: -1, shipTx: -1, anyChannel: -1 });
+  let countsOk =
+    c500.earthLeak == 3 && c500.earthBeam == 2 && c500.shipTx == 2 && c500.anyChannel == 3
+    && c1000.earthLeak == 4 && c1000.earthBeam == 2 && c1000.shipTx == 2 && c1000.anyChannel == 4
+    && c5000.earthLeak == 4 && c5000.earthBeam == 3 && c5000.shipTx == 3 && c5000.anyChannel == 6
+    && c10000.earthLeak == 4 && c10000.earthBeam == 3 && c10000.shipTx == 3 && c10000.anyChannel == 6;
+  length(segs) == 2 && length(txs) == 3 && length(rows) == 8
+    && okA && okB && okC && okD && okE && okF && okG && okH && countsOk
+}
+
+test "EX-10..EX-14: leakage windows, Earth beam cone beyond ship, ship-to-Sol beam cone behind Sol, local hail, and horizon counts" {
+  checkFixtureGeometry()
+}
+
+-- --------------------------------------------------------------------------- Real seed causality & monotonicity
+
+pure func rowCausal(cfg: ExposureConfig, r: WorldExposure) -> bool {
+  let leakCausal = match r.earthLeakYear {
+    None => true,
+    Some(t) => t >= cfg.earthLeakStartYr + r.distanceSolLy - 1.0e-9 && t >= r.techStartYr && t < r.techEndYr
+  };
+  let beamCausal = match r.earthBeamYear {
+    None => true,
+    Some(t) => t >= r.distanceSolLy - 1.0e-9 && t >= r.techStartYr && t < r.techEndYr
+  };
+  let shipCausal = match r.shipTxYear {
+    None => true,
+    Some(t) => t >= r.techStartYr && t < r.techEndYr && t >= 0.0
+  };
+  r.distanceSolLy <= cfg.sectorRadiusLy && leakCausal && beamCausal && shipCausal
+}
+
+pure func countsMonotone(cs: [HorizonCounts], totalTech: int) -> bool =
+  match cs {
+    [] => true,
+    c :: [] => c.anyChannel <= totalTech && c.earthLeak <= c.anyChannel && c.earthBeam <= c.anyChannel && c.shipTx <= c.anyChannel,
+    a :: b :: rest =>
+      a.horizonYr < b.horizonYr
+      && a.earthLeak <= b.earthLeak
+      && a.earthBeam <= b.earthBeam
+      && a.shipTx <= b.shipTx
+      && a.anyChannel <= b.anyChannel
+      && a.earthLeak <= a.anyChannel
+      && a.earthBeam <= a.anyChannel
+      && a.shipTx <= a.anyChannel
+      && countsMonotone(b :: rest, totalTech)
+  }
+
+pure func checkSeedCausality() -> bool {
+  let cfg = defaultExposureConfig();
+  let s1 = seedExposureOf(cfg, defaultSetup(), 1, 3, exposureHorizonsYr());
+  let s2 = seedExposureOf(cfg, defaultSetup(), 2, 3, exposureHorizonsYr());
+  s1.legsFlown >= 1 && s2.legsFlown >= 1
+    && s1.techWorlds3000Ly == length(s1.rows)
+    && s2.techWorlds3000Ly == length(s2.rows)
+    && all(\r. rowCausal(cfg, r), s1.rows)
+    && all(\r. rowCausal(cfg, r), s2.rows)
+    && countsMonotone(s1.counts, s1.techWorlds3000Ly)
+    && countsMonotone(s2.counts, s2.techWorlds3000Ly)
+}
+
+test "seedExposureOf: scripted voyages fly >= 1 leg, obey relativistic causality and tech windows, and produce monotone horizon counts" {
+  checkSeedCausality()
+}
+
+-- Sterile & non-tech worlds and worlds > 3,000 ly are filtered out cleanly
+pure func checkFiltering() -> bool {
+  let cfg = defaultExposureConfig();
+  let sterileT = { mkTarget("sterile", { x: 10.0, y: 0.0, z: 0.0 }, 0.0, 1.0) | history: { biosphere: Sterile, mind: None } };
+  let farT = mkTarget("beyond_3k", { x: 3100.0, y: 0.0, z: 0.0 }, -1000.0, 50000.0);
+  let rows = exposuresForTargets(cfg, [], [], [sterileT, farT]);
+  length(rows) == 0
+}
+
+test "exposuresForTargets excludes non-technological worlds and worlds outside 3,000 ly" {
+  checkFiltering()
+}
+
+-- --------------------------------------------------------------------------- Strict-VM parity & Oracle JSON probe
+
+export pure func exposureVm(_: int) -> string {
+  let checks = [
+    ("siReaches", checkSiReaches()),
+    ("fixtureGeometry", checkFixtureGeometry()),
+    ("seedCausality", checkSeedCausality()),
+    ("filtering", checkFiltering())
+  ];
+  let failed = map(\p. match p { (name, _) => name }, filter(\p. match p { (_, ok) => not ok }, checks));
+  if length(failed) == 0 then "exposure-ok" else join(",", failed)
+}
+
+pure func fixtureRowJson(r: WorldExposure) -> (string, Json) =
+  (r.world, jo([
+    kv("tv", optJson(r.earthTvYear)),
+    kv("radar", optJson(r.earthRadarYear)),
+    kv("leak", optJson(r.earthLeakYear)),
+    kv("beam", optJson(r.earthBeamYear)),
+    kv("ship", optJson(r.shipTxYear)),
+    kv("any", optJson(r.anyExposureYear))
+  ]))
+
+pure func countJson(c: HorizonCounts) -> (string, Json) =
+  (show(if c.horizonYr == 500.0 then 500 else if c.horizonYr == 1000.0 then 1000 else if c.horizonYr == 5000.0 then 5000 else 10000),
+   jo([
+     kv("leak", jint(c.earthLeak)),
+     kv("beam", jint(c.earthBeam)),
+     kv("ship", jint(c.shipTx)),
+     kv("any", jint(c.anyChannel))
+   ]))
+
+export pure func exposureOracleProbe(_: int) -> string {
+  let cfg = defaultExposureConfig();
+  let rArr = exposureReaches(cfg);
+  let rDish = exposureReaches(dish100mExposureConfig());
+  let lnk = fixtureLink();
+  let rows = exposuresForTargets(cfg, beamSegmentsOf(lnk, 100000.0), shipTransmissionsOf(lnk), fixtureWorlds());
+  let cs = countsByHorizons(rows, exposureHorizonsYr());
+  encode(jo([
+    kv("ex1_tv_array_ly", jnum(rArr.tvReachLy)),
+    kv("ex2_tv_dish_ly", jnum(rDish.tvReachLy)),
+    kv("ex3_radar_dish_ly", jnum(rDish.radarReachLy)),
+    kv("ex4_radar_array_ly", jnum(rArr.radarReachLy)),
+    kv("ex5_earth_beam_dish_ly", jnum(rDish.earthBeamReachLy)),
+    kv("ex6_beam_half_angle_rad", jnum(dish100mBeamHalfAngleRad())),
+    kv("ex7_ship_beam_array_ly", jnum(rArr.shipBeamReachLy)),
+    kv("ex8_ship_beam_dish_ly", jnum(rDish.shipBeamReachLy)),
+    kv("ex9_ship_local_array_ly", jnum(rArr.shipLocalReachLy)),
+    kv("ship_beam_eirp_w", jnum(shipBeamEirpW())),
+    kv("fixture", jo(map(fixtureRowJson, rows))),
+    kv("counts", jo(map(countJson, cs)))
+  ]))
+}
