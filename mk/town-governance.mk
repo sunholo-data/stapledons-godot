@@ -4,12 +4,10 @@
 
 .PHONY: town-governance-parity town-perf-test town-governance-test
 
-town-governance-parity: ## Wave 8 IO1 (AC1, AC2): blueprints & town_governance strict-VM == interpreter bit-identical parity
+town-governance-parity: ## Wave 8 IO1 + W16-4 (AC1, AC2, AC7): blueprints & town_governance strict-VM tests + VM == interpreter bit-identical parity
 	@mkdir -p $(SCRATCH)/town-governance
-	@$(AILANG) check sim/blueprints.ail
-	@$(AILANG) check sim/blueprints_test.ail
-	@$(AILANG) check sim/town_governance.ail
-	@$(AILANG) check sim/town_governance_test.ail
+	@$(AILANG) check sim/blueprints.ail sim/blueprints_test.ail sim/town_governance.ail sim/town_governance_test.ail > $(SCRATCH)/town-governance/check.log 2>&1 || { cat $(SCRATCH)/town-governance/check.log; exit 1; }
+	@cd sim && $(AILANG) test --strict-bytecode blueprints_test.ail town_governance_test.ail > ../$(SCRATCH)/town-governance/unit-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:|FAIL' $(SCRATCH)/town-governance/unit-test.log || true; test $$rc = 0 || { cat $(SCRATCH)/town-governance/unit-test.log; exit 1; }
 	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-vm.txt
 	@$(AILANG) run --quiet --package-dir sim --entry blueprintsVm --args-json 0 sim/blueprints_test.ail > $(SCRATCH)/town-governance/blueprintsVm-interp.txt
 	@cmp $(SCRATCH)/town-governance/blueprintsVm-vm.txt $(SCRATCH)/town-governance/blueprintsVm-interp.txt
@@ -57,3 +55,6 @@ town-governance-test: town-governance-parity town-perf-test ## Wave 8 IO1 full g
 	@cd sim && $(AILANG) test --strict-bytecode blueprints_test.ail > ../$(SCRATCH)/town-governance/blueprints-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/blueprints-test.log; test $$rc = 0
 	@cd sim && $(AILANG) test --strict-bytecode town_governance_test.ail > ../$(SCRATCH)/town-governance/town-governance-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:|bytecode:' $(SCRATCH)/town-governance/town-governance-test.log; test $$rc = 0
 	@echo "town-governance-test: PASS"
+
+strict parity: town-governance-parity
+test: town-governance-test

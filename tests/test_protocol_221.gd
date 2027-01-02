@@ -167,6 +167,34 @@ func _run() -> void:
 		and str(sim.last_refused[1].get("reason", "")) == "stale_plan"
 		and str(sim.world["civic"]["town"]["primary_curriculum"]) == "earth_heritage")
 
+	# 8. W16-4 Charter policies, D-21 reversal previews, unknown doctrine refusals, and Charter Breach/Kept tracking.
+	var town_pre_pol: Dictionary = sim.world["civic"]["town"]
+	var contact_pre_pol: Dictionary = sim.world["civic"]["contact"]
+	check("W16-4: civic.town exposes first_contact_policy, info_transparency_policy, entrenchment, and D-21 reversal_previews",
+		str(town_pre_pol.get("first_contact_policy", "")) == "silent_witness"
+		and str(town_pre_pol.get("info_transparency_policy", "")) == "open_commons"
+		and town_pre_pol.get("entrenchment") is Dictionary
+		and town_pre_pol.get("reversal_previews") is Dictionary
+		and str(contact_pre_pol.get("last_charter_verdict", "")) == "charter_breached"
+		and int(contact_pre_pol.get("last_charter_trust_delta_pct", 0)) < 0)
+
+	var pol_ok := sim.civic_policy("sol_quarantine", "bridge_quarantine")
+	var town_post_pol: Dictionary = sim.world["civic"]["town"]
+	var entr_post: Dictionary = town_post_pol.get("entrenchment", {})
+	check("W16-4: civic_policy updates first_contact_policy and info_transparency_policy, resets entrenchment, sets friction",
+		pol_ok and sim.last_refused.is_empty()
+		and str(town_post_pol.get("first_contact_policy", "")) == "sol_quarantine"
+		and str(town_post_pol.get("info_transparency_policy", "")) == "bridge_quarantine"
+		and is_equal_approx(float(entr_post.get("first_contact", 1.0)), 0.0)
+		and is_equal_approx(float(entr_post.get("transparency", 1.0)), 0.0)
+		and int(entr_post.get("transition_friction_years", 0)) >= 1)
+
+	var bad_pol_ok := sim.civic_contact_policy("bogus_doctrine")
+	check("W16-4: civic_contact_policy refuses unknown doctrine with civic:unknown_contact_policy",
+		bad_pol_ok and sim.last_refused.size() == 1
+		and str(sim.last_refused[0].get("reason", "")) == "civic:unknown_contact_policy"
+		and str(sim.world["civic"]["town"]["first_contact_policy"]) == "sol_quarantine")
+
 	sim.stop()
 	print("protocol-221: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
