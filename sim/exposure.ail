@@ -1,0 +1,507 @@
+module stapledons/sim/exposure
+
+-- LL-19 · Exposure report (design_docs/planned/r3/universe-lab.md UL-D step 2; Mark, attended
+-- 2026-12-19: "lets give them a good basis and simulation to work from").
+--
+-- Pure geometry and SI link-budget calculation (zero effects, --strict-bytecode clean, bit-identical
+-- strict VM == interpreter). No game rule and never imported by any client View or screen
+-- (`make loop-firewall` + `exposure-firewall`).
+--
+-- For a seed's hidden truth, finds every technological world within 3,000 ly and the earliest
+-- galaxy year at which each of three human signal channels reaches it above threshold while its
+-- civilisation is in state `Technological`:
+--   (1) Earth's continuous radar and TV leakage from Sol (`detect.radarLeak`, `detect.tvLeak`);
+--   (2) Earth's narrowband beam to the ship (`detect.targetedBeaconLeak`), including the spill-over
+--       cone beyond the ship (`pkg/sunholo/observe/lightcone.onBeamLine`);
+--   (3) The ship's own transmissions along a scripted voyage (directional X-band reports beamed
+--       back toward Sol via the ship's 100 m dish + isotropic local stopover hail/sidelobe from
+--       the same 20 kW transmitter), evaluated from the listener's side with a stated Design
+--       receiver (`detect.largeArray`, A_e = 10^6 m^2, T_sys = 25 K, SNR >= 5, OB-36/OB-41/OB-52;
+--       comparable against `detect.referenceDish`, 100 m, A_e = 5,498 m^2, T_sys = 25 K).
+
+import ./data/detect (
+  Receiver, Leak, largeArray, referenceDish, tvLeak, radarLeak, targetedBeaconLeak,
+  leakSnr, leakReachLy
+)
+import ./earth_link (Link, Message, homeRadiusLy, atHome)
+import ./evidence (Target)
+import ./lab_source (queryStopTargets)
+import ./loop/state (GameState, origin)
+import ./loop/step (newGame, stepKey)
+import ./loop/truth (Truth)
+import ./loop/types (Setup, View, CandidateView, ProfileView)
+import ./loop/view (observe)
+import ./reach (imagingRadiusLy, radioRadiusLy)
+import ./signature_ladder (ParamOrigin, OriginPhysics, OriginDesign, ParamProvenance)
+import ./universe (epicSectorRadiusLy, epicEarthBudgetYr)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/observe/constants (pi, lightYearM, snrHint)
+import pkg/sunholo/observe/lightcone (onBeamLine)
+import pkg/sunholo/observe/link (referenceDishAreaM2)
+import pkg/sunholo/relativity/medium (julianYearS)
+import pkg/sunholo/worlds/history (History, Technological, stateAt)
+import std/list (map, filter, flatMap, foldl, sortBy, any, all, length)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (length as strLength, trim)
+
+-- --------------------------------------------------------------------------- SI Transmitter & Receiver Parameters
+
+-- Exact SI speed of light derived from pinned Julian light-year and Julian year (299,792,458 m/s).
+export pure func speedOfLightMps() -> float = lightYearM() / julianYearS()
+
+-- DESIGN (D-153 (3)): DSN X-band deep-space carrier frequency (8.42 GHz) on a 100 m aperture.
+-- Gives wavelength lambda = 3.5605 cm and diffraction scale lambda / D = 3.5605e-4 rad (~1.22 arcmin).
+export pure func xBandFreqHz() -> float = 8420000000.0
+export pure func xBandLambdaM() -> float = speedOfLightMps() / xBandFreqHz()
+export pure func dish100mDiamM() -> float = 100.0
+export pure func dish100mBeamHalfAngleRad() -> float = xBandLambdaM() / dish100mDiamM()
+
+-- DESIGN (D-153 (3)): Ship's 20 kW onboard X-band transmitter feeding the ship's 100 m referenceDish
+-- (A_e = 5,497.79 m^2, OB-28): main-beam gain G = 4*pi*A_e / lambda^2 = 5.450e7 -> EIRP = 1.090e12 W,
+-- plus isotropic stopover telemetry/hail sidelobe (G = 1 -> EIRP = 2.0e4 W), 0.1 Hz carrier, 1 hr.
+export pure func shipTxPowerW() -> float = 20000.0
+
+export pure func shipDishGain() -> float {
+  let lam = xBandLambdaM();
+  4.0 * pi() * referenceDishAreaM2() / (lam * lam)
+}
+
+export pure func shipBeamEirpW() -> float = shipTxPowerW() * shipDishGain()
+
+export pure func shipBeamLeak() -> Leak = {
+  eirpW: shipBeamEirpW(),
+  bandwidthHz: 0.1,
+  seconds: 3600.0
+}
+
+export pure func shipLocalHailLeak() -> Leak = {
+  eirpW: shipTxPowerW(),
+  bandwidthHz: 0.1,
+  seconds: 3600.0
+}
+
+export pure func exposureHorizonsYr() -> [float] = [500.0, 1000.0, 5000.0, 10000.0]
+
+export type ExposureConfig = {
+  receiver: Receiver,
+  snrThreshold: float,
+  sectorRadiusLy: float,
+  earthLeakStartYr: float,
+  earthSilentAfterYr: float,
+  earthTv: Leak,
+  earthRadar: Leak,
+  earthBeam: Leak,
+  earthBeamHalfAngleRad: float,
+  shipBeam: Leak,
+  shipLocalHail: Leak,
+  shipBeamHalfAngleRad: float
+}
+
+-- Default listener configuration: planetary 1 km^2 Design receiver (`detect.largeArray`:
+-- A_e = 10^6 m^2, T_sys = 25 K, n_pol = 1, OB-36/OB-52, Ruling 3) at SNR >= 5 (OB-41).
+export pure func defaultExposureConfig() -> ExposureConfig = {
+  receiver: largeArray(),
+  snrThreshold: snrHint(),
+  sectorRadiusLy: epicSectorRadiusLy(),
+  earthLeakStartYr: 0.0,
+  earthSilentAfterYr: epicEarthBudgetYr(),
+  earthTv: tvLeak(),
+  earthRadar: radarLeak(),
+  earthBeam: targetedBeaconLeak(),
+  earthBeamHalfAngleRad: dish100mBeamHalfAngleRad(),
+  shipBeam: shipBeamLeak(),
+  shipLocalHail: shipLocalHailLeak(),
+  shipBeamHalfAngleRad: dish100mBeamHalfAngleRad()
+}
+
+-- Comparison listener configuration: 100 m reference dish (`detect.referenceDish`:
+-- A_e = 5,497.79 m^2, T_sys = 25 K, n_pol = 1, OB-28/OB-51).
+export pure func dish100mExposureConfig() -> ExposureConfig =
+  { defaultExposureConfig() | receiver: referenceDish() }
+
+export type ExposureReaches = {
+  receiverId: string,
+  receiverAreaM2: float,
+  receiverTsysK: float,
+  snrThreshold: float,
+  tvReachLy: float,
+  radarReachLy: float,
+  earthBeamReachLy: float,
+  shipBeamReachLy: float,
+  shipLocalReachLy: float,
+  beamHalfAngleRad: float
+}
+
+export pure func exposureReaches(cfg: ExposureConfig) -> ExposureReaches = {
+  receiverId: cfg.receiver.id,
+  receiverAreaM2: cfg.receiver.areaM2,
+  receiverTsysK: cfg.receiver.tSysK,
+  snrThreshold: cfg.snrThreshold,
+  tvReachLy: leakReachLy(cfg.receiver, cfg.earthTv, cfg.snrThreshold),
+  radarReachLy: leakReachLy(cfg.receiver, cfg.earthRadar, cfg.snrThreshold),
+  earthBeamReachLy: leakReachLy(cfg.receiver, cfg.earthBeam, cfg.snrThreshold),
+  shipBeamReachLy: leakReachLy(cfg.receiver, cfg.shipBeam, cfg.snrThreshold),
+  shipLocalReachLy: leakReachLy(cfg.receiver, cfg.shipLocalHail, cfg.snrThreshold),
+  beamHalfAngleRad: cfg.earthBeamHalfAngleRad
+}
+
+-- D-153 (3) provenance ledger: every physical constant vs Design parameter stated explicitly.
+export pure func exposureDesignLedger() -> [ParamProvenance] = [
+  {
+    param: "listener_receiver_array_1km2",
+    valueText: "A_e = 1.0e6 m^2, T_sys = 25 K, n_pol = 1, SNR >= 5 (detect.largeArray)",
+    origin: OriginDesign("Planetary home-world SKA/Cyclops-class radio array from observation.md Ruling 3 (OB-36, OB-52); sets listener sensitivity without authored distance caps.")
+  },
+  {
+    param: "earth_tv_and_radar_leakage",
+    valueText: "TV 6.56e5 W / 0.1 Hz / 3600 s (OB-34..36); Radar 2.0e13 W / 1 Hz / 1 s (OB-31, OB-51)",
+    origin: OriginPhysics("sunholo/observe/link radiometer equation: 5.662 ly TV reach and 2,269.5 ly radar reach on 1 km^2 array.")
+  },
+  {
+    param: "earth_beam_to_ship",
+    valueText: "EIRP 5.0e13 W, B = 0.1 Hz, t = 3600 s (targetedBeaconLeak); half-angle lambda/D = 3.560e-4 rad (8.42 GHz on 100 m dish)",
+    origin: OriginDesign("DSN X-band diffraction cone beyond the ship via lightcone.onBeamLine; ~917 kW into 100 m dish (reach 49,433 ly on 1 km^2 array).")
+  },
+  {
+    param: "ship_transmissions",
+    valueText: "20 kW X-band transmitter into ship 100 m dish (EIRP 1.090e12 W homeward beam, G=1 20 kW local stopover hail), 0.1 Hz, 3600 s",
+    origin: OriginDesign("One physical ship transmitter provides both 7,295 ly homeward Sol beam cone and 0.989 ly in-system/stopover exposure.")
+  }
+]
+
+export pure func allExposureDesignReasonsOk() -> bool =
+  all(\p. match p.origin {
+    OriginPhysics(s) => strLength(trim(s)) > 10,
+    OriginDesign(s) => strLength(trim(s)) > 10
+  }, exposureDesignLedger())
+
+-- --------------------------------------------------------------------------- Beam & Ship Transmission Schedules
+
+export type BeamSegment = {
+  portId: string,
+  port: Vec3,
+  emitStartYr: float,
+  emitEndYr: float
+}
+
+export type ShipTransmission = {
+  kind: string,
+  portId: string,
+  pos: Vec3,
+  emitYr: float
+}
+
+pure func segmentsFromMessages(ms: [Message], horizonYr: float) -> [BeamSegment] =
+  match ms {
+    [] => [],
+    m :: rest => {
+      let endT = match rest {
+        [] => horizonYr,
+        nxt :: _ => nxt.heardT
+      };
+      let seg =
+        if not atHome(m.port) && endT > m.heardT
+        then [{ portId: m.portId, port: m.port, emitStartYr: m.heardT, emitEndYr: endT }]
+        else [];
+      seg ++ segmentsFromMessages(rest, horizonYr)
+    }
+  }
+
+-- Earth's sequential beam aims derived directly from the voyage's `earth_link.Link`.
+export pure func beamSegmentsOf(link: Link, horizonYr: float) -> [BeamSegment] =
+  if not link.sending then [] else segmentsFromMessages(link.messages, horizonYr)
+
+-- Every interstellar ship transmission along the voyage:
+--   1. `commit_plan`: course plan beamed home to Sol when departing an external port (`!atHome(m.from)`);
+--   2. `arrival_report`: arrival & stopover survey beamed home to Sol (+ local hail) at `m.port` (`!atHome(m.port)`).
+export pure func shipTransmissionsOf(link: Link) -> [ShipTransmission] =
+  flatMap(\m. {
+    let dep =
+      if not atHome(m.from)
+      then [{ kind: "commit_plan", portId: m.portId, pos: m.from, emitYr: m.sentT }]
+      else [];
+    let arr =
+      if not atHome(m.port)
+      then [{ kind: "arrival_report", portId: m.portId, pos: m.port, emitYr: m.arriveT }]
+      else [];
+    dep ++ arr
+  }, link.messages)
+
+-- --------------------------------------------------------------------------- Per-World Light-Cone & Link Evaluation
+
+export type WorldExposure = {
+  world: string,
+  host: string,
+  pos: Vec3,
+  distanceSolLy: float,
+  techStartYr: float,
+  techEndYr: float,
+  earthTvYear: Option[float],
+  earthRadarYear: Option[float],
+  earthLeakYear: Option[float],
+  earthBeamYear: Option[float],
+  shipTxYear: Option[float],
+  anyExposureYear: Option[float]
+}
+
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func positiveDist(d: float) -> float = if d > 0.000001 then d else 0.000001
+
+pure func earliestOpt(a: Option[float], b: Option[float]) -> Option[float] =
+  match (a, b) {
+    (None, x) => x,
+    (x, None) => x,
+    (Some(x), Some(y)) => Some(minf(x, y))
+  }
+
+-- Earliest galaxy year in arrival interval [arrStart, arrEnd) during which listener `h` is `Technological`.
+pure func firstOverlapYear(arrStart: float, arrEnd: float, h: History, techT: float, endT: float) -> Option[float] {
+  let t0 = maxf(arrStart, techT);
+  let t1 = minf(arrEnd, endT);
+  if t0 < t1 && stateAt(h, t0) == Technological then Some(t0) else None
+}
+
+-- Arrival of an impulsive transmission at `arrT`: heard iff listener `h` is `Technological` at `arrT`.
+pure func pulseHeardYear(arrT: float, h: History, techT: float, endT: float) -> Option[float] =
+  if arrT >= techT && arrT < endT && stateAt(h, arrT) == Technological then Some(arrT) else None
+
+pure func earthBeamFirstYear(cfg: ExposureConfig, segs: [BeamSegment], wPos: Vec3, dSol: float, h: History, techT: float, endT: float) -> Option[float] =
+  if leakSnr(cfg.receiver, cfg.earthBeam, positiveDist(dSol)) < cfg.snrThreshold then None
+  else foldl(\acc seg.
+    if onBeamLine(seg.port, wPos, cfg.earthBeamHalfAngleRad)
+    then earliestOpt(acc, firstOverlapYear(seg.emitStartYr + dSol, seg.emitEndYr + dSol, h, techT, endT))
+    else acc, None, segs)
+
+pure func shipTxFirstYear(cfg: ExposureConfig, txs: [ShipTransmission], wPos: Vec3, h: History, techT: float, endT: float) -> Option[float] =
+  foldl(\acc tx. {
+    let rel = sub(wPos, tx.pos);
+    let dTx = norm(rel);
+    let toSol = sub(origin(), tx.pos);
+    let beamHit =
+      not atHome(tx.pos)
+      && dTx > 0.0
+      && onBeamLine(toSol, rel, cfg.shipBeamHalfAngleRad)
+      && leakSnr(cfg.receiver, cfg.shipBeam, positiveDist(dTx)) >= cfg.snrThreshold;
+    let localHit =
+      leakSnr(cfg.receiver, cfg.shipLocalHail, positiveDist(dTx)) >= cfg.snrThreshold;
+    if beamHit || localHit
+    then earliestOpt(acc, pulseHeardYear(tx.emitYr + dTx, h, techT, endT))
+    else acc
+  }, None, txs)
+
+-- Compute exposure years for one target world if it lies within (homeRadiusLy, sectorRadiusLy]
+-- and its technological era overlaps [earthLeakStartYr, earthSilentAfterYr).
+export pure func worldExposureOf(
+  cfg: ExposureConfig,
+  beamSegs: [BeamSegment],
+  shipTxs: [ShipTransmission],
+  w: Target
+) -> Option[WorldExposure] {
+  let dSol = norm(w.pos);
+  if dSol < homeRadiusLy() || dSol > cfg.sectorRadiusLy then None
+  else match w.history.mind {
+    None => None,
+    Some(m) =>
+      if m.endT <= m.techT || m.techT >= cfg.earthSilentAfterYr || m.endT <= cfg.earthLeakStartYr
+      then None
+      else {
+        let arrStart = cfg.earthLeakStartYr + dSol;
+        let arrEnd = cfg.earthSilentAfterYr + dSol;
+        let tvYr =
+          if leakSnr(cfg.receiver, cfg.earthTv, positiveDist(dSol)) >= cfg.snrThreshold
+          then firstOverlapYear(arrStart, arrEnd, w.history, m.techT, m.endT)
+          else None;
+        let radYr =
+          if leakSnr(cfg.receiver, cfg.earthRadar, positiveDist(dSol)) >= cfg.snrThreshold
+          then firstOverlapYear(arrStart, arrEnd, w.history, m.techT, m.endT)
+          else None;
+        let leakYr = earliestOpt(tvYr, radYr);
+        let beamYr = earthBeamFirstYear(cfg, beamSegs, w.pos, dSol, w.history, m.techT, m.endT);
+        let shipYr = shipTxFirstYear(cfg, shipTxs, w.pos, w.history, m.techT, m.endT);
+        let anyYr = earliestOpt(leakYr, earliestOpt(beamYr, shipYr));
+        Some({
+          world: w.world,
+          host: w.host,
+          pos: w.pos,
+          distanceSolLy: dSol,
+          techStartYr: m.techT,
+          techEndYr: m.endT,
+          earthTvYear: tvYr,
+          earthRadarYear: radYr,
+          earthLeakYear: leakYr,
+          earthBeamYear: beamYr,
+          shipTxYear: shipYr,
+          anyExposureYear: anyYr
+        })
+      }
+  }
+}
+
+pure func cmpDistance(a: WorldExposure, b: WorldExposure) -> int =
+  if a.distanceSolLy < b.distanceSolLy then -1
+  else if a.distanceSolLy > b.distanceSolLy then 1
+  else 0
+
+export pure func exposuresForTargets(
+  cfg: ExposureConfig,
+  beamSegs: [BeamSegment],
+  shipTxs: [ShipTransmission],
+  targets: [Target]
+) -> [WorldExposure] =
+  sortBy(cmpDistance, flatMap(\t. match worldExposureOf(cfg, beamSegs, shipTxs, t) {
+    Some(r) => [r],
+    None => []
+  }, targets))
+
+-- --------------------------------------------------------------------------- Horizon Cumulative Counts
+
+export type HorizonCounts = {
+  horizonYr: float,
+  earthLeak: int,
+  earthBeam: int,
+  shipTx: int,
+  anyChannel: int
+}
+
+pure func heardBy(o: Option[float], horizonYr: float) -> bool =
+  match o { Some(t) => t <= horizonYr, None => false }
+
+export pure func countsAtHorizon(rows: [WorldExposure], horizonYr: float) -> HorizonCounts = {
+  horizonYr: horizonYr,
+  earthLeak: length(filter(\r. heardBy(r.earthLeakYear, horizonYr), rows)),
+  earthBeam: length(filter(\r. heardBy(r.earthBeamYear, horizonYr), rows)),
+  shipTx: length(filter(\r. heardBy(r.shipTxYear, horizonYr), rows)),
+  anyChannel: length(filter(\r. heardBy(r.anyExposureYear, horizonYr), rows))
+}
+
+export pure func countsByHorizons(rows: [WorldExposure], horizonsYr: [float]) -> [HorizonCounts] =
+  map(\h. countsAtHorizon(rows, h), horizonsYr)
+
+-- --------------------------------------------------------------------------- D-68 Clean Scripted Voyage & Seed Report
+
+pure func pressKey(s: GameState, k: string) -> GameState =
+  match stepKey(s, k) { Ok((s2, _)) => s2, Err(_) => s }
+
+pure func profileRank(kind: string) -> int =
+  if kind == "standard_cruise" then 3
+  else if kind == "conserve_mass" then 2
+  else 1
+
+pure func chooseProfile(v: View, ps: [ProfileView]) -> Option[ProfileView] {
+  let lifeLeft = v.clocks.endAge - v.clocks.captainAge;
+  let legalPs = filter(\p.
+    p.affordable
+    && p.cost.shipYears + 0.5 < lifeLeft
+    && p.cost.earthYears < v.clocks.earthYearsLeft, ps);
+  foldl(\best p. match best {
+    None => Some(p),
+    Some(b) => if profileRank(p.kind) > profileRank(b.kind) then Some(p) else best
+  }, None, legalPs)
+}
+
+pure func nextVoyagePlanKey(v: View) -> Option[string] {
+  let visitedIds = map(\l. l.to, v.legs);
+  let unvisited = filter(\c. c.kind != "home" && not any(\w. w == c.world, visitedIds), v.candidates);
+  foldl(\picked c. match picked {
+    Some(_) => picked,
+    None => match chooseProfile(v, c.profiles) {
+      Some(p) => Some(p.key),
+      None => None
+    }
+  }, None, unvisited)
+}
+
+pure func stepScripted(s: GameState, maxLegs: int, budget: int) -> GameState =
+  if budget <= 0 then s
+  else {
+    let v = observe(s);
+    if v.phase == "ended" then s
+    else if v.phase == "decision" || v.phase == "survey" then
+      stepScripted(pressKey(s, "1"), maxLegs, budget - 1)
+    else if v.phase == "planned" then
+      stepScripted(pressKey(s, "y"), maxLegs, budget - 1)
+    else if v.phase == "docked" && v.ship.legsFlown < maxLegs then
+      match nextVoyagePlanKey(v) {
+        None => s,
+        Some(k) => stepScripted(pressKey(pressKey(s, k), "y"), maxLegs, budget - 1)
+      }
+    else s
+  }
+
+-- Deterministic scripted captain voyage driven strictly from `observe(s)` (never reads Truth).
+export pure func scriptedExposureVoyage(seed: int, setup: Setup, maxLegs: int) -> GameState =
+  stepScripted(newGame(seed, setup), maxLegs, 64)
+
+pure func censusWithin3000Ly(tr: Truth, seed: int, radiusLy: float) -> [Target] {
+  let r = maxf(0.0, radiusLy);
+  queryStopTargets(
+    tr.src,
+    seed,
+    tr.wParams,
+    Some(tr.preset.dial),
+    origin(),
+    imagingRadiusLy(),
+    maxf(radioRadiusLy(), r),
+    r,
+    tr.farPool
+  )
+}
+
+export type SeedExposure = {
+  seed: int,
+  universeMode: string,
+  drawIndexN: int,
+  expectedFound3k: float,
+  legsFlown: int,
+  voyageEndEarthYr: float,
+  beamSegments: [BeamSegment],
+  shipTransmissions: [ShipTransmission],
+  techWorlds3000Ly: int,
+  exposedLeakTotal: int,
+  exposedBeamTotal: int,
+  exposedShipTotal: int,
+  exposedAnyTotal: int,
+  earliestLeakYr: Option[float],
+  earliestBeamYr: Option[float],
+  earliestShipYr: Option[float],
+  rows: [WorldExposure],
+  counts: [HorizonCounts]
+}
+
+export pure func seedExposureOf(
+  cfg: ExposureConfig,
+  setup: Setup,
+  seed: int,
+  maxLegs: int,
+  horizonsYr: [float]
+) -> SeedExposure {
+  let st = scriptedExposureVoyage(seed, setup, maxLegs);
+  let tr = st.truth;
+  let segs = beamSegmentsOf(st.link, setup.earthClockYears);
+  let txs = shipTransmissionsOf(st.link);
+  let targets = censusWithin3000Ly(tr, seed, cfg.sectorRadiusLy);
+  let rows = exposuresForTargets(cfg, segs, txs, targets);
+  let counts = countsByHorizons(rows, horizonsYr);
+  {
+    seed: seed,
+    universeMode: setup.universe,
+    drawIndexN: tr.universe.drawIndexN,
+    expectedFound3k: tr.universe.stats.found,
+    legsFlown: st.legCount,
+    voyageEndEarthYr: st.t,
+    beamSegments: segs,
+    shipTransmissions: txs,
+    techWorlds3000Ly: length(rows),
+    exposedLeakTotal: length(filter(\r. match r.earthLeakYear { Some(_) => true, None => false }, rows)),
+    exposedBeamTotal: length(filter(\r. match r.earthBeamYear { Some(_) => true, None => false }, rows)),
+    exposedShipTotal: length(filter(\r. match r.shipTxYear { Some(_) => true, None => false }, rows)),
+    exposedAnyTotal: length(filter(\r. match r.anyExposureYear { Some(_) => true, None => false }, rows)),
+    earliestLeakYr: foldl(\acc r. earliestOpt(acc, r.earthLeakYear), None, rows),
+    earliestBeamYr: foldl(\acc r. earliestOpt(acc, r.earthBeamYear), None, rows),
+    earliestShipYr: foldl(\acc r. earliestOpt(acc, r.shipTxYear), None, rows),
+    rows: rows,
+    counts: counts
+  }
+}
